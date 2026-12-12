@@ -1,0 +1,116 @@
+# Install
+
+This page installs hatch into the namespace `hatch`, creates a User and a workspace, and connects to it. Check the [prerequisites](prerequisites.md) first.
+
+The gateway, the hatch API, the idler, every workspace, and every `User` live in one namespace.
+
+## 1. Create the namespace and the keys
+
+Run these from a clone of the hatch repository:
+
+```sh
+kubectl create namespace hatch
+scripts/create-keys.sh hatch
+```
+
+`scripts/create-keys.sh` makes three ed25519 key pairs and stores them in three Secrets:
+
+| Secret | Holds |
+|---|---|
+| `hatch-gateway-keys` | The gateway's host key, the upstream private key the gateway signs in to workspaces and the API with, and the API's public host key. |
+| `hatch-workspace-keys` | The upstream public key, which every workspace's sshd accepts. |
+| `hatch-api-keys` | The API's host key and the upstream public key. |
+
+Helm can't write OpenSSH public keys, so the chart doesn't make these. The script refuses to overwrite a Secret that exists. Each workspace makes its own host key on first start.
+
+## 2. Install the chart
+
+```sh
+helm install hatch charts/hatch -n hatch
+```
+
+The defaults expect a RuntimeClass named `kata`. To reach the gateway from outside the cluster and have the MCP server report that address, write a values file:
+
+```yaml
+gateway:
+  service:
+    type: LoadBalancer
+api:
+  sshHost: hatch.example.com
+  sshPort: 22
+isolation:
+  deniedCIDRs:
+    pods: [10.244.0.0/16]
+    services: [10.96.0.0/12]
+```
+
+Set `deniedCIDRs` to your cluster's pod and Service ranges. Then install with it:
+
+```sh
+helm install hatch charts/hatch -n hatch -f values.yaml
+```
+
+Every value is in the [values reference](values.md).
+
+!!! note "What the end-to-end test runs"
+    `test/e2e/run.sh` installs with `helm upgrade --install hatch charts/hatch -n hatch --wait` and `--set isolation.runtimeClassName= --set isolation.allowRunc=true`, because kind can't run Kata. The LoadBalancer values above weren't run.
+
+## 3. Create a User
+
+Copy [examples/user.yaml](https://github.com/Harville-Labs/hatch/blob/main/examples/user.yaml), put your public key in `spec.sshKeys`, and set a quota:
+
+```yaml
+apiVersion: hatch.harville.dev/v1alpha1
+kind: User
+metadata:
+  name: ada
+spec:
+  sshKeys:
+    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... ada@laptop
+  quota:
+    workspaces: 3
+    cpu: "8"
+    memory: 16Gi
+    storage: 100Gi
+```
+
+See [Users and quotas](users.md).
+
+## 4. Create a workspace
+
+Copy [examples/workspace.yaml](https://github.com/Harville-Labs/hatch/blob/main/examples/workspace.yaml). Set its `hatch.harville.dev/owner` label to your User's name. Set `runtimeClassName` to the chart's `isolation.runtimeClassName`, or delete the line if you installed with `isolation.allowRunc=true`. Then create both:
+
+```sh
+kubectl -n hatch apply -f user.yaml -f workspace.yaml
+kubectl -n hatch wait --for=condition=Ready sandbox/dev --timeout=180s
+```
+
+A User can also create workspaces through the [MCP server](../use/mcp.md), from the chart's own template.
+
+## 5. Connect
+
+Without a LoadBalancer, port-forward the gateway Service. Pin the gateway's host key, then connect:
+
+```sh
+kubectl -n hatch port-forward svc/hatch-gateway 2222:22 &
+echo "[127.0.0.1]:2222 $(kubectl -n hatch get secret hatch-gateway-keys -o jsonpath='{.data.ssh_host_ed25519_key\.pub}' | base64 -d)" >>~/.ssh/known_hosts
+ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 -p 2222 dev@127.0.0.1
+```
+
+You should get a shell as `hatch` in `/home/hatch`. If you're refused, see [Troubleshooting](troubleshooting.md).
+
+## What the chart installs
+
+| Object | Purpose |
+|---|---|
+| Deployment and Service `hatch-gateway` | sshpiperd with the hatch plugin. The Service listens on port 22, ClusterIP by default. |
+| Deployment and Service `hatch-api` | The MCP server. It accepts only the gateway's upstream key. |
+| Deployment `hatch-idler` | Suspends idle workspaces. Only with `idler.enabled`. |
+| ConfigMap `hatch-api` | The API's settings, the workspace template, and the image build Job template. |
+| ConfigMap `hatch-workspace-sshd` | The workspace sshd config. |
+| CRD `users.hatch.harville.dev` | The `User` type. |
+| NetworkPolicy `hatch-workspaces` | Workspace network isolation. |
+| ValidatingAdmissionPolicies `hatch-workspace-pods.hatch`, `hatch-workspace-sandboxes.hatch` | Workspace pod isolation. |
+| ServiceAccounts, Roles, and RoleBindings | Each component's permissions, in the release namespace only. |
+
+Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built from `main` for `linux/amd64` only.

@@ -1,0 +1,65 @@
+# Connect your tools
+
+Every tool that speaks SSH reaches a workspace the same way: user `<workspace>`, host `<gateway>`, and the key registered in your `User` object. Put that in `~/.ssh/config` once, and every tool that reads the file uses it.
+
+## Add a `~/.ssh/config` entry
+
+Add one entry per workspace. The MCP server's `get_workspace` tool prints this entry for you, filled in for your gateway.
+
+```text
+Host dev
+  HostName hatch.example.com
+  Port 22
+  User dev
+  IdentitiesOnly yes
+  IdentityFile ~/.ssh/id_ed25519
+```
+
+- `Host` is the alias you type: `ssh dev`.
+- `HostName` and `Port` are the gateway's address. Your administrator sets the values the MCP server reports with the chart's `api.sshHost` and `api.sshPort`.
+- `User` is the workspace's name.
+- `IdentityFile` is the private key whose public half is in your `User` object.
+
+Check the entry, then connect:
+
+```sh
+ssh -G dev | grep -E '^(hostname|port|user|identitiesonly|identityfile) '
+ssh dev
+```
+
+### Why `IdentitiesOnly yes` matters
+
+A sleeping workspace wakes only after your client proves it holds the key, by signing with it. The gateway can't tell a signed offer from an unsigned one on the first try, so it answers the first offer of a key with a partial success and wakes the workspace only when the client offers the same key a second time in a row. Only a client that holds the private key gets that far. [How a login works](../how-it-works.md) has the details.
+
+A client with several keys, from an agent or from `~/.ssh/id_*`, moves on to its next key after the partial success. It never offers one key twice in a row, so it can reach a running workspace but can't wake a sleeping one. `IdentitiesOnly yes` with one `IdentityFile` makes it offer only that key.
+
+hatch doesn't relax this rule for convenience. An attacker who knows only your public key could interleave keys the same way to wake your workspace.
+
+## VS Code
+
+Install the **Remote - SSH** extension. Run **Remote-SSH: Connect to Host...** from the command palette and pick `dev`. The extension uses your `ssh` and reads `~/.ssh/config`, so the entry above is all it needs.
+
+VS Code installs its server in `/home/hatch/.vscode-server` on the first connection. The workspace downloads it from the internet, and it stays on the home volume across sleeps. While VS Code is connected, its server processes keep the workspace awake.
+
+## The Claude app and Codex
+
+Both apps can run their agent on a remote machine over SSH. Add a remote host in the app's SSH settings and give it the `dev` alias, or the gateway address, the workspace name as the user, and your key file. Then pick `/home/hatch` or a directory under it as the project folder, so your work survives a sleep.
+
+!!! note "Not verified"
+    These app settings weren't driven as part of writing this page, and the apps' SSH settings change between versions. If an app doesn't read `~/.ssh/config`, make sure it offers only the one key. Otherwise it can't wake a sleeping workspace.
+
+## Plain `ssh` and `sftp`
+
+The workspace's sshd allows SFTP and TCP port forwarding, so these work through the gateway:
+
+```sh
+ssh dev 'git -C ~/project status'
+sftp dev
+ssh -L 8080:localhost:8080 dev
+```
+
+X11 forwarding is off.
+
+## The gateway's host key
+
+Pin the gateway's host key in `~/.ssh/known_hosts` before you connect, as in the [Quick start](quick-start.md#3-trust-the-gateways-host-key). Every workspace is reached through the gateway, so you see one host key for all of them. The gateway checks each workspace's own host key for you. See [Security](../security.md#host-keys).

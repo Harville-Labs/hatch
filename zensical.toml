@@ -1,0 +1,75 @@
+[project]
+site_name = "hatch"
+site_description = "Kubernetes pods as SSH hosts for coding agents"
+site_url = "https://harville-labs.github.io/hatch/"
+repo_url = "https://github.com/Harville-Labs/hatch"
+repo_name = "Harville-Labs/hatch"
+edit_uri = "edit/main/docs/"
+copyright = "Apache-2.0"
+docs_dir = "docs"
+site_dir = "site"
+nav = [
+  { "Overview" = "index.md" },
+  { "Use a workspace" = [
+    "use/quick-start.md",
+    "use/connect.md",
+    "use/mcp.md",
+    "use/sleep-and-wake.md",
+    "use/docker.md",
+    "use/build-images.md",
+    "use/limits.md",
+  ] },
+  { "Run hatch" = [
+    "operate/prerequisites.md",
+    "operate/install.md",
+    "operate/users.md",
+    "operate/values.md",
+    "operate/isolation.md",
+    "operate/upgrading.md",
+    "operate/troubleshooting.md",
+  ] },
+  { "Security" = "security.md" },
+  { "How a login works" = "how-it-works.md" },
+]
+
+[project.theme]
+language = "en"
+font = false
+features = [
+  "content.action.edit",
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true

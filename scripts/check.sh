@@ -47,3 +47,4 @@ fi
 helm template hatch charts/hatch --set isolation.allowRunc=true --set api.http.enabled=true \
   --set api.http.issuer=https://auth.example.com/ --set api.http.audience=hatch --set api.http.ingress.host=hatch.example.com |
   grep -q '^kind: Ingress$'
+uv run --locked --group docs zensical build --strict --clean

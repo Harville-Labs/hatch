@@ -1,0 +1,193 @@
+# The MCP server
+
+Agents manage their own workspaces through hatch's MCP server. It speaks MCP over stdio, carried by SSH through the same gateway, and it knows who you are from the same key you use for a workspace. You don't need a token or a second login.
+
+## Add it to your agent
+
+The server is the command `ssh -T hatch@<gateway>`. The username `hatch` is reserved for it: no workspace can take the name.
+
+=== "Claude Code"
+
+    ```sh
+    claude mcp add --scope project hatch -- ssh -T hatch@hatch.example.com
+    ```
+
+    That writes this to `.mcp.json` in your project:
+
+    ```json
+    {
+      "mcpServers": {
+        "hatch": {
+          "type": "stdio",
+          "command": "ssh",
+          "args": ["-T", "hatch@hatch.example.com"],
+          "env": {}
+        }
+      }
+    }
+    ```
+
+    Use `--scope user` to add it for every project instead.
+
+=== "Codex"
+
+    ```sh
+    codex mcp add hatch -- ssh -T hatch@hatch.example.com
+    ```
+
+    That writes this to `~/.codex/config.toml`:
+
+    ```toml
+    [mcp_servers.hatch]
+    command = "ssh"
+    args = ["-T", "hatch@hatch.example.com"]
+    ```
+
+=== "Other clients"
+
+    Any MCP client that starts a stdio server works. Give it `ssh` as the command and `-T hatch@hatch.example.com` as the arguments.
+
+The `ssh` the agent starts has no terminal, so it can't ask you anything. Pin the gateway's host key in `~/.ssh/known_hosts` first, as in the [Quick start](quick-start.md#3-trust-the-gateways-host-key), and use a key without a passphrase or one loaded in `ssh-agent`.
+
+!!! tip "Choose the key"
+    The gateway finds the one `User` whose `sshKeys` hold the key your client offers, and you act as that User. To pick the key and the port, add a `~/.ssh/config` entry and use its alias, such as `ssh -T hatch-mcp`:
+
+    ```text
+    Host hatch-mcp
+      HostName hatch.example.com
+      User hatch
+      IdentitiesOnly yes
+      IdentityFile ~/.ssh/id_ed25519
+    ```
+
+A key listed by two `User` objects is refused, because it can't say who is calling.
+
+## What every tool can see
+
+Every tool acts only on your own workspaces: those whose `hatch.harville.dev/owner` label names your `User`. Another User's workspace is reported as missing, with the same error as a name that doesn't exist. No tool can change a `User`, its keys, or its quota.
+
+## Tools
+
+The server has 10 tools: 8 for workspaces and 2 for images. The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
+
+| Tool | Does | Annotations |
+|---|---|---|
+| `list_workspaces` | Lists your workspaces. | read-only |
+| `get_workspace` | Shows one workspace, with a `~/.ssh/config` entry. | read-only |
+| `create_workspace` | Creates a persistent workspace. | not destructive |
+| `request_workspace` | Claims a ready workspace from a warm pool, deleted when its ttl ends. | not destructive |
+| `update_workspace` | Changes the image, size, or ttl. | destructive |
+| `sleep_workspace` | Suspends a workspace. | idempotent |
+| `wake_workspace` | Resumes a workspace. | idempotent |
+| `delete_workspace` | Deletes a workspace and its home volume. | destructive |
+| `build_image` | Builds and pushes a workspace image. | open world |
+| `build_status` | Waits for a build and reports it. | read-only |
+
+### What a workspace looks like
+
+Every workspace tool except `delete_workspace` returns workspaces in this shape:
+
+| Field | Meaning |
+|---|---|
+| `name` | The workspace name and SSH user. |
+| `state` | `running`, `starting`, `suspended`, or `expired`. |
+| `image` | The workspace container's image. |
+| `size` | The size name, or empty when the limits match no size. |
+| `cpu`, `memory` | The total limits of the workspace's containers, the Docker daemon included. |
+| `disk` | The total size of the workspace's volumes. |
+| `expiresAt` | When the ttl ends, if it has one. |
+| `docker` | Whether it runs a Docker daemon of its own. |
+| `requested` | Whether it was claimed from a warm pool, and so is deleted when its ttl ends. |
+| `ssh` | The command that opens a shell, such as `ssh -p 22 dev@hatch.example.com`. |
+| `sshConfig` | A `~/.ssh/config` entry. Only `get_workspace`, `create_workspace`, `request_workspace`, `update_workspace`, `sleep_workspace`, and `wake_workspace` return it. |
+
+### `list_workspaces`
+
+Takes no arguments and returns `{"workspaces": [...]}`, sorted by name.
+
+### `get_workspace`
+
+```json
+{"name": "dev"}
+```
+
+The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25519`. Change `IdentityFile` if your key lives elsewhere. See [why it matters](connect.md#why-identitiesonly-yes-matters).
+
+### `create_workspace`
+
+```json
+{"name": "agent", "image": "ghcr.io/harville-labs/hatch/workspace:main", "size": "small", "ttl": "2h"}
+```
+
+| Argument | Required | Meaning |
+|---|---|---|
+| `name` | yes | A DNS label: at most 63 lowercase letters, digits, or `-`, starting and ending with a letter or digit. Not `hatch`. |
+| `image` | yes | An image the administrator allows in `images.allowed`, or one of your own builds pinned by digest. |
+| `size` | no | A size name. The chart's defaults are `small` (1 CPU, 2Gi), `medium` (2 CPU, 4Gi), and `large` (4 CPU, 8Gi). Empty means the default, `small`. |
+| `disk` | no | The home volume size, such as `20Gi`. Empty means the chart's default, `10Gi`. It can't change later. |
+| `ttl` | no | A Go duration such as `8h`. At the ttl, the pod stops and the home volume stays. Empty means never. |
+| `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. |
+
+The workspace counts against your quota. A name that is taken is refused.
+
+### `request_workspace`
+
+```json
+{"pool": "fast", "ttl": "30m"}
+```
+
+Claims a ready workspace from a `SandboxWarmPool` that your administrator set up. The pool starts its workspaces ahead of time, so you skip the wait for a new pod. A requested workspace is deleted, home volume included, when its ttl ends. `ttl` defaults to the chart's `workspaces.requestTTL` (`1h`) and can't be longer than `workspaces.maxRequestTTL` (`24h`). Use it for short jobs and agents that run in parallel. A requested workspace can't be updated: request a new one instead.
+
+### `update_workspace`
+
+```json
+{"name": "agent", "image": "ghcr.io/harville-labs/hatch/workspace:main", "size": "medium", "ttl": "8h"}
+```
+
+Only `name` is required. An empty field keeps its current value. A `ttl` of `0` removes the expiry.
+
+A new image or size restarts a running workspace's pod, which ends every process in it. The home volume stays. If the pod doesn't stop within 2 minutes, the tool leaves the workspace suspended with the change saved, and `wake_workspace` starts it.
+
+### `sleep_workspace` and `wake_workspace`
+
+```json
+{"name": "agent"}
+```
+
+`sleep_workspace` stops the pod and keeps the home volume. `wake_workspace` starts it again and returns at once with `state: starting`. Call `get_workspace` until it reports `running`, or connect with `ssh`, which waits for you. You don't need `wake_workspace` before `ssh`: connecting wakes a workspace.
+
+### `delete_workspace`
+
+```json
+{"name": "agent", "confirm": "agent"}
+```
+
+Deletes the workspace and its home volume for good. `confirm` must equal `name`, or the call is refused and nothing is deleted. Returns `{"deleted": "agent"}`.
+
+### `build_image` and `build_status`
+
+```json
+{"dockerfile": "FROM ghcr.io/harville-labs/hatch/workspace:main\nUSER root\nRUN apt-get update && apt-get install -y --no-install-recommends ripgrep\nUSER 1000:1000\n"}
+```
+
+Builds an image and pushes it. See [Build an environment image](build-images.md) for the rules and the `context` argument. A build returns:
+
+| Field | Meaning |
+|---|---|
+| `build` | The build's name, for `build_status`. |
+| `state` | `running`, `succeeded`, or `failed`. |
+| `image` | The built image, pinned by digest, for `create_workspace` or `update_workspace`. |
+| `message` | Why a build failed, when it says. |
+| `log` | The end of the build log. |
+
+`build_status` takes `{"build": "<name>"}` and waits for the build again.
+
+## Quota errors
+
+`create_workspace`, `request_workspace`, and `update_workspace` check your quota and name what it refuses:
+
+```text
+over quota: 4 workspaces would exceed the quota of 3
+```
+
+A change is refused only when it raises a total past the quota. Shrinking a workspace always works, even when you're over a quota that was lowered. See [Users and quotas](../operate/users.md#quotas) for how usage is counted.

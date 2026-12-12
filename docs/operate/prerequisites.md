@@ -1,0 +1,59 @@
+# Prerequisites
+
+hatch runs on an existing Kubernetes cluster. Check these before you [install](install.md).
+
+## Kubernetes
+
+The chart uses `ValidatingAdmissionPolicy` from `admissionregistration.k8s.io/v1` and the pod `appArmorProfile` field, so the cluster needs Kubernetes 1.30 or later. hatch's end-to-end test runs on the Kubernetes version that kind v0.33.0 installs by default.
+
+## agent-sandbox
+
+hatch runs each workspace as an [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) `Sandbox`. Install agent-sandbox v1.0.14 or later, with its extensions, before the chart:
+
+```sh
+kubectl apply --server-side \
+  -f https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.14/sandbox.yaml \
+  -f https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.14/extensions.yaml
+kubectl -n agent-sandbox-system rollout status deploy/agent-sandbox-controller --timeout=180s
+```
+
+`sandbox.yaml` is required. `extensions.yaml` adds `SandboxTemplate`, `SandboxWarmPool`, and `SandboxClaim`, which the `request_workspace` tool needs.
+
+## A VM runtime
+
+hatch treats every workspace as hostile, so workspaces run under a VM runtime such as [Kata Containers](https://katacontainers.io), not under runc on the node's kernel. Install the runtime and its `RuntimeClass` on every node that may run workspaces. The chart's `isolation.runtimeClassName` defaults to `kata`.
+
+A Docker workspace's daemon runs as a privileged container. Under Kata, its privilege stops at the VM's kernel only if the container runtime sets `privileged_without_host_devices = true` for the Kata handler. Without it, the runtime passes every host device into the VM, and a hostile workspace gets the node's disks and devices.
+
+kata-deploy sets it. A hand-written containerd or CRI-O config may not, and the chart can't check it. On each node, look for the setting in the Kata runtime's section of `containerd config dump`, or of `crio config` on CRI-O:
+
+```toml
+[plugins."io.containerd.grpc.v1.cri".containerd.runtimes.kata]
+  privileged_without_host_devices = true
+```
+
+!!! note "Not tested under Kata"
+    hatch's end-to-end test runs on kind, which can't run Kata. It stands in a RuntimeClass whose handler is runc. That proves the admission rules and that a Docker workspace's daemon is its own. It doesn't prove the Kata isolation, and the Docker volume under Kata is untested.
+
+For a test cluster without a VM runtime, install with `isolation.allowRunc=true`. Workspaces then share the node's kernel, and Docker workspaces are refused. See [Isolation](isolation.md#testing-without-a-vm-runtime).
+
+## A network plugin that enforces NetworkPolicy
+
+The chart's NetworkPolicy keeps workspaces away from the Kubernetes API, the nodes, and each other. Kubernetes enforces a NetworkPolicy only when the cluster's network plugin supports it. Calico, Cilium, and kind's default kindnet do. Flannel alone doesn't. Without enforcement, every workspace can reach everything in the cluster.
+
+## Pod Security admission
+
+Docker workspaces run a privileged container. Image builds run a container with `Unconfined` seccomp and AppArmor profiles. Pod Security's `baseline` and `restricted` levels refuse both. If the release namespace enforces either level and you want Docker workspaces or builds, label it `privileged`:
+
+```sh
+kubectl label namespace hatch pod-security.kubernetes.io/enforce=privileged
+```
+
+The chart's own admission policy then decides which pods may be privileged or unconfined. See [Isolation](isolation.md#admission).
+
+!!! note "Not run by the end-to-end test"
+    kind doesn't enforce Pod Security by default, so this label isn't exercised there. Talos and some managed clusters enforce `baseline` by default.
+
+## Tools on your machine
+
+`kubectl`, `helm`, and `ssh-keygen`, plus a clone of [the hatch repository](https://github.com/Harville-Labs/hatch). The chart isn't published to a Helm repository yet.
