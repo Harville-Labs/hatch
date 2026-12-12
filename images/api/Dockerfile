@@ -8,7 +8,8 @@ COPY charts/hatch ./charts/hatch
 COPY examples ./examples
 COPY internal ./internal
 RUN go vet ./... && go test ./...
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hatch-api ./cmd/hatch-api
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/hatch-api ./cmd/hatch-api
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 LABEL org.opencontainers.image.source=https://github.com/Harville-Labs/hatch \

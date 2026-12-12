@@ -1,25 +1,10 @@
 # Upgrading
 
-hatch has no releases yet. The chart's `appVersion` is `main`, and every push to `main` that passes CI publishes images tagged `main` and `sha-<commit>`. The [changelog](https://github.com/Harville-Labs/hatch/blob/main/CHANGELOG.md) lists what changed, and marks each breaking change.
-
-## Pin the images
-
-With the default tag `main` and pull policy `IfNotPresent`, a node that already has a `main` image keeps running it. Different nodes can run different builds. Pin a commit instead, and change the pin to upgrade:
-
-```yaml
-gateway:
-  image:
-    tag: sha-<commit>
-api:
-  image:
-    tag: sha-<commit>
-```
-
-The idler runs from the gateway image, so `gateway.image.tag` sets both. Use the commit your clone of the chart is at, so the chart and the images match.
+Each release has a tag such as `v0.1.0`, images tagged with it, and a chart at `oci://ghcr.io/harville-labs/charts/hatch` whose version is the release without the `v`. The chart pins every hatch image, the workspace template's included, to its release. The [changelog](https://github.com/Harville-Labs/hatch/blob/main/CHANGELOG.md) and the [releases page](https://github.com/Harville-Labs/hatch/releases) list what changed, and mark each breaking change.
 
 ## Upgrade the chart
 
-1. Update your clone of the repository to the commit or release you want.
+1. Check out the release you upgrade to in your clone of the repository, such as `git checkout v0.1.0`.
 2. Read `CHANGELOG.md` for every version between yours and the new one. Do what each **Breaking** entry says before you continue.
 3. Apply the `User` CRD. Helm installs CRDs from a chart's `crds/` directory but never upgrades them, so `helm upgrade` alone leaves the old schema in place:
 
@@ -32,7 +17,7 @@ The idler runs from the gateway image, so `gateway.image.tag` sets both. Use the
 4. Upgrade the release with your values:
 
     ```sh
-    helm upgrade hatch charts/hatch -n hatch -f values.yaml
+    helm upgrade hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.0 -n hatch -f values.yaml
     ```
 
     To keep the values the release already has, use `--reuse-values` instead of `-f`.
@@ -40,6 +25,21 @@ The idler runs from the gateway image, so `gateway.image.tag` sets both. Use the
 The gateway, the API, and the idler restart. Open SSH sessions through the gateway end when its pod restarts. Workspaces keep running, and clients reconnect.
 
 Apply the CRD before the chart. Under the old CRD, the API server drops fields it doesn't know from Users, so the new gateway and API would see those fields empty.
+
+## Run an unreleased commit
+
+Every push to `main` that passes CI publishes images tagged `main` and `sha-<commit>`. The chart in a clone has `appVersion` `main`. With the default pull policy `IfNotPresent`, a node that already has a `main` image keeps running it. Different nodes can run different builds. Pin a commit instead, and change the pin to upgrade:
+
+```yaml
+gateway:
+  image:
+    tag: sha-<commit>
+api:
+  image:
+    tag: sha-<commit>
+```
+
+The idler runs from the gateway image, so `gateway.image.tag` sets both. Use the commit your clone of the chart is at, so the chart and the images match, and upgrade with `helm upgrade hatch charts/hatch` from the clone in step 4.
 
 ## CRD compatibility
 
@@ -80,7 +80,7 @@ kind delete cluster --name hatch-upgrade-check
 The `grep -c` prints `0`: `helm upgrade` left the CRD without the field. After the apply, `kubectl explain` prints `FIELD: displayName <string>`. It reads the API's schema into a new `--cache-dir`, because kubectl can otherwise answer from a cache made before the CRD changed.
 
 !!! note "What ran"
-    The check above ran as written on kind v0.33.0, with the chart at the commit that added this section. Without `--force-conflicts`, the apply failed with the conflict shown in step 3. The end-to-end test runs `helm upgrade hatch charts/hatch -n hatch --reuse-values --set ...` against a live release several times. An upgrade between two published releases hasn't run, because there are none yet.
+    The check above ran as written on kind v0.33.0, with the chart at the commit that added this section. Without `--force-conflicts`, the apply failed with the conflict shown in step 3. The end-to-end test runs `helm upgrade hatch charts/hatch -n hatch --reuse-values --set ...` against a live release several times. An upgrade from the OCI chart and between two published releases hasn't run.
 
 ## Upgrade workspaces
 
