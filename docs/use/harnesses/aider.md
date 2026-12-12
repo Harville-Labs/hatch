@@ -21,7 +21,7 @@ The installer uses `uv` to put `aider` in `~/.local/bin`.
 
 ## Authenticate
 
-Set the provider's key variable, such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, or pass `--api-key anthropic=<key>`. To keep a key in a file, see [Provider credentials](index.md#provider-credentials).
+Set the provider's key variable, such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, or pass `--api-key anthropic=<key>`. To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

@@ -21,7 +21,7 @@ Droid updates itself. Set `FACTORY_DROID_AUTO_UPDATE_ENABLED=false` to stop that
 
 ## Authenticate
 
-Make an API key in Factory and set it as `FACTORY_API_KEY`. It starts with `fk-`. To keep it in a file, see [Provider credentials](index.md#provider-credentials).
+Make an API key in Factory and set it as `FACTORY_API_KEY`. It starts with `fk-`. To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 
@@ -57,4 +57,4 @@ droid exec --auto medium -o json "fix the failing test" >~/task.json
 droid exec --auto medium --session-id <id> "now update the changelog"
 ```
 
-Without `--auto`, `droid exec` only reads. The session ID is in the JSON output. In `droid exec`, `-r` sets reasoning effort; it doesn't resume.
+Without `--auto`, `droid exec` only reads. The session ID is in the JSON output. In `droid exec`, `-r` sets reasoning effort and doesn't resume.

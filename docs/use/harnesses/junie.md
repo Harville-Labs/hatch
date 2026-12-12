@@ -31,7 +31,7 @@ Pick one:
 - **A service account.** Pass `--service-account-id` and `--service-account-secret`.
 - **Your own model key.** Pass `--anthropic-api-key`, or set `JUNIE_ANTHROPIC_API_KEY`. A JetBrains bug report (JUNIE-2625) says Junie still asks for a JetBrains login with only your own key.
 
-To keep a key in a file, see [Provider credentials](index.md#provider-credentials).
+To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

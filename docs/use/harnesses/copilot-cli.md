@@ -21,7 +21,7 @@ The installer puts `copilot` in `~/.local/bin`. `npm install -g @github/copilot`
 
 ## Authenticate
 
-Make a fine-grained personal access token with the **Copilot Requests** permission, owned by your personal account rather than an organization. Set it as `COPILOT_GITHUB_TOKEN`. Copilot CLI also reads `GH_TOKEN` and then `GITHUB_TOKEN`. To keep it in a file, see [Provider credentials](index.md#provider-credentials).
+Make a fine-grained personal access token with the **Copilot Requests** permission, owned by your personal account rather than an organization. Set it as `COPILOT_GITHUB_TOKEN`. Copilot CLI also reads `GH_TOKEN` and then `GITHUB_TOKEN`. To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

@@ -32,7 +32,7 @@ Pick one:
 - **An API key.** Set `XAI_API_KEY`.
 - **A device code.** Run `grok login --device-auth` and enter the code it prints in a browser.
 
-To keep a key in a file, see [Provider credentials](index.md#provider-credentials).
+To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

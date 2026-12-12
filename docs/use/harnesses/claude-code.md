@@ -31,7 +31,7 @@ Pick one:
 - **A subscription token.** On a machine with a browser, run `claude setup-token`. It prints a token that lasts a year. Set it as `CLAUDE_CODE_OAUTH_TOKEN` in the workspace. The token can't start Remote Control.
 - **A browser login.** Run `claude` in the workspace and follow the sign-in link it prints. It saves the login in `~/.claude/.credentials.json`, on the home volume. `claude auth status` shows when it expires.
 
-To keep an API key in a file, see [Provider credentials](index.md#provider-credentials).
+To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

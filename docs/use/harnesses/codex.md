@@ -29,7 +29,7 @@ Pick one:
 - **A device code.** Run `codex login --device-auth` and enter the code it prints in a browser. Turn on device code login in your ChatGPT security settings first.
 - **A copied login.** Sign in on your own machine, then copy `~/.codex/auth.json` into the workspace's `~/.codex/`.
 
-`codex login status` shows whether you're signed in. To keep a key in a file, see [Provider credentials](index.md#provider-credentials).
+`codex login status` shows whether you're signed in. To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

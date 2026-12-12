@@ -23,7 +23,7 @@ ssh dev 'goose --version'
 
 ## Authenticate
 
-Set `GOOSE_PROVIDER` and `GOOSE_MODEL`, and the provider's own key variable, such as `ANTHROPIC_API_KEY`. Goose ignores keys written in `config.yaml`. The workspace has no system keyring, so set `GOOSE_DISABLE_KEYRING=1` if you save keys with `goose configure`. Goose then keeps them in plain text in `~/.config/goose/secrets.yaml`. To keep keys in a file of your own instead, see [Provider credentials](index.md#provider-credentials).
+Set `GOOSE_PROVIDER` and `GOOSE_MODEL`, and the provider's own key variable, such as `ANTHROPIC_API_KEY`. Goose ignores keys written in `config.yaml`. The workspace has no system keyring, so set `GOOSE_DISABLE_KEYRING=1` if you save keys with `goose configure`. Goose then keeps them in plain text in `~/.config/goose/secrets.yaml`. To set keys for every session instead, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

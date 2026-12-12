@@ -21,10 +21,10 @@ claude
 Give the agent its task, then detach with `Ctrl-b d` and disconnect. To start it from your machine in one command, without an interactive shell:
 
 ```sh
-ssh dev 'tmux new-session -d -s agent "set -a; . ~/.agent-env; set +a; claude"'
+ssh dev 'tmux new-session -d -s agent claude'
 ```
 
-`~/.agent-env` holds your provider keys. See [Provider credentials](index.md#provider-credentials).
+The session gets your provider keys from your `hatch-env-<user>` Secret. See [Provider credentials](index.md#provider-credentials).
 
 ## Come back
 
@@ -39,7 +39,7 @@ ssh -t dev tmux attach -t agent
 Each CLI harness has a mode that takes one prompt, works until it's done, and exits. Run it in `tmux` so it outlives your `ssh`, and write its output to a file:
 
 ```sh
-ssh dev 'tmux new-session -d -s task "set -a; . ~/.agent-env; set +a; cd ~/project && codex exec --sandbox workspace-write \"fix the failing test\" >~/task.log 2>&1"'
+ssh dev 'tmux new-session -d -s task "cd ~/project && codex exec --sandbox workspace-write \"fix the failing test\" >~/task.log 2>&1"'
 ```
 
 | Harness | One task | Resume the last session | Without approval prompts |

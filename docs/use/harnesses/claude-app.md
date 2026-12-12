@@ -38,6 +38,8 @@ The remote Claude Code doesn't read `~/.profile` or `~/.bashrc`. Set its variabl
 }
 ```
 
+Whether the app's process gets the variables from your `hatch-env-<user>` Secret wasn't checked. Set any variable the agent needs in `env` to be sure.
+
 ## Add the hatch MCP server
 
 SSH sessions in the app support MCP servers. The remote Claude Code reads the workspace's `~/.claude.json` and `.mcp.json`, so add the server in the workspace as on the [Claude Code](claude-code.md#add-the-hatch-mcp-server) page. The workspace needs a route to the gateway and a key. See [The hatch MCP server from inside a workspace](index.md#the-hatch-mcp-server-from-inside-a-workspace).

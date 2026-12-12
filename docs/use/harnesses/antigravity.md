@@ -26,7 +26,7 @@ Pick one:
 - **A Gemini API key.** Set `"modelProvider": "gemini"` in `~/.gemini/antigravity-cli/settings.json`, and set `GEMINI_API_KEY`. The variable alone does nothing.
 - **A Google sign-in.** Run `agy`. Over SSH, it prints a URL. Open it in a browser on your machine, sign in, and paste the code back into `agy`.
 
-To keep a key in a file, see [Provider credentials](index.md#provider-credentials).
+To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

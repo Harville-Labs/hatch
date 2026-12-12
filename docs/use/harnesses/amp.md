@@ -21,7 +21,7 @@ The installer puts `amp` in `~/.amp/bin` and links it from `~/.local/bin`.
 
 ## Authenticate
 
-Make an access token in your Amp settings. It starts with `sgamp_`. Set it as `AMP_API_KEY`. The session from `amp login` expires within an hour, so don't rely on it for unattended work. To keep the token in a file, see [Provider credentials](index.md#provider-credentials).
+Make an access token in your Amp settings. It starts with `sgamp_`. Set it as `AMP_API_KEY`. The session from `amp login` expires within an hour, so don't rely on it for unattended work. To set the token for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

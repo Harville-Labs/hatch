@@ -32,7 +32,7 @@ Pick one:
 - **A device code.** Run `kiro-cli login --use-device-flow` and enter the code it prints in a browser.
 - **An API key.** On a Pro, Pro+, Pro Max, or Power plan, make a key at app.kiro.dev and set it as `KIRO_API_KEY`. A saved login takes precedence, so run `kiro-cli logout` first.
 
-To keep a key in a file, see [Provider credentials](index.md#provider-credentials).
+To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

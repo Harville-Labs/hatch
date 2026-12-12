@@ -21,7 +21,7 @@ ssh dev 'pi --version'
 
 ## Authenticate
 
-Set the provider's key variable, such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, or run `/login` inside Pi. Over SSH, `/login` asks you to paste back the redirect URL or code from your browser. Pi keeps logins in `~/.pi/agent/auth.json`. To keep a key in a file, see [Provider credentials](index.md#provider-credentials).
+Set the provider's key variable, such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, or run `/login` inside Pi. Over SSH, `/login` asks you to paste back the redirect URL or code from your browser. Pi keeps logins in `~/.pi/agent/auth.json`. To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 

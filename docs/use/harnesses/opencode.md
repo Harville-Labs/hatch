@@ -21,7 +21,7 @@ The installer puts `opencode` in `~/.opencode/bin`, which is on `PATH` in every 
 
 ## Authenticate
 
-Run `opencode auth login` and pick a provider, or `opencode auth login anthropic --method key` to paste a key. OpenCode also reads each provider's own variable, such as `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY`. To keep a key in a file, see [Provider credentials](index.md#provider-credentials).
+Run `opencode auth login` and pick a provider, or `opencode auth login anthropic --method key` to paste a key. OpenCode also reads each provider's own variable, such as `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY`. To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 
 ## Add the hatch MCP server
 
@@ -55,7 +55,7 @@ opencode run --auto "fix the failing test" >~/task.log
 opencode run --continue "now update the changelog"
 ```
 
-To drive OpenCode from another machine, run `opencode serve` in `tmux` and reach it through an SSH port forward, such as `ssh -L 4096:localhost:4096 dev`. The workspace accepts connections only from the gateway. `opencode pair --remote` goes through a public relay instead; check that your organization allows it.
+To drive OpenCode from another machine, run `opencode serve` in `tmux` and reach it through an SSH port forward, such as `ssh -L 4096:localhost:4096 dev`. The workspace accepts connections only from the gateway. `opencode pair --remote` goes through a public relay instead. Check that your organization allows it.
 
 ## Limits
 
