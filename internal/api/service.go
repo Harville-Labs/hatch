@@ -55,6 +55,8 @@ type Service struct {
 	Fleet          Fleet
 	Builds         Builds
 	Screens        Screens
+	LoginPods      LoginPods
+	LoginAgent     LoginAgent
 	Now            func() time.Time
 	RestartTimeout time.Duration
 	Metrics        *Metrics

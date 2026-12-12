@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"reflect"
 	"testing"
 	"time"
 
@@ -124,8 +125,8 @@ func TestLimit(t *testing.T) {
 		{"running with its own timeout", idle.Workspace{Running: true, PodIP: ip, Timeout: "2h"}, 2 * time.Hour, false},
 		{"opted out with never", idle.Workspace{Running: true, PodIP: ip, Timeout: "never"}, 0, false},
 		{"opted out with 0", idle.Workspace{Running: true, PodIP: ip, Timeout: "0"}, 0, false},
-		{"running Remote Control", idle.Workspace{Running: true, PodIP: ip, RemoteControl: true}, 0, false},
-		{"running Remote Control with its own timeout", idle.Workspace{Running: true, PodIP: ip, Timeout: "2h", RemoteControl: true}, 0, false},
+		{"running Remote Control", idle.Workspace{Running: true, PodIP: ip, RemoteControl: []string{"claude"}}, 0, false},
+		{"running Remote Control with its own timeout", idle.Workspace{Running: true, PodIP: ip, Timeout: "2h", RemoteControl: []string{"claude"}}, 0, false},
 		{"suspended", idle.Workspace{PodIP: ip}, 0, false},
 		{"running without a pod", idle.Workspace{Running: true}, 0, false},
 		{"suspended with a bad timeout", idle.Workspace{Timeout: "soon"}, 0, false},
@@ -138,5 +139,43 @@ func TestLimit(t *testing.T) {
 				t.Fatalf("Limit = %v, %v; want %v, error %v", got, err, tt.want, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestRemoteControlStatusKeepsOnlyTheWorkspacesHarnessesInKnownStates(t *testing.T) {
+	tests := []struct {
+		name      string
+		harnesses []string
+		report    map[string]string
+		want      map[string]string
+	}{
+		{"every known state", []string{"claude", "codex"}, map[string]string{"claude": "connected", "codex": "waiting-login"},
+			map[string]string{"claude": "connected", "codex": "waiting-login"}},
+		{"a harness the workspace doesn't run", []string{"claude"}, map[string]string{"claude": "starting", "codex": "connected"},
+			map[string]string{"claude": "starting"}},
+		{"a state outside the table", []string{"claude"}, map[string]string{"claude": "connected=yes,codex=connected"}, map[string]string{}},
+		{"no report", []string{"claude"}, nil, map[string]string{}},
+		{"no harnesses", nil, map[string]string{"claude": "connected"}, map[string]string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := idle.RemoteControlStatus(tt.harnesses, tt.report); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("RemoteControlStatus = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRemoteControlStatusAnnotationRoundTrips(t *testing.T) {
+	status := map[string]string{"codex": "starting", "claude": "connected"}
+	value := idle.FormatRemoteControlStatus(status)
+	if value != "claude=connected,codex=starting" {
+		t.Fatalf("FormatRemoteControlStatus = %q", value)
+	}
+	if got := idle.ParseRemoteControlStatus([]string{"claude", "codex"}, value); !reflect.DeepEqual(got, status) {
+		t.Fatalf("ParseRemoteControlStatus = %v, want %v", got, status)
+	}
+	if got := idle.ParseRemoteControlStatus([]string{"claude"}, "claude=root,codex=connected,junk"); len(got) != 0 {
+		t.Fatalf("ParseRemoteControlStatus kept %v from a hostile value", got)
 	}
 }

@@ -337,10 +337,14 @@ spec:
         object.metadata.name == 'hatch-login-' + object.metadata.labels['hatch.harville.dev/owner'] &&
         has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(r, r.kind == 'User' &&
         r.apiVersion.startsWith('hatch.harville.dev/') && r.name == object.metadata.labels['hatch.harville.dev/owner']) &&
-        !has(object.spec.volumeName) && !has(object.spec.dataSource) && !has(object.spec.dataSourceRef)
+        (request.operation == 'CREATE' ?
+        !has(object.spec.volumeName) && !has(object.spec.dataSource) && !has(object.spec.dataSourceRef) :
+        object.spec == oldObject.spec && object.metadata.labels == oldObject.metadata.labels &&
+        object.metadata.ownerReferences == oldObject.metadata.ownerReferences)
       message: >-
         The hatch API may create only a user's login volume: PersistentVolumeClaim hatch-login-<user>, labeled
-        hatch.harville.dev/owner=<user> and owned by User <user>, bound to no named volume and copied from none.
+        hatch.harville.dev/owner=<user> and owned by User <user>, bound to no named volume and copied from none. It may
+        change only that claim's annotations, where it records each login's outcome.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

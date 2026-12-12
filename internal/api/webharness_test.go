@@ -45,10 +45,30 @@ func (c *fakeClock) Advance(d time.Duration) {
 // webHarness serves the API with the web app on, signing in through a test
 // issuer that maps ada-sub to ada and bob-sub to bob. carol has no spec.oidc.
 type webHarness struct {
-	url    string
-	issuer *oidctest.Issuer
-	clock  *fakeClock
-	kube   *kubefake.Clientset
+	url     string
+	issuer  *oidctest.Issuer
+	clock   *fakeClock
+	kube    *kubefake.Clientset
+	service *api.Service
+	logs    *lockedBuffer
+}
+
+// lockedBuffer collects the server's log at debug level.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 func newWebHarness(t *testing.T, secret string) *webHarness {
@@ -82,19 +102,20 @@ func newWebHarness(t *testing.T, secret string) *webHarness {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
 	t.Cleanup(srv.Close)
 	provider := &api.OIDCVerifier{Client: idp.Client(), Issuer: idp.URL, Audience: audience, Now: clock.Now}
+	logs := &lockedBuffer{}
 	server := &api.HTTPServer{
 		Resource: srv.URL + "/mcp",
 		Issuer:   idp.URL,
 		Verifier: provider,
 		Service:  service,
 		Version:  "test",
-		Log:      slog.New(slog.DiscardHandler),
+		Log:      slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Web:      &api.Web{Dir: dir, ClientID: audience, ClientSecret: []byte(secret), Provider: provider, Client: idp.Client()},
 	}
 	if handler, err = server.Handler(); err != nil {
 		t.Fatal(err)
 	}
-	return &webHarness{url: srv.URL, issuer: issuer, clock: clock, kube: kube}
+	return &webHarness{url: srv.URL, issuer: issuer, clock: clock, kube: kube, service: service, logs: logs}
 }
 
 // browser keeps cookies and stops at every redirect, so each step of the

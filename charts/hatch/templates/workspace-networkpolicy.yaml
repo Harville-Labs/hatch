@@ -24,6 +24,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8223
+        - protocol: TCP
+          port: 8224
     {{- if .Values.idler.enabled }}
     - from:
         - podSelector:

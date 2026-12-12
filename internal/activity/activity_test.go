@@ -103,3 +103,21 @@ func TestTrackerAnswersOnlyGET(t *testing.T) {
 		t.Fatalf("POST status %d, want 405", rec.Code)
 	}
 }
+
+func TestTrackerReportsEachRemoteControlHarnesssState(t *testing.T) {
+	dir := fstest.MapFS{
+		"remote-control-claude.state": {Data: []byte("connected\n")},
+		"remote-control-other.state":  {Data: []byte("starting\n")},
+	}
+	tracker := activity.New(fstest.MapFS{}, nil, time.Now)
+	tracker.RemoteControl = activity.RemoteControlStates(dir, []string{"claude", "codex"})
+	rec := httptest.NewRecorder()
+	tracker.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	var r idle.Report
+	if err := json.NewDecoder(rec.Body).Decode(&r); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"claude": "connected"}; !reflect.DeepEqual(r.RemoteControl, want) {
+		t.Fatalf("remoteControl = %v, want %v", r.RemoteControl, want)
+	}
+}

@@ -14,6 +14,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/login"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -71,6 +72,28 @@ func (s *webServer) routes(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/env/{name}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 		names, err := s.service.UnsetEnv(r.Context(), user, r.PathValue("name"))
 		s.respond(w, http.StatusOK, names, err)
+	}))
+	mux.Handle("GET /api/logins", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		logins, err := s.service.Logins(r.Context(), user)
+		s.respond(w, http.StatusOK, logins, err)
+	}))
+	mux.Handle("POST /api/logins/{harness}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		view, err := s.service.StartLogin(r.Context(), user, r.PathValue("harness"))
+		s.respond(w, http.StatusCreated, view, err)
+	}))
+	mux.Handle("POST /api/logins/{harness}/code", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		var in LoginCodeInput
+		r.Body = http.MaxBytesReader(w, r.Body, login.MaxCode)
+		if err := decode(r, &in); err != nil {
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf(`the body must be {"code": "<the code the sign-in page showed>"}, at most %d KiB`, login.MaxCode>>10))
+			return
+		}
+		view, err := s.service.SendLoginCode(r.Context(), user, r.PathValue("harness"), in)
+		s.respond(w, http.StatusOK, view, err)
+	}))
+	mux.Handle("DELETE /api/logins/{harness}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		view, err := s.service.Logout(r.Context(), user, r.PathValue("harness"))
+		s.respond(w, http.StatusOK, view, err)
 	}))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, fmt.Sprintf("no route %s %s", r.Method, r.URL.Path))
@@ -157,15 +180,20 @@ func decode(r *http.Request, v any) error {
 }
 
 // respond writes v, or the error a Service method returned: 404 for a
-// workspace or key the caller doesn't have, 500 for a failure to reach Kubernetes,
-// and 400 with the message as the MCP tools show it for the rest.
+// workspace, key or login the caller doesn't have, 502 for a login pod that
+// failed, 500 for a failure to reach Kubernetes, and 400 with the message as
+// the MCP tools show it for the rest.
 func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error) {
 	var kube apierrors.APIStatus
 	switch {
 	case err == nil:
 		writeJSON(w, status, v)
-	case errors.Is(err, workspace.ErrNotFound), errors.Is(err, workspace.ErrKeyNotFound):
+	case errors.Is(err, workspace.ErrNotFound), errors.Is(err, workspace.ErrKeyNotFound),
+		errors.Is(err, control.ErrLoginsOff), errors.Is(err, control.ErrUnknownLogin):
 		writeJSONError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, ErrLoginPod), errors.Is(err, login.ErrStatus), errors.Is(err, ErrLogout):
+		s.log.Warn("a login pod failed", "err", err)
+		writeJSONError(w, http.StatusBadGateway, err.Error())
 	case errors.As(err, &kube) && !apierrors.IsAlreadyExists(err), errors.Is(err, context.DeadlineExceeded):
 		s.log.Error("a web request failed", "err", err)
 		writeJSONError(w, http.StatusInternalServerError, "the hatch API couldn't reach Kubernetes; try again later")

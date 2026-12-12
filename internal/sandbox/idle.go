@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 
@@ -14,6 +15,7 @@ import (
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned"
 	sandboxclient "sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/typed/api/v1beta1"
 
+	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
@@ -46,11 +48,12 @@ func (f *IdleFleet) Workspaces(ctx context.Context) ([]idle.Workspace, error) {
 	workspaces := make([]idle.Workspace, 0, len(sandboxes.Items))
 	for _, sb := range sandboxes.Items {
 		workspaces = append(workspaces, idle.Workspace{
-			Name:          sb.Name,
-			Running:       sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended,
-			PodIP:         podIPs[sb.UID],
-			Timeout:       sb.Annotations[idle.TimeoutAnnotation],
-			RemoteControl: sb.Annotations[workspace.RemoteControlAnnotation] != "",
+			Name:                sb.Name,
+			Running:             sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended,
+			PodIP:               podIPs[sb.UID],
+			Timeout:             sb.Annotations[idle.TimeoutAnnotation],
+			RemoteControl:       control.RemoteControlOf(&sb),
+			RemoteControlStatus: sb.Annotations[idle.RemoteControlStatusAnnotation],
 		})
 	}
 	return workspaces, nil
@@ -59,6 +62,21 @@ func (f *IdleFleet) Workspaces(ctx context.Context) ([]idle.Workspace, error) {
 func (f *IdleFleet) Suspend(ctx context.Context, name string) error {
 	_, err := setMode(ctx, f.sandboxes, name, agentsv1beta1.SandboxOperatingModeSuspended)
 	return err
+}
+
+func (f *IdleFleet) SetRemoteControlStatus(ctx context.Context, name, status string) error {
+	var value any
+	if status != "" {
+		value = status
+	}
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{"annotations": map[string]any{idle.RemoteControlStatusAnnotation: value}}})
+	if err != nil {
+		return err
+	}
+	if _, err := f.sandboxes.Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{}); err != nil {
+		return fmt.Errorf("set the Remote Control status of sandbox %s: %w", name, err)
+	}
+	return nil
 }
 
 func runningPodIPs(pods []corev1.Pod) map[types.UID]netip.Addr {

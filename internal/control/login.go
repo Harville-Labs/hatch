@@ -17,17 +17,25 @@ import (
 // A Login is an agent CLI's login file that every workspace of a User shares:
 // the file at Home under the home directory is bound to Key on the User's
 // login volume. A CLI that refreshes its login by rewriting that file then
-// refreshes it for all of them.
+// refreshes it for all of them. Command logs the harness in from a login pod,
+// after Install installs it there.
 type Login struct {
-	Home string
-	Key  string
+	Harness Harness
+	Home    string
+	Key     string
+	Command []string
+	Install string
 }
 
 // SharedLogins are the login files a User's workspaces share. Codex isn't one:
 // its docs forbid sharing auth.json between machines that run at once.
-var SharedLogins = []Login{
-	{Home: ".claude/.credentials.json", Key: "claude/.credentials.json"},
-}
+var SharedLogins = []Login{{
+	Harness: Claude,
+	Home:    ".claude/.credentials.json",
+	Key:     "claude/.credentials.json",
+	Command: []string{"claude", "auth", "login"},
+	Install: "curl -fsSL https://claude.ai/install.sh | bash",
+}}
 
 const (
 	LoginVolume      = "login"
@@ -123,12 +131,17 @@ func (c Config) withLogins(sb *agentsv1beta1.Sandbox) {
 	if !c.Logins.Enabled || home < 0 || owner == "" {
 		return
 	}
-	homeDir := ct.VolumeMounts[home].MountPath
+	bindLogins(pod, ct, ct.VolumeMounts[home].MountPath, workspace.Name(owner), SharedLogins)
+}
+
+// bindLogins binds each of logins into ct from owner's login volume, after an
+// init container that creates the files as ct's user.
+func bindLogins(pod *corev1.PodSpec, ct *corev1.Container, homeDir string, owner workspace.Name, logins []Login) {
 	pod.Volumes = append(pod.Volumes, corev1.Volume{Name: LoginVolume, VolumeSource: corev1.VolumeSource{
-		PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: LoginClaim(workspace.Name(owner))},
+		PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: LoginClaim(owner)},
 	}})
 	args := []string{"sh", "-c", loginScript, LoginContainer, loginMount, homeDir}
-	for _, l := range SharedLogins {
+	for _, l := range logins {
 		args = append(args, l.Home, l.Key)
 		ct.VolumeMounts = append(ct.VolumeMounts, corev1.VolumeMount{Name: LoginVolume, MountPath: path.Join(homeDir, l.Home), SubPath: l.Key})
 	}

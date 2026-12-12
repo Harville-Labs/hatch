@@ -77,7 +77,7 @@ func TestIdleFleetWorkspaces(t *testing.T) {
 			idleSandbox("pending", agentsv1beta1.SandboxOperatingModeRunning, true, nil),
 			idleSandbox("gone", agentsv1beta1.SandboxOperatingModeRunning, true, nil, "10.0.0.9"),
 			idleSandbox("plain", agentsv1beta1.SandboxOperatingModeRunning, false, nil),
-			idleSandbox("remote", agentsv1beta1.SandboxOperatingModeRunning, true, map[string]string{workspace.RemoteControlAnnotation: "claude,codex"}),
+			idleSandbox("remote", agentsv1beta1.SandboxOperatingModeRunning, true, map[string]string{workspace.RemoteControlAnnotation: "claude,codex", idle.RemoteControlStatusAnnotation: "claude=connected"}),
 		},
 		pod("dev", "uid-dev", corev1.PodRunning, "10.0.0.7"),
 		pod("unset", "uid-unset", corev1.PodRunning, "fd00::8"),
@@ -97,7 +97,7 @@ func TestIdleFleetWorkspaces(t *testing.T) {
 		"asleep":  {Name: "asleep"},
 		"pending": {Name: "pending", Running: true},
 		"gone":    {Name: "gone", Running: true},
-		"remote":  {Name: "remote", Running: true, PodIP: netip.MustParseAddr("10.0.0.12"), RemoteControl: true},
+		"remote":  {Name: "remote", Running: true, PodIP: netip.MustParseAddr("10.0.0.12"), RemoteControl: []string{"claude", "codex"}, RemoteControlStatus: "claude=connected"},
 	}
 	gotByName := map[string]idle.Workspace{}
 	for _, w := range got {
@@ -119,5 +119,32 @@ func TestIdleFleetSuspendSetsOperatingMode(t *testing.T) {
 	}
 	if sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended {
 		t.Fatalf("operatingMode = %q, want Suspended", sb.Spec.OperatingMode)
+	}
+}
+
+func TestIdleFleetSetsAndRemovesTheRemoteControlStatus(t *testing.T) {
+	fleet, cs := newIdleFleet(t, []*agentsv1beta1.Sandbox{idleSandbox("dev", agentsv1beta1.SandboxOperatingModeRunning, true, map[string]string{idle.TimeoutAnnotation: "1h"})})
+	status := func() (string, bool) {
+		sb, err := cs.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), "dev", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sb.Annotations[idle.TimeoutAnnotation] != "1h" {
+			t.Fatalf("the patch changed another annotation: %v", sb.Annotations)
+		}
+		v, ok := sb.Annotations[idle.RemoteControlStatusAnnotation]
+		return v, ok
+	}
+	if err := fleet.SetRemoteControlStatus(context.Background(), "dev", "claude=connected"); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := status(); v != "claude=connected" {
+		t.Fatalf("status = %q, want claude=connected", v)
+	}
+	if err := fleet.SetRemoteControlStatus(context.Background(), "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := status(); ok {
+		t.Fatalf("status = %q, want it removed", v)
 	}
 }

@@ -46,7 +46,7 @@ func (s *Service) startBuild(ctx context.Context, caller workspace.Name, b contr
 	if err != nil {
 		return nil, err
 	}
-	if i := slices.IndexFunc(jobs, func(j batchv1.Job) bool { return !control.BuildFinished(&j) }); i >= 0 {
+	if i := slices.IndexFunc(jobs, func(j batchv1.Job) bool { return !control.JobFinished(&j) }); i >= 0 {
 		return nil, fmt.Errorf("build %s: %w", jobs[i].Name, ErrBuildRunning)
 	}
 	return s.Builds.Create(ctx, s.Config.BuildJob(caller, b))
@@ -70,7 +70,7 @@ func (s *Service) BuildStatus(ctx context.Context, caller workspace.Name, in con
 func (s *Service) awaitBuild(ctx context.Context, job *batchv1.Job) (control.BuildView, error) {
 	wait, cancel := context.WithTimeout(ctx, s.Config.Builds.Wait.Duration)
 	defer cancel()
-	if err := s.Builds.Await(wait, job.Name, control.BuildFinished); err != nil && (wait.Err() == nil || ctx.Err() != nil) {
+	if err := s.Builds.Await(wait, job.Name, control.JobFinished); err != nil && (wait.Err() == nil || ctx.Err() != nil) {
 		return control.BuildView{}, err
 	}
 	latest, err := s.Builds.Get(ctx, job.Name)

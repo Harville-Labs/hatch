@@ -20,13 +20,13 @@ func serve(t *testing.T, h http.HandlerFunc) netip.AddrPort {
 	return netip.MustParseAddrPort(srv.Listener.Addr().String())
 }
 
-func TestHTTPProbeReadsIdleSeconds(t *testing.T) {
+func TestHTTPProbeReadsTheReport(t *testing.T) {
 	addr := serve(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"idleSeconds":95}`))
+		_, _ = w.Write([]byte(`{"idleSeconds":95,"remoteControl":{"claude":"connected"}}`))
 	})
 	got, err := idler.HTTPProbe(time.Second)(context.Background(), addr)
-	if err != nil || got != 95*time.Second {
-		t.Fatalf("probe = %v, %v; want 95s", got, err)
+	if err != nil || got.IdleSeconds != 95 || got.RemoteControl["claude"] != "connected" {
+		t.Fatalf("probe = %+v, %v; want 95s and claude connected", got, err)
 	}
 }
 

@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -47,6 +49,9 @@ func main() {
 	}()
 
 	tracker := activity.New(os.DirFS("/proc"), []int{1, os.Getpid(), cmd.Process.Pid}, time.Now)
+	if harnesses := strings.Fields(os.Getenv("HATCH_REMOTE_CONTROL")); len(harnesses) > 0 {
+		tracker.RemoteControl = activity.RemoteControlStates(os.DirFS(filepath.Join(os.Getenv("HOME"), ".local/state/hatch")), harnesses)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go tracker.Run(ctx, *interval, log)
 	server := &http.Server{Addr: *listen, Handler: tracker, ReadHeaderTimeout: 5 * time.Second}

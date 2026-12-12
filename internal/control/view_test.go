@@ -1,6 +1,7 @@
 package control_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/idle"
 )
 
 func TestState(t *testing.T) {
@@ -78,5 +80,17 @@ func TestSizeGuideListsEverySizesRequestsAndLimits(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("SizeGuide() = %q, lacks %q", got, want)
 		}
+	}
+}
+
+func TestViewShowsTheRemoteControlStatusOfTheWorkspacesOwnHarnesses(t *testing.T) {
+	c := newConfig(t)
+	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"claude"}})
+	if got := c.View(sb).RemoteControlStatus; got != nil {
+		t.Fatalf("RemoteControlStatus = %v before the idler recorded any", got)
+	}
+	sb.Annotations[idle.RemoteControlStatusAnnotation] = "claude=connected,codex=connected,bogus"
+	if got := c.View(sb).RemoteControlStatus; !reflect.DeepEqual(got, map[string]string{"claude": "connected"}) {
+		t.Fatalf("RemoteControlStatus = %v, want only claude's", got)
 	}
 }

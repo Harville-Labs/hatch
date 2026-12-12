@@ -9,6 +9,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
+	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -57,6 +58,7 @@ func harnessNames(hs []Harness) []string {
 
 func withRemoteControl(sb *agentsv1beta1.Sandbox, hs []Harness) {
 	delete(sb.Annotations, workspace.RemoteControlAnnotation)
+	delete(sb.Annotations, idle.RemoteControlStatusAnnotation)
 	if len(hs) > 0 {
 		if sb.Annotations == nil {
 			sb.Annotations = map[string]string{}

@@ -165,7 +165,7 @@ func OwnsBuild(job *batchv1.Job, owner workspace.Name) bool {
 	return job != nil && job.Labels[workspace.BuildLabel] == "true" && job.Labels[workspace.OwnerLabel] == string(owner)
 }
 
-func BuildFinished(job *batchv1.Job) bool {
+func JobFinished(job *batchv1.Job) bool {
 	return condition(job, batchv1.JobComplete) != nil || condition(job, batchv1.JobFailed) != nil
 }
 

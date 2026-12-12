@@ -94,6 +94,11 @@ TARGET
   expect_reachable "$workspace" "the gateway Service by its in-cluster name" "hatch-gateway.$namespace.svc.cluster.local" 22
   expect_unreachable "$workspace-2" "another workspace's sshd" "$workspace_ip" 2222
   expect_unreachable control "a workspace's sshd" "$workspace_ip" 2222
+  in_pod "$workspace" 'nohup python3 -m http.server 8224 >/dev/null 2>&1 &'
+  for _ in $(seq 10); do connects "$workspace" 127.0.0.1 8224 && break; sleep 1; done
+  expect_unreachable "$workspace-2" "a login pod's port 8224 in another workspace" "$workspace_ip" 8224
+  expect_unreachable control "a login pod's port 8224 in a workspace" "$workspace_ip" 8224
+  in_pod "$workspace" 'pkill -f "http.server 8224"' || true
   expect_ok "a workspace resolves names and reaches the internet" in_pod "$workspace" \
     'getent hosts github.com >/dev/null && curl -sS -o /dev/null --max-time 15 https://github.com'
 

@@ -26,6 +26,7 @@ type fleet struct {
 
 	mu        sync.Mutex
 	suspended []string
+	statuses  map[string]string
 }
 
 func (f *fleet) Workspaces(context.Context) ([]idle.Workspace, error) {
@@ -39,19 +40,30 @@ func (f *fleet) Suspend(_ context.Context, name string) error {
 	return nil
 }
 
+func (f *fleet) SetRemoteControlStatus(_ context.Context, name, status string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.statuses == nil {
+		f.statuses = map[string]string{}
+	}
+	f.statuses[name] = status
+	return nil
+}
+
 type report struct {
-	idle time.Duration
-	err  error
+	idle          time.Duration
+	remoteControl map[string]string
+	err           error
 }
 
 func probeOf(reports map[netip.Addr]report, probed *sync.Map) idler.Probe {
-	return func(_ context.Context, addr netip.AddrPort) (time.Duration, error) {
+	return func(_ context.Context, addr netip.AddrPort) (idle.Report, error) {
 		probed.Store(addr, true)
 		r, ok := reports[addr.Addr()]
 		if !ok {
-			return 0, errors.New("connection refused")
+			return idle.Report{}, errors.New("connection refused")
 		}
-		return r.idle, r.err
+		return idle.Report{IdleSeconds: int64(r.idle / time.Second), RemoteControl: r.remoteControl}, r.err
 	}
 }
 
@@ -150,6 +162,84 @@ func TestRound(t *testing.T) {
 			}
 			if !reflect.DeepEqual(gotProbed, tt.wantProbed) {
 				t.Errorf("probed %v, want %v", gotProbed, tt.wantProbed)
+			}
+		})
+	}
+}
+
+func remote(name string, last byte, status string, harnesses ...string) idle.Workspace {
+	w := running(name, last, "")
+	w.RemoteControl, w.RemoteControlStatus = harnesses, status
+	return w
+}
+
+func TestRoundRecordsRemoteControlStatus(t *testing.T) {
+	tests := []struct {
+		name          string
+		workspace     idle.Workspace
+		report        *report
+		wantStatuses  map[string]string
+		wantSuspended []string
+	}{
+		{
+			"an idle Remote Control workspace is probed, recorded and never suspended",
+			remote("dev", 1, "", "claude", "codex"),
+			&report{idle: 99 * time.Hour, remoteControl: map[string]string{"claude": "connected", "codex": "waiting-login"}},
+			map[string]string{"dev": "claude=connected,codex=waiting-login"}, nil,
+		},
+		{
+			"an unchanged status isn't patched",
+			remote("dev", 1, "claude=connected", "claude"),
+			&report{remoteControl: map[string]string{"claude": "connected"}},
+			nil, nil,
+		},
+		{
+			"a hostile report keeps only the workspace's harnesses in known states",
+			remote("dev", 1, "", "claude"),
+			&report{remoteControl: map[string]string{"claude": "pwned", "codex": "connected", "other": "connected"}},
+			nil, nil,
+		},
+		{
+			"a report without the harness clears its old status",
+			remote("dev", 1, "claude=connected", "claude"),
+			&report{},
+			map[string]string{"dev": ""}, nil,
+		},
+		{
+			"a workspace that doesn't answer keeps its status",
+			remote("dev", 1, "claude=starting", "claude"),
+			nil,
+			nil, nil,
+		},
+		{
+			"a suspended workspace loses its status",
+			idle.Workspace{Name: "dev", RemoteControl: []string{"claude"}, RemoteControlStatus: "claude=connected"},
+			nil,
+			map[string]string{"dev": ""}, nil,
+		},
+		{
+			"a workspace that stopped running Remote Control loses its status",
+			idle.Workspace{Name: "dev", Running: true, PodIP: ip(1), Timeout: "never", RemoteControlStatus: "claude=connected"},
+			nil,
+			map[string]string{"dev": ""}, nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fleet{workspaces: []idle.Workspace{tt.workspace}}
+			reports := map[netip.Addr]report{}
+			if tt.report != nil {
+				reports[ip(1)] = *tt.report
+			}
+			i := &idler.Idler{Fleet: f, Probe: probeOf(reports, &sync.Map{}), Timeout: limit, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: idler.NewMetrics(prometheus.NewRegistry())}
+			if err := i.Round(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(f.statuses, tt.wantStatuses) {
+				t.Errorf("statuses %v, want %v", f.statuses, tt.wantStatuses)
+			}
+			if !reflect.DeepEqual(f.suspended, tt.wantSuspended) {
+				t.Errorf("suspended %v, want %v", f.suspended, tt.wantSuspended)
 			}
 		})
 	}

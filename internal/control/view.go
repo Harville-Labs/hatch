@@ -10,6 +10,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
+
+	"github.com/Harville-Labs/hatch/internal/idle"
 )
 
 const (
@@ -21,21 +23,22 @@ const (
 
 // Workspace is what the tools report about one workspace.
 type Workspace struct {
-	Name          string     `json:"name"`
-	State         string     `json:"state" jsonschema:"running, starting, suspended or expired"`
-	Image         string     `json:"image"`
-	Size          string     `json:"size,omitempty" jsonschema:"size name, or empty when the limits match no size"`
-	Requests      Amounts    `json:"requests" jsonschema:"CPU and memory the scheduler reserves for the workspace's containers"`
-	Limits        Amounts    `json:"limits" jsonschema:"most CPU and memory the workspace's containers may use; your quota counts these"`
-	Disk          string     `json:"disk" jsonschema:"total size of the workspace's volumes; your quota counts this"`
-	GPU           int64      `json:"gpu,omitempty" jsonschema:"GPUs the workspace has; your quota counts these"`
-	ExpiresAt     *time.Time `json:"expiresAt,omitempty"`
-	Docker        bool       `json:"docker" jsonschema:"runs a Docker daemon of its own"`
-	Desktop       bool       `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
-	Requested     bool       `json:"requested" jsonschema:"claimed from a warm pool and deleted when its ttl ends"`
-	RemoteControl []string   `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs; it is never suspended for idleness"`
-	SSH           string     `json:"ssh" jsonschema:"command that opens a shell in the workspace"`
-	SSHConfig     string     `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
+	Name                string            `json:"name"`
+	State               string            `json:"state" jsonschema:"running, starting, suspended or expired"`
+	Image               string            `json:"image"`
+	Size                string            `json:"size,omitempty" jsonschema:"size name, or empty when the limits match no size"`
+	Requests            Amounts           `json:"requests" jsonschema:"CPU and memory the scheduler reserves for the workspace's containers"`
+	Limits              Amounts           `json:"limits" jsonschema:"most CPU and memory the workspace's containers may use; your quota counts these"`
+	Disk                string            `json:"disk" jsonschema:"total size of the workspace's volumes; your quota counts this"`
+	GPU                 int64             `json:"gpu,omitempty" jsonschema:"GPUs the workspace has; your quota counts these"`
+	ExpiresAt           *time.Time        `json:"expiresAt,omitempty"`
+	Docker              bool              `json:"docker" jsonschema:"runs a Docker daemon of its own"`
+	Desktop             bool              `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
+	Requested           bool              `json:"requested" jsonschema:"claimed from a warm pool and deleted when its ttl ends"`
+	RemoteControl       []string          `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs; it is never suspended for idleness"`
+	RemoteControlStatus map[string]string `json:"remoteControlStatus,omitempty" jsonschema:"each Remote Control harness's state while the workspace runs: waiting-install, waiting-login, starting or connected"`
+	SSH                 string            `json:"ssh" jsonschema:"command that opens a shell in the workspace"`
+	SSHConfig           string            `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
 }
 
 type Amounts struct {
@@ -49,6 +52,7 @@ func amounts(c Compute) Amounts {
 
 func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 	r := c.ResourcesOf(sb.Spec.SandboxBlueprint)
+	remoteControl := RemoteControlOf(sb)
 	w := Workspace{
 		Name:          sb.Name,
 		State:         State(sb),
@@ -59,8 +63,11 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 		Requested:     Requested(sb),
 		Docker:        Docker.In(sb),
 		Desktop:       Desktop.In(sb),
-		RemoteControl: RemoteControlOf(sb),
+		RemoteControl: remoteControl,
 		SSH:           fmt.Sprintf("ssh -p %d %s@%s", c.Gateway.Port, sb.Name, c.Gateway.Host),
+	}
+	if status := idle.ParseRemoteControlStatus(remoteControl, sb.Annotations[idle.RemoteControlStatusAnnotation]); len(status) > 0 {
+		w.RemoteControlStatus = status
 	}
 	if t := sb.Spec.ShutdownTime; t != nil {
 		at := t.UTC()

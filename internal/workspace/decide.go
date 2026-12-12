@@ -14,6 +14,11 @@ const (
 	// BuildLabel marks an image build's Job and pod. A build pod also carries
 	// Label, so the workspace NetworkPolicy and admission checks cover it.
 	BuildLabel = "hatch.harville.dev/build"
+	// LoginLabel names the harness a login pod's Job logs in or out. A login
+	// pod also carries Label, so the workspace NetworkPolicy and admission
+	// checks cover it.
+	LoginLabel       = "hatch.harville.dev/login"
+	LoginActionLabel = "hatch.harville.dev/login-action"
 	// RemoteControlAnnotation lists, comma-separated, the harnesses whose
 	// Remote Control a workspace runs. A workspace with it is never suspended
 	// for idleness.
