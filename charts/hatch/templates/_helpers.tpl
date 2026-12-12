@@ -41,3 +41,9 @@ gateway:
   port: {{ .Values.api.sshPort | default .Values.gateway.service.port }}
 runtimeClassName: {{ include "hatch.runtimeClassName" . | quote }}
 {{- end }}
+
+{{- define "hatch.idlerSelector" -}}
+app.kubernetes.io/name: hatch
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: idler
+{{- end }}

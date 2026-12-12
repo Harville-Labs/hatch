@@ -53,12 +53,16 @@ The chart installs the gateway as Service `hatch-gateway` on port 22 (ClusterIP 
 | `isolation.deniedCIDRs.nodes` | every private IPv4 range | Node address ranges workspaces can't reach. The default also blocks the LAN the nodes sit on; narrow it if workspaces must reach something there. |
 | `isolation.dns.namespace` | `kube-system` | Namespace of the cluster DNS pods workspaces may query on port 53. |
 | `isolation.dns.podLabels` | `{k8s-app: kube-dns}` | Labels of the cluster DNS pods. |
+| `idler.enabled` | `true` | Run the idler, which suspends idle workspaces. |
+| `idler.timeout` | `30m` | Idle timeout for workspaces without a `hatch.harville.dev/idle-timeout` annotation. `0` or `never` disables it. |
+| `idler.interval` | `1m` | How often the idler checks every workspace. |
+| `idler.resources` | `{}` | Idler container resources. |
 
 ## Isolation
 
 hatch treats every workspace as hostile. A workspace pod is one labeled `hatch.harville.dev/workspace: "true"` in its Sandbox's `spec.podTemplate.metadata.labels`; [examples/workspace.yaml](examples/workspace.yaml) shows the full set of settings. The chart adds:
 
-- A NetworkPolicy, `hatch-workspaces`. Workspaces accept connections only from the gateway, on port 2222. They may query cluster DNS and reach the IPv4 internet, but not the pod, Service and node ranges above or the metadata address `169.254.169.254`. IPv6 egress is denied. Kubernetes enforces a NetworkPolicy only when the cluster's network plugin supports it.
+- A NetworkPolicy, `hatch-workspaces`. Workspaces accept connections only from the gateway, on port 2222, and from the idler, on port 8222. They may query cluster DNS and reach the IPv4 internet, but not the pod, Service and node ranges above or the metadata address `169.254.169.254`. IPv6 egress is denied. Kubernetes enforces a NetworkPolicy only when the cluster's network plugin supports it.
 - A ValidatingAdmissionPolicy, `hatch-workspace-pods.<namespace>`. In the release namespace it refuses a workspace pod that mounts a ServiceAccount token or doesn't set `runtimeClassName` to `isolation.runtimeClassName`, and any pod that uses `hostNetwork`, `hostPID`, `hostIPC` or a `hostPath` volume, or runs a privileged container outside that RuntimeClass.
 - A ValidatingAdmissionPolicy, `hatch-workspace-sandboxes.<namespace>`. It refuses a Sandbox labeled as a workspace whose pod template lacks the label, since that pod would escape both of the above.
 
@@ -119,6 +123,22 @@ A workspace whose key changes (the file was deleted, or the volume replaced) is 
 kubectl -n hatch annotate sandbox dev hatch.harville.dev/host-key-
 ```
 
+## Sleeping when idle
+
+A workspace suspends itself once nothing has run in it for its idle timeout, and the next `ssh` wakes it. The gateway can't tell when a workspace is idle, because an agent keeps working after SSH disconnects, so the workspace measures it:
+
+- The workspace image runs `hatch-activity` under tini, and it runs sshd. Every 10 seconds it lists the pod's processes. The workspace is busy while any process other than PID 1, `hatch-activity` and sshd's listener shows up in two samples in a row: a live SSH session, an agent, or a `nohup` job left behind. Zombies and processes shorter than one sample, such as the readiness probe's connection, don't count. A `tmux` server or other long-lived process keeps the workspace awake. In a Docker workspace, containers run in the daemon's sidecar, out of the reporter's sight: a `docker run` in the foreground counts, but a detached container doesn't, so keep a process in the workspace waiting on it (`docker wait`, `docker logs -f`) or set a longer timeout.
+- It serves `{"idleSeconds": N}` on port 8222.
+- The `hatch-idler` Deployment lists the workspaces every `idler.interval`, asks each running one for its report at the IP of the pod its Sandbox controls, and sets `spec.operatingMode: Suspended` on those idle past their timeout. Its Role grants only `list` and `patch` on Sandboxes and `list` on Pods. Workspaces get no credentials.
+
+Set a workspace's own timeout with an annotation on its Sandbox, a duration such as `2h`, or `0` or `never` to keep it awake:
+
+```sh
+kubectl -n hatch annotate sandbox dev hatch.harville.dev/idle-timeout=2h
+```
+
+A workspace can lie in its report, but only about itself: claiming to be busy keeps its owner's pod running, and claiming to be idle puts it to sleep. A workspace whose image doesn't serve the report never sleeps for idleness.
+
 ## Users
 
 An administrator creates one `User` per person, in the workspace namespace (`HATCH_NAMESPACE`). Its name must be a DNS label, because a workspace names its owner in a label. The CRD is [charts/hatch/crds/hatch.harville.dev_users.yaml](charts/hatch/crds/hatch.harville.dev_users.yaml).
@@ -174,9 +194,9 @@ Workspaces are built from one template the chart owns, [charts/hatch/files/works
 
 | Image | Contents |
 |---|---|
-| `images/gateway` | sshpiperd with the hatch plugin. Listens on 2222. |
+| `images/gateway` | sshpiperd with the hatch plugin. Listens on 2222. Also holds `/usr/local/bin/hatch-idler`, which the chart runs as the idler. |
 | `images/api` | The hatch API (`cmd/hatch-api`) on distroless. Listens on 2222. |
-| `images/workspace` | Debian with sshd, git, curl, bash and the `docker` CLI, running as `hatch` (UID 1000) with home `/home/hatch`. sshd reads `/etc/hatch/sshd/sshd_config`, which you mount read-only from the chart's `hatch-workspace-sshd` ConfigMap ([source](charts/hatch/files/sshd_config)), with the gateway's public key in `/etc/hatch/upstream/authorized_keys`. |
+| `images/workspace` | Built from the repository root (`docker build -f images/workspace/Dockerfile .`). Debian with sshd, git, curl, bash and the `docker` CLI, run by `hatch-activity` under tini and serving the activity report on 8222, running as `hatch` (UID 1000) with home `/home/hatch`. sshd reads `/etc/hatch/sshd/sshd_config`, which you mount read-only from the chart's `hatch-workspace-sshd` ConfigMap ([source](charts/hatch/files/sshd_config)), with the gateway's public key in `/etc/hatch/upstream/authorized_keys`. |
 
 ## Gateway configuration
 
@@ -210,7 +230,7 @@ The API needs `get`, `list`, `watch`, `create`, `update`, `patch` and `delete` o
 scripts/check.sh              # everything the check CI job runs
 scripts/generate.sh           # regenerate charts/hatch/crds after changing api/
 scripts/workspace-smoke.sh    # build the workspace image and test SSH against it (needs Docker)
-test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended, isolation, Docker, MCP tools (needs Docker, kind, kubectl, helm, go, jq)
+test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended, isolation, Docker, MCP tools, idle suspension (needs Docker, kind, kubectl, helm, go, jq)
 ```
 
 ## License
