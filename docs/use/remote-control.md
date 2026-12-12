@@ -10,7 +10,7 @@ hatch runs the remote-control command of each harness you name, in a `tmux` sess
 | Codex | `codex` | `codex remote-control --no-daemon` | `~/.codex/auth.json` | No | [Codex docs](https://learn.chatgpt.com/docs/remote-connections.md) |
 | T3 Code | `t3` | `t3 serve --no-lan` | `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin` | No: each workspace is its own T3 environment with its own key pair | [T3 Code remote access](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md), [CLI](https://github.com/pingdotgg/t3code/blob/main/docs/user/cli.md) |
 | OpenCode | `opencode` | `opencode serve --service` | None: it uses provider keys or `opencode providers` logins | No | [OpenCode docs](https://opencode.ai/docs/web/) |
-| Antigravity CLI | Not yet | | | | [Antigravity](harnesses/antigravity.md#remote-control) |
+| Antigravity CLI | Not supported yet: needs a systemd user service | | | | [Antigravity](harnesses/antigravity.md#remote-control) |
 | Grok Build | Not supported | | | | [Grok Build](harnesses/grok-build.md#remote-control) |
 | Pi | Not supported | | | | [Pi](harnesses/pi.md#remote-control) |
 
