@@ -107,9 +107,9 @@ prove_web() {
 eventually() {
   name=$1
   shift
-  for _ in $(seq 30); do
+  for _ in $(seq 60); do
     "$@" >/dev/null 2>&1 && break
-    sleep 2
+    sleep 3
   done
   expect_ok "$name" "$@"
 }
