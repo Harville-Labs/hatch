@@ -1,0 +1,12 @@
+apiVersion: hatch.harville.dev/v1alpha1
+kind: User
+metadata:
+  name: ada
+spec:
+  sshKeys:
+    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceWithYourOwnPublicKeyxxxxxxxxxxxxxx ada@laptop
+  quota:
+    workspaces: 3
+    cpu: "8"
+    memory: 16Gi
+    storage: 100Gi

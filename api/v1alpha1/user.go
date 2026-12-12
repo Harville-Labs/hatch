@@ -1,0 +1,56 @@
+package v1alpha1
+
+import (
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+// User is a person who may open workspaces. An administrator manages Users;
+// a workspace belongs to the User named in its hatch.harville.dev/owner label.
+// +kubebuilder:object:root=true
+// +kubebuilder:resource:scope=Namespaced
+// +kubebuilder:printcolumn:name="Workspaces",type=integer,JSONPath=`.spec.quota.workspaces`
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
+// +kubebuilder:validation:XValidation:rule="self.metadata.name.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')",message="User name must be a DNS-1123 label (at most 63 lowercase letters, digits or '-') so it fits the hatch.harville.dev/owner label"
+type User struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+
+	// +required
+	Spec UserSpec `json:"spec"`
+}
+
+type UserSpec struct {
+	// SSHKeys are the user's public keys, one authorized_keys line each,
+	// without options: `<type> <base64> [comment]`.
+	// +required
+	// +listType=set
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:items:Pattern=`^(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ecdsa-sha2-nistp(256|384|521)|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/]+={0,3}( [^\r\n]*)?$`
+	// +kubebuilder:validation:items:MaxLength=16384
+	SSHKeys []string `json:"sshKeys"`
+
+	// Quota limits what the user's workspaces may claim in total. The MCP
+	// server enforces it when it creates or changes a workspace.
+	// +required
+	Quota Quota `json:"quota"`
+}
+
+type Quota struct {
+	// Workspaces is how many workspaces the user may own.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	Workspaces int32 `json:"workspaces"`
+
+	// CPU is the total CPU limit across the user's workspaces.
+	// +required
+	CPU resource.Quantity `json:"cpu"`
+
+	// Memory is the total memory limit across the user's workspaces.
+	// +required
+	Memory resource.Quantity `json:"memory"`
+
+	// Storage is the total size of the user's workspace volumes.
+	// +required
+	Storage resource.Quantity `json:"storage"`
+}

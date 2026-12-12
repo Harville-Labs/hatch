@@ -8,6 +8,7 @@ import (
 	"github.com/tg123/sshpiper/libplugin"
 	"github.com/urfave/cli/v2"
 	"golang.org/x/crypto/ssh"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned"
@@ -23,7 +24,7 @@ func main() {
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:     "namespace",
-				Usage:    "namespace holding the workspace Sandboxes",
+				Usage:    "namespace holding the workspace Sandboxes and the Users that own them",
 				EnvVars:  []string{"HATCH_NAMESPACE"},
 				Required: true,
 			},
@@ -74,8 +75,12 @@ func createConfig(c *cli.Context) (*libplugin.SshPiperPluginConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create Sandbox client: %w", err)
 	}
+	users, err := dynamic.NewForConfig(restConfig)
+	if err != nil {
+		return nil, fmt.Errorf("create User client: %w", err)
+	}
 	g := &gateway.Gateway{
-		Sandboxes:   sandbox.New(clientset, c.String("namespace")),
+		Sandboxes:   sandbox.New(clientset, users, c.String("namespace")),
 		WakeTimeout: c.Duration("wake-timeout"),
 		UpstreamKey: upstreamKey,
 		HostKey:     hostKey,

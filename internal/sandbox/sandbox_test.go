@@ -2,29 +2,77 @@ package sandbox_test
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"net/netip"
+	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/fake"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/sandbox"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 const namespace = "hatch"
 
+var adaKey = func() ssh.PublicKey {
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	key, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		panic(err)
+	}
+	return key
+}()
+
+var ada = workspace.Owner{Name: "ada", Exists: true, Keys: []ssh.PublicKey{adaKey}}
+
+func newUser(name string, keys ...string) *unstructured.Unstructured {
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&hatchv1alpha1.User{
+		TypeMeta:   metav1.TypeMeta{APIVersion: hatchv1alpha1.GroupVersion.String(), Kind: "User"},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		Spec: hatchv1alpha1.UserSpec{
+			SSHKeys: keys,
+			Quota: hatchv1alpha1.Quota{
+				Workspaces: 2,
+				CPU:        resource.MustParse("4"),
+				Memory:     resource.MustParse("8Gi"),
+				Storage:    resource.MustParse("50Gi"),
+			},
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return &unstructured.Unstructured{Object: content}
+}
+
+func adaLine() string {
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(adaKey))) + " ada@laptop"
+}
+
 func newSandbox(mode agentsv1beta1.SandboxOperatingMode, ready *metav1.Condition, podIPs ...string) *agentsv1beta1.Sandbox {
 	sb := &agentsv1beta1.Sandbox{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "dev",
-			Namespace:   namespace,
-			Labels:      map[string]string{workspace.Label: "true"},
-			Annotations: map[string]string{workspace.AuthorizedKeysAnnotation: "ssh-ed25519 AAAA dev"},
+			Name:      "dev",
+			Namespace: namespace,
+			Labels:    map[string]string{workspace.Label: "true", workspace.OwnerLabel: "ada"},
 		},
 		Spec:   agentsv1beta1.SandboxSpec{OperatingMode: mode},
 		Status: agentsv1beta1.SandboxStatus{PodIPs: podIPs},
@@ -47,7 +95,12 @@ func newClient(objects ...*agentsv1beta1.Sandbox) (*sandbox.Client, *fake.Client
 			panic(err)
 		}
 	}
-	return sandbox.New(cs, namespace), cs
+	users := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList"},
+		newUser("ada", adaLine()),
+		newUser("eve", "not a key", `from="10.0.0.0/8" `+adaLine()),
+	)
+	return sandbox.New(cs, users, namespace), cs
 }
 
 func TestObserve(t *testing.T) {
@@ -59,22 +112,22 @@ func TestObserve(t *testing.T) {
 		{
 			"ready running workspace",
 			newSandbox(agentsv1beta1.SandboxOperatingModeRunning, readyCondition(metav1.ConditionTrue, "DependenciesReady"), "10.0.0.7", "fd00::7"),
-			workspace.Observation{Exists: true, Labeled: true, AuthorizedKeys: "ssh-ed25519 AAAA dev", Mode: workspace.Running, Ready: true, PodIP: netip.MustParseAddr("10.0.0.7")},
+			workspace.Observation{Exists: true, Labeled: true, Owner: ada, Mode: workspace.Running, Ready: true, PodIP: netip.MustParseAddr("10.0.0.7")},
 		},
 		{
 			"suspended workspace",
 			newSandbox(agentsv1beta1.SandboxOperatingModeSuspended, readyCondition(metav1.ConditionFalse, agentsv1beta1.SandboxReasonSuspended)),
-			workspace.Observation{Exists: true, Labeled: true, AuthorizedKeys: "ssh-ed25519 AAAA dev", Mode: workspace.Suspended},
+			workspace.Observation{Exists: true, Labeled: true, Owner: ada, Mode: workspace.Suspended},
 		},
 		{
 			"expired workspace",
 			newSandbox(agentsv1beta1.SandboxOperatingModeRunning, readyCondition(metav1.ConditionFalse, agentsv1beta1.SandboxReasonExpired)),
-			workspace.Observation{Exists: true, Labeled: true, AuthorizedKeys: "ssh-ed25519 AAAA dev", Mode: workspace.Running, Expired: true},
+			workspace.Observation{Exists: true, Labeled: true, Owner: ada, Mode: workspace.Running, Expired: true},
 		},
 		{
 			"unset operating mode means running",
 			newSandbox("", nil),
-			workspace.Observation{Exists: true, Labeled: true, AuthorizedKeys: "ssh-ed25519 AAAA dev", Mode: workspace.Running},
+			workspace.Observation{Exists: true, Labeled: true, Owner: ada, Mode: workspace.Running},
 		},
 	}
 	for _, tt := range tests {
@@ -84,8 +137,39 @@ func TestObserve(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != tt.want {
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("Observe = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestObserveOwner(t *testing.T) {
+	tests := []struct {
+		name  string
+		label string
+		want  workspace.Owner
+	}{
+		{"owner label names a User", "ada", ada},
+		{"missing owner label", "", workspace.Owner{}},
+		{"owner label that is not a DNS label", "Ada/../x", workspace.Owner{}},
+		{"owner label naming no User", "bob", workspace.Owner{Name: "bob"}},
+		{"User whose keys are all malformed or carry options", "eve", workspace.Owner{Name: "eve", Exists: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sb := newSandbox(agentsv1beta1.SandboxOperatingModeRunning, nil)
+			sb.Labels[workspace.OwnerLabel] = tt.label
+			if tt.label == "" {
+				delete(sb.Labels, workspace.OwnerLabel)
+			}
+			client, _ := newClient(sb)
+			got, err := client.Observe(context.Background(), "dev")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Owner, tt.want) {
+				t.Fatalf("Owner = %+v, want %+v", got.Owner, tt.want)
 			}
 		})
 	}

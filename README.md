@@ -59,7 +59,37 @@ The example workspace runs as UID 1000 with `fsGroup: 1000`, so the host key Sec
 
 ## How a login works
 
-`ssh dev@<gateway>` reaches sshpiper, which asks the hatch plugin where to send it. The plugin reads `Sandbox/dev` in its namespace and refuses the login unless the Sandbox is labeled `hatch.harville.dev/workspace=true` and the client's key is a line in its `hatch.harville.dev/authorized-keys` annotation. A suspended workspace is set back to `operatingMode: Running`, and the plugin watches it until it is ready. It then pipes the connection to the pod's sshd on port 2222 as user `hatch`, signing in with the gateway's upstream key and checking the workspace host key. Only public keys are accepted, at the gateway and at the workspace.
+`ssh dev@<gateway>` reaches sshpiper, which asks the hatch plugin where to send it. The plugin reads `Sandbox/dev` in its namespace and refuses the login unless the Sandbox is labeled `hatch.harville.dev/workspace=true`, its `hatch.harville.dev/owner` label names a `User`, and the client's key is one of that User's `sshKeys`. A suspended workspace wakes only after the client has signed with that key, so knowing a public key isn't enough to wake one. The first offer of the key gets a partial success back; once sshpiper has checked the client's signature, the client offers the same key again, and only then does the plugin set the Sandbox back to `operatingMode: Running` and watch it until it is ready. It then pipes the connection to the pod's sshd on port 2222 as user `hatch`, signing in with the gateway's upstream key and checking the workspace host key. Only public keys are accepted, at the gateway and at the workspace.
+
+A client that offers several keys moves on to its next key after the partial success, so it can reach a running workspace but can't wake a suspended one. Offer only the workspace key:
+
+```
+Host hatch
+  HostName <gateway>
+  IdentitiesOnly yes
+  IdentityFile ~/.ssh/id_ed25519
+```
+
+## Users
+
+An administrator creates one `User` per person, in the workspace namespace (`HATCH_NAMESPACE`). Its name must be a DNS label, because a workspace names its owner in a label. The CRD is [charts/hatch/crds/hatch.harville.dev_users.yaml](charts/hatch/crds/hatch.harville.dev_users.yaml).
+
+```yaml
+apiVersion: hatch.harville.dev/v1alpha1
+kind: User
+metadata:
+  name: ada
+spec:
+  sshKeys:
+    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... ada@laptop
+  quota:
+    workspaces: 3
+    cpu: "8"
+    memory: 16Gi
+    storage: 100Gi
+```
+
+Each `sshKeys` entry is one authorized_keys line without options. The quota caps the workspaces a User may own and their total CPU, memory and storage; the MCP server enforces it, and the gateway doesn't read it. A workspace belongs to a User through its `hatch.harville.dev/owner: ada` label. Only administrators should be able to write Users: an agent that could add a key would give itself lasting access.
 
 ## Images
 
@@ -72,17 +102,18 @@ The example workspace runs as UID 1000 with `fsGroup: 1000`, so the host key Sec
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `HATCH_NAMESPACE` | required | Namespace holding the workspace Sandboxes. |
+| `HATCH_NAMESPACE` | required | Namespace holding the workspace Sandboxes and Users. |
 | `HATCH_WAKE_TIMEOUT` | `90s` | How long a login waits for a workspace to become ready. Keep it below `SSHPIPERD_LOGIN_GRACE_TIME` (`120s` in the image). |
 | `HATCH_UPSTREAM_KEY` | `/etc/hatch/gateway/upstream_key` | Private key the gateway signs in to workspaces with. |
 | `HATCH_WORKSPACE_HOST_KEY` | `/etc/hatch/gateway/workspace_host_key.pub` | The workspaces' public host key. |
 
-The plugin uses its in-cluster service account, or `KUBECONFIG` outside a cluster. It needs `get`, `list`, `watch` and `patch` on `sandboxes.agents.x-k8s.io` in its namespace.
+The plugin uses its in-cluster service account, or `KUBECONFIG` outside a cluster. It needs `get`, `list`, `watch` and `patch` on `sandboxes.agents.x-k8s.io` and `get`, `list` and `watch` on `users.hatch.harville.dev` in its namespace. The chart installs the `User` CRD from `charts/hatch/crds/` and grants both.
 
 ## Development
 
 ```sh
 scripts/check.sh              # everything the check CI job runs
+scripts/generate.sh           # regenerate charts/hatch/crds after changing api/
 scripts/workspace-smoke.sh    # build the workspace image and test SSH against it (needs Docker)
 test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended (needs Docker, kind, kubectl, helm)
 ```

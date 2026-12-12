@@ -11,6 +11,14 @@ if [ -n "$unformatted" ]; then
   exit 1
 fi
 
+generated=$(mktemp -d)
+trap 'rm -rf "$generated"' EXIT
+scripts/generate.sh "$generated"
+if ! diff -r charts/hatch/crds "$generated" >&2; then
+  echo "error: charts/hatch/crds is out of date with api/; run \`scripts/generate.sh\`" >&2
+  exit 1
+fi
+
 go vet ./...
 go test ./...
 helm lint --strict charts/hatch

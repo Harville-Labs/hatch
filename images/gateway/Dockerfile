@@ -2,7 +2,9 @@ FROM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d912
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+COPY api ./api
 COPY cmd ./cmd
+COPY charts/hatch/crds ./charts/hatch/crds
 COPY internal ./internal
 RUN go vet ./... && go test ./...
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hatch ./cmd/hatch-plugin

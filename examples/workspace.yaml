@@ -4,9 +4,7 @@ metadata:
   name: dev
   labels:
     hatch.harville.dev/workspace: "true"
-  annotations:
-    hatch.harville.dev/authorized-keys: |
-      ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceWithYourOwnPublicKeyxxxxxxxxxxxxxx you@laptop
+    hatch.harville.dev/owner: ada
 spec:
   podTemplate:
     spec:
