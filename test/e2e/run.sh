@@ -16,6 +16,7 @@ tag=${HATCH_E2E_TAG:-e2e}
 gateway_image=ghcr.io/harville-labs/hatch/gateway:$tag
 api_image=ghcr.io/harville-labs/hatch/api:$tag
 workspace_image=ghcr.io/harville-labs/hatch/workspace:$tag
+desktop_image=ghcr.io/harville-labs/hatch/desktop:$tag
 work=$(mktemp -d)
 forward=
 
@@ -29,6 +30,7 @@ cleanup() {
     kubectl -n "$namespace" logs deploy/hatch-api --tail=50 >&2 || true
     kubectl -n "$namespace" logs deploy/hatch-idler --tail=50 >&2 || true
     kubectl -n "$namespace" logs "$workspace" --tail=50 >&2 || true
+    kubectl -n "$namespace" logs dev-desktop --all-containers --tail=50 >&2 || true
   fi
   if [ "${HATCH_E2E_KEEP:-}" != 1 ]; then
     "$kind" delete cluster --name "$cluster" >/dev/null 2>&1 || true
@@ -41,6 +43,7 @@ trap cleanup EXIT
 step() { echo "--- $1"; }
 . test/e2e/isolation.sh
 . test/e2e/docker.sh
+. test/e2e/desktop.sh
 . test/e2e/mcp.sh
 . test/e2e/http.sh
 . test/e2e/idle.sh
@@ -52,13 +55,14 @@ step "build images"
 docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
 docker build -q -t "$api_image" -f images/api/Dockerfile . >/dev/null
 docker build -q -t "$workspace_image" -f images/workspace/Dockerfile . >/dev/null
+docker build -q -t "$desktop_image" -f images/desktop/Dockerfile . >/dev/null
 docker tag "$workspace_image" "${workspace_image%:*}:$tag-next"
 go build -o "$work/mcp" ./test/e2e/mcp
 
 step "create kind cluster $cluster"
 "$kind" get clusters 2>/dev/null | grep -qx "$cluster" || "$kind" create cluster --name "$cluster" --config test/e2e/kind.yaml --wait 120s
 kubectl config use-context "kind-$cluster" >/dev/null
-"$kind" load docker-image --name "$cluster" "$gateway_image" "$api_image" "$workspace_image" "${workspace_image%:*}:$tag-next"
+"$kind" load docker-image --name "$cluster" "$gateway_image" "$api_image" "$workspace_image" "${workspace_image%:*}:$tag-next" "$desktop_image"
 
 step "install agent-sandbox"
 kubectl apply --server-side -f "$agent_sandbox/sandbox.yaml" -f "$agent_sandbox/extensions.yaml" >/dev/null
@@ -169,6 +173,7 @@ expect_ok "deleting the annotation accepts the new host key" client "$work/clien
 prove_mcp
 prove_env
 prove_http
+prove_desktop
 prove_build
 
 prove_idle
