@@ -22,3 +22,22 @@ app.kubernetes.io/component: gateway
 {{- end -}}
 {{- $name -}}
 {{- end }}
+
+{{- define "hatch.apiSelector" -}}
+app.kubernetes.io/name: hatch
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: api
+{{- end }}
+
+{{- define "hatch.apiSettings" -}}
+images:
+  allowed: {{ required "images.allowed must list at least one image" .Values.images.allowed | toJson }}
+sizes: {{ .Values.workspaces.sizes | toJson }}
+defaultSize: {{ .Values.workspaces.defaultSize | quote }}
+disk: {{ .Values.workspaces.disk | quote }}
+requestTTL: {{ .Values.workspaces.requestTTL | quote }}
+gateway:
+  host: {{ .Values.api.sshHost | default (printf "hatch-gateway.%s.svc.cluster.local" .Release.Namespace) | quote }}
+  port: {{ .Values.api.sshPort | default .Values.gateway.service.port }}
+runtimeClassName: {{ include "hatch.runtimeClassName" . | quote }}
+{{- end }}

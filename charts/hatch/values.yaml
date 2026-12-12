@@ -18,3 +18,26 @@ isolation:
     namespace: kube-system
     podLabels:
       k8s-app: kube-dns
+api:
+  image:
+    repository: ghcr.io/harville-labs/hatch/api
+    tag: ""
+    pullPolicy: IfNotPresent
+  resources: {}
+  # Host and port the ssh commands and ~/.ssh/config entries it reports point
+  # at. Empty means the gateway Service's in-cluster name and port.
+  sshHost: ""
+  sshPort: 0
+images:
+  # Images create_workspace and update_workspace accept: an exact reference,
+  # or a repository without a tag, which allows any tag or digest of it.
+  allowed:
+    - ghcr.io/harville-labs/hatch/workspace
+workspaces:
+  sizes:
+    small: {cpu: "1", memory: 2Gi}
+    medium: {cpu: "2", memory: 4Gi}
+    large: {cpu: "4", memory: 8Gi}
+  defaultSize: small
+  disk: 10Gi
+  requestTTL: 1h

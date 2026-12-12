@@ -24,9 +24,9 @@ scripts/create-keys.sh hatch
 helm install hatch charts/hatch -n hatch
 ```
 
-`scripts/create-keys.sh` makes two ed25519 key pairs and stores them in two Secrets: `hatch-gateway-keys` (the gateway's host key and the upstream private key) and `hatch-workspace-keys` (the upstream public key). Each workspace makes its own host key; see [Workspace host keys](#workspace-host-keys). Helm can't write OpenSSH public keys, so the chart doesn't make them. The script refuses to overwrite existing Secrets.
+`scripts/create-keys.sh` makes three ed25519 key pairs and stores them in three Secrets: `hatch-gateway-keys` (the gateway's host key, the upstream private key and the hatch API's public host key), `hatch-workspace-keys` (the upstream public key) and `hatch-api-keys` (the hatch API's host key and the upstream public key). Each workspace makes its own host key; see [Workspace host keys](#workspace-host-keys). Helm can't write OpenSSH public keys, so the chart doesn't make them. The script refuses to overwrite existing Secrets.
 
-The chart installs the gateway as Service `hatch-gateway` on port 22 (ClusterIP by default; set `gateway.service.type=LoadBalancer` to reach it from outside the cluster). Images come from `ghcr.io/harville-labs/hatch/{gateway,workspace}`, built from `main` (`linux/amd64` only for now).
+The chart installs the gateway as Service `hatch-gateway` on port 22 (ClusterIP by default; set `gateway.service.type=LoadBalancer` to reach it from outside the cluster). It also installs the hatch API, the [MCP server](#mcp-server), as Service `hatch-api`. Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built from `main` (`linux/amd64` only for now).
 
 | Value | Default | Meaning |
 |---|---|---|
@@ -36,6 +36,16 @@ The chart installs the gateway as Service `hatch-gateway` on port 22 (ClusterIP 
 | `gateway.service.type` | `ClusterIP` | Service type for the gateway. |
 | `gateway.service.port` | `22` | Service port for the gateway. |
 | `gateway.resources` | `{}` | Gateway container resources. |
+| `api.image.repository` | `ghcr.io/harville-labs/hatch/api` | hatch API image. |
+| `api.image.tag` | the chart's `appVersion` (`main`) | hatch API image tag. |
+| `api.image.pullPolicy` | `IfNotPresent` | hatch API image pull policy. |
+| `api.resources` | `{}` | hatch API container resources. |
+| `api.sshHost`, `api.sshPort` | the gateway Service's in-cluster name and port | Host and port in the `ssh` commands and `~/.ssh/config` entries the MCP server reports. Set them to how clients reach the gateway. |
+| `images.allowed` | `[ghcr.io/harville-labs/hatch/workspace]` | Images `create_workspace` and `update_workspace` accept. An entry with a tag or digest allows exactly that image; one without allows any tag or digest of that repository. |
+| `workspaces.sizes` | `small` 1 CPU 2Gi, `medium` 2 CPU 4Gi, `large` 4 CPU 8Gi | Sizes an agent picks from. Each sets the workspace container's CPU and memory limits. |
+| `workspaces.defaultSize` | `small` | Size when an agent names none. |
+| `workspaces.disk` | `10Gi` | Home volume size when an agent names none. |
+| `workspaces.requestTTL` | `1h` | Lifetime of a `request_workspace` workspace when the agent names none. |
 | `isolation.runtimeClassName` | `kata` | RuntimeClass every workspace pod must use, and the only one a privileged container may run under. |
 | `isolation.allowRunc` | `false` | Allow an empty `runtimeClassName`, so workspaces run under runc and share the node's kernel. For testing only; privileged containers are then refused outright. |
 | `isolation.deniedCIDRs.pods` | `[10.244.0.0/16]` | Pod address ranges workspaces can't reach. |
@@ -130,11 +140,42 @@ spec:
 
 Each `sshKeys` entry is one authorized_keys line without options. The quota caps the workspaces a User may own and their total CPU, memory and storage; the MCP server enforces it, and the gateway doesn't read it. A workspace belongs to a User through its `hatch.harville.dev/owner: ada` label. Only administrators should be able to write Users: an agent that could add a key would give itself lasting access.
 
+## MCP server
+
+Agents manage their own workspaces through an MCP server reached through the gateway with the same SSH key as a workspace. It speaks MCP over stdio, carried by SSH:
+
+```json
+{
+  "mcpServers": {
+    "hatch": { "command": "ssh", "args": ["-T", "hatch@hatch.example.com"] }
+  }
+}
+```
+
+The username `hatch` is reserved. The gateway finds the one `User` whose `sshKeys` hold the client's key (a key listed by two Users is refused), then pipes the session to the hatch API's SSH server as that User. The API trusts only the gateway's upstream key, and the gateway checks the API's host key against `api_host_key.pub` in `hatch-gateway-keys`.
+
+Every tool works only on the caller's own workspaces. Another User's workspace is reported as missing.
+
+| Tool | Does | Annotations |
+|---|---|---|
+| `list_workspaces` | Lists the caller's workspaces: state, image, size, expiry and `ssh` command. | read-only |
+| `get_workspace` | One workspace, with a `~/.ssh/config` entry that sets `IdentitiesOnly yes` and one `IdentityFile`, so the client can wake it. | read-only |
+| `create_workspace` | Creates a workspace from `name`, an allowed `image`, a `size`, a home `disk` size and an optional `ttl`. At the ttl the pod stops and the home volume stays. | |
+| `request_workspace` | Claims a ready workspace from a `SandboxWarmPool` (`pool`) through a `SandboxClaim`. It's deleted, home included, when its `ttl` ends. | |
+| `update_workspace` | Changes the image, size or ttl. A new image or size restarts a running workspace's pod; the home volume stays. A requested workspace can't be changed. | destructive |
+| `sleep_workspace`, `wake_workspace` | Suspends or resumes the pod. | |
+| `delete_workspace` | Deletes the workspace and its home volume. Requires `confirm` equal to the name. | destructive |
+
+`create_workspace`, `request_workspace` and `update_workspace` check the caller's `User.spec.quota`: workspace count, and total CPU, memory and storage. CPU and memory count each container's limit, or its request when it has no limit; storage counts the volume claims. A change is refused only when it raises a total past the quota, so lowering a quota never blocks shrinking a workspace.
+
+Workspaces are built from one template the chart owns, [charts/hatch/files/workspace.yaml](charts/hatch/files/workspace.yaml), with the chart's `isolation.runtimeClassName`. A warm pool is the administrator's: its `SandboxTemplate` must label its pod `hatch.harville.dev/workspace: "true"`, and should set `networkPolicyManagement: Unmanaged` so the chart's NetworkPolicy alone applies. Agents can't change Users or keys: the API may only `get` Users.
+
 ## Images
 
 | Image | Contents |
 |---|---|
 | `images/gateway` | sshpiperd with the hatch plugin. Listens on 2222. |
+| `images/api` | The hatch API (`cmd/hatch-api`) on distroless. Listens on 2222. |
 | `images/workspace` | Debian with sshd, git, curl, bash and the `docker` CLI, running as `hatch` (UID 1000) with home `/home/hatch`. sshd reads `/etc/hatch/sshd/sshd_config`, which you mount read-only from the chart's `hatch-workspace-sshd` ConfigMap ([source](charts/hatch/files/sshd_config)), with the gateway's public key in `/etc/hatch/upstream/authorized_keys`. |
 
 ## Gateway configuration
@@ -143,9 +184,25 @@ Each `sshKeys` entry is one authorized_keys line without options. The quota caps
 |---|---|---|
 | `HATCH_NAMESPACE` | required | Namespace holding the workspace Sandboxes and Users. |
 | `HATCH_WAKE_TIMEOUT` | `90s` | How long a login waits for a workspace to become ready. Keep it below `SSHPIPERD_LOGIN_GRACE_TIME` (`120s` in the image). |
-| `HATCH_UPSTREAM_KEY` | `/etc/hatch/gateway/upstream_key` | Private key the gateway signs in to workspaces with. |
+| `HATCH_UPSTREAM_KEY` | `/etc/hatch/gateway/upstream_key` | Private key the gateway signs in to workspaces and the hatch API with. |
+| `HATCH_API_ADDR` | required | `host:port` of the hatch API's SSH server. The chart sets it. |
+| `HATCH_API_HOST_KEY` | `/etc/hatch/gateway/api_host_key.pub` | The hatch API's public host key. |
 
 The plugin uses its in-cluster service account, or `KUBECONFIG` outside a cluster. It needs `get`, `list`, `watch` and `patch` on `sandboxes.agents.x-k8s.io` and `get`, `list` and `watch` on `users.hatch.harville.dev` in its namespace. The chart installs the `User` CRD from `charts/hatch/crds/` and grants both.
+
+## hatch API configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HATCH_NAMESPACE` | required | Namespace holding the workspace Sandboxes and Users. |
+| `HATCH_API_LISTEN` | `:2222` | Address the SSH server listens on. |
+| `HATCH_API_HOST_KEY` | `/etc/hatch/api/ssh_host_ed25519_key` | The API's SSH host key. |
+| `HATCH_API_GATEWAY_KEY` | `/etc/hatch/api/authorized_keys` | The gateway's upstream public key, the only key that may connect. |
+| `HATCH_API_CONFIG` | `/etc/hatch/config/config.yaml` | Settings the chart renders from `images` and `workspaces`. |
+| `HATCH_API_TEMPLATE` | `/etc/hatch/config/workspace.yaml` | The workspace Sandbox template. |
+| `HATCH_API_RESTART_TIMEOUT` | `2m` | How long `update_workspace` waits for a pod to stop before restarting it. |
+
+The API needs `get`, `list`, `watch`, `create`, `update`, `patch` and `delete` on `sandboxes`, `get`, `list`, `create` and `delete` on `sandboxclaims`, `get` on `sandboxwarmpools` and `sandboxtemplates`, and `get` on `users`, all in its namespace. It runs as one replica: it serializes each User's changes in memory so concurrent creates can't both pass the quota.
 
 ## Development
 
@@ -153,7 +210,7 @@ The plugin uses its in-cluster service account, or `KUBECONFIG` outside a cluste
 scripts/check.sh              # everything the check CI job runs
 scripts/generate.sh           # regenerate charts/hatch/crds after changing api/
 scripts/workspace-smoke.sh    # build the workspace image and test SSH against it (needs Docker)
-test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended, isolation, Docker (needs Docker, kind, kubectl, helm)
+test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended, isolation, Docker, MCP tools (needs Docker, kind, kubectl, helm, go, jq)
 ```
 
 ## License

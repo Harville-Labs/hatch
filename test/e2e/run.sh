@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs agent-sandbox and the chart on a kind cluster and proves SSH through the gateway reaches a
-# workspace, including waking a suspended one. Needs docker, kind, kubectl, helm, ssh and sftp.
+# workspace, including waking a suspended one, and drives the MCP server. Needs docker, kind, kubectl, helm, go,
+# jq, ssh and sftp.
 # HATCH_E2E_KEEP=1 keeps the cluster afterwards.
 set -eu
 cd "$(dirname "$0")/../.."
@@ -8,10 +9,11 @@ cd "$(dirname "$0")/../.."
 cluster=${HATCH_E2E_CLUSTER:-hatch-e2e}
 port=${HATCH_E2E_PORT:-2223}
 kind=${KIND:-kind}
-agent_sandbox=https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.14/sandbox.yaml
+agent_sandbox=https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.14
 namespace=hatch
 workspace=dev
 gateway_image=ghcr.io/harville-labs/hatch/gateway:e2e
+api_image=ghcr.io/harville-labs/hatch/api:e2e
 workspace_image=ghcr.io/harville-labs/hatch/workspace:e2e
 work=$(mktemp -d)
 forward=
@@ -22,6 +24,7 @@ cleanup() {
   if [ "$status" != 0 ]; then
     kubectl -n "$namespace" get sandbox,pod,pvc -o wide >&2 || true
     kubectl -n "$namespace" logs deploy/hatch-gateway --tail=50 >&2 || true
+    kubectl -n "$namespace" logs deploy/hatch-api --tail=50 >&2 || true
     kubectl -n "$namespace" logs "$workspace" --tail=50 >&2 || true
   fi
   [ "${HATCH_E2E_KEEP:-}" = 1 ] || "$kind" delete cluster --name "$cluster" >/dev/null 2>&1 || true
@@ -32,25 +35,29 @@ trap cleanup EXIT
 step() { echo "--- $1"; }
 . test/e2e/isolation.sh
 . test/e2e/docker.sh
+. test/e2e/mcp.sh
 
 step "build images"
 docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
+docker build -q -t "$api_image" -f images/api/Dockerfile . >/dev/null
 docker build -q -t "$workspace_image" images/workspace >/dev/null
+docker tag "$workspace_image" "${workspace_image%:*}:e2e-next"
+go build -o "$work/mcp" ./test/e2e/mcp
 
 step "create kind cluster $cluster"
 "$kind" get clusters 2>/dev/null | grep -qx "$cluster" || "$kind" create cluster --name "$cluster" --wait 120s
 kubectl config use-context "kind-$cluster" >/dev/null
-"$kind" load docker-image --name "$cluster" "$gateway_image" "$workspace_image"
+"$kind" load docker-image --name "$cluster" "$gateway_image" "$api_image" "$workspace_image" "${workspace_image%:*}:e2e-next"
 
 step "install agent-sandbox"
-kubectl apply --server-side -f "$agent_sandbox" >/dev/null
+kubectl apply --server-side -f "$agent_sandbox/sandbox.yaml" -f "$agent_sandbox/extensions.yaml" >/dev/null
 kubectl -n agent-sandbox-system rollout status deploy/agent-sandbox-controller --timeout=180s
 
 step "install the chart"
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n "$namespace" get secret hatch-gateway-keys >/dev/null 2>&1 || scripts/create-keys.sh "$namespace" >/dev/null
 helm upgrade --install hatch charts/hatch -n "$namespace" --wait --timeout 180s \
-  --set gateway.image.tag=e2e --set gateway.image.pullPolicy=Never \
+  --set gateway.image.tag=e2e --set gateway.image.pullPolicy=Never --set api.image.tag=e2e --set api.image.pullPolicy=Never \
   --set isolation.runtimeClassName= --set isolation.allowRunc=true >/dev/null
 
 step "create workspace $workspace"
@@ -143,6 +150,8 @@ kubectl -n "$namespace" annotate sandbox "$workspace" hatch.harville.dev/host-ke
 expect_ok "deleting the annotation accepts the new host key" client "$work/client" true
 [ "$(pinned)" = "$(presented)" ] && [ "$(pinned)" != "$first_pin" ] && pass "the new host key is pinned" ||
   fail "pinned host key '$(pinned)' is not the workspace's new '$(presented)'"
+
+prove_mcp
 
 prove_vm_runtime_policy
 prove_docker
