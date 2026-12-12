@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hatch-api
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "hatch.apiSettings" . | nindent 4 }}
+  workspace.yaml: |
+    {{- .Files.Get "files/workspace.yaml" | nindent 4 }}

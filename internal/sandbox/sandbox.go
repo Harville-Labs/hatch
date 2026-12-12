@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 
+	"golang.org/x/crypto/ssh"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -85,6 +86,24 @@ func (c *Client) PinHostKey(ctx context.Context, name workspace.Name, line strin
 }
 
 func (c *Client) Await(ctx context.Context, name workspace.Name, done func(workspace.Observation) bool) (workspace.Observation, error) {
+	var last workspace.Observation
+	err := c.watch(ctx, name, func(sb *agentsv1beta1.Sandbox) (bool, error) {
+		last = workspace.Observation{}
+		if sb != nil {
+			o, err := c.observe(ctx, sb)
+			if err != nil {
+				return false, err
+			}
+			last = o
+		}
+		return done(last), nil
+	})
+	return last, err
+}
+
+// watch calls check with each version of the Sandbox, or nil while it doesn't
+// exist, until check returns true or ctx ends.
+func (c *Client) watch(ctx context.Context, name workspace.Name, check func(*agentsv1beta1.Sandbox) (bool, error)) error {
 	selector := fields.OneTermEqualSelector("metadata.name", string(name)).String()
 	lw := cache.ToListWatcherWithWatchListSemantics(&cache.ListWatch{
 		ListWithContextFunc: func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
@@ -96,37 +115,29 @@ func (c *Client) Await(ctx context.Context, name workspace.Name, done func(works
 			return c.sandboxes.Watch(ctx, opts)
 		},
 	}, c.clientset)
-	var last workspace.Observation
-	check := func(event apiwatch.Event) (bool, error) {
+	event := func(event apiwatch.Event) (bool, error) {
 		sb, ok := event.Object.(*agentsv1beta1.Sandbox)
 		if !ok || sb.Name != string(name) {
 			return false, nil
 		}
 		if event.Type == apiwatch.Deleted {
-			last = workspace.Observation{}
-			return done(last), nil
+			return check(nil)
 		}
-		o, err := c.observe(ctx, sb)
-		if err != nil {
-			return false, err
-		}
-		last = o
-		return done(last), nil
+		return check(sb)
 	}
 	absent := func(store cache.Store) (bool, error) {
 		if len(store.List()) > 0 {
 			return false, nil
 		}
-		last = workspace.Observation{}
-		return done(last), nil
+		return check(nil)
 	}
-	if _, err := watch.UntilWithSync(ctx, lw, &agentsv1beta1.Sandbox{}, absent, check); err != nil {
+	if _, err := watch.UntilWithSync(ctx, lw, &agentsv1beta1.Sandbox{}, absent, event); err != nil {
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		return last, fmt.Errorf("wait for sandbox %s: %w", name, err)
+		return fmt.Errorf("wait for sandbox %s: %w", name, err)
 	}
-	return last, nil
+	return nil
 }
 
 func (c *Client) observe(ctx context.Context, sb *agentsv1beta1.Sandbox) (workspace.Observation, error) {
@@ -163,16 +174,58 @@ func (c *Client) owner(ctx context.Context, label string) (workspace.Owner, erro
 	if err != nil {
 		return workspace.Owner{}, nil
 	}
-	obj, err := c.users.Get(ctx, string(name), metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
+	user, err := c.User(ctx, name)
+	if errors.Is(err, ErrNoUser) {
 		return workspace.Owner{Name: name}, nil
 	}
 	if err != nil {
-		return workspace.Owner{}, fmt.Errorf("get user %s: %w", name, err)
+		return workspace.Owner{}, err
 	}
+	return ownerOf(user), nil
+}
+
+var ErrNoUser = errors.New("no User with that name")
+
+func (c *Client) User(ctx context.Context, name workspace.Name) (*hatchv1alpha1.User, error) {
+	obj, err := c.users.Get(ctx, string(name), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, fmt.Errorf("user %s: %w", name, ErrNoUser)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get user %s: %w", name, err)
+	}
+	return decodeUser(obj.UnstructuredContent())
+}
+
+// KeyOwner names the one User whose sshKeys hold key.
+func (c *Client) KeyOwner(ctx context.Context, key ssh.PublicKey) (workspace.Name, error) {
+	list, err := c.users.List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return "", fmt.Errorf("list users: %w", err)
+	}
+	owners := make([]workspace.Owner, 0, len(list.Items))
+	for _, item := range list.Items {
+		user, err := decodeUser(item.UnstructuredContent())
+		if err != nil {
+			return "", err
+		}
+		if name, err := workspace.ParseName(user.Name); err == nil {
+			o := ownerOf(user)
+			o.Name = name
+			owners = append(owners, o)
+		}
+	}
+	return workspace.KeyOwner(owners, key)
+}
+
+func decodeUser(content map[string]any) (*hatchv1alpha1.User, error) {
 	var user hatchv1alpha1.User
-	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(obj.UnstructuredContent(), &user); err != nil {
-		return workspace.Owner{}, fmt.Errorf("decode user %s: %w", name, err)
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(content, &user); err != nil {
+		return nil, fmt.Errorf("decode user: %w", err)
 	}
-	return workspace.Owner{Name: name, Exists: true, Keys: workspace.ParseKeys(user.Spec.SSHKeys)}, nil
+	return &user, nil
+}
+
+func ownerOf(user *hatchv1alpha1.User) workspace.Owner {
+	return workspace.Owner{Name: workspace.Name(user.Name), Exists: true, Keys: workspace.ParseKeys(user.Spec.SSHKeys)}
 }

@@ -1,0 +1,213 @@
+package control
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"k8s.io/apimachinery/pkg/api/resource"
+
+	"github.com/Harville-Labs/hatch/internal/workspace"
+)
+
+var (
+	ErrReserved        = errors.New("the name " + string(workspace.Reserved) + " is reserved for the hatch MCP server")
+	ErrImageNotAllowed = errors.New("image is not in the chart's images.allowed list")
+	ErrUnknownSize     = errors.New("unknown size")
+	ErrInvalidTTL      = errors.New("ttl must be a Go duration such as 30m or 8h")
+	ErrInvalidDisk     = errors.New("disk must be a positive quantity such as 20Gi")
+	ErrNotConfirmed    = errors.New("confirm must equal the workspace name to delete it")
+)
+
+type CreateInput struct {
+	Name   string `json:"name" jsonschema:"workspace name and SSH user: a DNS label of at most 63 lowercase letters, digits or '-'"`
+	Image  string `json:"image" jsonschema:"container image; must be in the allowed list"`
+	Size   string `json:"size,omitempty" jsonschema:"size name; empty means the default size"`
+	Disk   string `json:"disk,omitempty" jsonschema:"home volume size such as 20Gi; empty means the default; can't change later"`
+	TTL    string `json:"ttl,omitempty" jsonschema:"stop the workspace after this long, such as 8h; its home is kept; empty means never"`
+	Docker bool   `json:"docker,omitempty" jsonschema:"run a Docker daemon of its own beside the workspace; counts against the quota; can't change later"`
+}
+
+type UpdateInput struct {
+	Name  string `json:"name" jsonschema:"workspace name"`
+	Image string `json:"image,omitempty" jsonschema:"new image; empty keeps the current one"`
+	Size  string `json:"size,omitempty" jsonschema:"new size name; empty keeps the current one"`
+	TTL   string `json:"ttl,omitempty" jsonschema:"new time to live from now, such as 8h; 0 removes the expiry; empty keeps it"`
+}
+
+type RequestInput struct {
+	Pool string `json:"pool" jsonschema:"name of the SandboxWarmPool to claim from"`
+	TTL  string `json:"ttl,omitempty" jsonschema:"delete the workspace after this long, such as 1h; empty means the chart's requestTTL"`
+}
+
+type NameInput struct {
+	Name string `json:"name" jsonschema:"workspace name"`
+}
+
+type DeleteInput struct {
+	Name    string `json:"name" jsonschema:"workspace name"`
+	Confirm string `json:"confirm,omitempty" jsonschema:"must equal name: deleting removes the workspace and its home volume for good"`
+}
+
+type Create struct {
+	Docker bool
+	Name   workspace.Name
+	Image  string
+	Size   Size
+	Disk   resource.Quantity
+	TTL    time.Duration
+}
+
+// Update holds only the fields to change.
+type Update struct {
+	Name   workspace.Name
+	Image  string
+	Size   *Size
+	TTL    time.Duration
+	SetTTL bool
+}
+
+type Request struct {
+	Pool workspace.Name
+	TTL  time.Duration
+}
+
+func (c Config) ParseCreate(in CreateInput) (Create, error) {
+	name, err := parseWorkspaceName(in.Name)
+	if err != nil {
+		return Create{}, err
+	}
+	if err := c.allowImage(in.Image); err != nil {
+		return Create{}, err
+	}
+	size, err := c.size(defaultTo(in.Size, c.DefaultSize))
+	if err != nil {
+		return Create{}, err
+	}
+	disk := c.Disk
+	if in.Disk != "" {
+		if disk, err = resource.ParseQuantity(in.Disk); err != nil || disk.Sign() <= 0 {
+			return Create{}, fmt.Errorf("%q: %w", in.Disk, ErrInvalidDisk)
+		}
+	}
+	ttl, err := parseTTL(in.TTL)
+	if err != nil {
+		return Create{}, err
+	}
+	return Create{Name: name, Image: in.Image, Size: size, Disk: disk, TTL: ttl, Docker: in.Docker}, nil
+}
+
+func (c Config) ParseUpdate(in UpdateInput) (Update, error) {
+	name, err := workspace.ParseName(in.Name)
+	if err != nil {
+		return Update{}, err
+	}
+	u := Update{Name: name, Image: in.Image}
+	if in.Image != "" {
+		if err := c.allowImage(in.Image); err != nil {
+			return Update{}, err
+		}
+	}
+	if in.Size != "" {
+		size, err := c.size(in.Size)
+		if err != nil {
+			return Update{}, err
+		}
+		u.Size = &size
+	}
+	if in.TTL != "" {
+		if u.TTL, err = parseTTL(in.TTL); err != nil {
+			return Update{}, err
+		}
+		u.SetTTL = true
+	}
+	return u, nil
+}
+
+func (c Config) ParseRequest(in RequestInput) (Request, error) {
+	pool, err := workspace.ParseName(in.Pool)
+	if err != nil {
+		return Request{}, fmt.Errorf("pool: %w", err)
+	}
+	ttl := c.RequestTTL.Duration
+	if in.TTL != "" {
+		if ttl, err = parseTTL(in.TTL); err != nil {
+			return Request{}, err
+		}
+	}
+	if ttl <= 0 {
+		return Request{}, fmt.Errorf("a requested workspace needs a positive ttl: %w", ErrInvalidTTL)
+	}
+	return Request{Pool: pool, TTL: ttl}, nil
+}
+
+func ParseDelete(in DeleteInput) (workspace.Name, error) {
+	name, err := workspace.ParseName(in.Name)
+	if err != nil {
+		return "", err
+	}
+	if in.Confirm != in.Name {
+		return "", fmt.Errorf("workspace %s: %w", name, ErrNotConfirmed)
+	}
+	return name, nil
+}
+
+func parseWorkspaceName(s string) (workspace.Name, error) {
+	name, err := workspace.ParseName(s)
+	if err != nil {
+		return "", err
+	}
+	if name == workspace.Reserved {
+		return "", ErrReserved
+	}
+	return name, nil
+}
+
+// allowImage accepts an image listed exactly, or any tag or digest of a
+// repository listed without one.
+func (c Config) allowImage(image string) error {
+	for _, allowed := range c.Images.Allowed {
+		if image == allowed {
+			return nil
+		}
+		if hasTagOrDigest(allowed) {
+			continue
+		}
+		if rest, ok := strings.CutPrefix(image, allowed); ok && len(rest) > 1 && (rest[0] == ':' || rest[0] == '@') && !strings.ContainsAny(rest[1:], "/") {
+			return nil
+		}
+	}
+	return fmt.Errorf("%q: %w (allowed: %s)", image, ErrImageNotAllowed, strings.Join(c.Images.Allowed, ", "))
+}
+
+func hasTagOrDigest(ref string) bool {
+	last := ref[strings.LastIndex(ref, "/")+1:]
+	return strings.ContainsAny(last, ":@")
+}
+
+func (c Config) size(name string) (Size, error) {
+	size, ok := c.Sizes[name]
+	if !ok {
+		return Size{}, fmt.Errorf("%q: %w (sizes: %s)", name, ErrUnknownSize, strings.Join(c.SizeNames(), ", "))
+	}
+	return size, nil
+}
+
+func parseTTL(s string) (time.Duration, error) {
+	if s == "" {
+		return 0, nil
+	}
+	ttl, err := time.ParseDuration(s)
+	if err != nil || ttl < 0 {
+		return 0, fmt.Errorf("%q: %w", s, ErrInvalidTTL)
+	}
+	return ttl, nil
+}
+
+func defaultTo(s, fallback string) string {
+	if s == "" {
+		return fallback
+	}
+	return s
+}

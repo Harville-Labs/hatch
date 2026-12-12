@@ -1,0 +1,185 @@
+package sandbox
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/wait"
+	"k8s.io/client-go/dynamic"
+	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
+	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned"
+	extensionsclient "sigs.k8s.io/agent-sandbox/clients/k8s/extensions/clientset/versioned"
+	extensionsv1 "sigs.k8s.io/agent-sandbox/clients/k8s/extensions/clientset/versioned/typed/api/v1beta1"
+	extensionsv1beta1 "sigs.k8s.io/agent-sandbox/extensions/api/v1beta1"
+
+	"github.com/Harville-Labs/hatch/internal/workspace"
+)
+
+var (
+	ErrExists      = errors.New("a Sandbox with that name already exists")
+	ErrNoPool      = errors.New("no SandboxWarmPool with that name")
+	ErrUnclaimed   = errors.New("the warm pool gave no workspace in time; it may be empty")
+	claimPollEvery = 500 * time.Millisecond
+)
+
+// Fleet is the Kubernetes side of the hatch API: it reads and writes the
+// Sandboxes and SandboxClaims the API manages. It makes no ownership or quota
+// decisions; the caller does.
+type Fleet struct {
+	*Client
+	claims    extensionsv1.SandboxClaimInterface
+	pools     extensionsv1.SandboxWarmPoolInterface
+	templates extensionsv1.SandboxTemplateInterface
+}
+
+func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interface, users dynamic.Interface, namespace string) *Fleet {
+	x := extensions.ExtensionsV1beta1()
+	return &Fleet{
+		Client:    New(clientset, users, namespace),
+		claims:    x.SandboxClaims(namespace),
+		pools:     x.SandboxWarmPools(namespace),
+		templates: x.SandboxTemplates(namespace),
+	}
+}
+
+func (f *Fleet) Owned(ctx context.Context, owner workspace.Name) ([]agentsv1beta1.Sandbox, error) {
+	selector := labels.SelectorFromSet(labels.Set{workspace.Label: "true", workspace.OwnerLabel: string(owner)}).String()
+	list, err := f.sandboxes.List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return nil, fmt.Errorf("list workspaces of %s: %w", owner, err)
+	}
+	return list.Items, nil
+}
+
+// Get returns nil when no Sandbox has the name.
+func (f *Fleet) Get(ctx context.Context, name workspace.Name) (*agentsv1beta1.Sandbox, error) {
+	sb, err := f.sandboxes.Get(ctx, string(name), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get sandbox %s: %w", name, err)
+	}
+	return sb, nil
+}
+
+func (f *Fleet) Create(ctx context.Context, sb *agentsv1beta1.Sandbox) (*agentsv1beta1.Sandbox, error) {
+	created, err := f.sandboxes.Create(ctx, sb, metav1.CreateOptions{})
+	if apierrors.IsAlreadyExists(err) {
+		return nil, fmt.Errorf("sandbox %s: %w", sb.Name, ErrExists)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("create sandbox %s: %w", sb.Name, err)
+	}
+	return created, nil
+}
+
+// Update writes sb back, failing with a conflict if it changed since it was read.
+func (f *Fleet) Update(ctx context.Context, sb *agentsv1beta1.Sandbox) (*agentsv1beta1.Sandbox, error) {
+	updated, err := f.sandboxes.Update(ctx, sb, metav1.UpdateOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("update sandbox %s: %w", sb.Name, err)
+	}
+	return updated, nil
+}
+
+func (f *Fleet) SetMode(ctx context.Context, name workspace.Name, mode agentsv1beta1.SandboxOperatingMode) (*agentsv1beta1.Sandbox, error) {
+	patch := []byte(`{"spec":{"operatingMode":"` + mode + `"}}`)
+	sb, err := f.sandboxes.Patch(ctx, string(name), types.MergePatchType, patch, metav1.PatchOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("set sandbox %s to %s: %w", name, mode, err)
+	}
+	return sb, nil
+}
+
+// AwaitSandbox waits until done accepts the Sandbox, or ctx ends.
+func (f *Fleet) AwaitSandbox(ctx context.Context, name workspace.Name, done func(*agentsv1beta1.Sandbox) bool) error {
+	return f.watch(ctx, name, func(sb *agentsv1beta1.Sandbox) (bool, error) { return sb != nil && done(sb), nil })
+}
+
+// Delete removes the Sandbox, and the SandboxClaim it came from, if any:
+// a claim left behind would make the pool hand out a replacement.
+func (f *Fleet) Delete(ctx context.Context, sb *agentsv1beta1.Sandbox) error {
+	if uid := sb.Labels[extensionsv1beta1.SandboxIDLabel]; uid != "" {
+		claims, err := f.claims.List(ctx, metav1.ListOptions{})
+		if err != nil {
+			return fmt.Errorf("list sandbox claims: %w", err)
+		}
+		for _, claim := range claims.Items {
+			if string(claim.UID) != uid {
+				continue
+			}
+			if err := f.claims.Delete(ctx, claim.Name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+				return fmt.Errorf("delete sandbox claim %s: %w", claim.Name, err)
+			}
+		}
+	}
+	err := f.sandboxes.Delete(ctx, sb.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &sb.UID}})
+	if err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("delete sandbox %s: %w", sb.Name, err)
+	}
+	return nil
+}
+
+// Pool returns the blueprint a warm pool's workspaces are made from.
+func (f *Fleet) Pool(ctx context.Context, name workspace.Name) (agentsv1beta1.SandboxBlueprint, error) {
+	pool, err := f.pools.Get(ctx, string(name), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return agentsv1beta1.SandboxBlueprint{}, fmt.Errorf("%s: %w", name, ErrNoPool)
+	}
+	if err != nil {
+		return agentsv1beta1.SandboxBlueprint{}, fmt.Errorf("get warm pool %s: %w", name, err)
+	}
+	template, err := f.templates.Get(ctx, pool.Spec.TemplateRef.Name, metav1.GetOptions{})
+	if err != nil {
+		return agentsv1beta1.SandboxBlueprint{}, fmt.Errorf("get sandbox template %s of warm pool %s: %w", pool.Spec.TemplateRef.Name, name, err)
+	}
+	return template.Spec.SandboxBlueprint, nil
+}
+
+// Claim creates claim, waits for the pool to bind a Sandbox to it, and labels
+// that Sandbox as a workspace of the claim's owner so the gateway routes to it.
+// A claim that isn't bound before ctx ends is deleted.
+func (f *Fleet) Claim(ctx context.Context, claim *extensionsv1beta1.SandboxClaim) (*agentsv1beta1.Sandbox, error) {
+	created, err := f.claims.Create(ctx, claim, metav1.CreateOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("create sandbox claim: %w", err)
+	}
+	var bound string
+	err = wait.PollUntilContextCancel(ctx, claimPollEvery, true, func(ctx context.Context) (bool, error) {
+		c, err := f.claims.Get(ctx, created.Name, metav1.GetOptions{})
+		if err != nil {
+			return false, fmt.Errorf("get sandbox claim %s: %w", created.Name, err)
+		}
+		bound = c.Status.SandboxStatus.Name
+		return bound != "", nil
+	})
+	if err != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_ = f.claims.Delete(cleanup, created.Name, metav1.DeleteOptions{})
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("claim %s from warm pool %s: %w", created.Name, claim.Spec.WarmPoolRef.Name, ErrUnclaimed)
+		}
+		return nil, err
+	}
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{"labels": map[string]string{
+		workspace.Label:      "true",
+		workspace.OwnerLabel: claim.Labels[workspace.OwnerLabel],
+	}}})
+	if err != nil {
+		return nil, err
+	}
+	sb, err := f.sandboxes.Patch(ctx, bound, types.MergePatchType, patch, metav1.PatchOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("label claimed sandbox %s: %w", bound, err)
+	}
+	return sb, nil
+}

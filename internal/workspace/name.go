@@ -18,3 +18,7 @@ func ParseName(s string) (Name, error) {
 	}
 	return Name(s), nil
 }
+
+// Reserved is the username that reaches the hatch MCP server instead of a
+// workspace, so no workspace may take it.
+const Reserved Name = "hatch"

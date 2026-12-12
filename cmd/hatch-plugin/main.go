@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 
@@ -9,10 +8,9 @@ import (
 	"github.com/urfave/cli/v2"
 	"golang.org/x/crypto/ssh"
 	"k8s.io/client-go/dynamic"
-	"k8s.io/client-go/rest"
-	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned"
 
+	"github.com/Harville-Labs/hatch/cmd/internal/kubeconfig"
 	"github.com/Harville-Labs/hatch/internal/gateway"
 	"github.com/Harville-Labs/hatch/internal/sandbox"
 )
@@ -40,6 +38,18 @@ func main() {
 				EnvVars: []string{"HATCH_UPSTREAM_KEY"},
 				Value:   "/etc/hatch/gateway/upstream_key",
 			},
+			&cli.StringFlag{
+				Name:     "api-addr",
+				Usage:    "host:port of the hatch API's SSH server, where logins as the reserved user hatch go",
+				EnvVars:  []string{"HATCH_API_ADDR"},
+				Required: true,
+			},
+			&cli.PathFlag{
+				Name:    "api-host-key",
+				Usage:   "the hatch API's public host key, in authorized_keys format",
+				EnvVars: []string{"HATCH_API_HOST_KEY"},
+				Value:   "/etc/hatch/gateway/api_host_key.pub",
+			},
 		},
 		CreateConfig: createConfig,
 	})
@@ -53,7 +63,15 @@ func createConfig(c *cli.Context) (*libplugin.SshPiperPluginConfig, error) {
 	if _, err := ssh.ParsePrivateKey(upstreamKey); err != nil {
 		return nil, fmt.Errorf("upstream key %s must be an unencrypted OpenSSH or PEM private key: %w", c.Path("upstream-key"), err)
 	}
-	restConfig, err := kubeConfig()
+	apiHostKeyText, err := os.ReadFile(c.Path("api-host-key"))
+	if err != nil {
+		return nil, fmt.Errorf("read API host key: %w", err)
+	}
+	apiHostKey, _, _, _, err := ssh.ParseAuthorizedKey(apiHostKeyText)
+	if err != nil {
+		return nil, fmt.Errorf("API host key %s must be one public key in authorized_keys format: %w", c.Path("api-host-key"), err)
+	}
+	restConfig, err := kubeconfig.Load()
 	if err != nil {
 		return nil, err
 	}
@@ -69,20 +87,7 @@ func createConfig(c *cli.Context) (*libplugin.SshPiperPluginConfig, error) {
 		Sandboxes:   sandbox.New(clientset, users, c.String("namespace")),
 		WakeTimeout: c.Duration("wake-timeout"),
 		UpstreamKey: upstreamKey,
+		API:         gateway.API{Addr: c.String("api-addr"), HostKey: apiHostKey},
 	}
 	return g.PluginConfig(), nil
-}
-
-func kubeConfig() (*rest.Config, error) {
-	config, err := rest.InClusterConfig()
-	if !errors.Is(err, rest.ErrNotInCluster) {
-		return config, err
-	}
-	config, err = clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		clientcmd.NewDefaultClientConfigLoadingRules(), &clientcmd.ConfigOverrides{},
-	).ClientConfig()
-	if err != nil {
-		return nil, fmt.Errorf("not running in a cluster, and no kubeconfig found (set KUBECONFIG): %w", err)
-	}
-	return config, nil
 }

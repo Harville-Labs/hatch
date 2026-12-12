@@ -1,0 +1,131 @@
+package control
+
+import (
+	"errors"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
+	extensionsv1beta1 "sigs.k8s.io/agent-sandbox/extensions/api/v1beta1"
+
+	"github.com/Harville-Labs/hatch/internal/workspace"
+)
+
+var ErrRequested = errors.New("a workspace requested from a warm pool can't be changed; request a new one instead")
+
+// Owns reports whether sb is a workspace owned by owner. Every tool treats a
+// Sandbox it doesn't own as missing, so other users' workspaces stay invisible.
+func Owns(sb *agentsv1beta1.Sandbox, owner workspace.Name) bool {
+	return sb != nil && sb.Labels[workspace.Label] == "true" && sb.Labels[workspace.OwnerLabel] == string(owner)
+}
+
+func OwnerLabels(owner workspace.Name) map[string]string {
+	return map[string]string{workspace.Label: "true", workspace.OwnerLabel: string(owner)}
+}
+
+// Requested reports whether sb was claimed from a warm pool.
+func Requested(sb *agentsv1beta1.Sandbox) bool {
+	return sb.Labels[extensionsv1beta1.SandboxIDLabel] != ""
+}
+
+// Render builds the Sandbox for a new workspace from the chart's template.
+func (c Config) Render(owner workspace.Name, in Create, now time.Time) *agentsv1beta1.Sandbox {
+	sb := c.Template.DeepCopy()
+	sb.ObjectMeta = metav1.ObjectMeta{Name: string(in.Name), Labels: sb.Labels}
+	if sb.Labels == nil {
+		sb.Labels = map[string]string{}
+	}
+	for k, v := range OwnerLabels(owner) {
+		sb.Labels[k] = v
+	}
+	sb.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeRunning
+	if !in.Docker {
+		withoutDocker(sb)
+	}
+	if c.RuntimeClassName != "" {
+		sb.Spec.PodTemplate.Spec.RuntimeClassName = &c.RuntimeClassName
+	}
+	for i := range sb.Spec.VolumeClaimTemplates {
+		v := &sb.Spec.VolumeClaimTemplates[i]
+		if v.Name == HomeVolume {
+			v.Spec.Resources.Requests = withQuantity(v.Spec.Resources.Requests, corev1.ResourceStorage, in.Disk)
+		}
+	}
+	apply(sb, Update{Image: in.Image, Size: &in.Size, TTL: in.TTL, SetTTL: true}, now)
+	return sb
+}
+
+// Apply returns sb with the update's fields changed. It changes the pod
+// template only; the pod picks it up the next time it starts.
+func Apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) *agentsv1beta1.Sandbox {
+	sb = sb.DeepCopy()
+	apply(sb, u, now)
+	return sb
+}
+
+func apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
+	for i := range sb.Spec.PodTemplate.Spec.Containers {
+		ct := &sb.Spec.PodTemplate.Spec.Containers[i]
+		if ct.Name != Container {
+			continue
+		}
+		if u.Image != "" {
+			ct.Image = u.Image
+		}
+		if u.Size != nil {
+			ct.Resources = sized(ct.Resources, *u.Size)
+		}
+	}
+	if u.SetTTL {
+		sb.Spec.Lifecycle = lifecycle(u.TTL, now)
+	}
+}
+
+// sized sets the limits to the size and lowers any request above them.
+func sized(r corev1.ResourceRequirements, s Size) corev1.ResourceRequirements {
+	r = *r.DeepCopy()
+	r.Limits = withQuantity(r.Limits, corev1.ResourceCPU, s.CPU)
+	r.Limits = withQuantity(r.Limits, corev1.ResourceMemory, s.Memory)
+	for name, limit := range map[corev1.ResourceName]resource.Quantity{corev1.ResourceCPU: s.CPU, corev1.ResourceMemory: s.Memory} {
+		if req, ok := r.Requests[name]; ok && req.Cmp(limit) > 0 {
+			r.Requests[name] = limit
+		}
+	}
+	return r
+}
+
+func lifecycle(ttl time.Duration, now time.Time) agentsv1beta1.Lifecycle {
+	if ttl <= 0 {
+		return agentsv1beta1.Lifecycle{}
+	}
+	retain := agentsv1beta1.ShutdownPolicyRetain
+	at := metav1.NewTime(now.Add(ttl).Truncate(time.Second))
+	return agentsv1beta1.Lifecycle{ShutdownTime: &at, ShutdownPolicy: &retain}
+}
+
+func withQuantity(l corev1.ResourceList, name corev1.ResourceName, q resource.Quantity) corev1.ResourceList {
+	l = l.DeepCopy()
+	if l == nil {
+		l = corev1.ResourceList{}
+	}
+	l[name] = q
+	return l
+}
+
+// Claim builds the SandboxClaim that takes a workspace from pool for owner and
+// deletes it when ttl ends.
+func Claim(owner workspace.Name, in Request, now time.Time) *extensionsv1beta1.SandboxClaim {
+	at := metav1.NewTime(now.Add(in.TTL).Truncate(time.Second))
+	return &extensionsv1beta1.SandboxClaim{
+		ObjectMeta: metav1.ObjectMeta{
+			GenerateName: string(owner) + "-",
+			Labels:       map[string]string{workspace.OwnerLabel: string(owner)},
+		},
+		Spec: extensionsv1beta1.SandboxClaimSpec{
+			WarmPoolRef: extensionsv1beta1.SandboxWarmPoolRef{Name: string(in.Pool)},
+			Lifecycle:   &extensionsv1beta1.Lifecycle{ShutdownTime: &at, ShutdownPolicy: extensionsv1beta1.ShutdownPolicyDelete},
+		},
+	}
+}

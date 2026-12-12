@@ -15,27 +15,30 @@ go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
 scripts/workspace-smoke.sh            # build the workspace image and prove key-only SSH, sftp and forwarding (needs Docker)
 docker build -f images/gateway/Dockerfile .   # build the gateway image; runs go vet and go test too
-test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; proves ssh, sftp, wake from Suspended, key refusal, network and admission isolation, Docker workspaces (needs Docker, kind, kubectl, helm)
+test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; proves ssh, sftp, wake from Suspended, key refusal, network and admission isolation, Docker workspaces, and the MCP tools (needs Docker, kind, kubectl, helm, go, jq)
 HATCH_E2E_KEEP=1 test/e2e/run.sh      # same, and keep the kind cluster for debugging
 ```
 
-The gateway can't run without a cluster: the plugin needs the agent-sandbox API and the `User` CRD. `test/e2e/run.sh` is the way to run it; never point it at a real cluster.
+The gateway and the hatch API can't run without a cluster: they need the agent-sandbox API and the `User` CRD. `test/e2e/run.sh` is the way to run it; never point it at a real cluster.
 
 ## Layout
 
 | Path | Owns | Must not |
 |---|---|---|
 | `api/v1alpha1/` | The `User` type (`hatch.harville.dev`), with kubebuilder markers that generate its CRD | Hold logic. |
-| `cmd/hatch-plugin/` | Flags, environment, key files, kubeconfig; wiring | Hold logic. It is the only code that reads the environment. |
-| `internal/workspace/` | Pure rules: username parsing, `Decide(Observation, Login) Action`, key parsing and matching | Import Kubernetes or sshpiper packages, or do I/O. |
-| `internal/sandbox/` | Kubernetes adapter: Sandbox plus its owner `User` to `Observation`, resume patch, watch until settled | Make login decisions. |
+| `cmd/hatch-plugin/`, `cmd/hatch-api/`, `cmd/internal/kubeconfig/` | Flags, environment, key and config files, kubeconfig; wiring | Hold logic. They are the only code that reads the environment. |
+| `internal/workspace/` | Pure rules: username parsing and the reserved name `hatch`, `Decide(Observation, Login) Action`, key parsing and matching, `KeyOwner` | Import Kubernetes or sshpiper packages, or do I/O. |
+| `internal/control/` | Pure rules for the MCP tools: tool inputs and their parsing, image allow-list, sizes, quota math (`Admit`), rendering a workspace from the chart's template, views and the `~/.ssh/config` entry | Call Kubernetes or do I/O. |
+| `internal/sandbox/` | Kubernetes adapter: Sandbox plus its owner `User` to `Observation`, resume patch, watch until settled; `Fleet`, the API's reads and writes of Sandboxes and SandboxClaims | Make login, ownership or quota decisions. |
+| `internal/api/` | The hatch API: the tool operations for one caller (`Service`), the MCP tool registry, and the SSH server that carries MCP | Talk to Kubernetes except through its `Fleet` interface. |
 | `internal/gateway/` | The login flow, the sshpiper plugin config, and which key each connection offered last | Talk to Kubernetes except through its `Sandboxes` interface. |
 | `images/gateway/` | sshpiperd plus the hatch plugin | Ship other sshpiper plugins. |
+| `images/api/` | The hatch API binary on distroless | Run as root. |
 | `images/workspace/` | Workspace image | Bake in an sshd config, host key or authorized keys. |
-| `charts/hatch/` | Gateway Deployment, Service, RBAC, the `User` CRD (`crds/`, generated from `api/`; never edit by hand), the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`), and workspace isolation: NetworkPolicy and ValidatingAdmissionPolicies | Create key Secrets: Helm can't write OpenSSH public keys. |
-| `scripts/create-keys.sh` | The `hatch-gateway-keys` and `hatch-workspace-keys` Secrets, made once per namespace before install | Overwrite existing keys, or make a workspace host key: each workspace makes its own. |
+| `charts/hatch/` | Gateway and hatch API Deployments, Services, RBAC, the API's settings and the one workspace template it builds from (`files/workspace.yaml`, served in ConfigMap `hatch-api`), the `User` CRD (`crds/`, generated from `api/`; never edit by hand), the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`), and workspace isolation: NetworkPolicy and ValidatingAdmissionPolicies | Create key Secrets: Helm can't write OpenSSH public keys. |
+| `scripts/create-keys.sh` | The `hatch-gateway-keys`, `hatch-workspace-keys` and `hatch-api-keys` Secrets, made once per namespace before install | Overwrite existing keys, or make a workspace host key: each workspace makes its own. |
 | `examples/workspace.yaml`, `examples/workspace-docker.yaml`, `examples/user.yaml` | The reference workspace Sandbox, the same with its own Docker daemon, and their owner User; the e2e test applies all three | Drift from what `test/e2e/run.sh` proves. |
-| `test/e2e/` | The kind end-to-end test (CI `e2e` job); `isolation.sh` holds its isolation checks, `docker.sh` its Docker workspace checks | Touch any cluster but its own kind cluster. |
+| `test/e2e/` | The kind end-to-end test (CI `e2e` job); `isolation.sh` holds its isolation checks, `docker.sh` its Docker workspace checks, `mcp.sh` its MCP checks, and `mcp/` the MCP client they use | Touch any cluster but its own kind cluster. |
 
 ## Invariants
 
@@ -45,8 +48,13 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API 
 | The workspace sshd refuses passwords, keyboard-interactive and root. | `scripts/workspace-smoke.sh` (CI `images` job) |
 | A login is refused before anything wakes unless the Sandbox exists, is labeled `hatch.harville.dev/workspace=true`, and its `hatch.harville.dev/owner` label names a `User` whose `spec.sshKeys` holds the key. A key line with options never authorizes. | `TestDecide`, `TestObserveOwner`, `TestParseKeys`, `TestConnectRefusesWithoutWaking`, `TestUserSSHKeyPattern` |
 | A suspended workspace wakes only after the client signs with its key. sshpiperd calls `PublicKeyCallback` for unsigned key queries too, so the plugin wakes only on the second consecutive offer of one user and key on a connection, which sshpiperd makes only after verifying a signature. A client offering several keys never makes two consecutive offers, so it can't wake a workspace; don't relax the rule to fix that, because an attacker can interleave keys the same way. | `TestDecide`, `TestConnectWakesOnlyAfterTheSameKeyIsOfferedTwiceInARow`. The sshpiperd behavior it rests on (one-entry key cache, plugin errors become partial success) was read from v1.6.3: recheck it when you bump sshpiperd. |
-| Only an administrator changes Users. The gateway reads them; nothing in hatch writes them. | The chart's gateway Role grants only `get`, `list` and `watch` on `users.hatch.harville.dev` |
-| Quotas are stored on the `User`, not enforced here. The MCP server enforces them. | Review |
+| Only an administrator changes Users. The gateway and the API read them; nothing in hatch writes them. | The chart's gateway Role grants only `get`, `list` and `watch`, and the API's Role only `get`, on `users.hatch.harville.dev` |
+| The gateway doesn't read quotas. The MCP server enforces them on create, request and update, and refuses only a change that raises a total past the quota. | `TestAdmit`, `TestCreateRefusesWhatTheCallerMayNotHave`, `test/e2e/mcp.sh` |
+| The username `hatch` reaches the hatch API, as the one User whose keys hold the client's key. No workspace may take the name. | `TestConnectRoutesTheReservedUserToTheAPIAsTheKeysOwner`, `TestKeyOwner`, `TestParseCreate` |
+| The API accepts only the gateway's upstream key and serves only MCP sessions, and the gateway accepts only the API host key in `hatch-gateway-keys`. | `TestOnlyTheGatewayKeyMayConnect`, `TestACommandIsRefused`, `TestVerifyHostKeyPinsTheAPIToItsConfiguredKey` |
+| Every tool acts only on the caller's workspaces, and reports another User's as missing. | `control.Owns`, `TestAnotherUsersWorkspaceIsInvisible`, `test/e2e/mcp.sh` |
+| `charts/hatch/files/workspace.yaml` is `examples/workspace-docker.yaml`, and a workspace rendered from it without `docker` is `examples/workspace.yaml`. | `TestExampleWorkspacesMatchTheChartTemplate` |
+| The API's Role grants only Sandbox and SandboxClaim writes, warm pool and template `get`, and User `get`, in its own namespace. | Review of `charts/hatch/templates/api-role.yaml` |
 | `charts/hatch/crds/` matches `api/`. | `scripts/check.sh` regenerates and diffs |
 | Usernames are DNS-1123 labels before any API call. | `workspace.ParseName`, `TestParseName` |
 | Waiting for a workspace watches the Sandbox and stops at `HATCH_WAKE_TIMEOUT`. | `TestAwait*`, `TestConnectTimesOutWhenWorkspaceNeverBecomesReady` |
@@ -59,7 +67,7 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API 
 | A Docker workspace's daemon runs in a privileged sidecar of its own pod, listens only on a socket in a pod-local emptyDir, and is admitted only under `isolation.runtimeClassName`. Never mount the node's container runtime socket or a hostPath into a workspace. | `prove_docker` in `test/e2e/docker.sh`, with a runc-handled RuntimeClass standing in for the VM runtime |
 | The chart won't render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is true. | `hatch.runtimeClassName` in `_helpers.tpl`; `scripts/check.sh` |
 | Base images are pinned by tag and digest. | Review |
-| Images reach `ghcr.io/harville-labs/hatch/{gateway,workspace}` only from `main`, after check, images and e2e pass. | CI `publish` job |
+| Images reach `ghcr.io/harville-labs/hatch/{gateway,api,workspace}` only from `main`, after check, images and e2e pass. | CI `publish` job |
 
 ## Things not to do
 

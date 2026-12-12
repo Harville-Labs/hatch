@@ -23,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t hatch-gateway:ci -f images/gateway/Dockerfile .
+      - run: docker build -t hatch-api:ci -f images/api/Dockerfile .
       - run: scripts/workspace-smoke.sh
 
   e2e:
@@ -47,6 +48,9 @@ jobs:
         include:
           - image: gateway
             dockerfile: images/gateway/Dockerfile
+            context: .
+          - image: api
+            dockerfile: images/api/Dockerfile
             context: .
           - image: workspace
             dockerfile: images/workspace/Dockerfile
