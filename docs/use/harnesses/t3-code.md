@@ -9,6 +9,7 @@ T3 Code is a control plane for other agents: Claude Code, Codex, OpenCode, Grok 
 | Authenticate | Not tested: no provider credentials |
 | Add the hatch MCP server | Not applicable: T3 Code uses each provider CLI's own MCP servers |
 | Leave it running | Not tested |
+| Remote Control | Tried by hand in a Kata pod: the T3 Connect sign-in and `t3 serve --no-lan`. The phone wasn't tried |
 
 ## Connect
 
@@ -40,7 +41,19 @@ T3 Code doesn't load MCP servers itself. Add the hatch server to each provider C
 
 ## Leave it running
 
-Run `t3 serve` in `tmux`, or `t3 up`, so the server outlives your `ssh`. Agents keep working while no client is connected. See [Leave an agent running](leave-running.md).
+Run `t3 serve` in `tmux` so the server outlives your `ssh`, or let the workspace run it with [Remote Control](#remote-control). `t3 up` can't install its background service in a workspace, which has no systemd user manager. Agents keep working while no client is connected. See [Leave an agent running](leave-running.md).
+
+## Remote Control
+
+T3 Code has a Remote Control equivalent: T3 Connect, which pairs the T3 Code mobile app and web app with the server through a relay ([T3 Code remote access](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md)). Pass `"remoteControl": ["t3"]` and the workspace runs `t3 serve --no-lan` once `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin` exists. It authenticates with your T3 account, and each workspace holds its own credential and key pair, so the login isn't shared across workspaces. T3 Code drives Claude Code and Codex through their own CLIs, so sign them in in the same workspace too. Once:
+
+```sh
+ssh -t dev claude auth login
+ssh -t dev codex login --device-auth
+ssh -t dev t3 up --connect --yes --headless   # approve the printed code at accounts.t3.codes
+```
+
+`t3 up` can't install its service in a workspace and says so; the supervisor runs the server instead. The sign-in and `t3 serve --no-lan` were tried by hand in a Kata pod. Driving an agent from the phone wasn't. See [Remote Control](../remote-control.md#t3-code).
 
 ## Limits
 

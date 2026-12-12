@@ -28,6 +28,10 @@ for harness in claude codex; do
   printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "Connected · work"\nsleep 12\n' "$harness" >"$work/home/.local/bin/$harness"
   chmod +x "$work/home/.local/bin/$harness"
 done
+printf '#!/bin/sh\necho "$(pwd) $*" >>"$HOME/t3-runs"\necho "Relay client tunnel connection registered"\nsleep 600\n' >"$work/home/.local/bin/t3"
+chmod +x "$work/home/.local/bin/t3"
+mkdir -p "$work/home/.t3/userdata/secrets"
+echo credential >"$work/home/.t3/userdata/secrets/cloud-relay-environment-credential.bin"
 echo '{}' >"$work/home/.claude/.credentials.json"
 : >"$work/home/.codex/auth.json"
 cp charts/hatch/files/sshd_config "$work/sshd/sshd_config"
@@ -44,7 +48,7 @@ start() {
     -v "$work/home:/home/hatch" \
     -v "$work/upstream:/etc/hatch/upstream:ro" \
     -v "$work/env:/etc/hatch/env:ro" \
-    -e HATCH_REMOTE_CONTROL='claude codex bogus' \
+    -e HATCH_REMOTE_CONTROL='claude codex t3 opencode bogus' \
     "$image" >/dev/null
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if docker exec "$container" test -f "$host_key.pub" 2>/dev/null; then break; fi
@@ -141,7 +145,7 @@ expect_ok "claude runs remote-control in ~/work without the owner's API key" cli
 eventually "the supervisor reports claude connected once its session shows Connected" 25 \
   'grep -qx connected ~/.local/state/hatch/remote-control-claude.state'
 expect_ok "the activity report carries the Remote Control states" sh -c \
-  "curl -fsS http://127.0.0.1:$activity_port/ | jq -e '.remoteControl.claude == \"connected\" and .remoteControl.codex == \"waiting-login\" and (.remoteControl | has(\"bogus\") | not)'"
+  "curl -fsS http://127.0.0.1:$activity_port/ | jq -e '.remoteControl.claude == \"connected\" and .remoteControl.codex == \"waiting-login\" and .remoteControl.opencode == \"waiting-install\" and (.remoteControl | has(\"bogus\") | not)'"
 eventually "the supervisor starts claude again after it exits" 30 'test "$(wc -l <~/claude-runs)" -ge 2'
 expect_ok "the supervisor logs each start" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -q "started .*/claude remote-control" ~/.local/state/hatch/remote-control-claude.log'
@@ -153,6 +157,18 @@ client -i "$work/upstream_key" hatch@127.0.0.1 'echo {} >~/.codex/auth.json'
 eventually "codex starts once it is logged in" 45 'grep -qx "/home/hatch/work sk-api remote-control --no-daemon" ~/codex-runs'
 expect_ok "codex, which has no connected marker, reports starting" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -qx starting ~/.local/state/hatch/remote-control-codex.state && ! test -e ~/.local/state/hatch/remote-control-bogus.state'
+eventually "a signed-in t3 runs t3 serve --no-lan in tmux session remote-control-t3" 20 \
+  'tmux has-session -t =remote-control-t3 && head -n 1 ~/t3-runs | grep -qx "/home/hatch/work serve --no-lan"'
+eventually "the supervisor reports t3 connected once its relay tunnel registers" 25 \
+  'grep -qx connected ~/.local/state/hatch/remote-control-t3.state'
+expect_ok "opencode, which has no login file, waits only for its CLI" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'grep -qx waiting-install ~/.local/state/hatch/remote-control-opencode.state &&
+   grep -q "waiting: opencode is not installed" ~/.local/state/hatch/remote-control-opencode.log'
+client -i "$work/upstream_key" hatch@127.0.0.1 'mkdir -p ~/.opencode/bin && printf "#!/bin/sh\necho \"\$*\" >>\"\$HOME/opencode-runs\"\necho \"server listening on http://127.0.0.1:49374\"\nsleep 600\n" >~/.opencode/bin/opencode && chmod +x ~/.opencode/bin/opencode'
+eventually "opencode runs opencode serve --service from ~/.opencode/bin once installed" 45 \
+  'tmux has-session -t =remote-control-opencode && grep -qx "serve --service" ~/opencode-runs'
+eventually "the supervisor reports opencode connected once its server listens" 25 \
+  'grep -qx connected ~/.local/state/hatch/remote-control-opencode.state'
 if docker logs "$container" 2>&1 | grep -q "unknown harness 'bogus'"; then pass "an unknown harness is logged and ignored"; else fail "an unknown harness is logged and ignored"; fi
 
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true

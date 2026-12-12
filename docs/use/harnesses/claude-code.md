@@ -69,6 +69,17 @@ claude -p --continue "now update the changelog"
 
 To drive the session from claude.ai or the Claude mobile app, run `claude remote-control` in `tmux`. It needs a claude.ai subscription login: an API key or a `setup-token` token doesn't work. The first run asks two questions, whether to trust the directory and whether to turn on Remote Control, so start it once interactively. It exits after about 10 minutes without a network connection. To have the workspace run it and start it again whenever it exits, create the workspace with `remoteControl`. See [Remote Control](../remote-control.md).
 
+## Remote Control
+
+Claude Code has Remote Control: `claude remote-control` ([Claude Code docs](https://code.claude.com/docs/en/remote-control)). Pass `"remoteControl": ["claude"]` and the workspace runs `claude remote-control --spawn=same-dir`. It authenticates with the claude.ai browser login in `~/.claude/.credentials.json`. That login is the one hatch can share across all your workspaces, when your operator turns on [shared logins](../logins.md). Once:
+
+```sh
+ssh -t dev claude auth login
+ssh -t dev tmux attach -t remote-control-claude   # answer the trust and Remote Control questions, then Ctrl-b d
+```
+
+Claude Code's Remote Control was tried by hand on a cluster. See [Remote Control](../remote-control.md).
+
 ## Limits
 
 - `claude remote-control` keeps the workspace awake while it runs, even when no agent is working. See [What keeps the workspace awake](leave-running.md#what-keeps-the-workspace-awake).

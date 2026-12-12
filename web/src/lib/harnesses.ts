@@ -6,6 +6,8 @@ type Harness = { label: string; app: string };
 const known: Record<string, Harness> = {
 	claude: { label: "Claude", app: "the Claude app" },
 	codex: { label: "Codex", app: "the ChatGPT app" },
+	t3: { label: "T3 Code", app: "the T3 Code app" },
+	opencode: { label: "OpenCode", app: "the OpenCode app" },
 };
 
 export function harnessLabel(name: string): string {

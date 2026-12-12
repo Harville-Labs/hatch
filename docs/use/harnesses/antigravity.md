@@ -59,6 +59,16 @@ agy -p "fix the failing test" >~/task.log
 agy -p -c "now update the changelog"
 ```
 
+## Remote Control
+
+Not supported yet: it needs a systemd user service. Untested. Antigravity CLI has Remote Control ([Antigravity docs](https://antigravity.google/docs/remote-control.md)), but `antigravity` isn't a `remoteControl` name.
+
+- Its headless form, `agy remote-control start --name <name>`, registers a systemd user service on Linux. A workspace has no systemd user manager, the same gap that stops T3 Code's `t3 up` from installing its service.
+- Before a sign-in it refuses with `not signed in: run agy, sign in, then run agy remote-control start`. In a workspace, agy 1.5.30's `agy login` says browser sign-in isn't available, prints a Google sign-in URL, and asks you to paste the authorization code back.
+- Its interactive form, `agy --remote-control`, runs inside a TUI session, which hatch's supervisor doesn't run.
+
+The login is a Google sign-in held by the CLI, and hatch doesn't share it across workspaces.
+
 ## Limits
 
 - `agy -p` denies tool calls you haven't approved, and still exits 0. Allow what the task needs with `permissions.allow` rules in its settings, such as `command(git)`, before you leave.
