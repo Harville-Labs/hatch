@@ -24,6 +24,7 @@ hatch has no release yet. The first release, 0.1.0, will hold everything below. 
 - Tag-driven releases: a `vX.Y.Z` tag publishes images tagged with it, the chart at `oci://ghcr.io/harville-labs/charts/hatch` with its version and every hatch image pinned to the release, and a GitHub release with this file's notes. `hatch-api --version` prints the version it was built from. ([#56](https://github.com/Harville-Labs/hatch/pull/56))
 - Images for `linux/arm64` alongside `linux/amd64`. [Prerequisites](https://harville-labs.github.io/hatch/operate/prerequisites/#arm64-nodes) lists what arm64 nodes need for Kata. ([#62](https://github.com/Harville-Labs/hatch/pull/62))
 - Provider credentials: the keys of Secret `hatch-env-<user>` are environment variables in every SSH session in that User's workspaces, including a non-interactive `ssh ws cmd`. The Secret is mounted, not put in the pod's environment, so changes reach new sessions without a restart, and the Sandbox holds only its name. Admission refuses a pod, Sandbox, or warm pool template that would hand one User's Secret to another. Workspaces created before this change and warm pool workspaces don't get credentials. ([#67](https://github.com/Harville-Labs/hatch/pull/67))
+- Setup guides for 19 agent harnesses, from Claude Code and Codex to Aider and Zed, with a comparison table and a guide to leaving an agent running. Each step says whether it was tested. ([#69](https://github.com/Harville-Labs/hatch/pull/69))
 
 ### Changed
 

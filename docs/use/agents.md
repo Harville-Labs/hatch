@@ -1,6 +1,6 @@
 # Run coding agents
 
-A workspace can run any coding-agent CLI that runs on Linux: Claude Code, Codex, OpenCode, T3 Code, Copilot CLI, Gemini CLI, Amp, Aider, and others. Install each one into your home directory with its own installer. It stays there across sleeps, and it updates itself the way it would on a laptop.
+A workspace can run any coding-agent CLI that runs on Linux: Claude Code, Codex, Antigravity CLI, Grok Build, OpenCode, T3 Code, Copilot CLI, Amp, Aider, and others. Install each one into your home directory with its own installer. It stays there across sleeps, and it updates itself the way it would on a laptop. [Agent harnesses](harnesses/index.md) has a setup page for each one.
 
 ## What the image has
 
@@ -59,12 +59,4 @@ An agent can read and send anything in your workspace, these variables included.
 
 ## Leave an agent running
 
-Start the agent in `tmux`, detach with `Ctrl-b d`, and disconnect. The tmux session keeps running:
-
-```sh
-ssh dev
-tmux new -s agent
-claude
-```
-
-Reattach later with `ssh -t dev tmux attach -t agent`. A workspace sleeps only when nothing but its own services runs, so it stays awake until you end the tmux session, even after the agent finishes. See [Sleep and wake](sleep-and-wake.md).
+Start the agent in `tmux`, detach with `Ctrl-b d`, and disconnect. The tmux session keeps running, and so does the workspace. [Leave an agent running](harnesses/leave-running.md) covers each harness's unattended mode and what keeps a workspace awake.

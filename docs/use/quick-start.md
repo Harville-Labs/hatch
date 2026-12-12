@@ -38,5 +38,6 @@ Replace `dev` with your workspace's name. You land in `/home/hatch` as user `hat
 ## Next
 
 - [Connect your tools](connect.md): the Claude app, Codex, and VS Code.
+- [Agent harnesses](harnesses/index.md): set up Claude Code, Codex, and other agents in the workspace.
 - [Sleep and wake](sleep-and-wake.md): what keeps a workspace awake.
 - [Limits](limits.md): what a workspace can't do.

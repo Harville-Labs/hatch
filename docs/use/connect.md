@@ -43,7 +43,7 @@ VS Code installs its server in `/home/hatch/.vscode-server` on the first connect
 
 ## The Claude app and Codex
 
-Both apps can run their agent on a remote machine over SSH. Add a remote host in the app's SSH settings and give it the `dev` alias, or the gateway address, the workspace name as the user, and your key file. Then pick `/home/hatch` or a directory under it as the project folder, so your work survives a sleep.
+Both apps can run their agent on a remote machine over SSH. [Claude app](harnesses/claude-app.md) and [ChatGPT app (Codex)](harnesses/codex-app.md) have the steps for each. Add a remote host in the app's SSH settings and give it the `dev` alias, or the gateway address, the workspace name as the user, and your key file. Then pick `/home/hatch` or a directory under it as the project folder, so your work survives a sleep.
 
 !!! note "Not verified"
     These app settings weren't driven as part of writing this page, and the apps' SSH settings change between versions. If an app doesn't read `~/.ssh/config`, make sure it offers only the one key. Otherwise it can't wake a sleeping workspace.
