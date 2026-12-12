@@ -31,16 +31,16 @@ case $harness in
     args="serve --no-lan"
     connected="tunnel connection registered"
     ;;
-  antigravity)
-    # `agy remote-control start` registers a systemd user service, which a workspace lacks; this is the foreground form.
-    cli=agy
+  opencode)
+    # `opencode service start` detaches this same server; running it here keeps it supervised. Pairing is per device.
+    cli=opencode
     login=""
     run=""
-    args="--remote-control"
-    connected="Remote control on for this session"
+    args="serve --service"
+    connected="server listening"
     ;;
   *)
-    echo "hatch-remote-control: unknown harness '$harness'; expected claude, codex, t3 or antigravity" >&2
+    echo "hatch-remote-control: unknown harness '$harness'; expected claude, codex, t3 or opencode" >&2
     exit 2
     ;;
 esac

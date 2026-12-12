@@ -17,17 +17,17 @@ import (
 type Harness string
 
 const (
-	Claude      Harness = "claude"
-	Codex       Harness = "codex"
-	T3          Harness = "t3"
-	Antigravity Harness = "antigravity"
+	Claude   Harness = "claude"
+	Codex    Harness = "codex"
+	T3       Harness = "t3"
+	OpenCode Harness = "opencode"
 
 	RemoteControlEnv    = "HATCH_REMOTE_CONTROL"
 	remoteControlJoiner = ","
 )
 
 var (
-	harnesses         = []Harness{Claude, Codex, T3, Antigravity}
+	harnesses         = []Harness{Claude, Codex, T3, OpenCode}
 	ErrUnknownHarness = errors.New("unknown remoteControl harness")
 )
 

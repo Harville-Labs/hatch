@@ -53,8 +53,8 @@ func fieldOf(t *testing.T, typ reflect.Type, name string) reflect.StructField {
 
 func TestEveryNewHarnessIsAcceptedInRegistryOrder(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"antigravity", "t3", "claude"}})
-	expectRemoteControl(t, sb, "claude,t3,antigravity", "claude t3 antigravity")
+	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"opencode", "t3", "claude"}})
+	expectRemoteControl(t, sb, "claude,t3,opencode", "claude t3 opencode")
 }
 
 func TestOnlyAHarnessWithASharedLoginIsShareable(t *testing.T) {
