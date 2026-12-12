@@ -56,10 +56,10 @@ The chart refuses to render with an empty `isolation.runtimeClassName` unless `i
 
 ## Quick start
 
-Copy [examples/workspace.yaml](examples/workspace.yaml), set `runtimeClassName` to the chart's `isolation.runtimeClassName` (or delete it if you installed with `isolation.allowRunc=true` and no RuntimeClass), put your public key in its `hatch.harville.dev/authorized-keys` annotation (one key per line), and create it:
+Copy [examples/user.yaml](examples/user.yaml), put your public key in `spec.sshKeys`, and create it. Copy [examples/workspace.yaml](examples/workspace.yaml), set its `hatch.harville.dev/owner` label to your User's name, set `runtimeClassName` to the chart's `isolation.runtimeClassName` (or delete it if you installed with `isolation.allowRunc=true` and no RuntimeClass), and create it:
 
 ```sh
-kubectl -n hatch apply -f workspace.yaml
+kubectl -n hatch apply -f user.yaml -f workspace.yaml
 ```
 
 Pin the gateway's host key, then connect. Without a LoadBalancer, port-forward the Service:
