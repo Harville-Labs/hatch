@@ -1,10 +1,15 @@
 // Command oidc is the end-to-end test's OpenID Connect issuer. It serves the
 // discovery document and JWKS the hatch API checks tokens against, and mints
 // tokens on GET /mint?sub=<subject>&aud=<audience>&ttl=<duration>; a negative
-// ttl mints an expired token. It is a test fixture: anyone who reaches it can
-// mint tokens.
+// ttl mints an expired token. It also runs the authorization code flow for
+// the client OIDC_CLIENT_ID with secret OIDC_CLIENT_SECRET, when both are set:
+// /authorize takes any subject. It is a test fixture: anyone who reaches it
+// can mint tokens.
 //
-// Usage: oidc <issuer-url> <listen-address>
+// Usage: oidc <issuer-url> <listen-address> [<authorize-base-url>]
+//
+// authorize-base-url is where a browser reaches the issuer, when that isn't
+// issuer-url; the discovery document names its /authorize there.
 package main
 
 import (
@@ -17,14 +22,20 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: oidc <issuer-url> <listen-address>")
+	if len(os.Args) != 3 && len(os.Args) != 4 {
+		fmt.Fprintln(os.Stderr, "usage: oidc <issuer-url> <listen-address> [<authorize-base-url>]")
 		os.Exit(2)
 	}
 	issuer, err := oidctest.New(os.Args[1])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	if len(os.Args) == 4 {
+		issuer.AuthorizeURL = os.Args[3]
+	}
+	if id, secret := os.Getenv("OIDC_CLIENT_ID"), os.Getenv("OIDC_CLIENT_SECRET"); id != "" && secret != "" {
+		issuer.Clients[id] = secret
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", issuer.Handler())

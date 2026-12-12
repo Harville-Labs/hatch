@@ -50,6 +50,7 @@ step() { echo "--- $1"; }
 . test/e2e/desktop.sh
 . test/e2e/mcp.sh
 . test/e2e/http.sh
+. test/e2e/web.sh
 . test/e2e/idle.sh
 . test/e2e/build.sh
 . test/e2e/agents.sh
@@ -194,6 +195,7 @@ prove_workspace_mcp
 prove_http
 prove_desktop
 prove_metrics
+prove_web
 prove_build
 
 prove_idle

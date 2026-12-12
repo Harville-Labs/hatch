@@ -9,10 +9,12 @@ oidc_audience=hatch-e2e
 http_port=$((port + 100))
 mint_port=$((port + 101))
 mcp_url=http://127.0.0.1:$http_port/mcp
+oidc_client_secret=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 
 forward_port() {
   kubectl -n "$1" port-forward "svc/$2" "$3" >"$work/$2-forward.log" 2>&1 &
   forward="$forward $!"
+  echo "$!" >"$work/$2-forward.pid"
   for _ in $(seq 30); do
     grep -q Forwarding "$work/$2-forward.log" && return
     sleep 1
@@ -45,7 +47,10 @@ spec:
         - name: oidc
           image: $oidc_image
           imagePullPolicy: Never
-          args: ["$oidc_issuer", ":8080"]
+          args: ["$oidc_issuer", ":8080", "http://127.0.0.1:$mint_port"]
+          env:
+            - {name: OIDC_CLIENT_ID, value: "$oidc_audience"}
+            - {name: OIDC_CLIENT_SECRET, value: "$oidc_client_secret"}
           ports: [{name: http, containerPort: 8080}]
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 ---

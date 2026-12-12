@@ -108,9 +108,9 @@ prove_workspace_mcp() {
 
   step "prove admission confines MCP keys"
   if out=$(kubectl -n "$namespace" create --dry-run=server --as="system:serviceaccount:$namespace:hatch-api" \
-    secret generic hatch-env-bob --from-literal=X=1 2>&1); then
+    secret generic not-hatch --from-literal=X=1 2>&1); then
     fail "admission refuses the API creating another kind of Secret: it was admitted"
-  elif echo "$out" | grep -q 'may create only a workspace'; then
+  elif echo "$out" | grep -q 'may create or change only'; then
     pass "admission refuses the API creating another kind of Secret"
   else
     fail "admission refuses the API creating another kind of Secret: $out"
