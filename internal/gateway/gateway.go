@@ -11,7 +11,6 @@ import (
 
 	"github.com/tg123/sshpiper/libplugin"
 	"golang.org/x/crypto/ssh"
-	"golang.org/x/crypto/ssh/knownhosts"
 
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
@@ -32,13 +31,13 @@ type Sandboxes interface {
 	Observe(ctx context.Context, name workspace.Name) (workspace.Observation, error)
 	Resume(ctx context.Context, name workspace.Name) error
 	Await(ctx context.Context, name workspace.Name, done func(workspace.Observation) bool) (workspace.Observation, error)
+	PinHostKey(ctx context.Context, name workspace.Name, line string) error
 }
 
 type Gateway struct {
 	Sandboxes   Sandboxes
 	WakeTimeout time.Duration
 	UpstreamKey []byte
-	HostKey     ssh.PublicKey
 
 	offers offers
 }
@@ -47,6 +46,9 @@ func (g *Gateway) PluginConfig() *libplugin.SshPiperPluginConfig {
 	return &libplugin.SshPiperPluginConfig{
 		PublicKeyCallback: func(conn libplugin.ConnMetadata, key []byte) (*libplugin.Upstream, error) {
 			return g.Connect(context.Background(), conn, key)
+		},
+		VerifyHostKeyCallback: func(conn libplugin.ConnMetadata, _, _ string, key []byte) error {
+			return g.VerifyHostKey(context.Background(), conn, key)
 		},
 	}
 }
@@ -109,9 +111,8 @@ func (g *Gateway) wake(ctx context.Context, name workspace.Name, login workspace
 func (g *Gateway) upstream(ip netip.Addr) *libplugin.Upstream {
 	addr := net.JoinHostPort(ip.String(), strconv.Itoa(UpstreamPort))
 	return &libplugin.Upstream{
-		Uri:            "tcp://" + addr,
-		UserName:       UpstreamUser,
-		KnownHostsData: []byte(knownhosts.Line([]string{knownhosts.Normalize(addr)}, g.HostKey) + "\n"),
-		Auth:           libplugin.CreatePrivateKeyAuth(g.UpstreamKey),
+		Uri:      "tcp://" + addr,
+		UserName: UpstreamUser,
+		Auth:     libplugin.CreatePrivateKeyAuth(g.UpstreamKey),
 	}
 }

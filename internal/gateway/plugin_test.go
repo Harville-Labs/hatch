@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 )
 
-func TestPluginOffersPublicKeyAuthOnly(t *testing.T) {
+func TestPluginOffersPublicKeyAuthOnlyAndVerifiesHostKeys(t *testing.T) {
 	k := newKeys(t)
 	g := k.gateway(&fakeSandboxes{}, time.Second)
 
@@ -40,7 +40,7 @@ func TestPluginOffersPublicKeyAuthOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := reply.GetCallbacks(); !slices.Equal(got, []string{"PublicKeyAuth"}) {
-		t.Fatalf("plugin registers callbacks %v, want only [PublicKeyAuth]", got)
+	if got := reply.GetCallbacks(); !slices.Equal(got, []string{"PublicKeyAuth", "VerifyHostKey"}) {
+		t.Fatalf("plugin registers callbacks %v, want only [PublicKeyAuth VerifyHostKey]", got)
 	}
 }

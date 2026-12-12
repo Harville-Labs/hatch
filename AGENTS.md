@@ -33,7 +33,7 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API 
 | `images/gateway/` | sshpiperd plus the hatch plugin | Ship other sshpiper plugins. |
 | `images/workspace/` | Workspace image | Bake in an sshd config, host key or authorized keys. |
 | `charts/hatch/` | Gateway Deployment, Service, RBAC, the `User` CRD (`crds/`, generated from `api/`; never edit by hand), the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`), and workspace isolation: NetworkPolicy and ValidatingAdmissionPolicies | Create key Secrets: Helm can't write OpenSSH public keys. |
-| `scripts/create-keys.sh` | The `hatch-gateway-keys` and `hatch-workspace-keys` Secrets, made once per namespace before install | Overwrite existing keys. |
+| `scripts/create-keys.sh` | The `hatch-gateway-keys` and `hatch-workspace-keys` Secrets, made once per namespace before install | Overwrite existing keys, or make a workspace host key: each workspace makes its own. |
 | `examples/workspace.yaml`, `examples/user.yaml` | The reference workspace Sandbox and its owner User; the e2e test applies both | Drift from what `test/e2e/run.sh` proves. |
 | `test/e2e/` | The kind end-to-end test (CI `e2e` job); `isolation.sh` holds its isolation checks | Touch any cluster but its own kind cluster. |
 
@@ -41,7 +41,7 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API 
 
 | Rule | Enforced by |
 |---|---|
-| Logins use public keys only. The plugin registers no password, keyboard-interactive or none callback. | `TestPluginOffersPublicKeyAuthOnly` in `internal/gateway/plugin_test.go` |
+| Logins use public keys only. The plugin registers no password, keyboard-interactive or none callback. | `TestPluginOffersPublicKeyAuthOnlyAndVerifiesHostKeys` in `internal/gateway/plugin_test.go` |
 | The workspace sshd refuses passwords, keyboard-interactive and root. | `scripts/workspace-smoke.sh` (CI `images` job) |
 | A login is refused before anything wakes unless the Sandbox exists, is labeled `hatch.harville.dev/workspace=true`, and its `hatch.harville.dev/owner` label names a `User` whose `spec.sshKeys` holds the key. A key line with options never authorizes. | `TestDecide`, `TestObserveOwner`, `TestParseKeys`, `TestConnectRefusesWithoutWaking`, `TestUserSSHKeyPattern` |
 | A suspended workspace wakes only after the client signs with its key. sshpiperd calls `PublicKeyCallback` for unsigned key queries too, so the plugin wakes only on the second consecutive offer of one user and key on a connection, which sshpiperd makes only after verifying a signature. A client offering several keys never makes two consecutive offers, so it can't wake a workspace; don't relax the rule to fix that, because an attacker can interleave keys the same way. | `TestDecide`, `TestConnectWakesOnlyAfterTheSameKeyIsOfferedTwiceInARow`. The sshpiperd behavior it rests on (one-entry key cache, plugin errors become partial success) was read from v1.6.3: recheck it when you bump sshpiperd. |
@@ -50,7 +50,7 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API 
 | `charts/hatch/crds/` matches `api/`. | `scripts/check.sh` regenerates and diffs |
 | Usernames are DNS-1123 labels before any API call. | `workspace.ParseName`, `TestParseName` |
 | Waiting for a workspace watches the Sandbox and stops at `HATCH_WAKE_TIMEOUT`. | `TestAwait*`, `TestConnectTimesOutWhenWorkspaceNeverBecomesReady` |
-| The gateway pins the workspace host key. | `assertHostKeyPinned` in `internal/gateway/gateway_test.go` |
+| Each workspace has its own host key. The first login pins it in the Sandbox's `hatch.harville.dev/host-key` annotation; later logins require it, and only deleting the annotation re-pins. | `TestCheckHostKey`, `TestVerifyHostKeyPinsTheFirstKeyAndThenRequiresIt`, `TestPinHostKeyNeverReplacesAPin`, `TestPluginOffersPublicKeyAuthOnlyAndVerifiesHostKeys`, `test/e2e/run.sh` |
 | `SSHPIPERD_LOGIN_GRACE_TIME` stays above `HATCH_WAKE_TIMEOUT`, or sshpiperd drops logins that are still waking. | Not checked: the image sets 120s against a 90s default. Keep them in step by hand. |
 | The gateway's Role grants only `get`, `list`, `watch` and `patch` on `sandboxes`, in its own namespace. | Review of `charts/hatch/templates/role.yaml` |
 | The workspace mounts `authorized_keys` by `subPath`. A whole Secret volume's directory is group-writable under `fsGroup`, and sshd's StrictModes then refuses every key. | `test/e2e/run.sh` (CI `e2e` job) |

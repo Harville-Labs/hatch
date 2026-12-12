@@ -1,5 +1,5 @@
 #!/bin/sh
-# Creates the three SSH key pairs hatch needs as Secrets in a namespace, before `helm install`.
+# Creates the two SSH key pairs hatch needs as Secrets in a namespace, before `helm install`.
 # Helm can't write OpenSSH public keys, so the chart reads these Secrets instead of making them.
 #
 # Usage: scripts/create-keys.sh <namespace>
@@ -23,14 +23,11 @@ trap 'rm -rf "$work"' EXIT
 
 ssh-keygen -q -t ed25519 -N '' -C hatch-gateway -f "$work/gateway_host"
 ssh-keygen -q -t ed25519 -N '' -C hatch-upstream -f "$work/upstream"
-ssh-keygen -q -t ed25519 -N '' -C hatch-workspace -f "$work/workspace_host"
 
 kubectl -n "$namespace" create secret generic hatch-gateway-keys \
   --from-file=ssh_host_ed25519_key="$work/gateway_host" \
   --from-file=ssh_host_ed25519_key.pub="$work/gateway_host.pub" \
-  --from-file=upstream_key="$work/upstream" \
-  --from-file=workspace_host_key.pub="$work/workspace_host.pub"
+  --from-file=upstream_key="$work/upstream"
 
 kubectl -n "$namespace" create secret generic hatch-workspace-keys \
-  --from-file=ssh_host_ed25519_key="$work/workspace_host" \
   --from-file=authorized_keys="$work/upstream.pub"

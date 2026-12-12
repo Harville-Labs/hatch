@@ -40,12 +40,6 @@ func main() {
 				EnvVars: []string{"HATCH_UPSTREAM_KEY"},
 				Value:   "/etc/hatch/gateway/upstream_key",
 			},
-			&cli.PathFlag{
-				Name:    "workspace-host-key",
-				Usage:   "public host key every workspace presents, in authorized_keys format",
-				EnvVars: []string{"HATCH_WORKSPACE_HOST_KEY"},
-				Value:   "/etc/hatch/gateway/workspace_host_key.pub",
-			},
 		},
 		CreateConfig: createConfig,
 	})
@@ -58,14 +52,6 @@ func createConfig(c *cli.Context) (*libplugin.SshPiperPluginConfig, error) {
 	}
 	if _, err := ssh.ParsePrivateKey(upstreamKey); err != nil {
 		return nil, fmt.Errorf("upstream key %s must be an unencrypted OpenSSH or PEM private key: %w", c.Path("upstream-key"), err)
-	}
-	hostKeyText, err := os.ReadFile(c.Path("workspace-host-key"))
-	if err != nil {
-		return nil, fmt.Errorf("read workspace host key: %w", err)
-	}
-	hostKey, _, _, _, err := ssh.ParseAuthorizedKey(hostKeyText)
-	if err != nil {
-		return nil, fmt.Errorf("workspace host key %s must be one public key in authorized_keys format: %w", c.Path("workspace-host-key"), err)
 	}
 	restConfig, err := kubeConfig()
 	if err != nil {
@@ -83,7 +69,6 @@ func createConfig(c *cli.Context) (*libplugin.SshPiperPluginConfig, error) {
 		Sandboxes:   sandbox.New(clientset, users, c.String("namespace")),
 		WakeTimeout: c.Duration("wake-timeout"),
 		UpstreamKey: upstreamKey,
-		HostKey:     hostKey,
 	}
 	return g.PluginConfig(), nil
 }

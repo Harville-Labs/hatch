@@ -7,7 +7,8 @@ RUN apt-get update \
  && useradd --uid 1000 --user-group --create-home --home-dir /home/hatch --shell /bin/bash hatch \
  && usermod --password '*' hatch \
  && mkdir -p /run/sshd
+COPY --chmod=0755 start.sh /usr/local/bin/hatch-workspace-start
 USER 1000:1000
 WORKDIR /home/hatch
 EXPOSE 2222
-CMD ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/hatch/sshd/sshd_config"]
+CMD ["/usr/local/bin/hatch-workspace-start"]

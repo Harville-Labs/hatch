@@ -9,39 +9,48 @@ container=hatch-workspace-smoke-$$
 
 cleanup() {
   docker rm -f "$container" >/dev/null 2>&1 || true
-  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/host /w/upstream >/dev/null 2>&1 || true
+  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/upstream >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
 
 docker build -q -t "$image" images/workspace >/dev/null
 
-mkdir -p "$work/sshd" "$work/host" "$work/upstream"
+mkdir -p "$work/sshd" "$work/home" "$work/upstream"
 cp charts/hatch/files/sshd_config "$work/sshd/sshd_config"
-ssh-keygen -q -t ed25519 -N '' -C workspace-host -f "$work/host/ssh_host_ed25519_key"
 ssh-keygen -q -t ed25519 -N '' -C gateway-upstream -f "$work/upstream_key"
 ssh-keygen -q -t ed25519 -N '' -C stranger -f "$work/stranger_key"
 cp "$work/upstream_key.pub" "$work/upstream/authorized_keys"
-printf '[127.0.0.1]:%s %s\n' "$port" "$(cat "$work/host/ssh_host_ed25519_key.pub")" >"$work/known_hosts"
-rm "$work/host/ssh_host_ed25519_key.pub"
 docker run --rm -u 0 -v "$work:/w" --entrypoint sh "$image" -c \
-  'chown -R 0:0 /w/sshd /w/upstream && chown 1000:1000 /w/host/ssh_host_ed25519_key'
+  'chown -R 0:0 /w/sshd /w/upstream && chown 1000:1000 /w/home'
 
-docker run -d --name "$container" -p "127.0.0.1:$port:2222" \
-  -v "$work/sshd:/etc/hatch/sshd:ro" \
-  -v "$work/host:/etc/hatch/host:ro" \
-  -v "$work/upstream:/etc/hatch/upstream:ro" \
-  "$image" >/dev/null
+host_key=/home/hatch/.local/state/hatch/ssh_host_ed25519_key
+start() {
+  docker run -d --name "$container" -p "127.0.0.1:$port:2222" \
+    -v "$work/sshd:/etc/hatch/sshd:ro" \
+    -v "$work/home:/home/hatch" \
+    -v "$work/upstream:/etc/hatch/upstream:ro" \
+    "$image" >/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if docker exec "$container" test -f "$host_key.pub" 2>/dev/null; then break; fi
+    sleep 1
+  done
+}
+start
+printf '[127.0.0.1]:%s %s\n' "$port" "$(docker exec "$container" cat "$host_key.pub")" >"$work/known_hosts"
 
 client() {
   ssh -F /dev/null -p "$port" -o BatchMode=yes -o ConnectTimeout=5 -o IdentitiesOnly=yes \
     -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$work/known_hosts" "$@"
 }
 
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  if client -i "$work/upstream_key" hatch@127.0.0.1 true 2>/dev/null; then break; fi
-  sleep 1
-done
+await_sshd() {
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if client -i "$work/upstream_key" hatch@127.0.0.1 true 2>/dev/null; then break; fi
+    sleep 1
+  done
+}
+await_sshd
 
 failed=0
 pass() { echo "ok   $1"; }
@@ -75,6 +84,13 @@ expect_publickey_refusal "password login is refused" client -o PreferredAuthenti
 expect_publickey_refusal "keyboard-interactive login is refused" client -o PreferredAuthentications=keyboard-interactive -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "an unlisted key is refused" client -i "$work/stranger_key" hatch@127.0.0.1 true
 expect_publickey_refusal "root is refused even with the listed key" client -i "$work/upstream_key" root@127.0.0.1 true
+
+docker exec "$container" chmod 660 "$host_key"
+docker rm -f "$container" >/dev/null
+start
+await_sshd
+expect_ok "a restart keeps the host key made on first start, even after fsGroup loosens its mode" \
+  client -i "$work/upstream_key" hatch@127.0.0.1 true
 
 if [ "$failed" != 0 ]; then docker logs "$container" >&2; fi
 exit "$failed"
