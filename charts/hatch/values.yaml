@@ -6,7 +6,9 @@ gateway:
   service:
     type: ClusterIP
     port: 22
-  resources: {}
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
 isolation:
   runtimeClassName: kata
   allowRunc: false
@@ -23,7 +25,9 @@ api:
     repository: ghcr.io/harville-labs/hatch/api
     tag: ""
     pullPolicy: IfNotPresent
-  resources: {}
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
   # Host and port the ssh commands and ~/.ssh/config entries it reports point
   # at. Empty means the gateway Service's in-cluster name and port.
   sshHost: ""
@@ -83,4 +87,41 @@ idler:
   enabled: true
   timeout: 30m
   interval: 1m
-  resources: {}
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+logging:
+  # text or json, for the gateway (sshpiperd and the hatch plugin), the API and the idler.
+  format: text
+  # debug, info, warn or error. At debug the API logs why it refused each bearer token, never the token.
+  level: info
+metrics:
+  # Port the gateway, API and idler serve /metrics, /healthz and /readyz on. The probes use it too.
+  port: 9090
+  networkPolicy:
+    # NetworkPolicies that admit each component's metrics port only from the monitoring namespace,
+    # and its SSH and HTTP ports from anywhere, as before.
+    enabled: true
+    # Namespace whose pods may scrape the metrics ports.
+    namespace: monitoring
+    # Further limit scrapers to pods with these labels, such as app.kubernetes.io/name: prometheus.
+    podLabels: {}
+  # A PodMonitor for the Prometheus Operator. Set labels to what your Prometheus selects, such as
+  # release: kube-prometheus-stack.
+  podMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+  # A ConfigMap holding the hatch Grafana dashboard, for Grafana's dashboard sidecar.
+  dashboard:
+    enabled: false
+    # Namespace of the ConfigMap. Empty means the release namespace; the sidecar must search it.
+    namespace: ""
+    labels:
+      grafana_dashboard: "1"
+    annotations: {}
+  # A PrometheusRule with hatch's alerts: gateway, API or idler down, wakes failing or slow,
+  # builds failing, the inventory failing, and a User at quota.
+  prometheusRule:
+    enabled: false
+    labels: {}

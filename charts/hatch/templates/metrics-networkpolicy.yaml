@@ -1,0 +1,43 @@
+{{- if .Values.metrics.networkPolicy.enabled }}
+{{- $components := list (dict "name" "gateway" "selector" (include "hatch.gatewaySelector" .) "ports" (list 2222)) }}
+{{- $apiPorts := list 2222 }}
+{{- if .Values.api.http.enabled }}{{ $apiPorts = append $apiPorts (int .Values.api.http.port) }}{{ end }}
+{{- $components = append $components (dict "name" "api" "selector" (include "hatch.apiSelector" .) "ports" $apiPorts) }}
+{{- if .Values.idler.enabled }}
+{{- $components = append $components (dict "name" "idler" "selector" (include "hatch.idlerSelector" .) "ports" (list)) }}
+{{- end }}
+{{- range $components }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hatch-{{ .name }}
+  labels:
+    {{- include "hatch.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- .selector | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.metrics.networkPolicy.namespace }}
+          {{- with $.Values.metrics.networkPolicy.podLabels }}
+          podSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $.Values.metrics.port }}
+    {{- if .ports }}
+    - ports:
+        {{- range .ports }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}

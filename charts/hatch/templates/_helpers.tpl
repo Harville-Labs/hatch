@@ -65,3 +65,26 @@ app.kubernetes.io/component: idler
 {{- fail "api.http.enabled needs api.http.ingress.host, or api.http.url when the chart makes no Ingress" -}}
 {{- end -}}
 {{- end }}
+
+{{- define "hatch.telemetryEnv" -}}
+- name: HATCH_LOG_FORMAT
+  value: {{ .Values.logging.format | quote }}
+- name: HATCH_LOG_LEVEL
+  value: {{ .Values.logging.level | quote }}
+- name: HATCH_METRICS_LISTEN
+  value: {{ printf ":%v" .Values.metrics.port | quote }}
+{{- end }}
+
+{{- define "hatch.probes" -}}
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: metrics
+  periodSeconds: 20
+  failureThreshold: 3
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: metrics
+  periodSeconds: 10
+{{- end }}

@@ -34,6 +34,7 @@ spec:
           env:
             - name: HATCH_NAMESPACE
               value: {{ .Release.Namespace }}
+            {{- include "hatch.telemetryEnv" . | nindent 12 }}
             {{- with .Values.api.http }}
             {{- if .enabled }}
             - name: HATCH_API_HTTP_LISTEN
@@ -53,9 +54,9 @@ spec:
             - name: http
               containerPort: {{ .Values.api.http.port }}
             {{- end }}
-          readinessProbe:
-            tcpSocket:
-              port: ssh
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+          {{- include "hatch.probes" . | nindent 10 }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

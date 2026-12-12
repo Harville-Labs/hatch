@@ -36,12 +36,17 @@ spec:
               value: /etc/hatch/gateway/ssh_host_ed25519_key
             - name: SSHPIPERD_SERVER_KEY_GENERATE_MODE
               value: disable
+            - name: SSHPIPERD_LOG_FORMAT
+              value: {{ .Values.logging.format | quote }}
+            - name: SSHPIPERD_LOG_LEVEL
+              value: {{ .Values.logging.level | quote }}
+            {{- include "hatch.telemetryEnv" . | nindent 12 }}
           ports:
             - name: ssh
               containerPort: 2222
-          readinessProbe:
-            tcpSocket:
-              port: ssh
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+          {{- include "hatch.probes" . | nindent 10 }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

@@ -1,0 +1,72 @@
+groups:
+  - name: hatch
+    rules:
+      - alert: HatchGatewayDown
+        expr: sum by (namespace) (up{job="hatch-gateway"}) == 0 or absent(up{job="hatch-gateway"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: No hatch gateway is up, so no SSH login reaches a workspace.
+          description: Prometheus scraped no hatch gateway for 5 minutes. Check `kubectl -n {{ $labels.namespace }} get pods -l app.kubernetes.io/component=gateway` and its logs.
+      - alert: HatchAPIDown
+        expr: sum by (namespace) (up{job="hatch-api"}) == 0 or absent(up{job="hatch-api"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The hatch API is down, so the MCP tools don't answer.
+          description: Prometheus scraped no hatch API for 5 minutes. Check `kubectl -n {{ $labels.namespace }} get pods -l app.kubernetes.io/component=api` and its logs.
+      - alert: HatchIdlerDown
+        expr: sum by (namespace) (up{job="hatch-idler"}) == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: The hatch idler is down, so idle workspaces keep running.
+          description: Prometheus couldn't scrape the idler in {{ $labels.namespace }} for 15 minutes. Check `kubectl -n {{ $labels.namespace }} logs deploy/hatch-idler`.
+      - alert: HatchInventoryFailing
+        expr: max by (namespace) (hatch_inventory_up) == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The hatch API can't list Users, workspaces or builds.
+          description: The API's scrape-time listing has failed for 10 minutes, so workspace and quota metrics are missing. Its log says why, usually RBAC or the Kubernetes API.
+      - alert: HatchWakesFailing
+        expr: |
+          sum by (namespace) (increase(hatch_gateway_wake_duration_seconds_count{result!="ready"}[15m]))
+            / sum by (namespace) (increase(hatch_gateway_wake_duration_seconds_count[15m])) > 0.25
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than a quarter of workspace wakes failed in 15 minutes.
+          description: '{{ $value | humanizePercentage }} of wakes in {{ $labels.namespace }} timed out or failed. Check the agent-sandbox controller, node capacity and image pulls.'
+      - alert: HatchWakesSlow
+        expr: |
+          histogram_quantile(0.95, sum by (namespace, le) (rate(hatch_gateway_wake_duration_seconds_bucket{result="ready"}[30m]))) > 60
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Workspaces take more than a minute to wake.
+          description: The 95th percentile wake in {{ $labels.namespace }} took {{ $value | humanizeDuration }}. Logins time out at HATCH_WAKE_TIMEOUT (90s by default).
+      - alert: HatchBuildsFailing
+        expr: |
+          sum by (namespace) (hatch_builds{state="failed"}) >= 3
+            and sum by (namespace) (hatch_builds{state="failed"}) > sum by (namespace) (hatch_builds{state="succeeded"})
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Most image builds in the last hour failed.
+          description: '{{ $value }} builds failed in {{ $labels.namespace }} in the last hour, more than succeeded. Check the registry, images.pushSecret and build pod logs.'
+      - alert: HatchUserAtQuota
+        expr: hatch_quota_used / (hatch_quota_limit > 0) >= 1
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: A User is at their quota.
+          description: '{{ $labels.owner }} uses all of their {{ $labels.resource }} quota in {{ $labels.namespace }}. The MCP tools refuse anything that would raise it.'

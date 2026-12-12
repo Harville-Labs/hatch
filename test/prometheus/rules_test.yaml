@@ -1,0 +1,95 @@
+# promtool test rules test/prometheus/rules_test.yaml; test/e2e/run.sh runs it.
+rule_files:
+  - ../../charts/hatch/files/prometheus-rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: a gateway that stops answering pages
+    interval: 1m
+    input_series:
+      - series: up{job="hatch-gateway", namespace="hatch", pod="hatch-gateway-1"}
+        values: 1 1 0x10
+      - series: up{job="hatch-api", namespace="hatch", pod="hatch-api-1"}
+        values: 1x12
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HatchGatewayDown
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: HatchGatewayDown
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: hatch}
+            exp_annotations:
+              summary: No hatch gateway is up, so no SSH login reaches a workspace.
+              description: Prometheus scraped no hatch gateway for 5 minutes. Check `kubectl -n hatch get pods -l app.kubernetes.io/component=gateway` and its logs.
+      - eval_time: 9m
+        alertname: HatchAPIDown
+        exp_alerts: []
+  - name: wakes that time out
+    interval: 1m
+    input_series:
+      - series: hatch_gateway_wake_duration_seconds_count{namespace="hatch", result="ready"}
+        values: 0+1x30
+      - series: hatch_gateway_wake_duration_seconds_count{namespace="hatch", result="timeout"}
+        values: 0+1x30
+      - series: hatch_gateway_wake_duration_seconds_count{namespace="hatch", result="error"}
+        values: 0x30
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HatchWakesFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: hatch}
+            exp_annotations:
+              summary: More than a quarter of workspace wakes failed in 15 minutes.
+              description: 50% of wakes in hatch timed out or failed. Check the agent-sandbox controller, node capacity and image pulls.
+  - name: slow wakes
+    interval: 1m
+    input_series:
+      - series: hatch_gateway_wake_duration_seconds_bucket{namespace="hatch", result="ready", le="60"}
+        values: 0x60
+      - series: hatch_gateway_wake_duration_seconds_bucket{namespace="hatch", result="ready", le="90"}
+        values: 0+1x60
+      - series: hatch_gateway_wake_duration_seconds_bucket{namespace="hatch", result="ready", le="+Inf"}
+        values: 0+1x60
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: HatchWakesSlow
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: hatch}
+            exp_annotations:
+              summary: Workspaces take more than a minute to wake.
+              description: The 95th percentile wake in hatch took 1m 28s. Logins time out at HATCH_WAKE_TIMEOUT (90s by default).
+  - name: failing builds and a full quota
+    interval: 1m
+    input_series:
+      - series: hatch_builds{namespace="hatch", owner="ada", state="failed"}
+        values: 3x20
+      - series: hatch_builds{namespace="hatch", owner="ada", state="succeeded"}
+        values: 1x20
+      - series: hatch_quota_used{namespace="hatch", owner="ada", resource="workspaces"}
+        values: 2x20
+      - series: hatch_quota_limit{namespace="hatch", owner="ada", resource="workspaces"}
+        values: 2x20
+      - series: hatch_quota_used{namespace="hatch", owner="bob", resource="cpu"}
+        values: 0x20
+      - series: hatch_quota_limit{namespace="hatch", owner="bob", resource="cpu"}
+        values: 0x20
+      - series: hatch_inventory_up{namespace="hatch"}
+        values: 1x20
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: HatchBuildsFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: hatch}
+            exp_annotations:
+              summary: Most image builds in the last hour failed.
+              description: 3 builds failed in hatch in the last hour, more than succeeded. Check the registry, images.pushSecret and build pod logs.
+      - eval_time: 16m
+        alertname: HatchUserAtQuota
+        exp_alerts:
+          - exp_labels: {severity: info, namespace: hatch, owner: ada, resource: workspaces}
+            exp_annotations:
+              summary: A User is at their quota.
+              description: ada uses all of their workspaces quota in hatch. The MCP tools refuse anything that would raise it.
+      - eval_time: 16m
+        alertname: HatchInventoryFailing
+        exp_alerts: []
