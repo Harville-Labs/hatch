@@ -1,3 +1,4 @@
 .git
 images
 *.md
+!images/workspace/start.sh

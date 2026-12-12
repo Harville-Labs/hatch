@@ -15,7 +15,7 @@ go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
 scripts/workspace-smoke.sh            # build the workspace image and prove key-only SSH, sftp and forwarding (needs Docker)
 docker build -f images/gateway/Dockerfile .   # build the gateway image; runs go vet and go test too
-test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; proves ssh, sftp, wake from Suspended, key refusal, network and admission isolation, Docker workspaces, and the MCP tools (needs Docker, kind, kubectl, helm, go, jq)
+test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; proves ssh, sftp, wake from Suspended, key refusal, network and admission isolation, Docker workspaces, the MCP tools, and idle suspension (needs Docker, kind, kubectl, helm, go, jq)
 HATCH_E2E_KEEP=1 test/e2e/run.sh      # same, and keep the kind cluster for debugging
 ```
 
@@ -26,19 +26,22 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | Path | Owns | Must not |
 |---|---|---|
 | `api/v1alpha1/` | The `User` type (`hatch.harville.dev`), with kubebuilder markers that generate its CRD | Hold logic. |
-| `cmd/hatch-plugin/`, `cmd/hatch-api/`, `cmd/internal/kubeconfig/` | Flags, environment, key and config files, kubeconfig; wiring | Hold logic. They are the only code that reads the environment. |
+| `cmd/hatch-plugin/`, `cmd/hatch-api/`, `cmd/hatch-idler/`, `cmd/hatch-activity/`, `cmd/internal/kubeconfig/` | Flags, environment, key and config files, kubeconfig; wiring for the gateway plugin, the hatch API, the idler and the in-workspace activity reporter | Hold logic. They are the only code that reads the environment. |
 | `internal/workspace/` | Pure rules: username parsing and the reserved name `hatch`, `Decide(Observation, Login) Action`, key parsing and matching, `KeyOwner` | Import Kubernetes or sshpiper packages, or do I/O. |
 | `internal/control/` | Pure rules for the MCP tools: tool inputs and their parsing, image allow-list, sizes, quota math (`Admit`), rendering a workspace from the chart's template, views and the `~/.ssh/config` entry | Call Kubernetes or do I/O. |
-| `internal/sandbox/` | Kubernetes adapter: Sandbox plus its owner `User` to `Observation`, resume patch, watch until settled; `Fleet`, the API's reads and writes of Sandboxes and SandboxClaims | Make login, ownership or quota decisions. |
+| `internal/sandbox/` | Kubernetes adapter: Sandbox plus its owner `User` to `Observation`, resume patch, watch until settled; `Fleet`, the API's reads and writes of Sandboxes and SandboxClaims; `IdleFleet`, which lists workspaces with their pod IPs and suspends them for the idler | Make login, ownership or quota decisions. |
 | `internal/api/` | The hatch API: the tool operations for one caller (`Service`), the MCP tool registry, and the SSH server that carries MCP | Talk to Kubernetes except through its `Fleet` interface. |
+| `internal/idle/` | Pure idle rules: `/proc/<pid>/stat` parsing, `Busy(prev, cur, baseline)`, idle timeouts and `Limit`, the activity report's wire format | Import Kubernetes packages, or do I/O. |
+| `internal/activity/` | The reporter inside a workspace: samples an injected `/proc` and serves how long the workspace has been idle | Talk to Kubernetes. |
+| `internal/idler/` | The idler's rounds, and the probe that reads a workspace's report | Talk to Kubernetes except through its `Fleet` interface. |
 | `internal/gateway/` | The login flow, the sshpiper plugin config, and which key each connection offered last | Talk to Kubernetes except through its `Sandboxes` interface. |
-| `images/gateway/` | sshpiperd plus the hatch plugin | Ship other sshpiper plugins. |
+| `images/gateway/` | sshpiperd plus the hatch plugin, and `hatch-idler`, which the chart runs as its own Deployment | Ship other sshpiper plugins. |
 | `images/api/` | The hatch API binary on distroless | Run as root. |
-| `images/workspace/` | Workspace image | Bake in an sshd config, host key or authorized keys. |
-| `charts/hatch/` | Gateway and hatch API Deployments, Services, RBAC, the API's settings and the one workspace template it builds from (`files/workspace.yaml`, served in ConfigMap `hatch-api`), the `User` CRD (`crds/`, generated from `api/`; never edit by hand), the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`), and workspace isolation: NetworkPolicy and ValidatingAdmissionPolicies | Create key Secrets: Helm can't write OpenSSH public keys. |
+| `images/workspace/` | Workspace image: tini runs `hatch-activity`, which runs `start.sh` and so sshd. Built from the repository root. | Bake in an sshd config, host key or authorized keys. |
+| `charts/hatch/` | Gateway, hatch API and idler Deployments, Services, RBAC, the API's settings and the one workspace template it builds from (`files/workspace.yaml`, served in ConfigMap `hatch-api`), the `User` CRD (`crds/`, generated from `api/`; never edit by hand), the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`), and workspace isolation: NetworkPolicy and ValidatingAdmissionPolicies | Create key Secrets: Helm can't write OpenSSH public keys. |
 | `scripts/create-keys.sh` | The `hatch-gateway-keys`, `hatch-workspace-keys` and `hatch-api-keys` Secrets, made once per namespace before install | Overwrite existing keys, or make a workspace host key: each workspace makes its own. |
 | `examples/workspace.yaml`, `examples/workspace-docker.yaml`, `examples/user.yaml` | The reference workspace Sandbox, the same with its own Docker daemon, and their owner User; the e2e test applies all three | Drift from what `test/e2e/run.sh` proves. |
-| `test/e2e/` | The kind end-to-end test (CI `e2e` job); `isolation.sh` holds its isolation checks, `docker.sh` its Docker workspace checks, `mcp.sh` its MCP checks, and `mcp/` the MCP client they use | Touch any cluster but its own kind cluster. |
+| `test/e2e/` | The kind end-to-end test (CI `e2e` job); `isolation.sh` holds its isolation checks, `docker.sh` its Docker workspace checks, `mcp.sh` its MCP checks, `idle.sh` its idle checks, and `mcp/` the MCP client they use | Touch any cluster but its own kind cluster. |
 
 ## Invariants
 
@@ -62,10 +65,15 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | `SSHPIPERD_LOGIN_GRACE_TIME` stays above `HATCH_WAKE_TIMEOUT`, or sshpiperd drops logins that are still waking. | Not checked: the image sets 120s against a 90s default. Keep them in step by hand. |
 | The gateway's Role grants only `get`, `list`, `watch` and `patch` on `sandboxes`, in its own namespace. | Review of `charts/hatch/templates/role.yaml` |
 | The workspace mounts `authorized_keys` by `subPath`. A whole Secret volume's directory is group-writable under `fsGroup`, and sshd's StrictModes then refuses every key. | `test/e2e/run.sh` (CI `e2e` job) |
-| Workspace pods reach only DNS and the internet, and accept only the gateway on 2222. The Kubernetes API, nodes, the metadata address and other workspaces are unreachable. | `prove_isolation` in `test/e2e/isolation.sh`, against an unlabeled control pod that can reach them |
+| Workspace pods reach only DNS and the internet, and accept only the gateway on 2222 and the idler on 8222. The Kubernetes API, nodes, the metadata address and other workspaces are unreachable. | `prove_isolation` in `test/e2e/isolation.sh`, against an unlabeled control pod that can reach them |
 | In the release namespace, admission refuses ServiceAccount tokens and a missing VM runtime on workspace pods, host namespaces and `hostPath` on any pod, and privileged containers outside `isolation.runtimeClassName`. | `test/e2e/isolation.sh` (dry-run creates against the live policies) |
 | A Docker workspace's daemon runs in a privileged sidecar of its own pod, listens only on a socket in a pod-local emptyDir, and is admitted only under `isolation.runtimeClassName`. Never mount the node's container runtime socket or a hostPath into a workspace. | `prove_docker` in `test/e2e/docker.sh`, with a runc-handled RuntimeClass standing in for the VM runtime |
 | The chart won't render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is true. | `hatch.runtimeClassName` in `_helpers.tpl`; `scripts/check.sh` |
+| A workspace is busy while any process besides PID 1, the reporter and sshd's listener is alive in two samples in a row; zombies don't count. | `TestBusy`, `TestTrackerIdleTimeResetsWhileAProcessRuns` |
+| A workspace's activity report can only suspend that workspace. The idler takes each pod IP from the running pod the Sandbox controls, not from Sandbox status, and patches only that Sandbox. | `TestRound` ("a report only suspends the workspace whose pod sent it"), `TestFleetWorkspaces` |
+| A workspace that doesn't answer, answers badly, or sets `hatch.harville.dev/idle-timeout` to `0` or `never` is never suspended for idleness. | `TestRound`, `TestLimit` |
+| The idler treats reports as hostile: 3s timeout, 1 KiB body, no redirects, no proxy, non-negative `idleSeconds` that fits a duration. | `TestHTTPProbeRefusesHostileAnswers` |
+| The idler's Role grants only `list` and `patch` on `sandboxes` and `list` on `pods`, in its own namespace. Workspaces get no Kubernetes credentials. | Review of `charts/hatch/templates/idler.yaml` |
 | Base images are pinned by tag and digest. | Review |
 | Images reach `ghcr.io/harville-labs/hatch/{gateway,api,workspace}` only from `main`, after check, images and e2e pass. | CI `publish` job |
 

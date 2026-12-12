@@ -24,6 +24,8 @@ spec:
           ports:
             - name: ssh
               containerPort: 2222
+            - name: activity
+              containerPort: 8222
           readinessProbe:
             tcpSocket:
               port: ssh

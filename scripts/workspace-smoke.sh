@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 
 image=hatch-workspace:smoke
 port=${HATCH_SMOKE_PORT:-2222}
+activity_port=${HATCH_SMOKE_ACTIVITY_PORT:-8222}
 work=$(mktemp -d)
 container=hatch-workspace-smoke-$$
 
@@ -14,7 +15,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker build -q -t "$image" images/workspace >/dev/null
+docker build -q -t "$image" -f images/workspace/Dockerfile . >/dev/null
 
 mkdir -p "$work/sshd" "$work/home" "$work/upstream"
 cp charts/hatch/files/sshd_config "$work/sshd/sshd_config"
@@ -26,7 +27,7 @@ docker run --rm -u 0 -v "$work:/w" --entrypoint sh "$image" -c \
 
 host_key=/home/hatch/.local/state/hatch/ssh_host_ed25519_key
 start() {
-  docker run -d --name "$container" -p "127.0.0.1:$port:2222" \
+  docker run -d --name "$container" -p "127.0.0.1:$port:2222" -p "127.0.0.1:$activity_port:8222" \
     -v "$work/sshd:/etc/hatch/sshd:ro" \
     -v "$work/home:/home/hatch" \
     -v "$work/upstream:/etc/hatch/upstream:ro" \
@@ -82,6 +83,7 @@ expect_ok "TCP forwarding reaches a port inside the pod" sh -c "$(command -v ssh
   -W 127.0.0.1:2222 hatch@127.0.0.1 </dev/null | head -c 8 | grep -q '^SSH-2.0-'"
 expect_ok "ssh sessions point the docker CLI at the workspace's daemon socket" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'test "$DOCKER_HOST" = unix:///run/docker/docker.sock && docker --version && docker buildx version && docker compose version'
+expect_ok "the activity report answers on 8222" sh -c "curl -fsS http://127.0.0.1:$activity_port/ | grep -q '\"idleSeconds\":'"
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "keyboard-interactive login is refused" client -o PreferredAuthentications=keyboard-interactive -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "an unlisted key is refused" client -i "$work/stranger_key" hatch@127.0.0.1 true

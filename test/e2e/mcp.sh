@@ -45,7 +45,7 @@ sandbox_field() {
 prove_mcp() {
   step "prove the MCP server through the gateway"
   ws=agent
-  next_image=${workspace_image%:*}:e2e-next
+  next_image=${workspace_image%:*}:$tag-next
 
   tools=$(mcp "$work/client" tools)
   printf "%s\n" "$tools" | jq -e '.delete_workspace.destructiveHint == true and .list_workspaces.readOnlyHint == true and

@@ -1,0 +1,83 @@
+{{- if .Values.idler.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hatch-idler
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hatch-idler
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [agents.x-k8s.io]
+    resources: [sandboxes]
+    verbs: [list, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hatch-idler
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hatch-idler
+subjects:
+  - kind: ServiceAccount
+    name: hatch-idler
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hatch-idler
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+    app.kubernetes.io/component: idler
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hatch.idlerSelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hatch.idlerSelector" . | nindent 8 }}
+    spec:
+      serviceAccountName: hatch-idler
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: idler
+          image: "{{ .Values.gateway.image.repository }}:{{ .Values.gateway.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.gateway.image.pullPolicy }}
+          command: [/usr/local/bin/hatch-idler]
+          env:
+            - name: HATCH_NAMESPACE
+              value: {{ .Release.Namespace }}
+            - name: HATCH_IDLE_TIMEOUT
+              value: {{ .Values.idler.timeout | quote }}
+            - name: HATCH_IDLE_INTERVAL
+              value: {{ .Values.idler.interval | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          {{- with .Values.idler.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

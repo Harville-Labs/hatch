@@ -41,3 +41,8 @@ workspaces:
   defaultSize: small
   disk: 10Gi
   requestTTL: 1h
+idler:
+  enabled: true
+  timeout: 30m
+  interval: 1m
+  resources: {}
