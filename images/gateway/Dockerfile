@@ -1,0 +1,16 @@
+FROM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+RUN go vet ./... && go test ./...
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hatch ./cmd/hatch-plugin
+
+FROM farmer1992/sshpiperd:v1.6.3@sha256:e46ce89b6c1370ebd9a03ce753418202660b665bc089d8199b9713339178cdeb
+LABEL org.opencontainers.image.source=https://github.com/Harville-Labs/hatch \
+      org.opencontainers.image.licenses=Apache-2.0
+RUN rm /sshpiperd/plugins/*
+COPY --from=build /out/hatch /sshpiperd/plugins/hatch
+ENV PLUGIN=hatch \
+    SSHPIPERD_LOGIN_GRACE_TIME=120s

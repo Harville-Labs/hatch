@@ -1,0 +1,80 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+
+image=hatch-workspace:smoke
+port=${HATCH_SMOKE_PORT:-2222}
+work=$(mktemp -d)
+container=hatch-workspace-smoke-$$
+
+cleanup() {
+  docker rm -f "$container" >/dev/null 2>&1 || true
+  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/host /w/upstream >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+docker build -q -t "$image" images/workspace >/dev/null
+
+mkdir -p "$work/sshd" "$work/host" "$work/upstream"
+cp images/workspace/sshd_config "$work/sshd/sshd_config"
+ssh-keygen -q -t ed25519 -N '' -C workspace-host -f "$work/host/ssh_host_ed25519_key"
+ssh-keygen -q -t ed25519 -N '' -C gateway-upstream -f "$work/upstream_key"
+ssh-keygen -q -t ed25519 -N '' -C stranger -f "$work/stranger_key"
+cp "$work/upstream_key.pub" "$work/upstream/authorized_keys"
+printf '[127.0.0.1]:%s %s\n' "$port" "$(cat "$work/host/ssh_host_ed25519_key.pub")" >"$work/known_hosts"
+rm "$work/host/ssh_host_ed25519_key.pub"
+docker run --rm -u 0 -v "$work:/w" --entrypoint sh "$image" -c \
+  'chown -R 0:0 /w/sshd /w/upstream && chown 1000:1000 /w/host/ssh_host_ed25519_key'
+
+docker run -d --name "$container" -p "127.0.0.1:$port:2222" \
+  -v "$work/sshd:/etc/hatch/sshd:ro" \
+  -v "$work/host:/etc/hatch/host:ro" \
+  -v "$work/upstream:/etc/hatch/upstream:ro" \
+  "$image" >/dev/null
+
+client() {
+  ssh -F /dev/null -p "$port" -o BatchMode=yes -o ConnectTimeout=5 -o IdentitiesOnly=yes \
+    -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$work/known_hosts" "$@"
+}
+
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  if client -i "$work/upstream_key" hatch@127.0.0.1 true 2>/dev/null; then break; fi
+  sleep 1
+done
+
+failed=0
+pass() { echo "ok   $1"; }
+fail() { echo "FAIL $1" >&2; failed=1; }
+
+expect_ok() {
+  name=$1
+  shift
+  if out=$("$@" 2>&1); then pass "$name"; else fail "$name: $out"; fi
+}
+
+expect_publickey_refusal() {
+  name=$1
+  shift
+  if out=$("$@" 2>&1); then
+    fail "$name: login succeeded"
+  elif echo "$out" | grep -q 'Permission denied (publickey)'; then
+    pass "$name"
+  else
+    fail "$name: $out"
+  fi
+}
+
+expect_ok "upstream key runs a command as hatch" client -i "$work/upstream_key" hatch@127.0.0.1 true
+expect_ok "sftp lists the home directory" sh -c "echo ls -la | sftp -q -F /dev/null -P $port -o BatchMode=yes -o IdentitiesOnly=yes \
+  -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts -i $work/upstream_key hatch@127.0.0.1"
+expect_ok "TCP forwarding reaches a port inside the pod" sh -c "$(command -v ssh) -F /dev/null -p $port -o BatchMode=yes \
+  -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts -i $work/upstream_key \
+  -W 127.0.0.1:2222 hatch@127.0.0.1 </dev/null | head -c 8 | grep -q '^SSH-2.0-'"
+expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true
+expect_publickey_refusal "keyboard-interactive login is refused" client -o PreferredAuthentications=keyboard-interactive -o PubkeyAuthentication=no hatch@127.0.0.1 true
+expect_publickey_refusal "an unlisted key is refused" client -i "$work/stranger_key" hatch@127.0.0.1 true
+expect_publickey_refusal "root is refused even with the listed key" client -i "$work/upstream_key" root@127.0.0.1 true
+
+if [ "$failed" != 0 ]; then docker logs "$container" >&2; fi
+exit "$failed"

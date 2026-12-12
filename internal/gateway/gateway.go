@@ -1,0 +1,109 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"strconv"
+	"time"
+
+	"github.com/tg123/sshpiper/libplugin"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
+
+	"github.com/Harville-Labs/hatch/internal/workspace"
+)
+
+const (
+	UpstreamUser = "hatch"
+	UpstreamPort = 2222
+
+	DefaultWakeTimeout = 90 * time.Second
+)
+
+var ErrWakeTimeout = errors.New("workspace did not become ready in time")
+
+type Sandboxes interface {
+	Observe(ctx context.Context, name workspace.Name) (workspace.Observation, error)
+	Resume(ctx context.Context, name workspace.Name) error
+	Await(ctx context.Context, name workspace.Name, done func(workspace.Observation) bool) (workspace.Observation, error)
+}
+
+type Gateway struct {
+	Sandboxes   Sandboxes
+	WakeTimeout time.Duration
+	UpstreamKey []byte
+	HostKey     ssh.PublicKey
+}
+
+func (g *Gateway) PluginConfig() *libplugin.SshPiperPluginConfig {
+	return &libplugin.SshPiperPluginConfig{
+		PublicKeyCallback: func(conn libplugin.ConnMetadata, key []byte) (*libplugin.Upstream, error) {
+			return g.Connect(context.Background(), conn.User(), key)
+		},
+	}
+}
+
+func (g *Gateway) Connect(ctx context.Context, user string, wireKey []byte) (*libplugin.Upstream, error) {
+	name, err := workspace.ParseName(user)
+	if err != nil {
+		return nil, err
+	}
+	key, err := ssh.ParsePublicKey(wireKey)
+	if err != nil {
+		return nil, fmt.Errorf("parse client public key: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, g.WakeTimeout)
+	defer cancel()
+
+	ip, err := g.wake(ctx, name, key)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, fmt.Errorf("workspace %s after %s: %w", name, g.WakeTimeout, ErrWakeTimeout)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return g.upstream(ip), nil
+}
+
+func (g *Gateway) wake(ctx context.Context, name workspace.Name, key ssh.PublicKey) (netip.Addr, error) {
+	obs, err := g.Sandboxes.Observe(ctx, name)
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	action := workspace.Decide(obs, key)
+	if _, ok := action.(workspace.Resume); ok {
+		if err := g.Sandboxes.Resume(ctx, name); err != nil {
+			return netip.Addr{}, err
+		}
+	}
+	if !workspace.Settled(action) {
+		obs, err = g.Sandboxes.Await(ctx, name, func(o workspace.Observation) bool {
+			return workspace.Settled(workspace.Decide(o, key))
+		})
+		if err != nil {
+			return netip.Addr{}, err
+		}
+		action = workspace.Decide(obs, key)
+	}
+	switch a := action.(type) {
+	case workspace.Connect:
+		return a.PodIP, nil
+	case workspace.Refuse:
+		return netip.Addr{}, fmt.Errorf("workspace %s: %w", name, a.Err)
+	default:
+		return netip.Addr{}, fmt.Errorf("workspace %s: unsettled action %T after waiting", name, a)
+	}
+}
+
+func (g *Gateway) upstream(ip netip.Addr) *libplugin.Upstream {
+	addr := net.JoinHostPort(ip.String(), strconv.Itoa(UpstreamPort))
+	return &libplugin.Upstream{
+		Uri:            "tcp://" + addr,
+		UserName:       UpstreamUser,
+		KnownHostsData: []byte(knownhosts.Line([]string{knownhosts.Normalize(addr)}, g.HostKey) + "\n"),
+		Auth:           libplugin.CreatePrivateKeyAuth(g.UpstreamKey),
+	}
+}
