@@ -14,7 +14,7 @@
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"format": "biome check --write .",
-		"check": "biome check . && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && vitest run && vite build"
+		"check": "biome ci . && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && vitest run && vite build"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.11",

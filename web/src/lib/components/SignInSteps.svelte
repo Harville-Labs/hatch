@@ -64,7 +64,7 @@ function sendOnEnter(event: KeyboardEvent) {
 				{/if}
 			</li>
 			<li>
-				<div role="group" aria-label={`${harness} sign-in code`} class="flex flex-col gap-2 sm:flex-row sm:items-end">
+				<fieldset aria-label={`${harness} sign-in code`} class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0 sm:flex-row sm:items-end">
 					<div class="min-w-0 flex-1">
 						<TextField id={`${id}-code`} type="password" bind:value={code} placeholder="Paste the code" onkeydown={sendOnEnter}>
 							{#snippet label()}Code from the sign-in page{/snippet}
@@ -80,7 +80,7 @@ function sendOnEnter(event: KeyboardEvent) {
 					>
 						Send code
 					</Button>
-				</div>
+				</fieldset>
 			</li>
 		</ol>
 	{:else if loginState === "none" || loginState === "failed"}
