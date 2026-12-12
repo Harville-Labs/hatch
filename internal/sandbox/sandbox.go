@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	apiwatch "k8s.io/apimachinery/pkg/watch"
@@ -204,17 +205,29 @@ func (c *Client) User(ctx context.Context, name workspace.Name) (*hatchv1alpha1.
 	return decodeUser(obj.UnstructuredContent())
 }
 
-// KeyOwner names the one User whose sshKeys hold key.
-func (c *Client) KeyOwner(ctx context.Context, key ssh.PublicKey) (workspace.Name, error) {
+// KeyCaller names who key speaks for at the hatch API: a User, or a
+// workspace's MCP key acting for its owner.
+func (c *Client) KeyCaller(ctx context.Context, key ssh.PublicKey) (workspace.Caller, error) {
 	users, err := c.Users(ctx)
 	if err != nil {
-		return "", err
+		return workspace.Caller{}, err
 	}
 	owners := make([]workspace.Owner, 0, len(users))
 	for _, u := range users {
 		owners = append(owners, ownerOf(u))
 	}
-	return workspace.KeyOwner(owners, key)
+	selector := labels.SelectorFromSet(labels.Set{workspace.Label: "true"}).String()
+	list, err := c.sandboxes.List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return workspace.Caller{}, fmt.Errorf("list workspaces: %w", err)
+	}
+	var keys []workspace.WorkspaceKey
+	for _, sb := range list.Items {
+		if line, ok := sb.Annotations[workspace.MCPKeyAnnotation]; ok {
+			keys = append(keys, workspace.WorkspaceKey{Workspace: workspace.Name(sb.Name), Owner: workspace.Name(sb.Labels[workspace.OwnerLabel]), Line: line})
+		}
+	}
+	return workspace.KeyCaller(owners, keys, key)
 }
 
 // IdentityOwner names the one User whose spec.oidc is id.

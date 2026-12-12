@@ -54,6 +54,7 @@ disk: 10Gi
 requestTTL: 1h
 maxRequestTTL: 24h
 gateway: {host: hatch.example.com, port: 22}
+workspaceGateway: {host: hatch-gateway.hatch.svc.cluster.local, port: 22}
 runtimeClassName: ""
 `
 
@@ -110,7 +111,7 @@ func newService(t *testing.T, users ...runtime.Object) (*api.Service, *fake.Clie
 		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList"}, users...)
 	kube := kubefake.NewClientset()
 	fleet := sandbox.NewFleet(cs, extensionsfake.NewSimpleClientset(), dynamic, kube, namespace)
-	return &api.Service{Config: cfg, Fleet: fleet, Builds: sandbox.NewBuilds(kube, namespace), Now: time.Now, RestartTimeout: time.Second,
+	return &api.Service{Config: cfg, Fleet: fleet, Builds: sandbox.NewBuilds(kube, namespace), Now: time.Now, RestartTimeout: time.Second, GatewayHostKey: newSigner(t).PublicKey(),
 		Metrics: api.NewMetrics(prometheus.NewRegistry())}, cs, kube
 }
 

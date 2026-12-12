@@ -46,6 +46,9 @@ maxRequestTTL: {{ .Values.workspaces.maxRequestTTL | quote }}
 gateway:
   host: {{ .Values.api.sshHost | default (printf "hatch-gateway.%s.svc.cluster.local" .Release.Namespace) | quote }}
   port: {{ .Values.api.sshPort | default .Values.gateway.service.port }}
+workspaceGateway:
+  host: {{ printf "hatch-gateway.%s.svc.cluster.local" .Release.Namespace | quote }}
+  port: {{ .Values.gateway.service.port }}
 runtimeClassName: {{ include "hatch.runtimeClassName" . | quote }}
 {{- end }}
 

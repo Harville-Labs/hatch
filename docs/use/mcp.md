@@ -64,6 +64,32 @@ The `ssh` the agent starts has no terminal, so it can't ask you anything. Pin th
 
 A key listed by two `User` objects is refused, because it can't say who is calling.
 
+## From inside a workspace
+
+An agent in a workspace can call the same tools, for instance to start a fresh workspace per task. Every workspace `create_workspace` makes ships with what it needs:
+
+- **A key of its own.** hatch mints an SSH key for the workspace and mounts it read-only at `/etc/hatch/mcp`. It acts as the workspace's owner, on the MCP server only: the gateway refuses it for `ssh <any-workspace>@<gateway>`, the workspace's own name included.
+- **An `ssh` alias.** `ssh hatch-mcp` reaches the gateway's in-cluster Service with that key and the gateway's pinned host key. It needs no `-T` and asks nothing.
+- **A route.** The workspace NetworkPolicy lets workspaces reach the gateway's SSH port in the cluster, and nothing else in it.
+
+So the server is the command `ssh hatch-mcp`:
+
+```sh
+claude mcp add --scope user hatch -- ssh hatch-mcp
+codex mcp add hatch -- ssh hatch-mcp
+```
+
+For other harnesses, take the page in [Agent harnesses](harnesses/index.md) and use `ssh` with the argument `hatch-mcp`.
+
+What to expect:
+
+- The tools see and change all your workspaces, as if you called them. Your quota caps how many an agent can start, including ones those workspaces start in turn.
+- `delete_workspace` refuses the workspace the call comes from. The session ends with its pod, so the answer could never arrive. Delete it from where you started it, or put it to sleep with `sleep_workspace`.
+- The key stops working when the workspace is deleted. An administrator can [rotate or revoke it](../operate/isolation.md#workspace-mcp-keys).
+- Workspaces from a warm pool (`request_workspace`), workspaces an administrator applied by hand, and workspaces created before your administrator upgraded hatch have no key. Recreate them with `create_workspace` to get one.
+
+The hatch API logs each session with the workspace it came from.
+
 ## What every tool can see
 
 Every tool acts only on your own workspaces: those whose `hatch.harville.dev/owner` label names your `User`. Another User's workspace is reported as missing, with the same error as a name that doesn't exist. No tool can change a `User`, its keys, or its quota.
@@ -169,7 +195,7 @@ A new image or size restarts a running workspace's pod, which ends every process
 {"name": "agent", "confirm": "agent"}
 ```
 
-Deletes the workspace and its home volume for good. `confirm` must equal `name`, or the call is refused and nothing is deleted. Returns `{"deleted": "agent"}`.
+Deletes the workspace and its home volume for good. `confirm` must equal `name`, or the call is refused and nothing is deleted. Returns `{"deleted": "agent"}`. A call from inside a workspace can't delete that workspace.
 
 ### `screenshot_workspace`
 

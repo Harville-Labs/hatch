@@ -75,6 +75,8 @@ type Settings struct {
 	// MaxRequestTTL caps the ttl a request_workspace caller may ask for.
 	MaxRequestTTL metav1.Duration `json:"maxRequestTTL"`
 	Gateway       Gateway         `json:"gateway"`
+	// WorkspaceGateway is the gateway's in-cluster Service, which workspaces reach the MCP server through.
+	WorkspaceGateway Gateway `json:"workspaceGateway"`
 	// RuntimeClassName is set on every workspace and build pod; empty runs them under runc.
 	RuntimeClassName string `json:"runtimeClassName"`
 	Builds           Builds `json:"builds"`
@@ -147,6 +149,9 @@ func (c Config) validate() error {
 	}
 	if c.Gateway.Host == "" || c.Gateway.Port < 1 || c.Gateway.Port > 65535 {
 		errs = append(errs, errors.New("gateway needs a host and a port between 1 and 65535"))
+	}
+	if c.WorkspaceGateway.Host == "" || c.WorkspaceGateway.Port < 1 || c.WorkspaceGateway.Port > 65535 {
+		errs = append(errs, errors.New("workspaceGateway needs the gateway Service's in-cluster host and a port between 1 and 65535"))
 	}
 	spec := c.Template.Spec
 	if !slices.ContainsFunc(spec.PodTemplate.Spec.Containers, func(ct corev1.Container) bool { return ct.Name == Container }) {

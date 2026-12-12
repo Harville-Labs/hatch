@@ -109,6 +109,7 @@ expect_ok "a non-interactive ssh command gets the owner's environment verbatim" 
   'test "$SMOKE_TOKEN" = '"'"'sk-smoke $HOME "quoted" `x`'"'"
 expect_ok "a login shell gets the owner's environment" client -i "$work/upstream_key" hatch@127.0.0.1 "bash -lc 'test -n \"\$SMOKE_TOKEN\"'"
 expect_ok "a Secret key that isn't a variable name is skipped" client -i "$work/upstream_key" hatch@127.0.0.1 '! env | grep -q not-a-name'
+expect_ok "ssh reads its config without a mounted MCP key" client -i "$work/upstream_key" hatch@127.0.0.1 'ssh -G hatch-mcp >/dev/null'
 expect_ok "the activity report answers on 8222" sh -c "curl -fsS http://127.0.0.1:$activity_port/ | grep -q '\"idleSeconds\":'"
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "keyboard-interactive login is refused" client -o PreferredAuthentications=keyboard-interactive -o PubkeyAuthentication=no hatch@127.0.0.1 true

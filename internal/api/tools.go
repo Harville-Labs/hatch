@@ -29,8 +29,9 @@ var (
 	watching    = &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: hint(false)}
 )
 
-// NewServer returns an MCP server whose tools act as caller.
-func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
+// NewServer returns an MCP server whose tools act as caller's User.
+func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server {
+	user := caller.User
 	server := mcp.NewServer(&mcp.Implementation{Name: "hatch", Version: version}, &mcp.ServerOptions{
 		Instructions: "Manage your hatch workspaces: Kubernetes pods you reach over SSH through the hatch gateway. " +
 			"Every tool sees only the workspaces of the User you connected as.",
@@ -41,37 +42,37 @@ func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
 		Name: "list_workspaces", Annotations: readOnly,
 		Description: "List your workspaces with their state, image, size, CPU and memory requests and limits, disk and SSH command.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, WorkspaceList, error) {
-		views, err := s.List(ctx, caller)
+		views, err := s.List(ctx, user)
 		return nil, WorkspaceList{Workspaces: views}, err
 	})
 	addTool(server, known, &mcp.Tool{
 		Name: "get_workspace", Annotations: readOnly,
 		Description: "Show one workspace, with a ~/.ssh/config entry to reach it. The entry sets IdentitiesOnly so the client offers one key, which a suspended workspace needs to wake; point IdentityFile at the key you registered with hatch.",
-	}, tool(caller, s.Get))
+	}, tool(user, s.Get))
 	addTool(server, known, &mcp.Tool{
 		Name: "get_quota", Annotations: readOnly,
 		Description: "Show your quota and what your workspaces count against it now: workspaces, CPU and memory limits, and volume storage. create_workspace, request_workspace and update_workspace refuse a change that raises a total past the quota.",
-	}, tool(caller, s.Quota))
+	}, tool(user, s.Quota))
 	addTool(server, known, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
 		Description: "Create a persistent workspace from an allowed image and a size. Counts against your quota. Its home directory survives sleep, restarts and image changes. " + s.Config.SizeGuide(),
-	}, tool(caller, s.Create))
+	}, tool(user, s.Create))
 	addTool(server, known, &mcp.Tool{
 		Name: "request_workspace", Annotations: additive,
 		Description: "Take a ready workspace from a warm pool. It's deleted, home directory included, when its ttl ends. For short jobs and parallel agents.",
-	}, tool(caller, s.Request))
+	}, tool(user, s.Request))
 	addTool(server, known, &mcp.Tool{
 		Name: "update_workspace", Annotations: destructive,
 		Description: "Change a workspace's image, size or ttl. A new image or size restarts a running workspace's pod, ending its processes; the home directory stays. " + s.Config.SizeGuide(),
-	}, tool(caller, s.Update))
+	}, tool(user, s.Update))
 	addTool(server, known, &mcp.Tool{
 		Name: "sleep_workspace", Annotations: idempotent,
 		Description: "Suspend a workspace: its pod stops and its home directory stays. ssh or wake_workspace starts it again.",
-	}, tool(caller, s.Sleep))
+	}, tool(user, s.Sleep))
 	addTool(server, known, &mcp.Tool{
 		Name: "wake_workspace", Annotations: idempotent,
 		Description: "Resume a suspended workspace. It reports starting until its pod is ready.",
-	}, tool(caller, s.Wake))
+	}, tool(user, s.Wake))
 	addTool(server, known, &mcp.Tool{
 		Name: "delete_workspace", Annotations: destructive,
 		Description: "Delete a workspace and its home volume for good. Set confirm to the workspace's name.",
@@ -86,7 +87,7 @@ func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
 		Description: "Show the current screen of a running workspace's desktop as a PNG image. Only workspaces created with desktop have one. " +
 			"To click and type on it, run the hatch-computer MCP server inside the workspace.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in control.NameInput) (*mcp.CallToolResult, any, error) {
-		data, err := s.Screenshot(ctx, caller, in)
+		data, err := s.Screenshot(ctx, user, in)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -99,11 +100,11 @@ func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
 			"Waits up to %s; a build still running then is reported as running, and build_status keeps waiting for it. "+
 			"A succeeded build reports the image pinned by digest: pass it to update_workspace to restart a workspace on it with the same home directory. "+
 			"One build per User at a time.", s.Config.Images.BuildBase, s.Config.Builds.Wait.Duration),
-	}, tool(caller, s.Build))
+	}, tool(user, s.Build))
 	addTool(server, known, &mcp.Tool{
 		Name: "build_status", Annotations: watching,
 		Description: fmt.Sprintf("Wait up to %s for a build from build_image, then report its state, the image it pushed and the end of its log.", s.Config.Builds.Wait.Duration),
-	}, tool(caller, s.BuildStatus))
+	}, tool(user, s.BuildStatus))
 	return server
 }
 

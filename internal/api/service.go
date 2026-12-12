@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -12,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+	corev1 "k8s.io/api/core/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 	extensionsv1beta1 "sigs.k8s.io/agent-sandbox/extensions/api/v1beta1"
 
@@ -39,6 +42,7 @@ type Fleet interface {
 	Pool(ctx context.Context, name workspace.Name) (agentsv1beta1.SandboxBlueprint, error)
 	Claim(ctx context.Context, claim *extensionsv1beta1.SandboxClaim) (*agentsv1beta1.Sandbox, error)
 	PodIP(ctx context.Context, sb *agentsv1beta1.Sandbox) (netip.Addr, error)
+	CreateSecret(ctx context.Context, secret *corev1.Secret) error
 }
 
 type Service struct {
@@ -49,6 +53,9 @@ type Service struct {
 	Now            func() time.Time
 	RestartTimeout time.Duration
 	Metrics        *Metrics
+	// GatewayHostKey is the gateway's SSH host key, which every workspace's
+	// MCP key Secret pins.
+	GatewayHostKey ssh.PublicKey
 
 	mu    sync.Mutex
 	locks map[workspace.Name]*sync.Mutex
@@ -101,13 +108,20 @@ func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.
 	if existing, err := s.Fleet.Get(ctx, c.Name); err != nil || existing != nil {
 		return control.Workspace{}, errors.Join(err, existsError(existing))
 	}
-	sb := s.Config.Render(caller, c, s.Now())
+	key, err := control.NewMCPKey(rand.Reader)
+	if err != nil {
+		return control.Workspace{}, err
+	}
+	sb := control.WithMCPKey(s.Config.Render(caller, c, s.Now()), key.Public)
 	if err := s.admit(ctx, caller, "", &sb.Spec.SandboxBlueprint); err != nil {
 		return control.Workspace{}, err
 	}
 	created, err := s.Fleet.Create(ctx, sb)
 	if err != nil {
 		return control.Workspace{}, err
+	}
+	if err := s.Fleet.CreateSecret(ctx, s.Config.MCPKeySecret(created, key, s.GatewayHostKey)); err != nil {
+		return control.Workspace{}, errors.Join(fmt.Errorf("workspace %s: its pod can't start without its MCP key, so it was deleted: %w", c.Name, err), s.Fleet.Delete(ctx, created))
 	}
 	return s.Config.Detail(created), nil
 }
@@ -187,13 +201,20 @@ func (s *Service) setMode(ctx context.Context, caller workspace.Name, in control
 	return s.detail(s.Fleet.SetMode(ctx, workspace.Name(sb.Name), mode))
 }
 
-func (s *Service) Delete(ctx context.Context, caller workspace.Name, in control.DeleteInput) error {
+var ErrDeleteSelf = errors.New("a workspace can't delete itself through its MCP key: the session ends with its pod, so the result could never arrive; delete it from where you started it, or put it to sleep with sleep_workspace")
+
+// Delete deletes one of the caller's workspaces, but never the one the call
+// comes from.
+func (s *Service) Delete(ctx context.Context, caller workspace.Caller, in control.DeleteInput) error {
 	name, err := control.ParseDelete(in)
 	if err != nil {
 		return err
 	}
-	defer s.lock(caller)()
-	sb, err := s.owned(ctx, caller, string(name))
+	if name == caller.Workspace {
+		return fmt.Errorf("workspace %s: %w", name, ErrDeleteSelf)
+	}
+	defer s.lock(caller.User)()
+	sb, err := s.owned(ctx, caller.User, string(name))
 	if err != nil {
 		return err
 	}

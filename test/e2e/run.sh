@@ -52,6 +52,7 @@ step() { echo "--- $1"; }
 . test/e2e/agents.sh
 . test/e2e/env.sh
 . test/e2e/metrics.sh
+. test/e2e/workspace-mcp.sh
 
 step "build images"
 docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
@@ -176,6 +177,7 @@ expect_ok "deleting the annotation accepts the new host key" client "$work/clien
 
 prove_mcp
 prove_env
+prove_workspace_mcp
 prove_http
 prove_desktop
 prove_metrics

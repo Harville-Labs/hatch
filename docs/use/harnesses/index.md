@@ -48,12 +48,9 @@ An agent that is already running keeps the values it started with. After a key c
 
 ## The hatch MCP server from inside a workspace
 
-The [MCP server](../mcp.md) is the command `ssh -T hatch@<gateway>`. The MCP client starts it wherever the harness runs. For a CLI harness, that is the workspace, and it needs two things there:
+The MCP client starts the [MCP server](../mcp.md) wherever the harness runs. For a CLI harness, that is the workspace. A workspace `create_workspace` made already holds a key and an `ssh` alias for it, so there the server is the command `ssh hatch-mcp`. Don't copy your own private key into a workspace.
 
-- **A route to the gateway.** Workspaces reach only DNS and the internet. The chart's network policy blocks private address ranges, so a workspace reaches the gateway only when the gateway has a public address. Ask your administrator. If it doesn't, add the MCP server to an agent on your own machine instead.
-- **A key and the gateway's host key.** Put a private key whose public half is in your `User` in the workspace, and pin the gateway's host key in the workspace's `~/.ssh/known_hosts`. Any key in your `User` can open every workspace you own and call every MCP tool. An agent that holds it can delete your workspaces, so give it a key you are willing to share with that agent.
-
-Each page shows the harness's `mcp add` command, or the file to write where it has none, with `hatch.example.com` as the gateway. Use a `~/.ssh/config` alias instead, as [The MCP server](../mcp.md#add-it-to-your-agent) shows, to pick the key and port.
+Each page shows the harness's `mcp add` command, or the file to write where it has none, with `ssh -T hatch@hatch.example.com` as the command. Inside a workspace, use `ssh hatch-mcp` instead, for example `claude mcp add --scope user hatch -- ssh hatch-mcp`. See [From inside a workspace](../mcp.md#from-inside-a-workspace) for what the key may do and which workspaces have one.
 
 ## Desktop apps and editors
 

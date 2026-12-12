@@ -82,6 +82,16 @@ TARGET
     expect_reachable control "$target_name" "$target_ip" "$target_port"
     expect_unreachable "$workspace" "$target_name" "$target_ip" "$target_port"
   done
+  api_pod_ip=$(kubectl -n "$namespace" get pod -l app.kubernetes.io/component=api -o jsonpath='{.items[0].status.podIP}')
+  api_svc_ip=$(kubectl -n "$namespace" get service hatch-api -o jsonpath='{.spec.clusterIP}')
+  for target in "the hatch API Service|$api_svc_ip|22" "the hatch API pod|$api_pod_ip|2222"; do
+    IFS='|' read -r target_name target_ip target_port <<TARGET
+$target
+TARGET
+    expect_reachable control "$target_name" "$target_ip" "$target_port"
+    expect_unreachable "$workspace" "$target_name" "$target_ip" "$target_port"
+  done
+  expect_reachable "$workspace" "the gateway Service by its in-cluster name" "hatch-gateway.$namespace.svc.cluster.local" 22
   expect_unreachable "$workspace-2" "another workspace's sshd" "$workspace_ip" 2222
   expect_unreachable control "a workspace's sshd" "$workspace_ip" 2222
   expect_ok "a workspace resolves names and reaches the internet" in_pod "$workspace" \

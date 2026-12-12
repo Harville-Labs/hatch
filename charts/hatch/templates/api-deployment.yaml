@@ -73,6 +73,9 @@ spec:
             - name: config
               mountPath: /etc/hatch/config
               readOnly: true
+            - name: gateway-host-key
+              mountPath: /etc/hatch/gateway
+              readOnly: true
       volumes:
         - name: keys
           secret:
@@ -81,3 +84,10 @@ spec:
         - name: config
           configMap:
             name: hatch-api
+        - name: gateway-host-key
+          secret:
+            secretName: hatch-gateway-keys
+            items:
+              - key: ssh_host_ed25519_key.pub
+                path: ssh_host_ed25519_key.pub
+            defaultMode: 0440

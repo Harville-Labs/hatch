@@ -283,13 +283,26 @@ func TestAwaitStopsAtDeadline(t *testing.T) {
 	}
 }
 
-func TestKeyOwnerFindsTheUserByKeyIgnoringLinesWithOptions(t *testing.T) {
-	c, _ := newClient()
-	if got, err := c.KeyOwner(context.Background(), adaKey); err != nil || got != "ada" {
-		t.Fatalf("KeyOwner(ada's key) = %q, %v; want ada, not eve whose copy carries options", got, err)
+func TestKeyCallerFindsTheUserOrTheWorkspaceByKey(t *testing.T) {
+	devKey := stranger(t)
+	dev := newSandbox(agentsv1beta1.SandboxOperatingModeRunning, nil)
+	dev.Annotations = map[string]string{workspace.MCPKeyAnnotation: workspace.HostKeyLine(devKey)}
+	unlabeled := newSandbox(agentsv1beta1.SandboxOperatingModeRunning, nil)
+	unlabeled.Name, unlabeled.Labels = "plain", map[string]string{workspace.OwnerLabel: "ada"}
+	plainKey := stranger(t)
+	unlabeled.Annotations = map[string]string{workspace.MCPKeyAnnotation: workspace.HostKeyLine(plainKey)}
+	c, _ := newClient(dev, unlabeled)
+	ctx := context.Background()
+	if got, err := c.KeyCaller(ctx, adaKey); err != nil || got != (workspace.Caller{User: "ada"}) {
+		t.Fatalf("KeyCaller(ada's key) = %+v, %v; want ada, not eve whose copy carries options", got, err)
 	}
-	if _, err := c.KeyOwner(context.Background(), stranger(t)); !errors.Is(err, workspace.ErrKeyNotAuthorized) {
-		t.Fatalf("KeyOwner(unknown key) error = %v, want ErrKeyNotAuthorized", err)
+	if got, err := c.KeyCaller(ctx, devKey); err != nil || got != (workspace.Caller{User: "ada", Workspace: "dev"}) {
+		t.Fatalf("KeyCaller(dev's MCP key) = %+v, %v; want ada from dev", got, err)
+	}
+	for name, key := range map[string]ssh.PublicKey{"an unknown key": stranger(t), "a Sandbox without the workspace label": plainKey} {
+		if _, err := c.KeyCaller(ctx, key); !errors.Is(err, workspace.ErrKeyNotAuthorized) {
+			t.Fatalf("KeyCaller(%s) error = %v, want ErrKeyNotAuthorized", name, err)
+		}
 	}
 }
 

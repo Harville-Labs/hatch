@@ -21,6 +21,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
  && ln -s /usr/bin/fdfind /usr/local/bin/fd \
  && sed -i '1i . /etc/profile.d/hatch.sh' /etc/bash.bashrc \
+ && echo 'Include /etc/hatch/mcp/*.conf' >/etc/ssh/ssh_config.d/hatch-mcp.conf \
  && useradd --uid 1000 --user-group --create-home --home-dir /home/hatch --shell /bin/bash hatch \
  && usermod --password '*' hatch \
  && mkdir -p /run/sshd

@@ -28,6 +28,7 @@ disk: 10Gi
 requestTTL: 1h
 maxRequestTTL: 24h
 gateway: {host: hatch.example.com, port: 22}
+workspaceGateway: {host: hatch-gateway.hatch.svc.cluster.local, port: 22}
 runtimeClassName: kata
 `
 

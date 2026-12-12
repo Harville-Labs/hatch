@@ -35,6 +35,13 @@ spec:
     {{- end }}
   egress:
     - to:
+        - podSelector:
+            matchLabels:
+              {{- include "hatch.gatewaySelector" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 2222
+    - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.isolation.dns.namespace }}
