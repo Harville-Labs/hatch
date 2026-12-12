@@ -17,6 +17,7 @@ var (
 	ErrImageNotAllowed = errors.New("image is not in the chart's images.allowed list or one of your own builds pinned by digest")
 	ErrUnknownSize     = errors.New("unknown size")
 	ErrInvalidTTL      = errors.New("ttl must be a Go duration such as 30m or 8h")
+	ErrTTLTooLong      = errors.New("ttl is longer than the chart's workspaces.maxRequestTTL")
 	ErrInvalidDisk     = errors.New("disk must be a positive quantity such as 20Gi")
 	ErrNotConfirmed    = errors.New("confirm must equal the workspace name to delete it")
 )
@@ -39,7 +40,7 @@ type UpdateInput struct {
 
 type RequestInput struct {
 	Pool string `json:"pool" jsonschema:"name of the SandboxWarmPool to claim from"`
-	TTL  string `json:"ttl,omitempty" jsonschema:"delete the workspace after this long, such as 1h; empty means the chart's requestTTL"`
+	TTL  string `json:"ttl,omitempty" jsonschema:"delete the workspace after this long, such as 1h; empty means the chart's requestTTL; at most its maxRequestTTL"`
 }
 
 type NameInput struct {
@@ -142,6 +143,9 @@ func (c Config) ParseRequest(in RequestInput) (Request, error) {
 	}
 	if ttl <= 0 {
 		return Request{}, fmt.Errorf("a requested workspace needs a positive ttl: %w", ErrInvalidTTL)
+	}
+	if ttl > c.MaxRequestTTL.Duration {
+		return Request{}, fmt.Errorf("%w: ask for %s or less", ErrTTLTooLong, c.MaxRequestTTL.Duration)
 	}
 	return Request{Pool: pool, TTL: ttl}, nil
 }

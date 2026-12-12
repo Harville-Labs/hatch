@@ -105,6 +105,12 @@ func TestParseRequestDefaultsTheTTL(t *testing.T) {
 	if _, err := c.ParseRequest(control.RequestInput{Pool: "fast", TTL: "0"}); !errors.Is(err, control.ErrInvalidTTL) {
 		t.Fatalf("ParseRequest with ttl 0 error = %v, want ErrInvalidTTL", err)
 	}
+	if got, err := c.ParseRequest(control.RequestInput{Pool: "fast", TTL: "24h"}); err != nil || got.TTL != 24*time.Hour {
+		t.Fatalf("ParseRequest with ttl 24h = %+v, %v; want the 24h maximum accepted", got, err)
+	}
+	if _, err := c.ParseRequest(control.RequestInput{Pool: "fast", TTL: "87600h"}); !errors.Is(err, control.ErrTTLTooLong) {
+		t.Fatalf("ParseRequest with ttl 87600h error = %v, want ErrTTLTooLong", err)
+	}
 	if _, err := c.ParseRequest(control.RequestInput{Pool: "Fast"}); !errors.Is(err, workspace.ErrInvalidName) {
 		t.Fatalf("ParseRequest with an invalid pool error = %v, want ErrInvalidName", err)
 	}

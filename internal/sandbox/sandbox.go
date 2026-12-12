@@ -28,7 +28,14 @@ import (
 
 var ErrAlreadyPinned = errors.New("another login pinned a host key first; log in again")
 
-var resumePatch = []byte(`{"spec":{"operatingMode":"` + agentsv1beta1.SandboxOperatingModeRunning + `"}}`)
+func setMode(ctx context.Context, sandboxes sandboxclient.SandboxInterface, name string, mode agentsv1beta1.SandboxOperatingMode) (*agentsv1beta1.Sandbox, error) {
+	patch := []byte(`{"spec":{"operatingMode":"` + mode + `"}}`)
+	sb, err := sandboxes.Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("set sandbox %s to %s: %w", name, mode, err)
+	}
+	return sb, nil
+}
 
 type Client struct {
 	clientset versioned.Interface
@@ -56,8 +63,8 @@ func (c *Client) Observe(ctx context.Context, name workspace.Name) (workspace.Ob
 }
 
 func (c *Client) Resume(ctx context.Context, name workspace.Name) error {
-	if _, err := c.sandboxes.Patch(ctx, string(name), types.MergePatchType, resumePatch, metav1.PatchOptions{}); err != nil {
-		return fmt.Errorf("resume sandbox %s: %w", name, err)
+	if _, err := setMode(ctx, c.sandboxes, string(name), agentsv1beta1.SandboxOperatingModeRunning); err != nil {
+		return err
 	}
 	return nil
 }
