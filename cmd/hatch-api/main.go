@@ -120,6 +120,8 @@ func run(c *cli.Context) error {
 		Fleet:          sandbox.NewFleet(clientset, extensions, users, kube, c.String("namespace")),
 		Builds:         sandbox.NewBuilds(kube, c.String("namespace")),
 		Screens:        api.HTTPScreens(10 * time.Second),
+		LoginPods:      sandbox.NewLoginPods(kube, c.String("namespace")),
+		LoginAgent:     api.HTTPLoginAgent(5*time.Second, 45*time.Second),
 		Now:            time.Now,
 		RestartTimeout: c.Duration("restart-timeout"),
 		Metrics:        api.NewMetrics(registry),
