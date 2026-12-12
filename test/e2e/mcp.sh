@@ -60,6 +60,9 @@ prove_mcp() {
     pass "the new workspace belongs to the caller" || fail "owner label: $(sandbox_field $ws '{.metadata.labels}')"
   expect_mcp "get_workspace gives an ssh config that offers one key" 'IdentitiesOnly yes' "$work/client" get_workspace "{\"name\":\"$ws\"}"
   expect_ok "ssh reaches the workspace the MCP server created" ssh_as "$work/client" "$ws" 'echo mcp >~/mcp-marker'
+  pod_resources=$(kubectl -n "$namespace" get pod "$ws" -o jsonpath='{.spec.containers[?(@.name=="workspace")].resources}')
+  printf "%s\n" "$pod_resources" | jq -e '.requests.cpu == "500m" and .requests.memory == "2Gi" and .limits.cpu == "1" and .limits.memory == "2Gi"' >/dev/null &&
+    pass "the small workspace's pod requests and is limited to the small size" || fail "pod resources: $pod_resources"
 
   expect_mcp_refused "create_workspace refuses a fourth workspace over the quota" 'over quota: 4 workspaces would exceed the quota of 3' \
     "$work/client" create_workspace "{\"name\":\"extra\",\"image\":\"$workspace_image\"}"

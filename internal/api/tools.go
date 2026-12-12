@@ -37,7 +37,7 @@ func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
 	})
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "list_workspaces", Annotations: readOnly,
-		Description: "List your workspaces with their state, image, size and SSH command.",
+		Description: "List your workspaces with their state, image, size, CPU and memory requests and limits, disk and SSH command.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, WorkspaceList, error) {
 		views, err := s.List(ctx, caller)
 		return nil, WorkspaceList{Workspaces: views}, err
@@ -48,7 +48,7 @@ func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
 	}, tool(caller, s.Get))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
-		Description: "Create a persistent workspace from an allowed image and a size. Counts against your quota. Its home directory survives sleep, restarts and image changes.",
+		Description: "Create a persistent workspace from an allowed image and a size. Counts against your quota. Its home directory survives sleep, restarts and image changes. " + s.Config.SizeGuide(),
 	}, tool(caller, s.Create))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "request_workspace", Annotations: additive,
@@ -56,7 +56,7 @@ func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
 	}, tool(caller, s.Request))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "update_workspace", Annotations: destructive,
-		Description: "Change a workspace's image, size or ttl. A new image or size restarts a running workspace's pod, ending its processes; the home directory stays.",
+		Description: "Change a workspace's image, size or ttl. A new image or size restarts a running workspace's pod, ending its processes; the home directory stays. " + s.Config.SizeGuide(),
 	}, tool(caller, s.Update))
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "sleep_workspace", Annotations: idempotent,

@@ -41,7 +41,7 @@ images:
   pushSecret: hatch-push
 builds: {wait: 200ms, insecureRegistry: false}
 sizes:
-  small: {cpu: "1", memory: 2Gi}
+  small: {cpu: "1", memory: 2Gi, requests: {cpu: 500m}}
   large: {cpu: "4", memory: 8Gi}
 defaultSize: small
 disk: 10Gi

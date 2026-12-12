@@ -23,15 +23,25 @@ type Resources struct {
 // ResourcesOf sums each container's limit (its request when it sets no limit)
 // and the requested size of every volume claim template.
 func ResourcesOf(b agentsv1beta1.SandboxBlueprint) Resources {
-	var r Resources
-	for _, c := range b.PodTemplate.Spec.Containers {
-		r.CPU.Add(limitOrRequest(c.Resources, corev1.ResourceCPU))
-		r.Memory.Add(limitOrRequest(c.Resources, corev1.ResourceMemory))
-	}
+	limits := containerTotal(b, limitOrRequest)
+	r := Resources{CPU: limits.CPU, Memory: limits.Memory}
 	for _, v := range b.VolumeClaimTemplates {
 		r.Storage.Add(v.Spec.Resources.Requests[corev1.ResourceStorage])
 	}
 	return r
+}
+
+func containerTotal(b agentsv1beta1.SandboxBlueprint, pick func(corev1.ResourceRequirements, corev1.ResourceName) resource.Quantity) Compute {
+	var total Compute
+	for _, c := range b.PodTemplate.Spec.Containers {
+		total.CPU.Add(pick(c.Resources, corev1.ResourceCPU))
+		total.Memory.Add(pick(c.Resources, corev1.ResourceMemory))
+	}
+	return total
+}
+
+func request(r corev1.ResourceRequirements, name corev1.ResourceName) resource.Quantity {
+	return r.Requests[name]
 }
 
 func limitOrRequest(r corev1.ResourceRequirements, name corev1.ResourceName) resource.Quantity {

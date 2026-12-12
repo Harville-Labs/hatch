@@ -1,6 +1,8 @@
 package control
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -20,9 +22,42 @@ const (
 	HomeVolume = "home"
 )
 
+// Size is what a workspace's container requests, which the scheduler
+// reserves, and what it is limited to, which quota counts.
 type Size struct {
-	CPU    resource.Quantity `json:"cpu"`
-	Memory resource.Quantity `json:"memory"`
+	Requests Compute
+	Limits   Compute
+}
+
+type Compute struct {
+	CPU    resource.Quantity
+	Memory resource.Quantity
+}
+
+// UnmarshalJSON reads a size as its limits, cpu and memory, and optional
+// requests that default to those limits.
+func (s *Size) UnmarshalJSON(data []byte) error {
+	var v struct {
+		CPU      resource.Quantity `json:"cpu"`
+		Memory   resource.Quantity `json:"memory"`
+		Requests struct {
+			CPU    *resource.Quantity `json:"cpu"`
+			Memory *resource.Quantity `json:"memory"`
+		} `json:"requests"`
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&v); err != nil {
+		return err
+	}
+	*s = Size{Limits: Compute{CPU: v.CPU, Memory: v.Memory}, Requests: Compute{CPU: v.CPU, Memory: v.Memory}}
+	if v.Requests.CPU != nil {
+		s.Requests.CPU = *v.Requests.CPU
+	}
+	if v.Requests.Memory != nil {
+		s.Requests.Memory = *v.Requests.Memory
+	}
+	return nil
 }
 
 type Gateway struct {
@@ -95,10 +130,8 @@ func (c Config) validate() error {
 	if len(c.Sizes) == 0 {
 		errs = append(errs, errors.New("sizes is empty; define at least one size with cpu and memory"))
 	}
-	for name, s := range c.Sizes {
-		if s.CPU.Sign() <= 0 || s.Memory.Sign() <= 0 {
-			errs = append(errs, fmt.Errorf("size %q needs a positive cpu and memory", name))
-		}
+	for _, name := range c.SizeNames() {
+		errs = append(errs, validateSize(name, c.Sizes[name])...)
 	}
 	if _, ok := c.Sizes[c.DefaultSize]; !ok {
 		errs = append(errs, fmt.Errorf("defaultSize %q is not one of sizes", c.DefaultSize))
@@ -129,6 +162,24 @@ func (c Config) validate() error {
 		errs = append(errs, fmt.Errorf("the workspace template's pod must be labeled %s=true", workspace.Label))
 	}
 	return errors.Join(append(errs, c.validateBuilds()...)...)
+}
+
+func validateSize(name string, s Size) []error {
+	if s.Limits.CPU.Sign() <= 0 || s.Limits.Memory.Sign() <= 0 {
+		return []error{fmt.Errorf("size %q needs a positive cpu and memory", name)}
+	}
+	var errs []error
+	check := func(kind string, request, limit resource.Quantity) {
+		switch {
+		case request.Sign() <= 0:
+			errs = append(errs, fmt.Errorf("size %q: requests.%s must be positive; leave it out to request the limit", name, kind))
+		case request.Cmp(limit) > 0:
+			errs = append(errs, fmt.Errorf("size %q: requests.%s %s is above its %s limit %s; set requests.%s to %s or less", name, kind, request.String(), kind, limit.String(), kind, limit.String()))
+		}
+	}
+	check("cpu", s.Requests.CPU, s.Limits.CPU)
+	check("memory", s.Requests.Memory, s.Limits.Memory)
+	return errs
 }
 
 func (c Config) validateBuilds() []error {

@@ -68,10 +68,12 @@ builds:
   # Reach buildRepository's registry over plain HTTP. For test registries only.
   insecureRegistry: false
 workspaces:
+  # cpu and memory are the workspace container's limits, which quota counts. requests, which the
+  # scheduler reserves, default to them; a request may be lower but never higher.
   sizes:
-    small: {cpu: "1", memory: 2Gi}
-    medium: {cpu: "2", memory: 4Gi}
-    large: {cpu: "4", memory: 8Gi}
+    small: {cpu: "1", memory: 2Gi, requests: {cpu: 500m}}
+    medium: {cpu: "2", memory: 4Gi, requests: {cpu: "1"}}
+    large: {cpu: "4", memory: 8Gi, requests: {cpu: "2"}}
   defaultSize: small
   disk: 10Gi
   requestTTL: 1h

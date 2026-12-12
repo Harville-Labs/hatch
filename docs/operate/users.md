@@ -51,7 +51,7 @@ To take away a person's access, delete the key from their User, or delete the Us
 The MCP server checks the quota in `create_workspace`, `request_workspace`, and `update_workspace`. It counts:
 
 - **Workspaces:** every Sandbox the User owns.
-- **CPU and memory:** each container's limit, or its request when it has no limit, across every workspace. A Docker workspace's daemon counts.
+- **CPU and memory:** each container's limit, or its request when it has no limit, across every workspace. A Docker workspace's daemon counts. Quota counts limits, not the requests the scheduler reserves, so it caps what a User may use, not what fits on the nodes. See [Sizes](values.md#sizes).
 - **Storage:** the volume claims of every workspace. A Docker workspace's image volume counts.
 
 A change is refused only when it raises a total past the quota. Lowering a quota never blocks shrinking a workspace, and a User over a lowered quota keeps what they have.

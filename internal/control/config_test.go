@@ -20,8 +20,8 @@ images:
   pushSecret: hatch-push
 builds: {wait: 50s, insecureRegistry: false}
 sizes:
-  small: {cpu: "1", memory: 2Gi}
-  medium: {cpu: "2", memory: 4Gi}
+  small: {cpu: "1", memory: 2Gi, requests: {cpu: 500m}}
+  medium: {cpu: "2", memory: 4Gi, requests: {cpu: 250m, memory: 512Mi}}
   large: {cpu: "4", memory: 8Gi}
 defaultSize: small
 disk: 10Gi
@@ -64,7 +64,11 @@ func TestParseConfigRefusesSettingsTheAPICantUse(t *testing.T) {
 	}{
 		{"no allowed images", "allowed: [ghcr.io/harville-labs/hatch/workspace, docker.io/library/debian:13]", "allowed: []", "images.allowed is empty"},
 		{"default size missing", "defaultSize: small", "defaultSize: huge", `defaultSize "huge"`},
-		{"zero cpu", `small: {cpu: "1", memory: 2Gi}`, `small: {cpu: "0", memory: 2Gi}`, `size "small"`},
+		{"zero cpu", `small: {cpu: "1", memory: 2Gi, requests: {cpu: 500m}}`, `small: {cpu: "0", memory: 2Gi}`, `size "small" needs a positive cpu`},
+		{"a cpu request above the limit", "requests: {cpu: 500m}", "requests: {cpu: 1500m}", `size "small": requests.cpu 1500m is above its cpu limit 1; set requests.cpu to 1 or less`},
+		{"a memory request above the limit", "requests: {cpu: 500m}", "requests: {memory: 3Gi}", `size "small": requests.memory 3Gi is above its memory limit 2Gi`},
+		{"a zero request", "requests: {cpu: 500m}", "requests: {cpu: 0}", `size "small": requests.cpu must be positive`},
+		{"an unknown size field", "requests: {cpu: 500m}", "request: {cpu: 500m}", `unknown field "request"`},
 		{"zero disk", "disk: 10Gi", "disk: 0", "disk must be"},
 		{"no request ttl", "requestTTL: 1h", "requestTTL: 0s", "requestTTL"},
 		{"a max request ttl below the default", "maxRequestTTL: 24h", "maxRequestTTL: 30m", "maxRequestTTL"},

@@ -76,6 +76,24 @@ func TestToolsCarryAnnotations(t *testing.T) {
 	}
 }
 
+func TestCreateAndUpdateDescribeEverySize(t *testing.T) {
+	res, err := newHarness(t).connect(t, "ada").ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	described := map[string]string{}
+	for _, tool := range res.Tools {
+		described[tool.Name] = tool.Description
+	}
+	for _, name := range []string{"create_workspace", "update_workspace"} {
+		for _, want := range []string{"small requests 500m CPU and 2Gi memory, limited to 1 CPU and 2Gi memory", "large requests 4 CPU and 8Gi memory, limited to 4 CPU and 8Gi memory", "The default is small."} {
+			if !strings.Contains(described[name], want) {
+				t.Errorf("%s description %q lacks %q", name, described[name], want)
+			}
+		}
+	}
+}
+
 func TestCreateListGetAndDelete(t *testing.T) {
 	h := newHarness(t)
 	ada := h.connect(t, "ada")
@@ -96,8 +114,10 @@ func TestCreateListGetAndDelete(t *testing.T) {
 	if ws := list["workspaces"].([]any); len(ws) != 1 || ws[0].(map[string]any)["name"] != "dev" {
 		t.Fatalf("list_workspaces = %v", list)
 	}
-	if got := mustCall(t, ada, "get_workspace", map[string]any{"name": "dev"}); got["image"] != image {
-		t.Fatalf("get_workspace = %v", got)
+	got := mustCall(t, ada, "get_workspace", map[string]any{"name": "dev"})
+	requests, limits := got["requests"].(map[string]any), got["limits"].(map[string]any)
+	if got["image"] != image || requests["cpu"] != "500m" || requests["memory"] != "2Gi" || limits["cpu"] != "1" || limits["memory"] != "2Gi" || got["disk"] != "10Gi" {
+		t.Fatalf("get_workspace = %v, want small's requests, limits and the default disk", got)
 	}
 
 	if _, errText := call(t, ada, "delete_workspace", map[string]any{"name": "dev"}); !strings.Contains(errText, "confirm must equal") {

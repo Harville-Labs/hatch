@@ -88,16 +88,14 @@ func apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
 	}
 }
 
-// sized sets the limits to the size and lowers any request above them.
+// sized sets the cpu and memory requests and limits to the size's, and keeps
+// the template's other resources.
 func sized(r corev1.ResourceRequirements, s Size) corev1.ResourceRequirements {
 	r = *r.DeepCopy()
-	r.Limits = withQuantity(r.Limits, corev1.ResourceCPU, s.CPU)
-	r.Limits = withQuantity(r.Limits, corev1.ResourceMemory, s.Memory)
-	for name, limit := range map[corev1.ResourceName]resource.Quantity{corev1.ResourceCPU: s.CPU, corev1.ResourceMemory: s.Memory} {
-		if req, ok := r.Requests[name]; ok && req.Cmp(limit) > 0 {
-			r.Requests[name] = limit
-		}
-	}
+	r.Requests = withQuantity(r.Requests, corev1.ResourceCPU, s.Requests.CPU)
+	r.Requests = withQuantity(r.Requests, corev1.ResourceMemory, s.Requests.Memory)
+	r.Limits = withQuantity(r.Limits, corev1.ResourceCPU, s.Limits.CPU)
+	r.Limits = withQuantity(r.Limits, corev1.ResourceMemory, s.Limits.Memory)
 	return r
 }
 
