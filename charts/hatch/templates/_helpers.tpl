@@ -42,6 +42,7 @@ sizes: {{ .Values.workspaces.sizes | toJson }}
 defaultSize: {{ .Values.workspaces.defaultSize | quote }}
 disk: {{ .Values.workspaces.disk | quote }}
 requestTTL: {{ .Values.workspaces.requestTTL | quote }}
+maxRequestTTL: {{ .Values.workspaces.maxRequestTTL | quote }}
 gateway:
   host: {{ .Values.api.sshHost | default (printf "hatch-gateway.%s.svc.cluster.local" .Release.Namespace) | quote }}
   port: {{ .Values.api.sshPort | default .Values.gateway.service.port }}

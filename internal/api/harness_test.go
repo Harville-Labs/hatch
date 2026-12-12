@@ -46,6 +46,7 @@ sizes:
 defaultSize: small
 disk: 10Gi
 requestTTL: 1h
+maxRequestTTL: 24h
 gateway: {host: hatch.example.com, port: 22}
 runtimeClassName: ""
 `

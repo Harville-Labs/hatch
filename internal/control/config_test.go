@@ -26,6 +26,7 @@ sizes:
 defaultSize: small
 disk: 10Gi
 requestTTL: 1h
+maxRequestTTL: 24h
 gateway: {host: hatch.example.com, port: 22}
 runtimeClassName: kata
 `
@@ -66,6 +67,8 @@ func TestParseConfigRefusesSettingsTheAPICantUse(t *testing.T) {
 		{"zero cpu", `small: {cpu: "1", memory: 2Gi}`, `small: {cpu: "0", memory: 2Gi}`, `size "small"`},
 		{"zero disk", "disk: 10Gi", "disk: 0", "disk must be"},
 		{"no request ttl", "requestTTL: 1h", "requestTTL: 0s", "requestTTL"},
+		{"a max request ttl below the default", "maxRequestTTL: 24h", "maxRequestTTL: 30m", "maxRequestTTL"},
+		{"no max request ttl", "maxRequestTTL: 24h\n", "", "maxRequestTTL"},
 		{"no gateway host", "host: hatch.example.com", `host: ""`, "gateway needs"},
 		{"unknown field", "disk: 10Gi", "disk: 10Gi\ndisks: 1", "unknown field"},
 		{"no build wait", "wait: 50s", "wait: 0s", "builds.wait"},
