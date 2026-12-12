@@ -21,11 +21,12 @@ var (
 )
 
 type CreateInput struct {
-	Name  string `json:"name" jsonschema:"workspace name and SSH user: a DNS label of at most 63 lowercase letters, digits or '-'"`
-	Image string `json:"image" jsonschema:"container image; must be in the allowed list"`
-	Size  string `json:"size,omitempty" jsonschema:"size name; empty means the default size"`
-	Disk  string `json:"disk,omitempty" jsonschema:"home volume size such as 20Gi; empty means the default; can't change later"`
-	TTL   string `json:"ttl,omitempty" jsonschema:"stop the workspace after this long, such as 8h; its home is kept; empty means never"`
+	Name   string `json:"name" jsonschema:"workspace name and SSH user: a DNS label of at most 63 lowercase letters, digits or '-'"`
+	Image  string `json:"image" jsonschema:"container image; must be in the allowed list"`
+	Size   string `json:"size,omitempty" jsonschema:"size name; empty means the default size"`
+	Disk   string `json:"disk,omitempty" jsonschema:"home volume size such as 20Gi; empty means the default; can't change later"`
+	TTL    string `json:"ttl,omitempty" jsonschema:"stop the workspace after this long, such as 8h; its home is kept; empty means never"`
+	Docker bool   `json:"docker,omitempty" jsonschema:"run a Docker daemon of its own beside the workspace; counts against the quota; can't change later"`
 }
 
 type UpdateInput struct {
@@ -50,11 +51,12 @@ type DeleteInput struct {
 }
 
 type Create struct {
-	Name  workspace.Name
-	Image string
-	Size  Size
-	Disk  resource.Quantity
-	TTL   time.Duration
+	Docker bool
+	Name   workspace.Name
+	Image  string
+	Size   Size
+	Disk   resource.Quantity
+	TTL    time.Duration
 }
 
 // Update holds only the fields to change.
@@ -93,7 +95,7 @@ func (c Config) ParseCreate(in CreateInput) (Create, error) {
 	if err != nil {
 		return Create{}, err
 	}
-	return Create{Name: name, Image: in.Image, Size: size, Disk: disk, TTL: ttl}, nil
+	return Create{Name: name, Image: in.Image, Size: size, Disk: disk, TTL: ttl, Docker: in.Docker}, nil
 }
 
 func (c Config) ParseUpdate(in UpdateInput) (Update, error) {

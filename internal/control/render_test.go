@@ -65,8 +65,29 @@ func TestRenderBuildsAnOwnedWorkspaceFromTheTemplate(t *testing.T) {
 	if sb.Spec.ShutdownTime == nil || !sb.Spec.ShutdownTime.Time.Equal(now.Add(8*time.Hour)) || *sb.Spec.ShutdownPolicy != agentsv1beta1.ShutdownPolicyRetain {
 		t.Fatalf("lifecycle = %+v, want shutdown in 8h keeping the home volume", sb.Spec.Lifecycle)
 	}
-	if got := control.ResourcesOf(c.Template.Spec.SandboxBlueprint).Storage; got.String() != "10Gi" {
+	if got := control.ResourcesOf(c.Template.Spec.SandboxBlueprint).Storage; got.String() != "30Gi" {
 		t.Fatal("Render changed the shared template")
+	}
+}
+
+func TestDockerAddsTheDaemonAndItsVolumes(t *testing.T) {
+	c := newConfig(t)
+	plain := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main"})
+	docker := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Docker: true})
+	if control.HasDocker(plain) || !control.HasDocker(docker) {
+		t.Fatalf("HasDocker: plain %v, docker %v", control.HasDocker(plain), control.HasDocker(docker))
+	}
+	p, d := control.ResourcesOf(plain.Spec.SandboxBlueprint), control.ResourcesOf(docker.Spec.SandboxBlueprint)
+	if p.Storage.String() != "10Gi" || d.Storage.String() != "30Gi" || d.CPU.Cmp(p.CPU) <= 0 {
+		t.Fatalf("plain %+v, docker %+v: the daemon's limits and volume must count against the quota", p, d)
+	}
+	for _, v := range plain.Spec.PodTemplate.Spec.Volumes {
+		if v.Name == "docker-socket" {
+			t.Fatal("a workspace without docker keeps the docker socket volume")
+		}
+	}
+	if !c.View(docker).Docker || c.View(plain).Docker {
+		t.Fatal("View misreports docker")
 	}
 }
 

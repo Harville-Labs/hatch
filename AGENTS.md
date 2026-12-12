@@ -53,7 +53,7 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | The username `hatch` reaches the hatch API, as the one User whose keys hold the client's key. No workspace may take the name. | `TestConnectRoutesTheReservedUserToTheAPIAsTheKeysOwner`, `TestKeyOwner`, `TestParseCreate` |
 | The API accepts only the gateway's upstream key and serves only MCP sessions, and the gateway accepts only the API host key in `hatch-gateway-keys`. | `TestOnlyTheGatewayKeyMayConnect`, `TestACommandIsRefused`, `TestVerifyHostKeyPinsTheAPIToItsConfiguredKey` |
 | Every tool acts only on the caller's workspaces, and reports another User's as missing. | `control.Owns`, `TestAnotherUsersWorkspaceIsInvisible`, `test/e2e/mcp.sh` |
-| `examples/workspace.yaml` and `charts/hatch/files/workspace.yaml` describe the same workspace. | `TestExampleWorkspaceMatchesTheChartTemplate` |
+| `charts/hatch/files/workspace.yaml` is `examples/workspace-docker.yaml`, and a workspace rendered from it without `docker` is `examples/workspace.yaml`. | `TestExampleWorkspacesMatchTheChartTemplate` |
 | The API's Role grants only Sandbox and SandboxClaim writes, warm pool and template `get`, and User `get`, in its own namespace. | Review of `charts/hatch/templates/api-role.yaml` |
 | `charts/hatch/crds/` matches `api/`. | `scripts/check.sh` regenerates and diffs |
 | Usernames are DNS-1123 labels before any API call. | `workspace.ParseName`, `TestParseName` |

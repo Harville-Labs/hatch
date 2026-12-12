@@ -119,7 +119,7 @@ prove_request_workspace() {
     echo 'metadata: {name: fast}'
     echo 'spec:'
     echo '  networkPolicyManagement: Unmanaged'
-    sed -e '1,/^spec:$/d' -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" charts/hatch/files/workspace.yaml
+    sed -e '1,/^spec:$/d' -e '/runtimeClassName: kata/d' -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" examples/workspace.yaml
     echo '---'
     echo 'apiVersion: extensions.agents.x-k8s.io/v1beta1'
     echo 'kind: SandboxWarmPool'

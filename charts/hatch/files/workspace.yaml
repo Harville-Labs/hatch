@@ -15,6 +15,7 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -42,6 +43,9 @@ spec:
           volumeMounts:
             - name: home
               mountPath: /home/hatch
+            - name: docker-socket
+              mountPath: /run/docker
+              readOnly: true
             - name: sshd-config
               mountPath: /etc/hatch/sshd
               readOnly: true
@@ -49,7 +53,43 @@ spec:
               mountPath: /etc/hatch/upstream/authorized_keys
               subPath: authorized_keys
               readOnly: true
+        - name: docker
+          image: docker:29.10.2-dind@sha256:ea4198646b458d9ba65d6d44df09d10552b16f0daf72d19444efbaa0f1c5728e
+          # The data root is a subdirectory so dockerd's chmod of it leaves the volume root as kubelet set it,
+          # and fsGroupChangePolicy OnRootMismatch skips the recursive chown of image layers on every mount.
+          args:
+            - dockerd
+            - --host=unix:///run/docker/docker.sock
+            - --group=1000
+            - --data-root=/var/lib/docker/data
+          env:
+            - name: DOCKER_HOST
+              value: unix:///run/docker/docker.sock
+          readinessProbe:
+            exec:
+              command: [docker, info]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+              ephemeral-storage: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+              ephemeral-storage: 10Gi
+          securityContext:
+            privileged: true
+            runAsNonRoot: false
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: docker
+              mountPath: /var/lib/docker
+            - name: docker-socket
+              mountPath: /run/docker
       volumes:
+        - name: docker-socket
+          emptyDir: {}
         - name: sshd-config
           configMap:
             name: hatch-workspace-sshd
@@ -68,3 +108,10 @@ spec:
         resources:
           requests:
             storage: 10Gi
+    - metadata:
+        name: docker
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 20Gi

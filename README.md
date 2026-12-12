@@ -160,7 +160,7 @@ Every tool works only on the caller's own workspaces. Another User's workspace i
 |---|---|---|
 | `list_workspaces` | Lists the caller's workspaces: state, image, size, expiry and `ssh` command. | read-only |
 | `get_workspace` | One workspace, with a `~/.ssh/config` entry that sets `IdentitiesOnly yes` and one `IdentityFile`, so the client can wake it. | read-only |
-| `create_workspace` | Creates a workspace from `name`, an allowed `image`, a `size`, a home `disk` size and an optional `ttl`. At the ttl the pod stops and the home volume stays. | |
+| `create_workspace` | Creates a workspace from `name`, an allowed `image`, a `size`, a home `disk` size, an optional `ttl`, and `docker` for a Docker daemon of its own (see [examples/workspace-docker.yaml](examples/workspace-docker.yaml); it needs the VM runtime). At the ttl the pod stops and the home volume stays. `docker` can't change later, because a Sandbox's volumes can't. | |
 | `request_workspace` | Claims a ready workspace from a `SandboxWarmPool` (`pool`) through a `SandboxClaim`. It's deleted, home included, when its `ttl` ends. | |
 | `update_workspace` | Changes the image, size or ttl. A new image or size restarts a running workspace's pod; the home volume stays. A requested workspace can't be changed. | destructive |
 | `sleep_workspace`, `wake_workspace` | Suspends or resumes the pod. | |
@@ -168,7 +168,7 @@ Every tool works only on the caller's own workspaces. Another User's workspace i
 
 `create_workspace`, `request_workspace` and `update_workspace` check the caller's `User.spec.quota`: workspace count, and total CPU, memory and storage. CPU and memory count each container's limit, or its request when it has no limit; storage counts the volume claims. A change is refused only when it raises a total past the quota, so lowering a quota never blocks shrinking a workspace.
 
-Workspaces are built from one template the chart owns, [charts/hatch/files/workspace.yaml](charts/hatch/files/workspace.yaml), with the chart's `isolation.runtimeClassName`. A warm pool is the administrator's: its `SandboxTemplate` must label its pod `hatch.harville.dev/workspace: "true"`, and should set `networkPolicyManagement: Unmanaged` so the chart's NetworkPolicy alone applies. Agents can't change Users or keys: the API may only `get` Users.
+Workspaces are built from one template the chart owns, [charts/hatch/files/workspace.yaml](charts/hatch/files/workspace.yaml), with the chart's `isolation.runtimeClassName`. It is the Docker workspace; a workspace created without `docker` drops the daemon container, its socket volume and its data volume. The daemon's limits and volume count against the quota. A warm pool is the administrator's: its `SandboxTemplate` must label its pod `hatch.harville.dev/workspace: "true"`, and should set `networkPolicyManagement: Unmanaged` so the chart's NetworkPolicy alone applies. Agents can't change Users or keys: the API may only `get` Users.
 
 ## Images
 

@@ -17,6 +17,7 @@ images:
   allowed: [ghcr.io/harville-labs/hatch/workspace, docker.io/library/debian:13]
 sizes:
   small: {cpu: "1", memory: 2Gi}
+  medium: {cpu: "2", memory: 4Gi}
   large: {cpu: "4", memory: 8Gi}
 defaultSize: small
 disk: 10Gi
@@ -87,7 +88,7 @@ func TestParseConfigRefusesATemplateWithoutTheWorkspaceParts(t *testing.T) {
 	}
 }
 
-func TestExampleWorkspaceMatchesTheChartTemplate(t *testing.T) {
+func TestExampleWorkspacesMatchTheChartTemplate(t *testing.T) {
 	read := func(path string) agentsv1beta1.Sandbox {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -99,10 +100,22 @@ func TestExampleWorkspaceMatchesTheChartTemplate(t *testing.T) {
 		}
 		return sb
 	}
-	example := read("../../examples/workspace.yaml")
+	dockerExample := read("../../examples/workspace-docker.yaml")
 	template := read("../../charts/hatch/files/workspace.yaml")
-	example.Spec.PodTemplate.Spec.RuntimeClassName = nil
-	if !equality.Semantic.DeepEqual(example.Spec, template.Spec) {
-		t.Fatal("examples/workspace.yaml and charts/hatch/files/workspace.yaml differ beyond runtimeClassName; change both together")
+	dockerExample.Spec.PodTemplate.Spec.RuntimeClassName = nil
+	if !equality.Semantic.DeepEqual(dockerExample.Spec, template.Spec) {
+		t.Fatal("examples/workspace-docker.yaml and charts/hatch/files/workspace.yaml differ beyond runtimeClassName; change both together")
+	}
+
+	c := newConfig(t)
+	in, err := c.ParseCreate(control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "medium"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := c.Render("ada", in, now)
+	example := read("../../examples/workspace.yaml")
+	example.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeRunning
+	if !equality.Semantic.DeepEqual(example.Spec, plain.Spec) {
+		t.Fatal("a workspace created without docker differs from examples/workspace.yaml; the docker parts withoutDocker removes must be exactly what examples/workspace-docker.yaml adds")
 	}
 }
