@@ -54,6 +54,8 @@ workspaces:
   defaultSize: small
   disk: 10Gi
   requestTTL: 1h
+  # Longest ttl a request_workspace caller may ask for. A claimed workspace lives until its ttl ends.
+  maxRequestTTL: 24h
 idler:
   enabled: true
   timeout: 30m

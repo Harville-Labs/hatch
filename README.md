@@ -51,6 +51,7 @@ The chart installs the gateway as Service `hatch-gateway` on port 22 (ClusterIP 
 | `workspaces.defaultSize` | `small` | Size when an agent names none. |
 | `workspaces.disk` | `10Gi` | Home volume size when an agent names none. |
 | `workspaces.requestTTL` | `1h` | Lifetime of a `request_workspace` workspace when the agent names none. |
+| `workspaces.maxRequestTTL` | `24h` | Longest lifetime an agent may ask `request_workspace` for. At least `requestTTL`. |
 | `isolation.runtimeClassName` | `kata` | RuntimeClass every workspace pod must use, and the only one a privileged container may run under. |
 | `isolation.allowRunc` | `false` | Allow an empty `runtimeClassName`, so workspaces run under runc and share the node's kernel. For testing only; privileged containers are then refused outright. |
 | `isolation.deniedCIDRs.pods` | `[10.244.0.0/16]` | Pod address ranges workspaces can't reach. |
@@ -187,7 +188,7 @@ Every tool works only on the caller's own workspaces. Another User's workspace i
 | `list_workspaces` | Lists the caller's workspaces: state, image, size, expiry and `ssh` command. | read-only |
 | `get_workspace` | One workspace, with a `~/.ssh/config` entry that sets `IdentitiesOnly yes` and one `IdentityFile`, so the client can wake it. | read-only |
 | `create_workspace` | Creates a workspace from `name`, an allowed `image`, a `size`, a home `disk` size, an optional `ttl`, and `docker` for a Docker daemon of its own (see [examples/workspace-docker.yaml](examples/workspace-docker.yaml); it needs the VM runtime). At the ttl the pod stops and the home volume stays. `docker` can't change later, because a Sandbox's volumes can't. | |
-| `request_workspace` | Claims a ready workspace from a `SandboxWarmPool` (`pool`) through a `SandboxClaim`. It's deleted, home included, when its `ttl` ends. | |
+| `request_workspace` | Claims a ready workspace from a `SandboxWarmPool` (`pool`) through a `SandboxClaim`. It's deleted, home included, when its `ttl` ends; `ttl` defaults to `workspaces.requestTTL` and can't exceed `workspaces.maxRequestTTL`. | |
 | `update_workspace` | Changes the image, size or ttl. A new image or size restarts a running workspace's pod; the home volume stays. A requested workspace can't be changed. | destructive |
 | `sleep_workspace`, `wake_workspace` | Suspends or resumes the pod. | |
 | `delete_workspace` | Deletes the workspace and its home volume. Requires `confirm` equal to the name. | destructive |
@@ -196,7 +197,7 @@ Every tool works only on the caller's own workspaces. Another User's workspace i
 
 `create_workspace`, `request_workspace` and `update_workspace` check the caller's `User.spec.quota`: workspace count, and total CPU, memory and storage. CPU and memory count each container's limit, or its request when it has no limit; storage counts the volume claims. A change is refused only when it raises a total past the quota, so lowering a quota never blocks shrinking a workspace.
 
-Workspaces are built from one template the chart owns, [charts/hatch/files/workspace.yaml](charts/hatch/files/workspace.yaml), with the chart's `isolation.runtimeClassName`. It is the Docker workspace; a workspace created without `docker` drops the daemon container, its socket volume and its data volume. The daemon's limits and volume count against the quota. A warm pool is the administrator's: its `SandboxTemplate` must label its pod `hatch.harville.dev/workspace: "true"`, and should set `networkPolicyManagement: Unmanaged` so the chart's NetworkPolicy alone applies. Agents can't change Users or keys: the API may only `get` Users.
+Workspaces are built from one template the chart owns, [charts/hatch/files/workspace.yaml](charts/hatch/files/workspace.yaml), with the chart's `isolation.runtimeClassName`. It is the Docker workspace; a workspace created without `docker` drops the daemon container, its socket volume and its data volume. The daemon's limits and volume count against the quota. A warm pool is the administrator's: its `SandboxTemplate` must label its pod `hatch.harville.dev/workspace: "true"` (without it, admission refuses to label the claimed workspace and `request_workspace` deletes the claim), and should set `networkPolicyManagement: Unmanaged` so the chart's NetworkPolicy alone applies. Agents can't change Users or keys: the API may only `get` Users.
 
 ## Building workspace images
 

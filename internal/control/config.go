@@ -37,7 +37,9 @@ type Settings struct {
 	DefaultSize string            `json:"defaultSize"`
 	Disk        resource.Quantity `json:"disk"`
 	RequestTTL  metav1.Duration   `json:"requestTTL"`
-	Gateway     Gateway           `json:"gateway"`
+	// MaxRequestTTL caps the ttl a request_workspace caller may ask for.
+	MaxRequestTTL metav1.Duration `json:"maxRequestTTL"`
+	Gateway       Gateway         `json:"gateway"`
 	// RuntimeClassName is set on every workspace and build pod; empty runs them under runc.
 	RuntimeClassName string `json:"runtimeClassName"`
 	Builds           Builds `json:"builds"`
@@ -106,6 +108,9 @@ func (c Config) validate() error {
 	}
 	if c.RequestTTL.Duration <= 0 {
 		errs = append(errs, errors.New("requestTTL must be a positive duration such as 1h"))
+	}
+	if c.MaxRequestTTL.Duration < c.RequestTTL.Duration {
+		errs = append(errs, fmt.Errorf("maxRequestTTL %s must be at least requestTTL %s", c.MaxRequestTTL.Duration, c.RequestTTL.Duration))
 	}
 	if c.Gateway.Host == "" || c.Gateway.Port < 1 || c.Gateway.Port > 65535 {
 		errs = append(errs, errors.New("gateway needs a host and a port between 1 and 65535"))
