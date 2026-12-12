@@ -55,6 +55,8 @@ hatch refuses an identity that no User maps, or that two Users map. A User witho
 4. Set each User's `spec.oidc` to the issuer and the person's UUID.
 5. Give users the endpoint URL, the Client ID, and the Client Secret. See [Connect claude.ai over HTTPS](../use/mcp-https.md).
 
+The same provider signs people in to the [web app](web.md), which needs one more redirect URI.
+
 !!! warning "Not tested against Authentik"
     The end-to-end test uses a test issuer, not Authentik or claude.ai. Two details are untested: the claude.ai redirect URI above, and whether Authentik's access tokens carry the Client ID in their `aud` claim. If every request gets 401, decode a token and compare its `iss` with `api.http.issuer` and its `aud` with `api.http.audience`. The API logs why it refused a token only at debug level, and it prints only info and above, with no setting to change that, so the reason isn't in `kubectl logs`.
 

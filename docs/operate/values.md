@@ -35,12 +35,23 @@ See [MCP over HTTPS](mcp-https.md) for the setup.
 | `api.http.issuer` | `""` | OpenID Connect issuer URL, exactly as the token's `iss` claim reads. Required with `enabled`. |
 | `api.http.audience` | `""` | `aud` claim every token must carry, usually the OAuth client ID. Required with `enabled`. |
 | `api.http.url` | `https://<ingress.host>/mcp` | Public URL of the MCP endpoint, the OAuth resource. Required when the chart makes no Ingress. |
-| `api.http.ingress.enabled` | `true` | Make Ingress `hatch-api` for `/mcp` and `/.well-known/oauth-protected-resource`. |
+| `api.http.ingress.enabled` | `true` | Make Ingress `hatch-api` for `/mcp` and `/.well-known/oauth-protected-resource`, and `/` when `api.web.enabled` is on. |
 | `api.http.ingress.className` | `""` | Ingress class, such as `traefik-public`. Empty uses the cluster's default class. |
 | `api.http.ingress.host` | `""` | Public host name. Required with the Ingress. |
 | `api.http.ingress.annotations` | `{}` | Annotations for the Ingress, such as a cert-manager issuer. |
 | `api.http.ingress.tls.enabled` | `true` | Serve TLS for `host`. |
 | `api.http.ingress.tls.secretName` | `""` | Secret with the certificate for `host`. Empty leaves it out, so the ingress controller serves its default certificate. |
+
+## Web app
+
+See [Web app](web.md) for the setup.
+
+| Value | Default | Meaning |
+|---|---|---|
+| `api.web.enabled` | `false` | Serve the web app and its sign-in on the HTTPS endpoint's port and host. Needs `api.http.enabled`. With the chart's Ingress, adds path `/` to it. |
+| `api.web.clientID` | `""` | OAuth client ID the web app signs in as. It must be a confidential client. Empty means `api.http.audience`. |
+| `api.web.clientSecret.name` | `""` | Secret in the release namespace holding the client's secret, at least 32 bytes. The API also derives its cookie key from it. Required with `enabled`. |
+| `api.web.clientSecret.key` | `client-secret` | Key in that Secret. |
 
 ## Images
 

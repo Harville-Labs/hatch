@@ -32,7 +32,7 @@ The cluster ran on arm64, so every CLI installed its `linux-arm64` build. No ste
 
 Every CLI harness needs a credential for its model provider: an API key in an environment variable, or a login that it saves in your home directory. A saved login stays on the home volume across sleeps.
 
-Ask your administrator to put your keys in your `hatch-env-<user>` Secret. Each key in it becomes an environment variable in every SSH session in your workspaces, including a non-interactive `ssh dev cmd` and the shell inside `tmux`. See [Use your provider credentials](../agents.md#use-your-provider-credentials), and [Give a user credentials](../../operate/users.md#give-a-user-credentials) for the administrator's side. Each harness page names its variables.
+Set your keys under **Credentials** in the [web app](../web.md#your-provider-credentials), or ask your administrator to put them in your `hatch-env-<user>` Secret. Each key in it becomes an environment variable in every SSH session in your workspaces, including a non-interactive `ssh dev cmd` and the shell inside `tmux`. See [Use your provider credentials](../agents.md#use-your-provider-credentials), and [Give a user credentials](../../operate/users.md#give-a-user-credentials) for the administrator's side. Each harness page names its variables.
 
 An agent that is already running keeps the values it started with. After a key changes, restart the agent.
 

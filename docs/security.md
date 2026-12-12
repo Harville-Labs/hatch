@@ -11,13 +11,13 @@ This page describes who hatch trusts, what it protects against, and what it does
 
 | Party | Trusted to |
 |---|---|
-| Cluster administrators | Write `User` objects, Sandboxes, the chart's values, and the release namespace. Anyone who can write a User can give a key access to that User's workspaces. |
+| Cluster administrators | Write `User` objects, Sandboxes, the chart's values, and the release namespace. Anyone who can write a User can give a key access to that User's workspaces. A User's quota and OIDC identity are theirs alone. |
 | The gateway | Authenticate every login. It holds the upstream private key, which signs in to every workspace and to the hatch API. |
 | The hatch API | Act for whichever User the gateway names, or the token maps to. It trusts the gateway's choice completely. |
 | The OpenID Connect provider, when MCP over HTTPS is on | Sign people in and sign their tokens. Whoever controls the provider, or its signing key, can act as any User whose `spec.oidc` names it. |
 | The container runtime and Kata | Keep a workspace inside its VM. |
 | The network plugin | Enforce the NetworkPolicy. |
-| Users | Nothing beyond their own workspaces. |
+| Users | Nothing beyond their own workspaces, their own `spec.sshKeys`, and their own `hatch-env-<user>` Secret. |
 | Workspaces and everything in them | Nothing. Every workspace is treated as hostile, including the agent, its tools, and any image it builds. |
 
 ## What hatch protects against
@@ -52,7 +52,9 @@ Workspaces run under the VM runtime, so a workspace's kernel is not the node's. 
 
 ### Reading another User's credentials
 
-A User's credentials live in Secret `hatch-env-<user>`. A workspace the MCP server creates mounts only its owner's, and no tool input can name a Secret. Admission refuses any pod that uses a `hatch-env-<user>` Secret without the label `hatch.harville.dev/owner=<user>`, a Sandbox whose pod's owner label differs from its own, and a warm pool template that uses one or sets an owner. The Sandbox holds the Secret's name, not its values, and the API's Role can't read Secrets. Enforced by `TestAWorkspaceMountsOnlyItsOwnersEnvironmentSecret` and `prove_env` in `test/e2e/env.sh`.
+A User's credentials live in Secret `hatch-env-<user>`. A workspace the MCP server creates mounts only its owner's, and no tool input can name a Secret. Admission refuses any pod that uses a `hatch-env-<user>` Secret without the label `hatch.harville.dev/owner=<user>`, a Sandbox whose pod's owner label differs from its own, and a warm pool template that uses one or sets an owner. The Sandbox holds the Secret's name, not its values, and the API's Role can't `get`, `list`, or `watch` Secrets. Enforced by `TestAWorkspaceMountsOnlyItsOwnersEnvironmentSecret` and `prove_env` in `test/e2e/env.sh`.
+
+A User sets and removes their own variables through the web app's `/api/env` routes, which act on the caller's `hatch-env-<user>` only, named from the session or token, never from the request. The API writes the Secret with a create or a merge patch and answers with the names only. A patch answer holds the whole Secret, so the API does see the values of the Secret it just wrote, in memory; it never returns or logs them. Names that hatch, sshd, or the shell set in every session are refused. Enforced by `TestEnvValuesAreNeverReturnedByAnyRoute`, `TestAnEnvNameHatchReservesIsRefused`, and `prove_web_self_service` in `test/e2e/web.sh`.
 
 <figure markdown="span">
   [![The hatch API names Secret hatch-env-ada in ada's Sandbox. ada's pod mounts it at /etc/hatch/env, and profile.sh exports each key in every SSH session. Admission refuses the Secret in warm pool templates and in pods not labeled owner: ada.](assets/diagrams/credentials.svg)](assets/diagrams/credentials.svg)
@@ -96,6 +98,25 @@ Enforced by `TestHTTPRefusesEveryBadTokenAlike`, `TestHTTPActsAsTheUserTheTokenM
 
 The end-to-end test uses a test issuer over plain HTTP. TLS comes from the Ingress, and hatch doesn't check that the endpoint is served over HTTPS. The CRD accepts an `http://` issuer so the test can run. Use HTTPS for both in production.
 
+### The web app's session
+
+When `api.web.enabled` is on, the API runs the OAuth authorization code flow for the browser as a confidential client, with PKCE (S256), a `state`, and a `nonce`. It still issues no tokens: the session is the provider's own ID token and refresh token.
+
+- Two cookies hold the flow and the session. `hatch_login` holds the `state`, the PKCE verifier, and the `nonce` for 10 minutes, on path `/auth`. `hatch_session` holds the ID token and the refresh token for up to 30 days, on path `/`. Both are `HttpOnly` and `SameSite=Lax`, and `Secure` when the endpoint's URL is `https`.
+- Both are sealed with AES-256-GCM under a key derived with HKDF-SHA256 from the OAuth client secret. Each cookie's name is the sealed data's associated data, so one cookie can't stand in for the other. A browser can't read or change what they hold, and a cookie sealed under another secret doesn't open. The API refuses a client secret under 32 bytes. The secret alone doesn't forge a session: a cookie must still hold an ID token the provider signed, or a refresh token it accepts.
+- The callback checks `state` and the ID token's `nonce` against the login cookie, and trades the code with the client secret and the PKCE verifier.
+- Every request checks the session's ID token as a bearer token is checked, and maps its issuer and subject to one User through the same code. An identity no User maps, or that two Users map, gets no session.
+- When the ID token has expired, the API uses the refresh token once and re-seals the cookie. A refresh token the provider refuses ends the session.
+- Writes (every method but `GET`, `HEAD` and `OPTIONS`) go through Go's `http.CrossOriginProtection`, which refuses a request whose `Sec-Fetch-Site` or `Origin` shows another origin.
+- Every web answer sets `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and `Content-Security-Policy: frame-ancestors 'none'; base-uri 'none'`. The app's script policy comes from its own `<meta>` tag.
+- The web routes call the same `Service` methods as the MCP tools, as the session's User, so another User's workspace is reported as missing and quotas refuse the same way.
+- The API never logs a cookie or a token, and logs why it refused a sign-in or a session only at debug level.
+
+- Every `/api/` route also takes `Authorization: Bearer <token>`, checked by the HTTPS endpoint's verifier with its audience and mapped through the same code. A request with a token is never judged by its cookie, and every refused token gets `401`. A request with no cookie can't be forged by another site, and `http.CrossOriginProtection` still runs.
+- The key routes act on the caller's own User only. They add a key only if it parses, matches the CRD's pattern, has no options, isn't already there, and the User has fewer than 32, and they write it with a JSON patch of `/spec/sshKeys` that first tests `metadata.resourceVersion`, so an administrator's change is never overwritten.
+
+Enforced by `TestABearerTokenFromMCPsAudienceDrivesTheWorkspaces`, `TestABearerTokenForAnUnmappedIdentityGets401`, `TestAUserAddsAndRemovesOnlyTheirOwnKeys`, `TestAKeyWithOptionsIsRefused`, `TestWebSignInActsAsTheUserTheIdentityMapsTo`, `TestWebRefusesASignInNoSingleUserMaps`, `TestWebRefusesACallbackFromAnotherSignIn`, `TestWebRefusesATamperedOrForeignCookie`, `TestWebActsOnlyOnTheCallersWorkspaces`, `TestWebCreateIsRefusedOverQuotaAsMCPIs`, `TestWebRefusesACrossOriginWrite`, `TestWebRefreshesAnExpiredIDTokenOnce`, `prove_web` and `prove_web_self_service` in `test/e2e/web.sh`.
+
 ### Running another User's image, or an image from anywhere
 
 Workspaces run images from `images.allowed`, or the caller's own builds from `<images.buildRepository>/<caller>`, pinned by digest. A registry resolves a digest only in the repository it was pushed to, so one User can't run another's build. Enforced by `TestOnlyTheCallersOwnBuildsPinnedByDigestAreAllowed` and `test/e2e/build.sh`.
@@ -136,13 +157,21 @@ A token is a bearer credential. Anyone who holds an unexpired one can act as its
 
 Failures look the same in content, not strictly in time: a validly signed token for an unmapped identity costs the API one more call to list Users.
 
+### A stolen session cookie or token adds a key
+
+A session or token can add an SSH key to its User. Whoever steals one can add their own key and keep logging in to that User's workspaces after the session or token ends, until the key is removed. They can also replace the User's credentials, read nothing back, and delete workspaces. hatch doesn't ask for anything more before adding a key. After a suspected theft, end the session or disable the account at the provider, then check the User's `spec.sshKeys` for keys the person doesn't know (`kubectl -n hatch get user ada -o jsonpath='{.spec.sshKeys}'`), and rotate their credentials.
+
+### A stolen session cookie
+
+The `hatch_session` cookie carries a refresh token, so anyone who copies it from a browser can act as its User until the provider refuses that refresh token. Signing out clears the cookie in that browser only: hatch keeps no list of sessions and doesn't revoke the provider's tokens. To cut off a person at once, delete `spec.oidc` from their User, and end their sessions at the provider. Rotating the client secret ends everyone's sessions.
+
 ### Your private key
 
 hatch never sees your private key, and doesn't need to. If a workspace gets your key, it can log in to all your workspaces and act as you through MCP. Don't copy your key into a workspace, and don't forward your SSH agent to one.
 
 ### A compromised gateway or API
 
-The gateway holds the key that signs in to every workspace and to the API, and it can patch any Sandbox in the namespace. The API can create Sandboxes, Jobs, and workspace MCP key Secrets in the namespace, and admission refuses any other Secret it creates. Admission still refuses host namespaces, `hostPath`, and privileged containers outside the VM runtime for every pod in the namespace. Anything else either component could do, it could do to every User.
+The gateway holds the key that signs in to every workspace and to the API, and it can patch any Sandbox in the namespace. The API can create Sandboxes, Jobs, and workspace MCP key Secrets in the namespace, create and patch `hatch-env-<user>` Secrets, and patch Users. Admission (`hatch-api-secrets`) refuses any other Secret it creates or changes, so a patch of another Secret, `hatch-gateway-keys` included, is refused before the API server answers with its data. Admission (`hatch-api-users`) refuses any change to a User but `spec.sshKeys`. A compromised API could still read and replace every User's credentials through its patch answers, and give any User a key. The ServiceAccount can't `get`, `list`, or `watch` Secrets. Enforced by `prove_web_self_service` in `test/e2e/web.sh`. Admission still refuses host namespaces, `hostPath`, and privileged containers outside the VM runtime for every pod in the namespace. Anything else either component could do, it could do to every User.
 
 ### Denial of service
 
@@ -161,7 +190,7 @@ Every protection on this page assumes the [prerequisites](operate/prerequisites.
 - It doesn't record sessions or commands.
 - It doesn't rotate the gateway, upstream, or API keys. To rotate them, delete the three Secrets and rerun `scripts/create-keys.sh`. Clients must then pin the new gateway host key.
 - It has no audit log of MCP calls beyond the Kubernetes API server's own audit log of the changes they make.
-- It has no setting to print the API's debug log, which holds why a token was refused.
+- It has no setting to print the API's debug log, which holds why a token, a sign-in, or a session was refused.
 
 ## Host keys
 
