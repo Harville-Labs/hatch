@@ -91,12 +91,7 @@ func (f *Fleet) Update(ctx context.Context, sb *agentsv1beta1.Sandbox) (*agentsv
 }
 
 func (f *Fleet) SetMode(ctx context.Context, name workspace.Name, mode agentsv1beta1.SandboxOperatingMode) (*agentsv1beta1.Sandbox, error) {
-	patch := []byte(`{"spec":{"operatingMode":"` + mode + `"}}`)
-	sb, err := f.sandboxes.Patch(ctx, string(name), types.MergePatchType, patch, metav1.PatchOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("set sandbox %s to %s: %w", name, mode, err)
-	}
-	return sb, nil
+	return setMode(ctx, f.sandboxes, string(name), mode)
 }
 
 // AwaitSandbox waits until done accepts the Sandbox, or ctx ends.
