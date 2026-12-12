@@ -41,6 +41,7 @@ nav = [
     "use/mcp-https.md",
     "use/sleep-and-wake.md",
     "use/docker.md",
+    "use/desktop.md",
     "use/build-images.md",
     "use/limits.md",
   ] },

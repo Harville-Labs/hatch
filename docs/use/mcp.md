@@ -85,6 +85,7 @@ The server has 11 tools: 8 for workspaces, 1 for your quota, and 2 for images. T
 | `get_quota` | Shows your quota and what your workspaces count against it. | read-only |
 | `build_image` | Builds and pushes a workspace image. | open world |
 | `build_status` | Waits for a build and reports it. | read-only |
+| `screenshot_workspace` | Returns a workspace desktop's screen as an image. | read-only |
 
 ### What a workspace looks like
 
@@ -96,11 +97,12 @@ Every workspace tool except `delete_workspace` returns workspaces in this shape:
 | `state` | `running`, `starting`, `suspended`, or `expired`. |
 | `image` | The workspace container's image. |
 | `size` | The size name, or empty when the limits match no size. |
-| `requests` | `{"cpu", "memory"}`: what the scheduler reserves for the workspace's containers, the Docker daemon included. |
-| `limits` | `{"cpu", "memory"}`: the most the workspace's containers may use, the Docker daemon included. Your quota counts these. |
+| `requests` | `{"cpu", "memory"}`: what the scheduler reserves for the workspace's containers, the Docker daemon and desktop included. |
+| `limits` | `{"cpu", "memory"}`: the most the workspace's containers may use, the Docker daemon and desktop included. Your quota counts these. |
 | `disk` | The total size of the workspace's volumes. Your quota counts it. |
 | `expiresAt` | When the ttl ends, if it has one. |
 | `docker` | Whether it runs a Docker daemon of its own. |
+| `desktop` | Whether it runs a desktop. |
 | `requested` | Whether it was claimed from a warm pool, and so is deleted when its ttl ends. |
 | `ssh` | The command that opens a shell, such as `ssh -p 22 dev@hatch.example.com`. |
 | `sshConfig` | A `~/.ssh/config` entry. Only `get_workspace`, `create_workspace`, `request_workspace`, `update_workspace`, `sleep_workspace`, and `wake_workspace` return it. |
@@ -131,6 +133,7 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | `disk` | no | The home volume size, such as `20Gi`. Empty means the chart's default, `10Gi`. It can't change later. |
 | `ttl` | no | A Go duration such as `8h`. At the ttl, the pod stops and the home volume stays. Empty means never. |
 | `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. |
+| `desktop` | no | `true` gives the workspace a desktop for GUI apps and computer use. See [Desktop in a workspace](desktop.md). It can't change later. |
 
 The workspace counts against your quota. A name that is taken is refused.
 
@@ -168,6 +171,14 @@ A new image or size restarts a running workspace's pod, which ends every process
 
 Deletes the workspace and its home volume for good. `confirm` must equal `name`, or the call is refused and nothing is deleted. Returns `{"deleted": "agent"}`.
 
+### `screenshot_workspace`
+
+```json
+{"name": "dev"}
+```
+
+Returns the current screen of a running workspace's desktop as a PNG image. It refuses a workspace created without `desktop` and a suspended one, and it never wakes a workspace. It sends no input: to click and type, an agent runs `hatch-computer` in the workspace. See [Desktop in a workspace](desktop.md).
+
 ### `get_quota`
 
 Takes no arguments and returns your quota and what your workspaces count against it now, counted the way the quota check counts them:
@@ -179,7 +190,7 @@ Takes no arguments and returns your quota and what your workspaces count against
 }
 ```
 
-`used` counts every workspace you own, sleeping ones included: their CPU and memory limits, a Docker daemon's included, and their volume sizes. Builds don't count.
+`used` counts every workspace you own, sleeping ones included: their CPU and memory limits, a Docker daemon's and a desktop's included, and their volume sizes. Builds don't count.
 
 ### `build_image` and `build_status`
 
