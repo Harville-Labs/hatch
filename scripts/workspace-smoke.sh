@@ -83,6 +83,23 @@ expect_ok "TCP forwarding reaches a port inside the pod" sh -c "$(command -v ssh
   -W 127.0.0.1:2222 hatch@127.0.0.1 </dev/null | head -c 8 | grep -q '^SSH-2.0-'"
 expect_ok "ssh sessions point the docker CLI at the workspace's daemon socket" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'test "$DOCKER_HOST" = unix:///run/docker/docker.sock && docker --version && docker buildx version && docker compose version'
+expect_ok "the agent runtimes and tools are installed" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'node --version && npm --version && python3 --version && uv --version && tmux -V && rg --version && fd --version &&
+   jq --version && make --version && cc --version && unzip -v && less --version && nano --version && xdg-open --version'
+expect_ok "npm installs global packages into the home directory" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'test "$(npm config get prefix)" = /home/hatch/.local'
+client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'mkdir -p ~/.local/bin ~/.opencode/bin && printf "#!/bin/sh\necho local\n" >~/.local/bin/smoke-local &&
+   printf "#!/bin/sh\necho opencode\n" >~/.opencode/bin/smoke-opencode && chmod +x ~/.local/bin/smoke-local ~/.opencode/bin/smoke-opencode'
+expect_ok "a non-interactive ssh command finds CLIs installed in the home directory" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'smoke-local && smoke-opencode'
+expect_ok "a non-interactive login shell finds CLIs installed in the home directory" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  "bash -lc 'smoke-local && smoke-opencode && test \"\$LANG\" = C.UTF-8'"
+expect_ok "an interactive login shell finds CLIs installed in the home directory" sh -c "echo 'smoke-local && smoke-opencode; exit' |
+  $(command -v ssh) -F /dev/null -tt -p $port -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+  -o UserKnownHostsFile=$work/known_hosts -i $work/upstream_key hatch@127.0.0.1 | grep -q '^opencode'"
+client -i "$work/upstream_key" hatch@127.0.0.1 'tmux new-session -d -s smoke sleep 600'
+expect_ok "a tmux session survives the ssh session that started it" client -i "$work/upstream_key" hatch@127.0.0.1 'tmux has-session -t smoke'
 expect_ok "the activity report answers on 8222" sh -c "curl -fsS http://127.0.0.1:$activity_port/ | grep -q '\"idleSeconds\":'"
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "keyboard-interactive login is refused" client -o PreferredAuthentications=keyboard-interactive -o PubkeyAuthentication=no hatch@127.0.0.1 true

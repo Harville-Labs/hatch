@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs agent-sandbox and the chart on a kind cluster and proves SSH through the gateway reaches a
-# workspace, including waking a suspended one, and drives the MCP server. Needs docker, kind, kubectl, helm, go,
+# workspace, including waking a suspended one, runs agent CLIs installed in it, and drives the MCP server. Needs docker, kind, kubectl, helm, go,
 # jq, ssh and sftp.
 # HATCH_E2E_KEEP=1 keeps the cluster afterwards.
 set -eu
@@ -45,6 +45,7 @@ step() { echo "--- $1"; }
 . test/e2e/http.sh
 . test/e2e/idle.sh
 . test/e2e/build.sh
+. test/e2e/agents.sh
 
 step "build images"
 docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
@@ -126,6 +127,7 @@ expect_refused "an unlisted key is refused" "$work/stranger"
 expect_refused "another User's key is refused" "$work/other"
 
 prove_isolation
+prove_agents
 
 step "suspend and wake"
 kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null

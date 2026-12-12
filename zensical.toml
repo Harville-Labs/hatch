@@ -13,6 +13,7 @@ nav = [
   { "Use a workspace" = [
     "use/quick-start.md",
     "use/connect.md",
+    "use/agents.md",
     "use/mcp.md",
     "use/mcp-https.md",
     "use/sleep-and-wake.md",

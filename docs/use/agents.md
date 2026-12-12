@@ -1,0 +1,58 @@
+# Run coding agents
+
+A workspace can run any coding-agent CLI that runs on Linux: Claude Code, Codex, OpenCode, T3 Code, Copilot CLI, Gemini CLI, Amp, Aider, and others. Install each one into your home directory with its own installer. It stays there across sleeps, and it updates itself the way it would on a laptop.
+
+## What the image has
+
+The workspace image is Debian with these tools, so agent installers and the agents themselves find what they need:
+
+| For | Tools |
+|---|---|
+| Agent CLIs that ship on npm | Node.js 26 LTS, `npm`, `npx` |
+| Python agents such as Aider | `python3`, `uv`, `uvx` |
+| Leaving an agent running | `tmux` |
+| What agents call while they work | `git`, `curl`, `rg` (ripgrep), `fd`, `jq`, `less`, `unzip`, `nano`, `xdg-open` |
+| Building native modules | `build-essential` (`gcc`, `g++`, `make`) |
+| Containers | the `docker` CLI with buildx and compose (see [Docker in a workspace](docker.md)) |
+
+There is no `sudo`. You can't install system packages, so the image doesn't bake in agent CLIs either: they change every week, and a baked-in copy would go stale. To add system packages, [build your own image](build-images.md).
+
+## Install an agent
+
+Run the agent's official installer as `hatch`, never as root:
+
+```sh
+curl -fsSL https://claude.ai/install.sh | bash          # Claude Code
+curl -fsSL https://chatgpt.com/codex/install.sh | sh    # Codex
+curl -fsSL https://opencode.ai/v2/install | bash        # OpenCode
+curl -fsSL https://t3.codes/install.sh | sh             # T3 Code
+npm install -g @google/gemini-cli                       # an agent that ships on npm
+uv tool install aider-chat                              # an agent that ships on PyPI
+```
+
+`npm install -g` and `uv tool install` put commands in `~/.local/bin`, because npm's global prefix is `~/.local`. Most installers use `~/.local/bin` too; OpenCode's uses `~/.opencode/bin`.
+
+## Commands on `PATH` in every session
+
+`~/.local/bin` and `~/.opencode/bin` are on `PATH` in every SSH session: an interactive login, `ssh dev 'claude --version'`, and `ssh dev "bash -lc 'codex --version'"`. Apps that start an agent on a remote host run commands the second and third ways, so they find a CLI you installed in your home directory:
+
+- **The Codex app** runs `codex app-server` on the remote host. Install the Codex CLI in the workspace first.
+- **T3 Code** installs its runtime in `~/.t3/runtime` and starts the provider CLIs you installed.
+- **The Claude app** installs its own copy of Claude Code in `~/.claude/remote` over SFTP, about 1 GB. It doesn't read your shell profile: set environment variables for it in the `env` object of `~/.claude/settings.json` in the workspace.
+
+!!! note "Not verified"
+    The app behavior above is from their documentation, and the apps weren't driven while writing this page. The end-to-end test does install Claude Code, Codex, and OpenCode with the commands above and runs each one's `--version` over a non-interactive `ssh`.
+
+Put other install directories on `PATH` with a symlink in `~/.local/bin`, since the session setup only adds those two. `~/.bashrc` and `~/.profile` work for interactive logins too, but a non-interactive `ssh dev cmd` reads neither.
+
+## Leave an agent running
+
+Start the agent in `tmux`, detach with `Ctrl-b d`, and disconnect. The tmux session keeps running:
+
+```sh
+ssh dev
+tmux new -s agent
+claude
+```
+
+Reattach later with `ssh -t dev tmux attach -t agent`. A workspace sleeps only when nothing but its own services runs, so it stays awake until you end the tmux session, even after the agent finishes. See [Sleep and wake](sleep-and-wake.md).
