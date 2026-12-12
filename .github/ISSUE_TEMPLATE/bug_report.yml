@@ -1,0 +1,44 @@
+name: Bug report
+description: hatch does something it shouldn't, or fails to do what the docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report a security problem privately through the security advisory link instead, as SECURITY.md describes.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Commands, manifests, and chart values that reproduce it. Remove keys, tokens, and hostnames you don't want public.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Output from the gateway, the hatch API, the idler, or your SSH or MCP client, for example `kubectl -n hatch logs deploy/hatch-gateway`.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: hatch version
+      description: The release, or the commit of the chart and the image tags you run.
+      placeholder: sha-3eaeb25
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Kubernetes distribution and version, agent-sandbox version, VM runtime (for example Kata), network plugin, and the client (Claude app, Codex, an editor, ssh).
+    validations:
+      required: true

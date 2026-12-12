@@ -30,7 +30,7 @@ test/e2e/run.sh               # kind cluster end to end (needs Docker, kind, kub
 uv run --group docs zensical serve   # preview the docs at http://localhost:8000
 ```
 
-The docs are Markdown in `docs/`, built with [Zensical](https://zensical.org) from `zensical.toml`. [AGENTS.md](AGENTS.md) has the layout and the rules each change must keep.
+The docs are Markdown in `docs/`, built with [Zensical](https://zensical.org) from `zensical.toml`. [AGENTS.md](AGENTS.md) has the layout and the rules each change must keep. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up and send a change.
 
 ## License
 

@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a new feature or a change in behavior.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you're trying to do, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The change you'd like. Name the tools, chart values, or CRD fields it adds or changes, if you know them.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Workarounds you use now, and other approaches you considered.
+  - type: textarea
+    id: security
+    attributes:
+      label: Effect on isolation
+      description: Does the change touch who can log in, what a workspace can reach, or what one User can do to another? See the Security page of the docs.
