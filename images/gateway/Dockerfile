@@ -19,4 +19,5 @@ RUN rm /sshpiperd/plugins/*
 COPY --from=build /out/hatch /sshpiperd/plugins/hatch
 COPY --from=build /out/hatch-idler /usr/local/bin/hatch-idler
 ENV PLUGIN=hatch \
-    SSHPIPERD_LOGIN_GRACE_TIME=120s
+    SSHPIPERD_LOGIN_GRACE_TIME=120s \
+    SSHPIPERD_DROP_HOSTKEYS_MESSAGE=true
