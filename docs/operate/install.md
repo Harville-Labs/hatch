@@ -33,7 +33,7 @@ Each release publishes the chart to `oci://ghcr.io/harville-labs/charts/hatch`, 
 helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.0 -n hatch
 ```
 
-The chart version has no `v`; the images it runs are tagged `v0.1.0`. The [releases page](https://github.com/Harville-Labs/hatch/releases) lists each version and what changed. To run an unreleased commit, install `charts/hatch` from a clone instead; its images follow `main` (see [Upgrading](upgrading.md#run-an-unreleased-commit)).
+The chart version has no `v`; the images it runs are tagged `v0.1.0`. The [releases page](https://github.com/Harville-Labs/hatch/releases) lists each version and what changed. To run an unreleased commit, install `charts/hatch` from a clone instead; its images use the `latest` tag that `main` publishes (see [Upgrading](upgrading.md#run-an-unreleased-commit)).
 
 The defaults expect a RuntimeClass named `kata`. To reach the gateway from outside the cluster and have the MCP server report that address, write a values file:
 
@@ -120,4 +120,4 @@ You should get a shell as `hatch` in `/home/hatch`. If you're refused, see [Trou
 | ValidatingAdmissionPolicies `hatch-workspace-pods.hatch`, `hatch-workspace-sandboxes.hatch` | Workspace pod isolation. |
 | ServiceAccounts, Roles, and RoleBindings | Each component's permissions, in the release namespace only. |
 
-Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built for `linux/amd64` and `linux/arm64` (see [arm64 nodes](prerequisites.md#arm64-nodes)). A release's images are tagged with the release, such as `v0.1.0`; images built from `main` are tagged `main` and `sha-<commit>`. CI signs each one; [Verify images](verify.md) shows how to check it.
+Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built for `linux/amd64` and `linux/arm64` (see [arm64 nodes](prerequisites.md#arm64-nodes)). A release's images are tagged with the release, such as `v0.1.0`; images built from `main` are tagged `latest` and `sha-<commit>`. CI signs each one; [Verify images](verify.md) shows how to check it.

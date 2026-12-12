@@ -70,7 +70,7 @@ func TestHTTPCountsRefusedTokensByReason(t *testing.T) {
 func TestInventoryReportsEveryUsersWorkspacesQuotaAndBuilds(t *testing.T) {
 	h := newHarness(t)
 	ada := h.connect(t, "ada")
-	mustCall(t, ada, "create_workspace", map[string]any{"name": "web", "image": "ghcr.io/harville-labs/hatch/workspace:main", "size": "small"})
+	mustCall(t, ada, "create_workspace", map[string]any{"name": "web", "image": "ghcr.io/harville-labs/hatch/workspace:latest", "size": "small"})
 	failed := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "b1", Labels: map[string]string{workspace.BuildLabel: "true", workspace.OwnerLabel: "bob"}},
 		Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue}}}}
 	if _, err := h.kube.BatchV1().Jobs(namespace).Create(context.Background(), failed, metav1.CreateOptions{}); err != nil {

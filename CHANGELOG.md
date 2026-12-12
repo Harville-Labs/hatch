@@ -39,6 +39,7 @@ hatch has no release yet. The first release, 0.1.0, will hold everything below. 
 - The hatch API's Role can `list` Users, to find the User a token maps to. ([#48](https://github.com/Harville-Labs/hatch/pull/48))
 - **Breaking:** a workspace's pod template carries the `hatch.harville.dev/owner` label too, and admission refuses a Sandbox whose two owner labels differ. To move a workspace to another User, change both labels and its `env` volume's Secret together. ([#67](https://github.com/Harville-Labs/hatch/pull/67))
 - The gateway, API and idler have HTTP liveness and readiness probes on their metrics port, and default resources: memory limits of 256Mi for the gateway and API and 128Mi for the idler, and no CPU limit. NetworkPolicies, on by default through `metrics.networkPolicy.enabled`, admit their metrics port only from the `monitoring` namespace. ([#72](https://github.com/Harville-Labs/hatch/pull/72))
+- **Breaking:** images built from `main` are tagged `latest` and `sha-<commit>` instead of `main`, and the chart's `appVersion` in a clone is `latest`. Release `v*` tags are unchanged. Pull `latest` or pin `sha-<commit>`.
 
 ### Security
 

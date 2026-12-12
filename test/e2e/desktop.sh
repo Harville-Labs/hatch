@@ -52,7 +52,7 @@ listens_off_loopback() {
 
 prove_desktop() {
   step "prove a desktop workspace"
-  sed -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" -e "s#ghcr.io/harville-labs/hatch/desktop:main#$desktop_image#" \
+  sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e "s#ghcr.io/harville-labs/hatch/desktop:latest#$desktop_image#" \
     -e '/runtimeClassName: kata/d' examples/workspace-desktop.yaml | kubectl -n "$namespace" apply -f - >/dev/null
   if ! kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$desktop" --timeout=180s >/dev/null; then
     fail "the desktop workspace becomes ready"

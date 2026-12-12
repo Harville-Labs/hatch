@@ -44,7 +44,7 @@ sandbox_field() {
 
 # The spec of examples/workspace.yaml without its owner: the owner label and the owner's environment Secret.
 pool_template() {
-  sed -e '1,/^spec:$/d' -e '/runtimeClassName: kata/d' -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" \
+  sed -e '1,/^spec:$/d' -e '/runtimeClassName: kata/d' -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" \
     -e '/hatch.harville.dev\/owner: ada/d' -e "/The owner's environment/d" \
     -e '/^            - name: env$/,/readOnly: true/d' -e '/^        - name: env$/,/defaultMode: 0440/d' \
     examples/workspace.yaml

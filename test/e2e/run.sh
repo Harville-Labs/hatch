@@ -91,7 +91,7 @@ env_value=e2e-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
 kubectl -n "$namespace" create secret generic hatch-env-ada --from-literal=E2E_PROVIDER_KEY="$env_value" --dry-run=client -o yaml |
   kubectl apply -f - >/dev/null
 user other "$work/other.pub"
-sed -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" -e '/runtimeClassName: kata/d' examples/workspace.yaml | kubectl -n "$namespace" apply -f - >/dev/null
+sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e '/runtimeClassName: kata/d' examples/workspace.yaml | kubectl -n "$namespace" apply -f - >/dev/null
 kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$workspace" --timeout=180s >/dev/null
 
 printf '[127.0.0.1]:%s %s\n' "$port" "$(kubectl -n "$namespace" get secret hatch-gateway-keys \

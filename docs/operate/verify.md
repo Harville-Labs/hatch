@@ -15,12 +15,12 @@ cosign verify ghcr.io/harville-labs/hatch/api:v0.1.0 \
 For an image built from `main`, the identity names the branch instead:
 
 ```sh
-cosign verify ghcr.io/harville-labs/hatch/api:main \
+cosign verify ghcr.io/harville-labs/hatch/api:latest \
   --certificate-identity https://github.com/Harville-Labs/hatch/.github/workflows/ci.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Swap `api` for `gateway` or `workspace`. For a `main` build, swap the tag `main` for `sha-<commit>` to check one commit's image. cosign prints the verified signatures as JSON, with the commit in `githubWorkflowSha`, and exits non-zero if no signature matches. A signature from any other repository, workflow, branch, or tag doesn't match.
+Swap `api` for `gateway` or `workspace`. For a `main` build, swap the tag `latest` for `sha-<commit>` to check one commit's image. cosign prints the verified signatures as JSON, with the commit in `githubWorkflowSha`, and exits non-zero if no signature matches. A signature from any other repository, workflow, branch, or tag doesn't match.
 
 To run exactly what you checked, verify and deploy the digest rather than the tag, as in `ghcr.io/harville-labs/hatch/api@sha256:<digest>`. A tag can move; a digest can't.
 
@@ -29,8 +29,8 @@ To run exactly what you checked, verify and deploy the digest rather than the ta
 The SBOM lists the packages in the image. The provenance records the build: the Dockerfile, its build arguments, the base images by digest, and the commit.
 
 ```sh
-docker buildx imagetools inspect ghcr.io/harville-labs/hatch/api:main --format '{{ json .SBOM }}'
-docker buildx imagetools inspect ghcr.io/harville-labs/hatch/api:main --format '{{ json .Provenance }}'
+docker buildx imagetools inspect ghcr.io/harville-labs/hatch/api:latest --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/harville-labs/hatch/api:latest --format '{{ json .Provenance }}'
 ```
 
 These attestations are stored beside the image and aren't signed by cosign. Their digests are in the signed image index, so a verified digest pins them too.

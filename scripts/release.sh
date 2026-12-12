@@ -36,11 +36,11 @@ chart() {
   cp -R charts/hatch "$work/hatch"
   template="$work/hatch/files/workspace.yaml"
   for image in ghcr.io/harville-labs/hatch/workspace ghcr.io/harville-labs/hatch/desktop; do
-    if [ "$(grep -c "image: $image:main\$" "$template")" -ne 1 ]; then
-      echo "error: charts/hatch/files/workspace.yaml must name $image:main exactly once so a release can pin it" >&2
+    if [ "$(grep -c "image: $image:latest\$" "$template")" -ne 1 ]; then
+      echo "error: charts/hatch/files/workspace.yaml must name $image:latest exactly once so a release can pin it" >&2
       exit 1
     fi
-    sed "s|image: $image:main\$|image: $image:$tag|" "$template" >"$template.new"
+    sed "s|image: $image:latest\$|image: $image:$tag|" "$template" >"$template.new"
     mv "$template.new" "$template"
   done
   mkdir -p "$out"

@@ -23,25 +23,25 @@ func TestParseBuildRefusesADockerfileNotBuiltOnTheBase(t *testing.T) {
 		name, dockerfile string
 		want             error
 	}{
-		{"a tag of the base", "FROM " + base + ":main\nRUN apt-get install -y jq", nil},
+		{"a tag of the base", "FROM " + base + ":latest\nRUN apt-get install -y jq", nil},
 		{"a digest of the base", "FROM " + base + "@" + digest, nil},
 		{"the base without a tag", "FROM " + base, nil},
-		{"a platform flag", "FROM --platform=linux/amd64 " + base + ":main", nil},
-		{"through a named stage", "FROM " + base + ":main AS Env\nRUN true\nFROM env\nRUN true", nil},
-		{"a builder stage from another image", "FROM golang:1 AS build\nRUN go build\nFROM " + base + ":main\nCOPY --from=build /out /usr/local/bin", nil},
-		{"a lowercase from", "from " + base + ":main", nil},
+		{"a platform flag", "FROM --platform=linux/amd64 " + base + ":latest", nil},
+		{"through a named stage", "FROM " + base + ":latest AS Env\nRUN true\nFROM env\nRUN true", nil},
+		{"a builder stage from another image", "FROM golang:1 AS build\nRUN go build\nFROM " + base + ":latest\nCOPY --from=build /out /usr/local/bin", nil},
+		{"a lowercase from", "from " + base + ":latest", nil},
 		{"another image", "FROM docker.io/library/alpine:3", control.ErrNotFromBase},
-		{"the base first, another image last", "FROM " + base + ":main\nFROM alpine:3", control.ErrNotFromBase},
-		{"a stage named like the base's later use", "FROM alpine AS base\nFROM " + base + ":main\nFROM base", control.ErrNotFromBase},
-		{"a repository sharing the base's prefix", "FROM " + base + "-evil:main", control.ErrNotFromBase},
+		{"the base first, another image last", "FROM " + base + ":latest\nFROM alpine:3", control.ErrNotFromBase},
+		{"a stage named like the base's later use", "FROM alpine AS base\nFROM " + base + ":latest\nFROM base", control.ErrNotFromBase},
+		{"a repository sharing the base's prefix", "FROM " + base + "-evil:latest", control.ErrNotFromBase},
 		{"a path below the base", "FROM " + base + ":x/y", control.ErrNotFromBase},
-		{"a variable", "ARG BASE=" + base + ":main\nFROM $BASE", control.ErrNotFromBase},
+		{"a variable", "ARG BASE=" + base + ":latest\nFROM $BASE", control.ErrNotFromBase},
 		{"a variable tag", "ARG TAG=main\nFROM " + base + ":${TAG}", control.ErrNotFromBase},
 		{"scratch", "FROM scratch", control.ErrNotFromBase},
-		{"a syntax directive", "# syntax=docker.io/evil/frontend\nFROM " + base + ":main", control.ErrSyntaxDirective},
+		{"a syntax directive", "# syntax=docker.io/evil/frontend\nFROM " + base + ":latest", control.ErrSyntaxDirective},
 		{"no FROM", "RUN true", control.ErrBadDockerfile},
 		{"empty", "", control.ErrBadDockerfile},
-		{"too large", "FROM " + base + ":main\n" + strings.Repeat("#", control.MaxDockerfile), control.ErrDockerfileSize},
+		{"too large", "FROM " + base + ":latest\n" + strings.Repeat("#", control.MaxDockerfile), control.ErrDockerfileSize},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -55,7 +55,7 @@ func TestParseBuildRefusesADockerfileNotBuiltOnTheBase(t *testing.T) {
 
 func TestParseBuildPushesToTheOwnersRepositoryTaggedByContent(t *testing.T) {
 	c := newConfig(t)
-	in := control.BuildInput{Dockerfile: "FROM " + base + ":main"}
+	in := control.BuildInput{Dockerfile: "FROM " + base + ":latest"}
 	a, err := c.ParseBuild("ada", in)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func TestParseBuildContext(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b, err := c.ParseBuild("ada", control.BuildInput{Dockerfile: "FROM " + base + ":main", Context: &tt.in})
+			b, err := c.ParseBuild("ada", control.BuildInput{Dockerfile: "FROM " + base + ":latest", Context: &tt.in})
 			if !errors.Is(err, tt.err) || err == nil && b.Context != tt.want {
 				t.Fatalf("ParseBuild = %q, %v; want %q, %v", b.Context, err, tt.want, tt.err)
 			}
@@ -106,7 +106,7 @@ func TestParseBuildContext(t *testing.T) {
 func TestParseBuildRefusesWhenBuildsAreOff(t *testing.T) {
 	c := newConfig(t)
 	c.Images.BuildRepository = ""
-	if _, err := c.ParseBuild("ada", control.BuildInput{Dockerfile: "FROM " + base + ":main"}); !errors.Is(err, control.ErrBuildsOff) {
+	if _, err := c.ParseBuild("ada", control.BuildInput{Dockerfile: "FROM " + base + ":latest"}); !errors.Is(err, control.ErrBuildsOff) {
 		t.Fatalf("ParseBuild error = %v, want ErrBuildsOff", err)
 	}
 }
@@ -226,7 +226,7 @@ func TestABuiltImageIsAllowedAndPulledWithThePushSecret(t *testing.T) {
 		t.Fatalf("imagePullSecrets = %v, want hatch-push", got)
 	}
 
-	plain, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: base + ":main"})
+	plain, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: base + ":latest"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestABuiltImageIsAllowedAndPulledWithThePushSecret(t *testing.T) {
 
 func TestOnlyTheCallersOwnBuildsPinnedByDigestAreAllowed(t *testing.T) {
 	c := newConfig(t)
-	bob, err := c.ParseBuild("bob", control.BuildInput{Dockerfile: "FROM " + base + ":main\nRUN apt-get install -y jq"})
+	bob, err := c.ParseBuild("bob", control.BuildInput{Dockerfile: "FROM " + base + ":latest\nRUN apt-get install -y jq"})
 	if err != nil {
 		t.Fatal(err)
 	}

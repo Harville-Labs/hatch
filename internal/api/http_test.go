@@ -105,7 +105,7 @@ func (h *httpHarness) connect(t *testing.T, token string) *mcp.ClientSession {
 func TestHTTPActsAsTheUserTheTokenMapsTo(t *testing.T) {
 	h := newHTTPHarness(t)
 	ada := h.connect(t, h.token(t, "ada-sub"))
-	created := mustCall(t, ada, "create_workspace", map[string]any{"name": "web", "image": "ghcr.io/harville-labs/hatch/workspace:main"})
+	created := mustCall(t, ada, "create_workspace", map[string]any{"name": "web", "image": "ghcr.io/harville-labs/hatch/workspace:latest"})
 	if created["name"] != "web" {
 		t.Fatalf("create_workspace = %v", created)
 	}

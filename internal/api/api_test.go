@@ -10,7 +10,7 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 )
 
-const image = "ghcr.io/harville-labs/hatch/workspace:main"
+const image = "ghcr.io/harville-labs/hatch/workspace:latest"
 
 func TestOnlyTheGatewayKeyMayConnect(t *testing.T) {
 	h := newHarness(t)
