@@ -87,6 +87,7 @@ type Settings struct {
 	RuntimeClassName string `json:"runtimeClassName"`
 	GPU              GPU    `json:"gpu"`
 	Builds           Builds `json:"builds"`
+	Logins           Logins `json:"logins"`
 }
 
 // GPU is how GPU sizes reach a GPU: the extended resource that counts them,
@@ -200,6 +201,7 @@ func (c Config) validate() error {
 	if spec.PodTemplate.ObjectMeta.Labels[workspace.Label] != "true" {
 		errs = append(errs, fmt.Errorf("the workspace template's pod must be labeled %s=true", workspace.Label))
 	}
+	errs = append(errs, c.Logins.validate()...)
 	return errors.Join(append(errs, c.validateBuilds()...)...)
 }
 

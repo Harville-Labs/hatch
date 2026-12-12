@@ -41,6 +41,7 @@ type Fleet struct {
 	*Client
 	pods      corev1client.PodInterface
 	secrets   corev1client.SecretInterface
+	volumes   corev1client.PersistentVolumeClaimInterface
 	claims    extensionsv1.SandboxClaimInterface
 	pools     extensionsv1.SandboxWarmPoolInterface
 	templates extensionsv1.SandboxTemplateInterface
@@ -52,6 +53,7 @@ func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interfa
 		Client:    New(clientset, users, namespace),
 		pods:      kube.CoreV1().Pods(namespace),
 		secrets:   kube.CoreV1().Secrets(namespace),
+		volumes:   kube.CoreV1().PersistentVolumeClaims(namespace),
 		claims:    x.SandboxClaims(namespace),
 		pools:     x.SandboxWarmPools(namespace),
 		templates: x.SandboxTemplates(namespace),
@@ -62,6 +64,22 @@ func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interfa
 func (f *Fleet) CreateSecret(ctx context.Context, secret *corev1.Secret) error {
 	if _, err := f.secrets.Create(ctx, secret, metav1.CreateOptions{}); err != nil {
 		return fmt.Errorf("create secret %s: %w", secret.Name, err)
+	}
+	return nil
+}
+
+// EnsureVolumeClaim creates claim unless a claim with its name exists, and
+// leaves an existing one as it is.
+func (f *Fleet) EnsureVolumeClaim(ctx context.Context, claim *corev1.PersistentVolumeClaim) error {
+	_, err := f.volumes.Get(ctx, claim.Name, metav1.GetOptions{})
+	if err == nil {
+		return nil
+	}
+	if !apierrors.IsNotFound(err) {
+		return fmt.Errorf("get persistent volume claim %s: %w", claim.Name, err)
+	}
+	if _, err := f.volumes.Create(ctx, claim, metav1.CreateOptions{}); err != nil && !apierrors.IsAlreadyExists(err) {
+		return fmt.Errorf("create persistent volume claim %s: %w", claim.Name, err)
 	}
 	return nil
 }

@@ -47,6 +47,7 @@ type Fleet interface {
 	EnvNames(ctx context.Context, owner workspace.Name) ([]string, error)
 	SetEnv(ctx context.Context, owner workspace.Name, name, value string) ([]string, error)
 	UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error)
+	EnsureVolumeClaim(ctx context.Context, claim *corev1.PersistentVolumeClaim) error
 }
 
 type Service struct {
@@ -123,6 +124,9 @@ func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.
 	if err := s.admit(ctx, caller, "", &sb.Spec.SandboxBlueprint); err != nil {
 		return control.Workspace{}, err
 	}
+	if err := s.ensureLogins(ctx, caller); err != nil {
+		return control.Workspace{}, err
+	}
 	created, err := s.Fleet.Create(ctx, sb)
 	if err != nil {
 		return control.Workspace{}, err
@@ -174,6 +178,9 @@ func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.
 		return control.Workspace{}, err
 	}
 	if err := s.admit(ctx, caller, u.Name, &next.Spec.SandboxBlueprint); err != nil {
+		return control.Workspace{}, err
+	}
+	if err := s.ensureLogins(ctx, caller); err != nil {
 		return control.Workspace{}, err
 	}
 	remoteControlChanged := !slices.Equal(control.RemoteControlOf(sb), control.RemoteControlOf(next))
@@ -230,6 +237,19 @@ func (s *Service) Delete(ctx context.Context, caller workspace.Caller, in contro
 		return err
 	}
 	return s.Fleet.Delete(ctx, sb)
+}
+
+// ensureLogins makes the caller's login volume claim before a workspace
+// mounts it, when logins are enabled.
+func (s *Service) ensureLogins(ctx context.Context, caller workspace.Name) error {
+	if !s.Config.Logins.Enabled {
+		return nil
+	}
+	user, err := s.Fleet.User(ctx, caller)
+	if err != nil {
+		return err
+	}
+	return s.Fleet.EnsureVolumeClaim(ctx, s.Config.LoginVolumeClaim(user))
 }
 
 // owned returns the caller's workspace, and the same not-found error for a
