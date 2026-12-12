@@ -3,3 +3,6 @@
 /site/
 /dist/
 /scripts/diagrams/node_modules/
+/web/node_modules/
+/web/build/
+/web/.svelte-kit/

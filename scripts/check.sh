@@ -64,6 +64,20 @@ fi
 helm template hatch charts/hatch --set isolation.allowRunc=true --set api.http.enabled=true \
   --set api.http.issuer=https://auth.example.com/ --set api.http.audience=hatch --set api.http.ingress.host=hatch.example.com |
   grep -q '^kind: Ingress$'
+if helm template hatch charts/hatch --set isolation.allowRunc=true --set api.web.enabled=true \
+  --set api.web.clientSecret.name=hatch-web >/dev/null 2>&1; then
+  echo "error: the chart rendered api.web without api.http; it must refuse" >&2
+  exit 1
+fi
+if helm template hatch charts/hatch --set isolation.allowRunc=true --set api.http.enabled=true \
+  --set api.http.issuer=https://auth.example.com/ --set api.http.audience=hatch --set api.http.ingress.host=hatch.example.com \
+  --set api.web.enabled=true >/dev/null 2>&1; then
+  echo "error: the chart rendered api.web without api.web.clientSecret.name; it must refuse" >&2
+  exit 1
+fi
+helm template hatch charts/hatch --set isolation.allowRunc=true --set api.http.enabled=true \
+  --set api.http.issuer=https://auth.example.com/ --set api.http.audience=hatch --set api.http.ingress.host=hatch.example.com \
+  --set api.web.enabled=true --set api.web.clientSecret.name=hatch-web | grep -q -- '- path: /$'
 if helm template hatch charts/hatch --set 'isolation.modelEndpoints[0].cidr=10.1.10.50/32' >/dev/null 2>&1; then
   echo "error: the chart rendered an isolation.modelEndpoints entry without ports; it must refuse" >&2
   exit 1
@@ -79,4 +93,5 @@ if [ -n "$stale" ]; then
   echo "$stale" >&2
   exit 1
 fi
+(cd web && npm ci && npm run check)
 uv run --locked --group docs zensical build --strict --clean
