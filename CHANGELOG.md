@@ -22,6 +22,7 @@ hatch has no release yet. The first release, 0.1.0, will hold everything below. 
 - A docs site at <https://harville-labs.github.io/hatch/>. ([#49](https://github.com/Harville-Labs/hatch/pull/49))
 - The workspace image runs coding-agent CLIs: it adds Node.js 26 LTS, Python with uv, tmux, ripgrep, fd, jq, build tools, and an editor, and npm installs global packages into `~/.local`. `~/.local/bin` and `~/.opencode/bin` are on `PATH` in every SSH session, including a non-interactive `ssh ws cmd`, so agents installed with their official installers run from remote launchers such as the Codex app and T3 Code. The image is about 2.5 times larger. ([#63](https://github.com/Harville-Labs/hatch/pull/63))
 - Tag-driven releases: a `vX.Y.Z` tag publishes images tagged with it, the chart at `oci://ghcr.io/harville-labs/charts/hatch` with its version and every hatch image pinned to the release, and a GitHub release with this file's notes. `hatch-api --version` prints the version it was built from. ([#56](https://github.com/Harville-Labs/hatch/pull/56))
+- Images for `linux/arm64` alongside `linux/amd64`. [Prerequisites](https://harville-labs.github.io/hatch/operate/prerequisites/#arm64-nodes) lists what arm64 nodes need for Kata. ([#62](https://github.com/Harville-Labs/hatch/pull/62))
 
 ### Changed
 

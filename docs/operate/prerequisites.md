@@ -39,7 +39,7 @@ For a test cluster without a VM runtime, install with `isolation.allowRunc=true`
 
 ## arm64 nodes
 
-hatch's images are published for `linux/amd64` and `linux/arm64`, so the gateway, the API, the idler, and workspaces run on either. The images the chart runs from other projects (Docker's daemon, BuildKit, crane) have both too. On arm64 nodes, check these:
+hatch's images are published for `linux/amd64` and `linux/arm64`, so the gateway, the API, the idler, and workspaces run on either. The images the chart runs from other projects (Docker's daemon, BuildKit, crane) and the workspace image's Node.js and uv have both too. On arm64 nodes, check these:
 
 - **KVM.** Kata releases ship arm64 builds, and kata-deploy installs them, but a VM runtime needs hardware virtualization. Each node that runs workspaces needs `/dev/kvm`. Bare-metal arm64 servers have it. Many cloud arm64 virtual machines don't, because they don't offer nested virtualization; use a bare-metal instance type there.
 - **The RuntimeClass name.** Not every Kata handler exists on arm64; the confidential computing ones are x86 only. After installing Kata, run `kubectl get runtimeclass` and set `isolation.runtimeClassName` to one that exists.
