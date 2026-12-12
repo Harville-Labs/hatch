@@ -5,7 +5,7 @@ An agent keeps working after you disconnect when it runs in `tmux` in the worksp
 | Step | Status |
 |---|---|
 | Start a `tmux` session over `ssh` and find it still running after that `ssh` exits | Tested by the end-to-end test (`prove_agents`) |
-| A running `tmux` server keeps the workspace awake, and the workspace sleeps after `tmux kill-server` | TMUXIDLE |
+| A running `tmux` server keeps the workspace awake, and the workspace sleeps after `tmux kill-server` | Tested: with a 1-minute idle timeout, a detached `tmux` session kept the workspace running for 3 minutes, and the workspace slept 1 minute after `tmux kill-server` |
 | Each harness's unattended mode | Not tested: no provider credentials |
 
 ## Start the agent in `tmux`
