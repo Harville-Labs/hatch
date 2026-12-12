@@ -1,6 +1,8 @@
 {{- $runtimeClass := include "hatch.runtimeClassName" . -}}
 {{- $workspace := "has(object.metadata.labels) && object.metadata.labels.exists(k, k == 'hatch.harville.dev/workspace' && object.metadata.labels[k] == 'true')" -}}
 {{- $privileged := "exists(c, has(c.securityContext) && has(c.securityContext.privileged) && c.securityContext.privileged)" -}}
+{{- $unconfined := "((has(S.seccompProfile) && S.seccompProfile.type == 'Unconfined') || (has(S.appArmorProfile) && S.appArmorProfile.type == 'Unconfined'))" -}}
+{{- $confined := printf "!has(c.securityContext) || !%s" ($unconfined | replace "S." "c.securityContext.") -}}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -22,6 +24,8 @@ spec:
   variables:
     - name: workspace
       expression: {{ $workspace | quote }}
+    - name: build
+      expression: "has(object.metadata.labels) && object.metadata.labels.exists(k, k == 'hatch.harville.dev/build' && object.metadata.labels[k] == 'true')"
     - name: runtimeClass
       expression: "has(object.spec.runtimeClassName) ? object.spec.runtimeClassName : ''"
     - name: privileged
@@ -34,6 +38,17 @@ spec:
         !variables.workspace || !has(object.spec.volumes) || object.spec.volumes.all(v,
         !has(v.projected) || !has(v.projected.sources) || v.projected.sources.all(s, !has(s.serviceAccountToken)))
       message: "A workspace pod must not mount a ServiceAccount token: set automountServiceAccountToken: false."
+    - expression: >-
+        !variables.workspace || (
+        !(has(object.spec.securityContext) && {{ $unconfined | replace "S." "object.spec.securityContext." }}) &&
+        object.spec.containers.all(c, {{ $confined }}) &&
+        (!has(object.spec.initContainers) || object.spec.initContainers.all(c, ({{ $confined }}) || (variables.build && c.name == 'buildkit'))) &&
+        (!has(object.spec.ephemeralContainers) || object.spec.ephemeralContainers.all(c, {{ $confined }})))
+      message: >-
+        In a workspace pod, only the buildkit init container of a build pod (hatch.harville.dev/build=true) may set an
+        Unconfined seccomp or AppArmor profile: rootless BuildKit needs it to create a user namespace.
+    - expression: "!variables.build || !variables.privileged"
+      message: "A build pod must not run privileged containers."
     - expression: >-
         !(has(object.spec.hostNetwork) && object.spec.hostNetwork) &&
         !(has(object.spec.hostPID) && object.spec.hostPID) &&

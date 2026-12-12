@@ -15,6 +15,10 @@ import (
 const settings = `
 images:
   allowed: [ghcr.io/harville-labs/hatch/workspace, docker.io/library/debian:13]
+  buildBase: ghcr.io/harville-labs/hatch/workspace
+  buildRepository: registry.example.com/hatch/built
+  pushSecret: hatch-push
+builds: {wait: 50s, insecureRegistry: false}
 sizes:
   small: {cpu: "1", memory: 2Gi}
   medium: {cpu: "2", memory: 4Gi}
@@ -35,9 +39,18 @@ func chartTemplate(t *testing.T) []byte {
 	return template
 }
 
+func chartBuild(t *testing.T) []byte {
+	t.Helper()
+	build, err := os.ReadFile("../../charts/hatch/files/build.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return build
+}
+
 func newConfig(t *testing.T) control.Config {
 	t.Helper()
-	c, err := control.ParseConfig([]byte(settings), chartTemplate(t))
+	c, err := control.ParseConfig([]byte(settings), chartTemplate(t), chartBuild(t))
 	if err != nil {
 		t.Fatalf("the chart's workspace template and test settings must parse: %v", err)
 	}
@@ -55,10 +68,14 @@ func TestParseConfigRefusesSettingsTheAPICantUse(t *testing.T) {
 		{"no request ttl", "requestTTL: 1h", "requestTTL: 0s", "requestTTL"},
 		{"no gateway host", "host: hatch.example.com", `host: ""`, "gateway needs"},
 		{"unknown field", "disk: 10Gi", "disk: 10Gi\ndisks: 1", "unknown field"},
+		{"no build wait", "wait: 50s", "wait: 0s", "builds.wait"},
+		{"a build repository with a tag", "buildRepository: registry.example.com/hatch/built", "buildRepository: registry.example.com/hatch/built:x", "without a tag"},
+		{"a build repository without a push secret", "pushSecret: hatch-push", `pushSecret: ""`, "images.pushSecret"},
+		{"a build repository without a base", "buildBase: ghcr.io/harville-labs/hatch/workspace", `buildBase: ""`, "images.buildBase"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := control.ParseConfig([]byte(strings.Replace(settings, tt.from, tt.to, 1)), chartTemplate(t))
+			_, err := control.ParseConfig([]byte(strings.Replace(settings, tt.from, tt.to, 1)), chartTemplate(t), chartBuild(t))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("ParseConfig error = %v, want one mentioning %q", err, tt.want)
 			}
@@ -80,7 +97,7 @@ func TestParseConfigRefusesATemplateWithoutTheWorkspaceParts(t *testing.T) {
 			if template == string(chartTemplate(t)) {
 				t.Fatalf("test edit %q matched nothing in the chart template", tt.from)
 			}
-			_, err := control.ParseConfig([]byte(settings), []byte(template))
+			_, err := control.ParseConfig([]byte(settings), []byte(template), chartBuild(t))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("ParseConfig error = %v, want one mentioning %q", err, tt.want)
 			}

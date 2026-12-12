@@ -33,6 +33,19 @@ images:
   # or a repository without a tag, which allows any tag or digest of it.
   allowed:
     - ghcr.io/harville-labs/hatch/workspace
+  # Repository build_image pushes workspace images to, such as ghcr.io/example/hatch-workspaces. Workspaces may run
+  # any image under it. Empty turns build_image off.
+  buildRepository: ""
+  # A kubernetes.io/dockerconfigjson Secret that can push to buildRepository. Workspaces pull built images with it.
+  pushSecret: ""
+  # Every build_image Dockerfile must build on this repository: the stage it builds starts FROM a tag or digest of it.
+  buildBase: ghcr.io/harville-labs/hatch/workspace
+builds:
+  # How long build_image and build_status wait for a build before reporting it as still running. Keep it under
+  # your MCP clients' tool call timeout.
+  wait: 50s
+  # Reach buildRepository's registry over plain HTTP. For test registries only.
+  insecureRegistry: false
 workspaces:
   sizes:
     small: {cpu: "1", memory: 2Gi}

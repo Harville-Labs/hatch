@@ -55,6 +55,8 @@ func TestToolsCarryAnnotations(t *testing.T) {
 		"sleep_workspace":   {},
 		"wake_workspace":    {},
 		"delete_workspace":  {destructive: true},
+		"build_image":       {},
+		"build_status":      {readOnly: true},
 	}
 	for _, tool := range res.Tools {
 		w, ok := want[tool.Name]

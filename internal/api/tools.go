@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -24,6 +25,8 @@ var (
 	additive    = &mcp.ToolAnnotations{DestructiveHint: hint(false), OpenWorldHint: hint(false)}
 	idempotent  = &mcp.ToolAnnotations{DestructiveHint: hint(false), IdempotentHint: true, OpenWorldHint: hint(false)}
 	destructive = &mcp.ToolAnnotations{DestructiveHint: hint(true), OpenWorldHint: hint(false)}
+	building    = &mcp.ToolAnnotations{DestructiveHint: hint(false), OpenWorldHint: hint(true)}
+	watching    = &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: hint(false)}
 )
 
 // NewServer returns an MCP server whose tools act as caller.
@@ -72,12 +75,24 @@ func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
 		}
 		return nil, Deleted{Deleted: in.Name}, nil
 	})
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "build_image", Annotations: building,
+		Description: fmt.Sprintf("Build a workspace image from a Dockerfile, in an isolated pod with internet access, and push it. "+
+			"The stage it builds must start FROM %s with a tag or digest. "+
+			"Waits up to %s; a build still running then is reported as running, and build_status keeps waiting for it. "+
+			"A succeeded build reports the image pinned by digest: pass it to update_workspace to restart a workspace on it with the same home directory. "+
+			"One build per User at a time.", s.Config.Images.BuildBase, s.Config.Builds.Wait.Duration),
+	}, tool(caller, s.Build))
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "build_status", Annotations: watching,
+		Description: fmt.Sprintf("Wait up to %s for a build from build_image, then report its state, the image it pushed and the end of its log.", s.Config.Builds.Wait.Duration),
+	}, tool(caller, s.BuildStatus))
 	return server
 }
 
-func tool[In any](caller workspace.Name, op func(context.Context, workspace.Name, In) (control.Workspace, error)) mcp.ToolHandlerFor[In, control.Workspace] {
-	return func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, control.Workspace, error) {
-		w, err := op(ctx, caller, in)
-		return nil, w, err
+func tool[In, Out any](caller workspace.Name, op func(context.Context, workspace.Name, In) (Out, error)) mcp.ToolHandlerFor[In, Out] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		out, err := op(ctx, caller, in)
+		return nil, out, err
 	}
 }

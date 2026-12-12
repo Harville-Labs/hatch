@@ -12,6 +12,7 @@ import (
 	"github.com/urfave/cli/v2"
 	"golang.org/x/crypto/ssh"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned"
 	extensionsclient "sigs.k8s.io/agent-sandbox/clients/k8s/extensions/clientset/versioned"
 
@@ -34,6 +35,7 @@ func main() {
 			&cli.PathFlag{Name: "gateway-key", Usage: "the gateway's upstream public key, the only key allowed to connect", EnvVars: []string{"HATCH_API_GATEWAY_KEY"}, Value: "/etc/hatch/api/authorized_keys"},
 			&cli.PathFlag{Name: "config", Usage: "settings file rendered by the chart", EnvVars: []string{"HATCH_API_CONFIG"}, Value: "/etc/hatch/config/config.yaml"},
 			&cli.PathFlag{Name: "template", Usage: "workspace Sandbox template rendered by the chart", EnvVars: []string{"HATCH_API_TEMPLATE"}, Value: "/etc/hatch/config/workspace.yaml"},
+			&cli.PathFlag{Name: "build-template", Usage: "image build Job template rendered by the chart", EnvVars: []string{"HATCH_API_BUILD_TEMPLATE"}, Value: "/etc/hatch/config/build.yaml"},
 			&cli.DurationFlag{Name: "restart-timeout", Usage: "how long update_workspace waits for a pod to stop before restarting it", EnvVars: []string{"HATCH_API_RESTART_TIMEOUT"}, Value: api.DefaultRestartTimeout},
 		},
 		Action: run,
@@ -45,7 +47,7 @@ func main() {
 }
 
 func run(c *cli.Context) error {
-	cfg, err := loadConfig(c.Path("config"), c.Path("template"))
+	cfg, err := loadConfig(c.Path("config"), c.Path("template"), c.Path("build-template"))
 	if err != nil {
 		return err
 	}
@@ -81,6 +83,10 @@ func run(c *cli.Context) error {
 	if err != nil {
 		return fmt.Errorf("create User client: %w", err)
 	}
+	kube, err := kubernetes.NewForConfig(restConfig)
+	if err != nil {
+		return fmt.Errorf("create Job client: %w", err)
+	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	server := &api.SSHServer{
 		HostKey: hostKey,
@@ -88,6 +94,7 @@ func run(c *cli.Context) error {
 		Service: &api.Service{
 			Config:         cfg,
 			Fleet:          sandbox.NewFleet(clientset, extensions, users, c.String("namespace")),
+			Builds:         sandbox.NewBuilds(kube, c.String("namespace")),
 			Now:            time.Now,
 			RestartTimeout: c.Duration("restart-timeout"),
 		},
@@ -104,7 +111,7 @@ func run(c *cli.Context) error {
 	return server.Serve(ctx, l)
 }
 
-func loadConfig(settingsPath, templatePath string) (control.Config, error) {
+func loadConfig(settingsPath, templatePath, buildPath string) (control.Config, error) {
 	settings, err := os.ReadFile(settingsPath)
 	if err != nil {
 		return control.Config{}, fmt.Errorf("read settings: %w", err)
@@ -113,9 +120,13 @@ func loadConfig(settingsPath, templatePath string) (control.Config, error) {
 	if err != nil {
 		return control.Config{}, fmt.Errorf("read workspace template: %w", err)
 	}
-	cfg, err := control.ParseConfig(settings, template)
+	build, err := os.ReadFile(buildPath)
 	if err != nil {
-		return control.Config{}, fmt.Errorf("%s, %s: %w", settingsPath, templatePath, err)
+		return control.Config{}, fmt.Errorf("read build template: %w", err)
+	}
+	cfg, err := control.ParseConfig(settings, template, build)
+	if err != nil {
+		return control.Config{}, fmt.Errorf("%s, %s, %s: %w", settingsPath, templatePath, buildPath, err)
 	}
 	return cfg, nil
 }

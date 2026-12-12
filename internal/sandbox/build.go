@@ -1,0 +1,110 @@
+package sandbox
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/util/wait"
+	"k8s.io/client-go/kubernetes"
+	batchclient "k8s.io/client-go/kubernetes/typed/batch/v1"
+	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
+
+	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/workspace"
+)
+
+const (
+	logLines  = 40
+	logBytes  = 16 << 10
+	pollEvery = time.Second
+)
+
+// Builds reads and writes the image build Jobs of the hatch API and reads
+// their pods' logs and results. It makes no ownership or quota decisions.
+type Builds struct {
+	jobs batchclient.JobInterface
+	pods coreclient.PodInterface
+}
+
+func NewBuilds(clientset kubernetes.Interface, namespace string) *Builds {
+	return &Builds{jobs: clientset.BatchV1().Jobs(namespace), pods: clientset.CoreV1().Pods(namespace)}
+}
+
+func (b *Builds) Owned(ctx context.Context, owner workspace.Name) ([]batchv1.Job, error) {
+	selector := labels.SelectorFromSet(labels.Set{workspace.BuildLabel: "true", workspace.OwnerLabel: string(owner)}).String()
+	list, err := b.jobs.List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return nil, fmt.Errorf("list builds of %s: %w", owner, err)
+	}
+	return list.Items, nil
+}
+
+// Get returns nil when no Job has the name.
+func (b *Builds) Get(ctx context.Context, name string) (*batchv1.Job, error) {
+	job, err := b.jobs.Get(ctx, name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get build %s: %w", name, err)
+	}
+	return job, nil
+}
+
+func (b *Builds) Create(ctx context.Context, job *batchv1.Job) (*batchv1.Job, error) {
+	created, err := b.jobs.Create(ctx, job, metav1.CreateOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("create build job: %w", err)
+	}
+	return created, nil
+}
+
+// Await polls the Job until done accepts it, or ctx ends.
+func (b *Builds) Await(ctx context.Context, name string, done func(*batchv1.Job) bool) error {
+	return wait.PollUntilContextCancel(ctx, pollEvery, true, func(ctx context.Context) (bool, error) {
+		job, err := b.Get(ctx, name)
+		if err != nil || job == nil {
+			return false, err
+		}
+		return done(job), nil
+	})
+}
+
+// Output reads the build pod's push result and the end of each started
+// container's log, build first.
+func (b *Builds) Output(ctx context.Context, job *batchv1.Job) (control.BuildOutput, error) {
+	list, err := b.pods.List(ctx, metav1.ListOptions{LabelSelector: labels.SelectorFromSet(labels.Set{batchv1.JobNameLabel: job.Name}).String()})
+	if err != nil {
+		return control.BuildOutput{}, fmt.Errorf("list pods of build %s: %w", job.Name, err)
+	}
+	if len(list.Items) == 0 {
+		return control.BuildOutput{}, nil
+	}
+	pod := slices.MaxFunc(list.Items, func(a, b corev1.Pod) int { return a.CreationTimestamp.Compare(b.CreationTimestamp.Time) })
+	var out control.BuildOutput
+	var logs []string
+	for _, s := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+		if s.State.Running == nil && s.State.Terminated == nil {
+			continue
+		}
+		if s.Name == control.PushContainer && s.State.Terminated != nil {
+			out.Pushed = s.State.Terminated.Message
+		}
+		tail, bytes := int64(logLines), int64(logBytes)
+		raw, err := b.pods.GetLogs(pod.Name, &corev1.PodLogOptions{Container: s.Name, TailLines: &tail, LimitBytes: &bytes}).DoRaw(ctx)
+		if err != nil {
+			return control.BuildOutput{}, fmt.Errorf("read the %s log of build %s: %w", s.Name, job.Name, err)
+		}
+		logs = append(logs, strings.TrimRight(string(raw), "\n"))
+	}
+	out.Log = strings.Join(logs, "\n")
+	return out, nil
+}

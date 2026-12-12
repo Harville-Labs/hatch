@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -37,28 +38,46 @@ type Settings struct {
 	Disk        resource.Quantity `json:"disk"`
 	RequestTTL  metav1.Duration   `json:"requestTTL"`
 	Gateway     Gateway           `json:"gateway"`
-	// RuntimeClassName is set on every workspace pod; empty runs them under runc.
+	// RuntimeClassName is set on every workspace and build pod; empty runs them under runc.
 	RuntimeClassName string `json:"runtimeClassName"`
+	Builds           Builds `json:"builds"`
 }
 
 type Images struct {
 	Allowed []string `json:"allowed"`
+	// BuildBase is the repository every build_image Dockerfile builds on.
+	BuildBase string `json:"buildBase"`
+	// BuildRepository is where build_image pushes; empty turns builds off.
+	BuildRepository string `json:"buildRepository"`
+	// PushSecret is the docker-config Secret that pushes to BuildRepository and pulls from it.
+	PushSecret string `json:"pushSecret"`
+}
+
+type Builds struct {
+	// Wait is how long build_image and build_status wait for a build to finish.
+	Wait metav1.Duration `json:"wait"`
+	// InsecureRegistry reaches the build repository's registry over plain HTTP.
+	InsecureRegistry bool `json:"insecureRegistry"`
 }
 
 type Config struct {
 	Settings
 	Template agentsv1beta1.Sandbox
+	Build    batchv1.Job
 }
 
-// ParseConfig parses the chart's settings file and workspace template, and
-// refuses either when the API could not build a workspace from them.
-func ParseConfig(settings, template []byte) (Config, error) {
+// ParseConfig parses the chart's settings file, workspace template and build
+// Job template, and refuses them when the API could not use them.
+func ParseConfig(settings, template, build []byte) (Config, error) {
 	var c Config
 	if err := yaml.UnmarshalStrict(settings, &c.Settings); err != nil {
 		return Config{}, fmt.Errorf("parse settings: %w", err)
 	}
 	if err := yaml.UnmarshalStrict(template, &c.Template); err != nil {
 		return Config{}, fmt.Errorf("parse workspace template: %w", err)
+	}
+	if err := yaml.UnmarshalStrict(build, &c.Build); err != nil {
+		return Config{}, fmt.Errorf("parse build template: %w", err)
 	}
 	if err := c.validate(); err != nil {
 		return Config{}, err
@@ -104,5 +123,35 @@ func (c Config) validate() error {
 	if spec.PodTemplate.ObjectMeta.Labels[workspace.Label] != "true" {
 		errs = append(errs, fmt.Errorf("the workspace template's pod must be labeled %s=true", workspace.Label))
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, c.validateBuilds()...)...)
+}
+
+func (c Config) validateBuilds() []error {
+	var errs []error
+	if c.Builds.Wait.Duration <= 0 {
+		errs = append(errs, errors.New("builds.wait must be a positive duration such as 50s"))
+	}
+	pod := c.Build.Spec.Template.Spec
+	if !slices.ContainsFunc(pod.InitContainers, func(ct corev1.Container) bool { return ct.Name == BuildContainer }) {
+		errs = append(errs, fmt.Errorf("the build template has no init container named %q", BuildContainer))
+	}
+	if !slices.ContainsFunc(pod.Containers, func(ct corev1.Container) bool { return ct.Name == PushContainer }) {
+		errs = append(errs, fmt.Errorf("the build template has no container named %q", PushContainer))
+	}
+	if !slices.ContainsFunc(pod.Volumes, func(v corev1.Volume) bool { return v.Name == pushSecretVolume && v.Secret != nil }) {
+		errs = append(errs, fmt.Errorf("the build template has no Secret volume named %q", pushSecretVolume))
+	}
+	if c.Images.BuildRepository == "" {
+		return errs
+	}
+	if hasTagOrDigest(c.Images.BuildRepository) {
+		errs = append(errs, fmt.Errorf("images.buildRepository %q must be a repository without a tag or digest", c.Images.BuildRepository))
+	}
+	if c.Images.BuildBase == "" || hasTagOrDigest(c.Images.BuildBase) {
+		errs = append(errs, errors.New("images.buildBase must name the workspace base image's repository, without a tag or digest"))
+	}
+	if c.Images.PushSecret == "" {
+		errs = append(errs, errors.New("images.pushSecret must name a kubernetes.io/dockerconfigjson Secret that can push to images.buildRepository"))
+	}
+	return errs
 }

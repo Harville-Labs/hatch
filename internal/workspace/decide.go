@@ -11,6 +11,9 @@ import (
 const (
 	Label      = "hatch.harville.dev/workspace"
 	OwnerLabel = "hatch.harville.dev/owner"
+	// BuildLabel marks an image build's Job and pod. A build pod also carries
+	// Label, so the workspace NetworkPolicy and admission checks cover it.
+	BuildLabel = "hatch.harville.dev/build"
 )
 
 var (
