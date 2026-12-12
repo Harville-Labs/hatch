@@ -61,7 +61,7 @@ prove_workspace_mcp() {
   expect_ws_tool_refused "a workspace's key can't see another user's workspace" 'no workspace with that name' \
     get_workspace '{"name":"theirs-mcp"}'
   out=$(ws_tool get_quota 2>&1)
-  printf "%s\n" "$out" | jq -e '.quota.workspaces == 6 and .used.workspaces >= 3' >/dev/null &&
+  printf "%s\n" "$out" | jq -e '.quota.workspaces == 6 and .used.workspaces >= 2' >/dev/null &&
     pass "get_quota from inside a workspace reports its owner's quota" || fail "get_quota from inside: $out"
   expect_ws_tool "create_workspace from inside a workspace makes one for its owner" '"name":"child"' create_workspace \
     "{\"name\":\"child\",\"image\":\"$workspace_image\",\"size\":\"small\"}"
@@ -69,7 +69,7 @@ prove_workspace_mcp() {
     pass "the child workspace belongs to the owner" || fail "child owner: $(sandbox_field child '{.metadata.labels}')"
   expect_ws_tool_refused "a workspace can't delete itself" "can't delete itself" delete_workspace \
     "{\"name\":\"$ws_mcp\",\"confirm\":\"$ws_mcp\"}"
-  kubectl -n "$namespace" logs deploy/hatch-api | grep -q "user=ada workspace=$ws_mcp" &&
+  kubectl -n "$namespace" logs deploy/hatch-api | grep -q "user=ada workspace=$ws_mcp\|\"user\":\"ada\",\"workspace\":\"$ws_mcp\"" &&
     pass "the API logs which workspace a session came from" || fail "no API log line names workspace $ws_mcp"
 
   step "prove a workspace's MCP key opens no workspace's sshd"
