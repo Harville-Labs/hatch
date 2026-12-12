@@ -4,6 +4,8 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.0-rc.2] - 2026-12-12
+
 ### Added
 
 - Browser logins: with `logins.enabled`, a User signs their workspaces in to Claude Code from the web app's Logins section, or a script from `GET`, `POST` and `DELETE /api/logins` and `POST /api/logins/{harness}/code`, with no `kubectl` or `ssh`. The API runs a short-lived login Job, isolated like a workspace, whose new `hatch-login` binary runs `claude auth login` against the User's shared login file; logout empties that file in place. The code is never logged or returned. The API's Role gains `delete` on Jobs and `patch` on PersistentVolumeClaims, which admission keeps to a login claim's annotations, and the workspace NetworkPolicy admits the API on port 8224.
@@ -79,5 +81,6 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.1...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.2...HEAD
+[0.1.0-rc.2]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.1...v0.1.0-rc.2
 [0.1.0-rc.1]: https://github.com/Harville-Labs/hatch/releases/tag/v0.1.0-rc.1
