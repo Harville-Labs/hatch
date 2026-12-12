@@ -95,6 +95,7 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | No known vulnerability reaches hatch's code from the Go standard library or a module. | `go tool govulncheck ./...` in `scripts/check.sh` |
 | Images reach `ghcr.io/harville-labs/hatch/{gateway,api,workspace}` only from `main` (as `main` and `sha-<commit>`) or a `v*` tag (as the tag), after check, images and e2e pass. The chart reaches `oci://ghcr.io/harville-labs/charts/hatch`, and a GitHub release is made, only from a `v*` tag whose `CHANGELOG.md` section exists. | CI `publish` and `release` jobs; `scripts/release.sh` |
 | A packaged chart names only hatch images tagged with its release. | `scripts/release.sh chart`, run by `scripts/check.sh` and the `release` job |
+| Every published image is signed keylessly by cosign, by digest, and carries a BuildKit SBOM and max-mode provenance. `docs/operate/verify.md` names the identity to verify. | CI `publish` job |
 
 ## Things not to do
 
