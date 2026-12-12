@@ -80,6 +80,17 @@ func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
 		return nil, Deleted{Deleted: in.Name}, nil
 	})
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "screenshot_workspace", Annotations: readOnly,
+		Description: "Show the current screen of a running workspace's desktop as a PNG image. Only workspaces created with desktop have one. " +
+			"To click and type on it, run the hatch-computer MCP server inside the workspace.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in control.NameInput) (*mcp.CallToolResult, any, error) {
+		data, err := s.Screenshot(ctx, caller, in)
+		if err != nil {
+			return nil, nil, err
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: data, MIMEType: "image/png"}}}, nil, nil
+	})
+	mcp.AddTool(server, &mcp.Tool{
 		Name: "build_image", Annotations: building,
 		Description: fmt.Sprintf("Build a workspace image from a Dockerfile, in an isolated pod with internet access, and push it. "+
 			"The stage it builds must start FROM %s with a tag or digest. "+

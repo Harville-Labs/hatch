@@ -47,17 +47,18 @@ func TestToolsCarryAnnotations(t *testing.T) {
 	}
 	type hints struct{ readOnly, destructive bool }
 	want := map[string]hints{
-		"list_workspaces":   {readOnly: true},
-		"get_workspace":     {readOnly: true},
-		"get_quota":         {readOnly: true},
-		"create_workspace":  {},
-		"request_workspace": {},
-		"update_workspace":  {destructive: true},
-		"sleep_workspace":   {},
-		"wake_workspace":    {},
-		"delete_workspace":  {destructive: true},
-		"build_image":       {},
-		"build_status":      {readOnly: true},
+		"list_workspaces":      {readOnly: true},
+		"get_workspace":        {readOnly: true},
+		"get_quota":            {readOnly: true},
+		"create_workspace":     {},
+		"request_workspace":    {},
+		"update_workspace":     {destructive: true},
+		"sleep_workspace":      {},
+		"wake_workspace":       {},
+		"delete_workspace":     {destructive: true},
+		"build_image":          {},
+		"build_status":         {readOnly: true},
+		"screenshot_workspace": {readOnly: true},
 	}
 	for _, tool := range res.Tools {
 		w, ok := want[tool.Name]
@@ -189,7 +190,7 @@ func TestAnotherUsersWorkspaceIsInvisible(t *testing.T) {
 	if list := mustCall(t, ada, "list_workspaces", nil); len(list["workspaces"].([]any)) != 0 {
 		t.Fatalf("ada lists bob's workspace: %v", list)
 	}
-	for _, tool := range []string{"get_workspace", "sleep_workspace", "wake_workspace", "update_workspace"} {
+	for _, tool := range []string{"get_workspace", "sleep_workspace", "wake_workspace", "update_workspace", "screenshot_workspace"} {
 		if _, errText := call(t, ada, tool, map[string]any{"name": "bobs"}); !strings.Contains(errText, "no workspace with that name") {
 			t.Errorf("%s on bob's workspace: %q, want not found", tool, errText)
 		}

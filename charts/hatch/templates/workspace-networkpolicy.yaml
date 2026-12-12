@@ -17,6 +17,13 @@ spec:
       ports:
         - protocol: TCP
           port: 2222
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "hatch.apiSelector" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8223
     {{- if .Values.idler.enabled }}
     - from:
         - podSelector:
