@@ -18,8 +18,12 @@ System packages and anything outside the home directory go in a workspace image.
 
 The Dockerfile can live in the project's repository (for example `.hatch/Dockerfile`), so the environment is versioned with the code. hatch doesn't watch the repository. An agent or a CI job calls `build_image`.
 
+## Registry
+
+hatch pushes built images to any OCI registry. The chart takes the repository prefix (`images.buildRepository`, for example `ghcr.io/example/hatch-workspaces`) and a Secret holding push credentials in Docker config format. The build Job mounts that Secret, and workspaces pull with it. Images are tagged by workspace owner and digest, so builds never overwrite each other.
+
 ## Allowed images
 
-A workspace can only run an image from the registry hatch builds into or from the chart's `images.allowed` list. Anything else is refused at `create_workspace` and `update_workspace`.
+A workspace can only run an image from `images.buildRepository` or from the chart's `images.allowed` list. Anything else is refused at `create_workspace` and `update_workspace`.
 
 An image can change anything in its own filesystem, including `sshd`. That doesn't weaken the login, because `sshd` reads its config and keys from files hatch mounts read-only, and the NetworkPolicy lets only the gateway reach port 2222. The gateway has already checked the user's key before it connects.
