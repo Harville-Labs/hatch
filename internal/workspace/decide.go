@@ -9,14 +9,16 @@ import (
 )
 
 const (
-	Label                    = "hatch.harville.dev/workspace"
-	AuthorizedKeysAnnotation = "hatch.harville.dev/authorized-keys"
+	Label      = "hatch.harville.dev/workspace"
+	OwnerLabel = "hatch.harville.dev/owner"
 )
 
 var (
 	ErrNotFound         = errors.New("no workspace with that name")
 	ErrNotWorkspace     = errors.New("sandbox is not labeled " + Label + "=true")
-	ErrKeyNotAuthorized = errors.New("key is not listed in the workspace's " + AuthorizedKeysAnnotation + " annotation")
+	ErrNoOwner          = errors.New("sandbox has no valid " + OwnerLabel + " label")
+	ErrOwnerNotFound    = errors.New("the workspace's owner has no User object")
+	ErrKeyNotAuthorized = errors.New("key is not one of the owner User's sshKeys")
 	ErrExpired          = errors.New("workspace passed its shutdownTime")
 )
 
@@ -28,13 +30,28 @@ const (
 )
 
 type Observation struct {
-	Exists         bool
-	Labeled        bool
-	AuthorizedKeys string
-	Mode           Mode
-	Ready          bool
-	Expired        bool
-	PodIP          netip.Addr
+	Exists  bool
+	Labeled bool
+	Owner   Owner
+	Mode    Mode
+	Ready   bool
+	Expired bool
+	PodIP   netip.Addr
+}
+
+// Owner is the User a workspace's owner label names. Name is empty when the
+// label is missing or invalid; Exists is false when no such User exists.
+type Owner struct {
+	Name   Name
+	Exists bool
+	Keys   []ssh.PublicKey
+}
+
+// Login is one public-key offer. Proven means the client has signed with Key
+// on this connection; an unsigned query only names a key.
+type Login struct {
+	Key    ssh.PublicKey
+	Proven bool
 }
 
 type Action interface{ action() }
@@ -42,25 +59,33 @@ type Action interface{ action() }
 type (
 	Resume  struct{}
 	Wait    struct{}
+	Prove   struct{}
 	Connect struct{ PodIP netip.Addr }
 	Refuse  struct{ Err error }
 )
 
 func (Resume) action()  {}
 func (Wait) action()    {}
+func (Prove) action()   {}
 func (Connect) action() {}
 func (Refuse) action()  {}
 
-func Decide(o Observation, key ssh.PublicKey) Action {
+func Decide(o Observation, login Login) Action {
 	switch {
 	case !o.Exists:
 		return Refuse{ErrNotFound}
 	case !o.Labeled:
 		return Refuse{ErrNotWorkspace}
-	case !authorized(o.AuthorizedKeys, key):
+	case o.Owner.Name == "":
+		return Refuse{ErrNoOwner}
+	case !o.Owner.Exists:
+		return Refuse{ErrOwnerNotFound}
+	case !owns(o.Owner.Keys, login.Key):
 		return Refuse{ErrKeyNotAuthorized}
 	case o.Expired:
 		return Refuse{ErrExpired}
+	case o.Mode == Suspended && !login.Proven:
+		return Prove{}
 	case o.Mode == Suspended:
 		return Resume{}
 	case o.Ready && o.PodIP.IsValid():
@@ -72,25 +97,33 @@ func Decide(o Observation, key ssh.PublicKey) Action {
 
 func Settled(a Action) bool {
 	switch a.(type) {
-	case Connect, Refuse:
+	case Connect, Prove, Refuse:
 		return true
 	default:
 		return false
 	}
 }
 
-func authorized(authorizedKeys string, key ssh.PublicKey) bool {
-	want := key.Marshal()
-	rest := []byte(authorizedKeys)
-	for len(rest) > 0 {
-		listed, _, options, next, err := ssh.ParseAuthorizedKey(rest)
-		if err != nil {
-			return false
+// ParseKeys parses authorized_keys lines and drops any that are malformed or
+// carry options, so a bad line can never authorize a login.
+func ParseKeys(lines []string) []ssh.PublicKey {
+	var keys []ssh.PublicKey
+	for _, line := range lines {
+		key, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(line))
+		if err != nil || len(options) > 0 || len(bytes.TrimSpace(rest)) > 0 {
+			continue
 		}
-		if len(options) == 0 && bytes.Equal(listed.Marshal(), want) {
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+func owns(keys []ssh.PublicKey, key ssh.PublicKey) bool {
+	want := key.Marshal()
+	for _, k := range keys {
+		if bytes.Equal(k.Marshal(), want) {
 			return true
 		}
-		rest = next
 	}
 	return false
 }

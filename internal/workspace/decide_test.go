@@ -1,10 +1,12 @@
 package workspace_test
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -25,54 +27,54 @@ func newKey(t *testing.T) ssh.PublicKey {
 	return key
 }
 
-func authorizedLine(key ssh.PublicKey) string {
-	return string(ssh.MarshalAuthorizedKey(key))
-}
-
 func TestDecide(t *testing.T) {
 	user := newKey(t)
 	stranger := newKey(t)
 	podIP := netip.MustParseAddr("10.0.0.7")
-	keys := "# team keys\n\n" + authorizedLine(stranger) + authorizedLine(user)
 
 	running := workspace.Observation{
-		Exists:         true,
-		Labeled:        true,
-		AuthorizedKeys: keys,
-		Mode:           workspace.Running,
-		Ready:          true,
-		PodIP:          podIP,
+		Exists:  true,
+		Labeled: true,
+		Owner:   workspace.Owner{Name: "ada", Exists: true, Keys: []ssh.PublicKey{stranger, user}},
+		Mode:    workspace.Running,
+		Ready:   true,
+		PodIP:   podIP,
 	}
 	with := func(edit func(*workspace.Observation)) workspace.Observation {
 		o := running
 		edit(&o)
 		return o
 	}
+	suspended := with(func(o *workspace.Observation) { o.Mode = workspace.Suspended; o.Ready = false; o.PodIP = netip.Addr{} })
+	signed := workspace.Login{Key: user, Proven: true}
+	queried := workspace.Login{Key: user}
 
 	tests := []struct {
-		name string
-		obs  workspace.Observation
-		key  ssh.PublicKey
-		want workspace.Action
+		name  string
+		obs   workspace.Observation
+		login workspace.Login
+		want  workspace.Action
 	}{
-		{"ready workspace connects to its pod", running, user, workspace.Connect{PodIP: podIP}},
-		{"missing sandbox is refused", workspace.Observation{}, user, workspace.Refuse{Err: workspace.ErrNotFound}},
-		{"unlabeled sandbox is refused", with(func(o *workspace.Observation) { o.Labeled = false }), user, workspace.Refuse{Err: workspace.ErrNotWorkspace}},
-		{"unlisted key is refused", running, newKey(t), workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
-		{"empty annotation refuses every key", with(func(o *workspace.Observation) { o.AuthorizedKeys = "" }), user, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
-		{"garbage annotation refuses every key", with(func(o *workspace.Observation) { o.AuthorizedKeys = "not a key\n" }), user, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
-		{"key with options does not authorize", with(func(o *workspace.Observation) { o.AuthorizedKeys = `from="10.0.0.0/8" ` + authorizedLine(user) }), user, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
-		{"unlisted key is refused before a suspended workspace wakes", with(func(o *workspace.Observation) { o.Mode = workspace.Suspended }), newKey(t), workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
-		{"expired workspace is refused", with(func(o *workspace.Observation) { o.Expired = true; o.Ready = false }), user, workspace.Refuse{Err: workspace.ErrExpired}},
-		{"expired suspended workspace is refused, not resumed", with(func(o *workspace.Observation) { o.Expired = true; o.Mode = workspace.Suspended }), user, workspace.Refuse{Err: workspace.ErrExpired}},
-		{"suspended workspace resumes", with(func(o *workspace.Observation) { o.Mode = workspace.Suspended; o.Ready = false; o.PodIP = netip.Addr{} }), user, workspace.Resume{}},
-		{"starting workspace waits", with(func(o *workspace.Observation) { o.Ready = false; o.PodIP = netip.Addr{} }), user, workspace.Wait{}},
-		{"ready workspace without a pod IP waits", with(func(o *workspace.Observation) { o.PodIP = netip.Addr{} }), user, workspace.Wait{}},
-		{"pod IP before ready waits", with(func(o *workspace.Observation) { o.Ready = false }), user, workspace.Wait{}},
+		{"ready workspace connects to its pod", running, signed, workspace.Connect{PodIP: podIP}},
+		{"ready workspace connects before the key is proven", running, queried, workspace.Connect{PodIP: podIP}},
+		{"missing sandbox is refused", workspace.Observation{}, signed, workspace.Refuse{Err: workspace.ErrNotFound}},
+		{"unlabeled sandbox is refused", with(func(o *workspace.Observation) { o.Labeled = false }), signed, workspace.Refuse{Err: workspace.ErrNotWorkspace}},
+		{"sandbox without an owner is refused", with(func(o *workspace.Observation) { o.Owner = workspace.Owner{} }), signed, workspace.Refuse{Err: workspace.ErrNoOwner}},
+		{"owner without a User object is refused", with(func(o *workspace.Observation) { o.Owner = workspace.Owner{Name: "ada"} }), signed, workspace.Refuse{Err: workspace.ErrOwnerNotFound}},
+		{"key of another user is refused", running, workspace.Login{Key: newKey(t), Proven: true}, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
+		{"owner with no keys refuses every key", with(func(o *workspace.Observation) { o.Owner.Keys = nil }), signed, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
+		{"key of another user is refused before a suspended workspace wakes", suspended, workspace.Login{Key: newKey(t), Proven: true}, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
+		{"expired workspace is refused", with(func(o *workspace.Observation) { o.Expired = true; o.Ready = false }), signed, workspace.Refuse{Err: workspace.ErrExpired}},
+		{"expired suspended workspace is refused, not resumed", with(func(o *workspace.Observation) { o.Expired = true; o.Mode = workspace.Suspended }), signed, workspace.Refuse{Err: workspace.ErrExpired}},
+		{"suspended workspace resumes for a proven key", suspended, signed, workspace.Resume{}},
+		{"suspended workspace asks an unproven key for a signature instead of waking", suspended, queried, workspace.Prove{}},
+		{"starting workspace waits", with(func(o *workspace.Observation) { o.Ready = false; o.PodIP = netip.Addr{} }), signed, workspace.Wait{}},
+		{"ready workspace without a pod IP waits", with(func(o *workspace.Observation) { o.PodIP = netip.Addr{} }), signed, workspace.Wait{}},
+		{"pod IP before ready waits", with(func(o *workspace.Observation) { o.Ready = false }), signed, workspace.Wait{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := workspace.Decide(tt.obs, tt.key)
+			got := workspace.Decide(tt.obs, tt.login)
 			if refuse, ok := tt.want.(workspace.Refuse); ok {
 				gotRefuse, ok := got.(workspace.Refuse)
 				if !ok || !errors.Is(gotRefuse.Err, refuse.Err) {
@@ -87,6 +89,24 @@ func TestDecide(t *testing.T) {
 	}
 }
 
+func TestParseKeys(t *testing.T) {
+	first := newKey(t)
+	second := newKey(t)
+	line := func(k ssh.PublicKey) string { return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k))) }
+
+	got := workspace.ParseKeys([]string{
+		line(first) + " ada@laptop",
+		"not a key",
+		`from="10.0.0.0/8" ` + line(newKey(t)),
+		line(newKey(t)) + "\n" + line(newKey(t)),
+		"",
+		line(second),
+	})
+	if len(got) != 2 || !bytes.Equal(got[0].Marshal(), first.Marshal()) || !bytes.Equal(got[1].Marshal(), second.Marshal()) {
+		t.Fatalf("ParseKeys kept %d keys, want only the two well-formed lines without options", len(got))
+	}
+}
+
 func TestSettled(t *testing.T) {
 	tests := []struct {
 		action workspace.Action
@@ -94,6 +114,7 @@ func TestSettled(t *testing.T) {
 	}{
 		{workspace.Connect{PodIP: netip.MustParseAddr("10.0.0.7")}, true},
 		{workspace.Refuse{Err: workspace.ErrExpired}, true},
+		{workspace.Prove{}, true},
 		{workspace.Resume{}, false},
 		{workspace.Wait{}, false},
 	}

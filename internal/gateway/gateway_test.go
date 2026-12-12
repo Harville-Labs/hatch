@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tg123/sshpiper/libplugin"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
@@ -79,11 +80,11 @@ func (k keys) gateway(s *fakeSandboxes, timeout time.Duration) *gateway.Gateway 
 
 func (k keys) observation(mode workspace.Mode, ready bool, ip string) workspace.Observation {
 	o := workspace.Observation{
-		Exists:         true,
-		Labeled:        true,
-		AuthorizedKeys: string(ssh.MarshalAuthorizedKey(k.user)),
-		Mode:           mode,
-		Ready:          ready,
+		Exists:  true,
+		Labeled: true,
+		Owner:   workspace.Owner{Name: "ada", Exists: true, Keys: []ssh.PublicKey{k.user}},
+		Mode:    mode,
+		Ready:   ready,
 	}
 	if ip != "" {
 		o.PodIP = netip.MustParseAddr(ip)
@@ -91,11 +92,15 @@ func (k keys) observation(mode workspace.Mode, ready bool, ip string) workspace.
 	return o
 }
 
+func conn(user, id string) libplugin.ConnMetadata {
+	return &libplugin.ConnMeta{UserName: user, UniqId: id}
+}
+
 func TestConnectRoutesReadyWorkspaceToItsPod(t *testing.T) {
 	k := newKeys(t)
 	s := &fakeSandboxes{current: k.observation(workspace.Running, true, "10.0.0.7")}
 
-	up, err := k.gateway(s, time.Second).Connect(context.Background(), "dev", k.wire)
+	up, err := k.gateway(s, time.Second).Connect(context.Background(), conn("dev", "c1"), k.wire)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +120,7 @@ func TestConnectUsesBracketedIPv6Address(t *testing.T) {
 	k := newKeys(t)
 	s := &fakeSandboxes{current: k.observation(workspace.Running, true, "fd00::7")}
 
-	up, err := k.gateway(s, time.Second).Connect(context.Background(), "dev", k.wire)
+	up, err := k.gateway(s, time.Second).Connect(context.Background(), conn("dev", "c1"), k.wire)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +142,15 @@ func TestConnectWakesSuspendedWorkspace(t *testing.T) {
 		},
 	}
 
-	up, err := k.gateway(s, time.Second).Connect(context.Background(), "dev", k.wire)
+	g := k.gateway(s, time.Second)
+
+	if _, err := g.Connect(context.Background(), conn("dev", "c1"), k.wire); !errors.Is(err, gateway.ErrUnproven) {
+		t.Fatalf("first offer error = %v, want ErrUnproven", err)
+	}
+	if len(s.resumed) != 0 {
+		t.Fatalf("first offer resumed %v before the key was proven", s.resumed)
+	}
+	up, err := g.Connect(context.Background(), conn("dev", "c1"), k.wire)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +166,10 @@ func TestConnectTimesOutWhenWorkspaceNeverBecomesReady(t *testing.T) {
 	k := newKeys(t)
 	s := &fakeSandboxes{current: k.observation(workspace.Suspended, false, "")}
 
-	_, err := k.gateway(s, 20*time.Millisecond).Connect(context.Background(), "dev", k.wire)
+	g := k.gateway(s, 20*time.Millisecond)
+
+	_, _ = g.Connect(context.Background(), conn("dev", "c1"), k.wire)
+	_, err := g.Connect(context.Background(), conn("dev", "c1"), k.wire)
 	if !errors.Is(err, gateway.ErrWakeTimeout) {
 		t.Fatalf("error = %v, want ErrWakeTimeout", err)
 	}
@@ -176,12 +192,42 @@ func TestConnectRefusesWithoutWaking(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &fakeSandboxes{current: tt.obs}
-			_, err := k.gateway(s, time.Second).Connect(context.Background(), tt.user, tt.key)
+			_, err := k.gateway(s, time.Second).Connect(context.Background(), conn(tt.user, "c1"), tt.key)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("error = %v, want %v", err, tt.want)
 			}
 			if len(s.resumed) != 0 {
 				t.Fatalf("refused login resumed %v", s.resumed)
+			}
+		})
+	}
+}
+
+func TestConnectWakesOnlyAfterTheSameKeyIsOfferedTwiceInARow(t *testing.T) {
+	k := newKeys(t)
+	other := newPublicKey(t).Marshal()
+	tests := []struct {
+		name   string
+		offers []libplugin.ConnMetadata
+		keys   [][]byte
+	}{
+		{"one unsigned query", []libplugin.ConnMetadata{conn("dev", "c1")}, [][]byte{k.wire}},
+		{"queries for the key on two connections", []libplugin.ConnMetadata{conn("dev", "c1"), conn("dev", "c2")}, [][]byte{k.wire, k.wire}},
+		{"another key queried in between evicts sshpiperd's cache", []libplugin.ConnMetadata{conn("dev", "c1"), conn("dev", "c1"), conn("dev", "c1")}, [][]byte{k.wire, other, k.wire}},
+		{"another username queried in between", []libplugin.ConnMetadata{conn("dev", "c1"), conn("other", "c1"), conn("dev", "c1")}, [][]byte{k.wire, k.wire, k.wire}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &fakeSandboxes{current: k.observation(workspace.Suspended, false, "")}
+			g := k.gateway(s, time.Second)
+			for i, c := range tt.offers {
+				_, err := g.Connect(context.Background(), c, tt.keys[i])
+				if c.User() == "dev" && !errors.Is(err, gateway.ErrUnproven) && !errors.Is(err, workspace.ErrKeyNotAuthorized) {
+					t.Fatalf("offer %d error = %v, want a refusal", i, err)
+				}
+			}
+			if len(s.resumed) != 0 {
+				t.Fatalf("resumed %v without a proven key", s.resumed)
 			}
 		})
 	}
@@ -196,7 +242,7 @@ func TestConnectRefusesWorkspaceThatExpiresWhileStarting(t *testing.T) {
 		later:   []workspace.Observation{expired},
 	}
 
-	_, err := k.gateway(s, time.Second).Connect(context.Background(), "dev", k.wire)
+	_, err := k.gateway(s, time.Second).Connect(context.Background(), conn("dev", "c1"), k.wire)
 	if !errors.Is(err, workspace.ErrExpired) {
 		t.Fatalf("error = %v, want ErrExpired", err)
 	}

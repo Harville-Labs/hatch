@@ -9,7 +9,8 @@ hatch makes Kubernetes pods usable as SSH hosts for coding agents: an sshpiper g
 ## Commands
 
 ```sh
-scripts/check.sh                      # everything the check CI job runs: file length, gofmt, go vet, go test, helm lint
+scripts/check.sh                      # everything the check CI job runs: file length, gofmt, CRDs up to date, go vet, go test, helm lint
+scripts/generate.sh                   # regenerate charts/hatch/crds from the Go types in api/ (controller-gen, pinned as a go tool)
 go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
 scripts/workspace-smoke.sh            # build the workspace image and prove key-only SSH, sftp and forwarding (needs Docker)
@@ -18,21 +19,22 @@ test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; pr
 HATCH_E2E_KEEP=1 test/e2e/run.sh      # same, and keep the kind cluster for debugging
 ```
 
-The gateway can't run without a cluster: the plugin needs the agent-sandbox API. `test/e2e/run.sh` is the way to run it; never point it at a real cluster.
+The gateway can't run without a cluster: the plugin needs the agent-sandbox API and the `User` CRD. `test/e2e/run.sh` is the way to run it; never point it at a real cluster.
 
 ## Layout
 
 | Path | Owns | Must not |
 |---|---|---|
+| `api/v1alpha1/` | The `User` type (`hatch.harville.dev`), with kubebuilder markers that generate its CRD | Hold logic. |
 | `cmd/hatch-plugin/` | Flags, environment, key files, kubeconfig; wiring | Hold logic. It is the only code that reads the environment. |
-| `internal/workspace/` | Pure rules: username parsing, `Decide(Observation, key) Action`, key matching | Import Kubernetes or sshpiper packages, or do I/O. |
-| `internal/sandbox/` | Kubernetes adapter: Sandbox to `Observation`, resume patch, watch until settled | Make login decisions. |
-| `internal/gateway/` | The login flow and the sshpiper plugin config | Talk to Kubernetes except through its `Sandboxes` interface. |
+| `internal/workspace/` | Pure rules: username parsing, `Decide(Observation, Login) Action`, key parsing and matching | Import Kubernetes or sshpiper packages, or do I/O. |
+| `internal/sandbox/` | Kubernetes adapter: Sandbox plus its owner `User` to `Observation`, resume patch, watch until settled | Make login decisions. |
+| `internal/gateway/` | The login flow, the sshpiper plugin config, and which key each connection offered last | Talk to Kubernetes except through its `Sandboxes` interface. |
 | `images/gateway/` | sshpiperd plus the hatch plugin | Ship other sshpiper plugins. |
 | `images/workspace/` | Workspace image | Bake in an sshd config, host key or authorized keys. |
-| `charts/hatch/` | Gateway Deployment, Service, RBAC, and the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`) | Create key Secrets: Helm can't write OpenSSH public keys. |
+| `charts/hatch/` | Gateway Deployment, Service, RBAC, the `User` CRD (`crds/`, generated from `api/`; never edit by hand), and the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`) | Create key Secrets: Helm can't write OpenSSH public keys. |
 | `scripts/create-keys.sh` | The `hatch-gateway-keys` and `hatch-workspace-keys` Secrets, made once per namespace before install | Overwrite existing keys. |
-| `examples/workspace.yaml` | The reference workspace Sandbox; the e2e test applies it | Drift from what `test/e2e/run.sh` proves. |
+| `examples/workspace.yaml`, `examples/user.yaml` | The reference workspace Sandbox and its owner User; the e2e test applies both | Drift from what `test/e2e/run.sh` proves. |
 | `test/e2e/` | The kind end-to-end test (CI `e2e` job) | Touch any cluster but its own kind cluster. |
 
 ## Invariants
@@ -41,7 +43,11 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API.
 |---|---|
 | Logins use public keys only. The plugin registers no password, keyboard-interactive or none callback. | `TestPluginOffersPublicKeyAuthOnly` in `internal/gateway/plugin_test.go` |
 | The workspace sshd refuses passwords, keyboard-interactive and root. | `scripts/workspace-smoke.sh` (CI `images` job) |
-| A login is refused before anything wakes unless the Sandbox exists, is labeled `hatch.harville.dev/workspace=true`, and lists the key in `hatch.harville.dev/authorized-keys`. A listed key with options does not authorize. | `TestDecide`, `TestConnectRefusesWithoutWaking` |
+| A login is refused before anything wakes unless the Sandbox exists, is labeled `hatch.harville.dev/workspace=true`, and its `hatch.harville.dev/owner` label names a `User` whose `spec.sshKeys` holds the key. A key line with options never authorizes. | `TestDecide`, `TestObserveOwner`, `TestParseKeys`, `TestConnectRefusesWithoutWaking`, `TestUserSSHKeyPattern` |
+| A suspended workspace wakes only after the client signs with its key. sshpiperd calls `PublicKeyCallback` for unsigned key queries too, so the plugin wakes only on the second consecutive offer of one user and key on a connection, which sshpiperd makes only after verifying a signature. A client offering several keys never makes two consecutive offers, so it can't wake a workspace; don't relax the rule to fix that, because an attacker can interleave keys the same way. | `TestDecide`, `TestConnectWakesOnlyAfterTheSameKeyIsOfferedTwiceInARow`. The sshpiperd behavior it rests on (one-entry key cache, plugin errors become partial success) was read from v1.6.3: recheck it when you bump sshpiperd. |
+| Only an administrator changes Users. The gateway reads them; nothing in hatch writes them. | The chart's gateway Role grants only `get`, `list` and `watch` on `users.hatch.harville.dev` |
+| Quotas are stored on the `User`, not enforced here. The MCP server enforces them. | Review |
+| `charts/hatch/crds/` matches `api/`. | `scripts/check.sh` regenerates and diffs |
 | Usernames are DNS-1123 labels before any API call. | `workspace.ParseName`, `TestParseName` |
 | Waiting for a workspace watches the Sandbox and stops at `HATCH_WAKE_TIMEOUT`. | `TestAwait*`, `TestConnectTimesOutWhenWorkspaceNeverBecomesReady` |
 | The gateway pins the workspace host key. | `assertHostKeyPinned` in `internal/gateway/gateway_test.go` |

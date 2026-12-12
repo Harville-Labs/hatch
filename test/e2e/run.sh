@@ -53,8 +53,13 @@ helm upgrade --install hatch charts/hatch -n "$namespace" --wait --timeout 180s 
 step "create workspace $workspace"
 ssh-keygen -q -t ed25519 -N '' -C e2e -f "$work/client"
 ssh-keygen -q -t ed25519 -N '' -C stranger -f "$work/stranger"
+ssh-keygen -q -t ed25519 -N '' -C other -f "$work/other"
+user() {
+  sed -e "s/name: ada/name: $1/" -e "s#- ssh-ed25519 .*#- $(cat "$2")#" examples/user.yaml | kubectl -n "$namespace" apply -f - >/dev/null
+}
+user ada "$work/client.pub"
+user other "$work/other.pub"
 sed "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" examples/workspace.yaml | kubectl -n "$namespace" apply -f - >/dev/null
-kubectl -n "$namespace" annotate --overwrite sandbox "$workspace" "hatch.harville.dev/authorized-keys=$(cat "$work/client.pub")" >/dev/null
 kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$workspace" --timeout=180s >/dev/null
 
 printf '[127.0.0.1]:%s %s\n' "$port" "$(kubectl -n "$namespace" get secret hatch-gateway-keys \
@@ -88,17 +93,27 @@ expect_ok "ssh through the gateway runs a command" client "$work/client" true
 expect_ok "a file written in the home directory" client "$work/client" 'echo kept >~/e2e-marker'
 # shellcheck disable=SC2086
 expect_ok "sftp lists the home directory" sh -c "echo ls | sftp -q $ssh_opts -P $port -i $work/client $workspace@127.0.0.1 | grep -q e2e-marker"
-if out=$(client "$work/stranger" true 2>&1); then
-  fail "an unlisted key is refused: login succeeded"
-elif echo "$out" | grep -q 'Permission denied'; then
-  pass "an unlisted key is refused"
-else
-  fail "an unlisted key is refused: $out"
-fi
+expect_refused() {
+  name=$1
+  if out=$(client "$2" true 2>&1); then
+    fail "$name: login succeeded"
+  elif echo "$out" | grep -q 'Permission denied'; then
+    pass "$name"
+  else
+    fail "$name: $out"
+  fi
+}
+expect_refused "an unlisted key is refused" "$work/stranger"
+expect_refused "another User's key is refused" "$work/other"
 
 step "suspend and wake"
 kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null
 kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
+cp "$work/client.pub" "$work/query-only"
+chmod 600 "$work/query-only"
+expect_refused "a client that only knows the public key is refused" "$work/query-only"
+mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')
+[ "$mode" = Suspended ] && pass "an unsigned key query does not wake the workspace" || fail "an unsigned key query left the workspace $mode"
 expect_ok "ssh wakes the suspended workspace and keeps its home" sh -c \
   "$(command -v ssh) $ssh_opts -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
 mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')

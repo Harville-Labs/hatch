@@ -23,7 +23,10 @@ const (
 	DefaultWakeTimeout = 90 * time.Second
 )
 
-var ErrWakeTimeout = errors.New("workspace did not become ready in time")
+var (
+	ErrWakeTimeout = errors.New("workspace did not become ready in time")
+	ErrUnproven    = errors.New("workspace is asleep and wakes only after the client signs with its key")
+)
 
 type Sandboxes interface {
 	Observe(ctx context.Context, name workspace.Name) (workspace.Observation, error)
@@ -36,18 +39,21 @@ type Gateway struct {
 	WakeTimeout time.Duration
 	UpstreamKey []byte
 	HostKey     ssh.PublicKey
+
+	offers offers
 }
 
 func (g *Gateway) PluginConfig() *libplugin.SshPiperPluginConfig {
 	return &libplugin.SshPiperPluginConfig{
 		PublicKeyCallback: func(conn libplugin.ConnMetadata, key []byte) (*libplugin.Upstream, error) {
-			return g.Connect(context.Background(), conn.User(), key)
+			return g.Connect(context.Background(), conn, key)
 		},
 	}
 }
 
-func (g *Gateway) Connect(ctx context.Context, user string, wireKey []byte) (*libplugin.Upstream, error) {
-	name, err := workspace.ParseName(user)
+func (g *Gateway) Connect(ctx context.Context, conn libplugin.ConnMetadata, wireKey []byte) (*libplugin.Upstream, error) {
+	proven := g.offers.repeated(conn, wireKey)
+	name, err := workspace.ParseName(conn.User())
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +64,7 @@ func (g *Gateway) Connect(ctx context.Context, user string, wireKey []byte) (*li
 	ctx, cancel := context.WithTimeout(ctx, g.WakeTimeout)
 	defer cancel()
 
-	ip, err := g.wake(ctx, name, key)
+	ip, err := g.wake(ctx, name, workspace.Login{Key: key, Proven: proven})
 	if errors.Is(err, context.DeadlineExceeded) {
 		return nil, fmt.Errorf("workspace %s after %s: %w", name, g.WakeTimeout, ErrWakeTimeout)
 	}
@@ -68,12 +74,12 @@ func (g *Gateway) Connect(ctx context.Context, user string, wireKey []byte) (*li
 	return g.upstream(ip), nil
 }
 
-func (g *Gateway) wake(ctx context.Context, name workspace.Name, key ssh.PublicKey) (netip.Addr, error) {
+func (g *Gateway) wake(ctx context.Context, name workspace.Name, login workspace.Login) (netip.Addr, error) {
 	obs, err := g.Sandboxes.Observe(ctx, name)
 	if err != nil {
 		return netip.Addr{}, err
 	}
-	action := workspace.Decide(obs, key)
+	action := workspace.Decide(obs, login)
 	if _, ok := action.(workspace.Resume); ok {
 		if err := g.Sandboxes.Resume(ctx, name); err != nil {
 			return netip.Addr{}, err
@@ -81,16 +87,18 @@ func (g *Gateway) wake(ctx context.Context, name workspace.Name, key ssh.PublicK
 	}
 	if !workspace.Settled(action) {
 		obs, err = g.Sandboxes.Await(ctx, name, func(o workspace.Observation) bool {
-			return workspace.Settled(workspace.Decide(o, key))
+			return workspace.Settled(workspace.Decide(o, login))
 		})
 		if err != nil {
 			return netip.Addr{}, err
 		}
-		action = workspace.Decide(obs, key)
+		action = workspace.Decide(obs, login)
 	}
 	switch a := action.(type) {
 	case workspace.Connect:
 		return a.PodIP, nil
+	case workspace.Prove:
+		return netip.Addr{}, fmt.Errorf("workspace %s: %w", name, ErrUnproven)
 	case workspace.Refuse:
 		return netip.Addr{}, fmt.Errorf("workspace %s: %w", name, a.Err)
 	default:
