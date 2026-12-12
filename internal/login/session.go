@@ -151,6 +151,7 @@ func (s *Session) Code(code string) Status {
 		return current
 	}
 	s.codes = append(s.codes, code)
+	s.last = ""
 	select {
 	case <-s.answer:
 	default:
