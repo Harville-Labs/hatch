@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs agent-sandbox and the chart on a kind cluster and proves SSH through the gateway reaches a
 # workspace, including waking a suspended one, runs agent CLIs installed in it, drives the MCP server, and scrapes each
-# component's metrics. Needs docker, kind, kubectl, helm, go,
+# component's metrics, and GPU sizes against a fake GPU. Needs docker, kind, kubectl, helm, go,
 # jq, ssh and sftp.
 # HATCH_E2E_KEEP=1 keeps the cluster afterwards.
 set -eu
@@ -44,6 +44,7 @@ trap cleanup EXIT
 step() { echo "--- $1"; }
 . test/e2e/isolation.sh
 . test/e2e/docker.sh
+. test/e2e/gpu.sh
 . test/e2e/desktop.sh
 . test/e2e/mcp.sh
 . test/e2e/http.sh
@@ -186,5 +187,6 @@ prove_build
 prove_idle
 prove_vm_runtime_policy
 prove_docker
+prove_gpu
 
 exit "$failed"

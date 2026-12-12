@@ -58,13 +58,13 @@ func TestRenderBuildsAnOwnedWorkspaceFromTheTemplate(t *testing.T) {
 	if ct.Resources.Requests.Cpu().String() != "4" || ct.Resources.Requests.Memory().String() != "8Gi" {
 		t.Fatalf("requests = %v, want the large size's limits, which it requests by default", ct.Resources.Requests)
 	}
-	if got := control.ResourcesOf(sb.Spec.SandboxBlueprint).Storage; got.String() != "20Gi" {
+	if got := c.ResourcesOf(sb.Spec.SandboxBlueprint).Storage; got.String() != "20Gi" {
 		t.Fatalf("home volume = %s, want 20Gi", got.String())
 	}
 	if sb.Spec.ShutdownTime == nil || !sb.Spec.ShutdownTime.Time.Equal(now.Add(8*time.Hour)) || *sb.Spec.ShutdownPolicy != agentsv1beta1.ShutdownPolicyRetain {
 		t.Fatalf("lifecycle = %+v, want shutdown in 8h keeping the home volume", sb.Spec.Lifecycle)
 	}
-	if got := control.ResourcesOf(c.Template.Spec.SandboxBlueprint).Storage; got.String() != "30Gi" {
+	if got := c.ResourcesOf(c.Template.Spec.SandboxBlueprint).Storage; got.String() != "30Gi" {
 		t.Fatal("Render changed the shared template")
 	}
 }
@@ -76,7 +76,7 @@ func TestDockerAddsTheDaemonAndItsVolumes(t *testing.T) {
 	if control.Docker.In(plain) || !control.Docker.In(docker) || control.Desktop.In(docker) {
 		t.Fatalf("Docker.In: plain %v, docker %v", control.Docker.In(plain), control.Docker.In(docker))
 	}
-	p, d := control.ResourcesOf(plain.Spec.SandboxBlueprint), control.ResourcesOf(docker.Spec.SandboxBlueprint)
+	p, d := c.ResourcesOf(plain.Spec.SandboxBlueprint), c.ResourcesOf(docker.Spec.SandboxBlueprint)
 	if p.Storage.String() != "10Gi" || d.Storage.String() != "30Gi" || d.CPU.Cmp(p.CPU) <= 0 {
 		t.Fatalf("plain %+v, docker %+v: the daemon's limits and volume must count against the quota", p, d)
 	}
@@ -97,7 +97,7 @@ func TestDesktopAddsTheDisplayAndSharesItsSocketWithTheWorkspace(t *testing.T) {
 	if control.Desktop.In(plain) || !control.Desktop.In(desktop) || control.Docker.In(desktop) {
 		t.Fatalf("Desktop.In: plain %v, desktop %v", control.Desktop.In(plain), control.Desktop.In(desktop))
 	}
-	p, d := control.ResourcesOf(plain.Spec.SandboxBlueprint), control.ResourcesOf(desktop.Spec.SandboxBlueprint)
+	p, d := c.ResourcesOf(plain.Spec.SandboxBlueprint), c.ResourcesOf(desktop.Spec.SandboxBlueprint)
 	if d.CPU.Cmp(p.CPU) <= 0 || d.Memory.Cmp(p.Memory) <= 0 || d.Storage.Cmp(p.Storage) != 0 {
 		t.Fatalf("plain %+v, desktop %+v: the desktop's limits must count against the quota, and it adds no volume", p, d)
 	}
@@ -151,7 +151,7 @@ func TestEverySizeSetsTheWorkspacesRequestsAndLimits(t *testing.T) {
 			t.Errorf("%s: ephemeral storage %v / %v, want the template's kept", name, r.Requests, r.Limits)
 		}
 	}
-	shrunk := control.Apply(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "large"}),
+	shrunk := c.Apply(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "large"}),
 		control.Update{Name: "dev", Size: ptr(c.Sizes["small"])}, now)
 	if r := workspaceContainer(t, shrunk).Resources; r.Requests.Cpu().String() != "500m" || r.Limits.Memory().String() != "2Gi" {
 		t.Fatalf("a large workspace updated to small has %v / %v", r.Requests, r.Limits)
@@ -165,12 +165,12 @@ func TestApplyChangesOnlyTheGivenFields(t *testing.T) {
 	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", TTL: "1h"})
 	later := now.Add(time.Hour)
 
-	same := control.Apply(sb, control.Update{Name: "dev"}, later)
+	same := c.Apply(sb, control.Update{Name: "dev"}, later)
 	if workspaceContainer(t, same).Image != "ghcr.io/harville-labs/hatch/workspace:main" || !same.Spec.ShutdownTime.Equal(sb.Spec.ShutdownTime) {
 		t.Fatal("an empty update changed the workspace")
 	}
 	large := c.Sizes["large"]
-	changed := control.Apply(sb, control.Update{Name: "dev", Image: "docker.io/library/debian:13", Size: &large, TTL: 2 * time.Hour, SetTTL: true}, later)
+	changed := c.Apply(sb, control.Update{Name: "dev", Image: "docker.io/library/debian:13", Size: &large, TTL: 2 * time.Hour, SetTTL: true}, later)
 	ct := workspaceContainer(t, changed)
 	if ct.Image != "docker.io/library/debian:13" || ct.Resources.Limits.Cpu().String() != "4" {
 		t.Fatalf("image %s limits %v, want the new image and the large size", ct.Image, ct.Resources.Limits)
@@ -178,7 +178,7 @@ func TestApplyChangesOnlyTheGivenFields(t *testing.T) {
 	if want := metav1.NewTime(later.Add(2 * time.Hour)); !changed.Spec.ShutdownTime.Equal(&want) {
 		t.Fatalf("shutdownTime = %v, want two hours after the update", changed.Spec.ShutdownTime)
 	}
-	cleared := control.Apply(sb, control.Update{Name: "dev", SetTTL: true}, later)
+	cleared := c.Apply(sb, control.Update{Name: "dev", SetTTL: true}, later)
 	if cleared.Spec.ShutdownTime != nil {
 		t.Fatal("ttl 0 kept the expiry")
 	}

@@ -35,6 +35,8 @@ kata-deploy sets it. A hand-written containerd or CRI-O config may not, and the 
 !!! note "Not tested under Kata"
     hatch's end-to-end test runs on kind, which can't run Kata. It stands in a RuntimeClass whose handler is runc. That proves the admission rules and that a Docker workspace's daemon is its own. It doesn't prove the Kata isolation, and the Docker volume under Kata is untested.
 
+GPU workspaces need a GPU RuntimeClass of their own, either Kata with GPU passthrough or the NVIDIA container runtime under runc. See [GPU workspaces](gpu.md).
+
 For a test cluster without a VM runtime, install with `isolation.allowRunc=true`. Workspaces then share the node's kernel, and Docker workspaces are refused. See [Isolation](isolation.md#testing-without-a-vm-runtime).
 
 ## arm64 nodes

@@ -50,6 +50,7 @@ nav = [
     "operate/install.md",
     "operate/users.md",
     "operate/mcp-https.md",
+    "operate/gpu.md",
     "operate/values.md",
     "operate/monitoring.md",
     "operate/isolation.md",

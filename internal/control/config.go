@@ -27,6 +27,10 @@ const (
 type Size struct {
 	Requests Compute
 	Limits   Compute
+	// GPU is how many of Settings.GPU.Resource the container requests and is limited to.
+	GPU int64
+	// RuntimeClassName is the pod's when GPU is set: one of Settings.GPU's classes.
+	RuntimeClassName string
 }
 
 type Compute struct {
@@ -44,13 +48,15 @@ func (s *Size) UnmarshalJSON(data []byte) error {
 			CPU    *resource.Quantity `json:"cpu"`
 			Memory *resource.Quantity `json:"memory"`
 		} `json:"requests"`
+		GPU              int64  `json:"gpu"`
+		RuntimeClassName string `json:"runtimeClassName"`
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&v); err != nil {
 		return err
 	}
-	*s = Size{Limits: Compute{CPU: v.CPU, Memory: v.Memory}, Requests: Compute{CPU: v.CPU, Memory: v.Memory}}
+	*s = Size{Limits: Compute{CPU: v.CPU, Memory: v.Memory}, Requests: Compute{CPU: v.CPU, Memory: v.Memory}, GPU: v.GPU, RuntimeClassName: v.RuntimeClassName}
 	if v.Requests.CPU != nil {
 		s.Requests.CPU = *v.Requests.CPU
 	}
@@ -79,7 +85,32 @@ type Settings struct {
 	WorkspaceGateway Gateway `json:"workspaceGateway"`
 	// RuntimeClassName is set on every workspace and build pod; empty runs them under runc.
 	RuntimeClassName string `json:"runtimeClassName"`
+	GPU              GPU    `json:"gpu"`
 	Builds           Builds `json:"builds"`
+}
+
+// GPU is how GPU sizes reach a GPU: the extended resource that counts them,
+// and the RuntimeClasses a GPU size may name, which admission allows only for
+// pods that request that resource.
+type GPU struct {
+	Resource corev1.ResourceName `json:"resource"`
+	// RuntimeClassNames run a VM, such as kata-qemu-nvidia-gpu, so they may run privileged containers.
+	RuntimeClassNames []string `json:"runtimeClassNames"`
+	// RuncRuntimeClassNames run on the node's kernel, such as nvidia, so they may not.
+	RuncRuntimeClassNames []string `json:"runcRuntimeClassNames"`
+}
+
+// VM reports whether pods under the runtime class name run in their own VM,
+// so a privileged container's privilege stops at the VM's kernel.
+func (c Config) VM(name string) bool {
+	return name != "" && (name == c.RuntimeClassName || slices.Contains(c.GPU.RuntimeClassNames, name))
+}
+
+func (c Config) runtimeClassOf(s Size) string {
+	if s.GPU > 0 {
+		return s.RuntimeClassName
+	}
+	return c.RuntimeClassName
 }
 
 type Images struct {
@@ -134,6 +165,7 @@ func (c Config) validate() error {
 	}
 	for _, name := range c.SizeNames() {
 		errs = append(errs, validateSize(name, c.Sizes[name])...)
+		errs = append(errs, c.validateGPU(name, c.Sizes[name])...)
 	}
 	if _, ok := c.Sizes[c.DefaultSize]; !ok {
 		errs = append(errs, fmt.Errorf("defaultSize %q is not one of sizes", c.DefaultSize))
@@ -187,6 +219,23 @@ func validateSize(name string, s Size) []error {
 	check("cpu", s.Requests.CPU, s.Limits.CPU)
 	check("memory", s.Requests.Memory, s.Limits.Memory)
 	return errs
+}
+
+func (c Config) validateGPU(name string, s Size) []error {
+	classes := slices.Concat(c.GPU.RuntimeClassNames, c.GPU.RuncRuntimeClassNames)
+	switch {
+	case s.GPU < 0:
+		return []error{fmt.Errorf("size %q: gpu must be 0 or more", name)}
+	case s.GPU == 0 && s.RuntimeClassName != "":
+		return []error{fmt.Errorf("size %q names runtimeClassName %s without a gpu; only GPU sizes name a RuntimeClass, the rest run under runtimeClassName", name, s.RuntimeClassName)}
+	case s.GPU == 0:
+		return nil
+	case c.GPU.Resource == "":
+		return []error{fmt.Errorf("size %q asks for a gpu, but gpu.resource is empty; set it to the GPU's extended resource, such as nvidia.com/gpu", name)}
+	case !slices.Contains(classes, s.RuntimeClassName):
+		return []error{fmt.Errorf("size %q asks for a gpu under runtimeClassName %q, which is not one of the GPU RuntimeClasses %v; add it to isolation.gpuRuntimeClassNames or isolation.runcGPURuntimeClassNames", name, s.RuntimeClassName, classes)}
+	}
+	return nil
 }
 
 func (c Config) validateBuilds() []error {

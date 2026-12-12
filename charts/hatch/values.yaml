@@ -12,6 +12,14 @@ gateway:
 isolation:
   runtimeClassName: kata
   allowRunc: false
+  # RuntimeClasses that pass a GPU through to a VM, such as kata-qemu-nvidia-gpu. A GPU size may name one, and
+  # admission allows them only for pods that request workspaces.gpuResource. They may run privileged containers.
+  gpuRuntimeClassNames: []
+  # RuntimeClasses that give a container a GPU on the node's kernel, such as nvidia (the NVIDIA container runtime
+  # under runc). GPU sizes under them lose the VM boundary, so the chart won't render with any listed unless
+  # allowRuncGPU is true. They may not run privileged containers, so their workspaces can't run Docker.
+  runcGPURuntimeClassNames: []
+  allowRuncGPU: false
   deniedCIDRs:
     pods: [10.244.0.0/16]
     services: [10.96.0.0/12]
@@ -73,12 +81,17 @@ builds:
   insecureRegistry: false
 workspaces:
   # cpu and memory are the workspace container's limits, which quota counts. requests, which the
-  # scheduler reserves, default to them; a request may be lower but never higher.
+  # scheduler reserves, default to them; a request may be lower but never higher. A GPU size adds gpu, how
+  # many of gpuResource it requests and is limited to, and runtimeClassName, one of the isolation GPU
+  # RuntimeClasses; for example gpu: {cpu: "4", memory: 8Gi, gpu: 1, runtimeClassName: kata-qemu-nvidia-gpu}.
   sizes:
     small: {cpu: "1", memory: 2Gi, requests: {cpu: 500m}}
     medium: {cpu: "2", memory: 4Gi, requests: {cpu: "1"}}
     large: {cpu: "4", memory: 8Gi, requests: {cpu: "2"}}
   defaultSize: small
+  # The extended resource a GPU size requests: nvidia.com/gpu from NVIDIA's device plugin, or nvidia.com/pgpu
+  # from its sandbox device plugin for Kata passthrough.
+  gpuResource: nvidia.com/gpu
   disk: 10Gi
   requestTTL: 1h
   # Longest ttl a request_workspace caller may ask for. A claimed workspace lives until its ttl ends.

@@ -238,7 +238,7 @@ func TestABuiltImageIsAllowedAndPulledWithThePushSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	twice := control.Apply(control.Apply(sb, u, now), u, now)
+	twice := c.Apply(c.Apply(sb, u, now), u, now)
 	if got := twice.Spec.PodTemplate.Spec.ImagePullSecrets; len(got) != 1 || got[0].Name != "hatch-push" {
 		t.Fatalf("after updating to a built image twice, imagePullSecrets = %v, want hatch-push once", got)
 	}

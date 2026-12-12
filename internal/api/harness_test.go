@@ -49,6 +49,7 @@ builds: {wait: 200ms, insecureRegistry: false}
 sizes:
   small: {cpu: "1", memory: 2Gi, requests: {cpu: 500m}}
   large: {cpu: "4", memory: 8Gi}
+  gpu: {cpu: "1", memory: 2Gi, gpu: 1, runtimeClassName: nvidia}
 defaultSize: small
 disk: 10Gi
 requestTTL: 1h
@@ -56,6 +57,7 @@ maxRequestTTL: 24h
 gateway: {host: hatch.example.com, port: 22}
 workspaceGateway: {host: hatch-gateway.hatch.svc.cluster.local, port: 22}
 runtimeClassName: ""
+gpu: {resource: nvidia.com/gpu, runtimeClassNames: [], runcRuntimeClassNames: [nvidia]}
 `
 
 func newSigner(t *testing.T) ssh.Signer {
@@ -89,6 +91,13 @@ func newUser(name string, workspaces int32, cpu string) *unstructured.Unstructur
 		panic(err)
 	}
 	return &unstructured.Unstructured{Object: content}
+}
+
+func withGPU(u *unstructured.Unstructured, gpu int64) *unstructured.Unstructured {
+	if err := unstructured.SetNestedField(u.Object, gpu, "spec", "quota", "gpu"); err != nil {
+		panic(err)
+	}
+	return u
 }
 
 // newService returns a Service on fake Kubernetes clients holding users.
@@ -150,7 +159,7 @@ func (f *fakeScreens) Screenshot(_ context.Context, addr netip.AddrPort) ([]byte
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	service, cs, kube := newService(t, newUser("ada", 2, "4"), newUser("bob", 3, "8"))
+	service, cs, kube := newService(t, newUser("ada", 2, "4"), withGPU(newUser("bob", 3, "8"), 1))
 	screens := &fakeScreens{}
 	service.Screens = screens
 	metrics := prometheus.NewRegistry()

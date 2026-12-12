@@ -81,6 +81,13 @@ spec:
                     description: CPU is the total CPU limit across the user's workspaces.
                     pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                     x-kubernetes-int-or-string: true
+                  gpu:
+                    description: |-
+                      GPU is how many GPUs the user's workspaces may have in total. Without
+                      it, the user may have none.
+                    format: int32
+                    minimum: 0
+                    type: integer
                   memory:
                     anyOf:
                     - type: integer

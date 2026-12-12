@@ -62,8 +62,9 @@ See [MCP over HTTPS](mcp-https.md) for the setup.
 
 | Value | Default | Meaning |
 |---|---|---|
-| `workspaces.sizes` | `small`: 1 CPU, 2Gi, requests 500m CPU. `medium`: 2 CPU, 4Gi, requests 1 CPU. `large`: 4 CPU, 8Gi, requests 2 CPU. | Sizes an agent picks from. Each sets the workspace container's CPU and memory requests and limits: `cpu` and `memory` are the limits, and the optional `requests.cpu` and `requests.memory` default to them. The API refuses to start when a request is above its limit. See [Sizes](#sizes). |
+| `workspaces.sizes` | `small`: 1 CPU, 2Gi, requests 500m CPU. `medium`: 2 CPU, 4Gi, requests 1 CPU. `large`: 4 CPU, 8Gi, requests 2 CPU. | Sizes an agent picks from. Each sets the workspace container's CPU and memory requests and limits: `cpu` and `memory` are the limits, and the optional `requests.cpu` and `requests.memory` default to them. The API refuses to start when a request is above its limit. A GPU size adds `gpu` and `runtimeClassName`. See [Sizes](#sizes). |
 | `workspaces.defaultSize` | `small` | Size when an agent names none. |
+| `workspaces.gpuResource` | `nvidia.com/gpu` | Extended resource a GPU size requests: `nvidia.com/gpu` from NVIDIA's device plugin, `nvidia.com/pgpu` from its sandbox device plugin for Kata. See [GPU workspaces](gpu.md). |
 | `workspaces.disk` | `10Gi` | Home volume size when an agent names none. |
 | `workspaces.requestTTL` | `1h` | Lifetime of a `request_workspace` workspace when the agent names none. |
 | `workspaces.maxRequestTTL` | `24h` | Longest lifetime an agent may ask `request_workspace` for. At least `requestTTL`. |
@@ -82,6 +83,8 @@ This `small` workspace reserves 500m CPU and 2Gi memory and may use up to 1 CPU 
 
 Quota counts limits, not requests, so a User's quota is the most their workspaces may use at once. Whether they fit on the nodes depends on the requests: a workspace whose requests no node has room for stays `starting`. Keep the largest size's requests within one node's allocatable CPU and memory.
 
+A GPU size also sets `gpu`, the number of `workspaces.gpuResource` it requests and is limited to, and `runtimeClassName`, one of the GPU RuntimeClasses below. See [GPU workspaces](gpu.md).
+
 Sizes written before hatch set requests from them, as `{cpu, memory}`, still parse; their requests are now their limits. Before, every size requested the template's 250m CPU and 512Mi.
 
 The MCP server builds every workspace from one template, [charts/hatch/files/workspace.yaml](https://github.com/Harville-Labs/hatch/blob/main/charts/hatch/files/workspace.yaml). To change what a workspace looks like beyond these values, edit that file in your clone.
@@ -90,15 +93,18 @@ The MCP server builds every workspace from one template, [charts/hatch/files/wor
 
 | Value | Default | Meaning |
 |---|---|---|
-| `isolation.runtimeClassName` | `kata` | RuntimeClass every workspace pod must use, and the only one a privileged container may run under. Its handler must set `privileged_without_host_devices = true`. See [Prerequisites](prerequisites.md#a-vm-runtime). |
+| `isolation.runtimeClassName` | `kata` | RuntimeClass every workspace pod without a GPU must use, and with `isolation.gpuRuntimeClassNames` the only one a privileged container may run under. Its handler must set `privileged_without_host_devices = true`. See [Prerequisites](prerequisites.md#a-vm-runtime). |
 | `isolation.allowRunc` | `false` | Allow an empty `runtimeClassName`, so workspaces run under runc and share the node's kernel. For testing only. See [Isolation](isolation.md#testing-without-a-vm-runtime). |
+| `isolation.gpuRuntimeClassNames` | `[]` | RuntimeClasses that pass a GPU through to a VM, such as `kata-qemu-nvidia-gpu`. A GPU size may name one. Admission allows them only for pods that request `workspaces.gpuResource`, and allows privileged containers under them. See [GPU workspaces](gpu.md). |
+| `isolation.runcGPURuntimeClassNames` | `[]` | RuntimeClasses that give a GPU to a container on the node's kernel, such as `nvidia`. A GPU size may name one. Admission allows them only for pods that request a GPU, and refuses privileged containers under them. |
+| `isolation.allowRuncGPU` | `false` | Allow `isolation.runcGPURuntimeClassNames`, so GPU workspaces share the node's kernel and NVIDIA driver. See [GPU workspaces](gpu.md#nvidia-container-runtime-under-runc). |
 | `isolation.deniedCIDRs.pods` | `[10.244.0.0/16]` | Pod address ranges workspaces can't reach. Set it to your cluster's. |
 | `isolation.deniedCIDRs.services` | `[10.96.0.0/12]` | Service address ranges workspaces can't reach. Set it to your cluster's. |
 | `isolation.deniedCIDRs.nodes` | `[10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]` | Node address ranges workspaces can't reach. The default also blocks the LAN the nodes sit on. Narrow it if workspaces must reach something there. |
 | `isolation.dns.namespace` | `kube-system` | Namespace of the cluster DNS pods that workspaces may query on port 53. |
 | `isolation.dns.podLabels` | `{k8s-app: kube-dns}` | Labels of the cluster DNS pods. |
 
-The chart refuses to render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is `true`.
+The chart refuses to render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is `true`, with any `isolation.runcGPURuntimeClassNames` unless `isolation.allowRuncGPU` is `true`, and with a GPU RuntimeClass that is also `isolation.runtimeClassName`.
 
 ## Idler
 

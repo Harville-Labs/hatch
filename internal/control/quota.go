@@ -18,13 +18,21 @@ type Resources struct {
 	CPU     resource.Quantity
 	Memory  resource.Quantity
 	Storage resource.Quantity
+	GPU     int64
 }
 
 // ResourcesOf sums each container's limit (its request when it sets no limit)
-// and the requested size of every volume claim template.
-func ResourcesOf(b agentsv1beta1.SandboxBlueprint) Resources {
+// of cpu, memory and the GPU resource, and the requested size of every volume
+// claim template.
+func (c Config) ResourcesOf(b agentsv1beta1.SandboxBlueprint) Resources {
 	limits := containerTotal(b, limitOrRequest)
 	r := Resources{CPU: limits.CPU, Memory: limits.Memory}
+	if c.GPU.Resource != "" {
+		for _, ct := range b.PodTemplate.Spec.Containers {
+			gpu := limitOrRequest(ct.Resources, c.GPU.Resource)
+			r.GPU += gpu.Value()
+		}
+	}
 	for _, v := range b.VolumeClaimTemplates {
 		r.Storage.Add(v.Spec.Resources.Requests[corev1.ResourceStorage])
 	}
@@ -56,6 +64,7 @@ func UsageOf(rs []Resources) Usage {
 		u.CPU.Add(r.CPU)
 		u.Memory.Add(r.Memory)
 		u.Storage.Add(r.Storage)
+		u.GPU += r.GPU
 	}
 	return u
 }
@@ -76,6 +85,9 @@ func Admit(q hatchv1alpha1.Quota, before, after []Resources) error {
 	if now.Workspaces > was.Workspaces && now.Workspaces > int(q.Workspaces) {
 		errs = append(errs, fmt.Errorf("%w: %d workspaces would exceed the quota of %d", ErrQuota, now.Workspaces, q.Workspaces))
 	}
+	if now.GPU > was.GPU && now.GPU > int64(q.GPU) {
+		errs = append(errs, fmt.Errorf("%w: gpu would total %d, above the quota of %d", ErrQuota, now.GPU, q.GPU))
+	}
 	check := func(name string, quota, was, now resource.Quantity) {
 		if now.Cmp(was) > 0 && now.Cmp(quota) > 0 {
 			errs = append(errs, fmt.Errorf("%w: %s would total %s, above the quota of %s", ErrQuota, name, now.String(), quota.String()))
@@ -90,7 +102,7 @@ func Admit(q hatchv1alpha1.Quota, before, after []Resources) error {
 // QuotaReport is what get_quota returns.
 type QuotaReport struct {
 	Quota Totals `json:"quota" jsonschema:"the most your workspaces may count, set by your administrator"`
-	Used  Totals `json:"used" jsonschema:"what your workspaces count now: CPU and memory limits, volume sizes, and every workspace, sleeping ones included"`
+	Used  Totals `json:"used" jsonschema:"what your workspaces count now: CPU, memory and GPU limits, volume sizes, and every workspace, sleeping ones included"`
 }
 
 type Totals struct {
@@ -98,11 +110,12 @@ type Totals struct {
 	CPU        string `json:"cpu"`
 	Memory     string `json:"memory"`
 	Storage    string `json:"storage"`
+	GPU        int64  `json:"gpu"`
 }
 
 func Report(q hatchv1alpha1.Quota, used Usage) QuotaReport {
 	return QuotaReport{
-		Quota: Totals{Workspaces: int(q.Workspaces), CPU: q.CPU.String(), Memory: q.Memory.String(), Storage: q.Storage.String()},
-		Used:  Totals{Workspaces: used.Workspaces, CPU: used.CPU.String(), Memory: used.Memory.String(), Storage: used.Storage.String()},
+		Quota: Totals{Workspaces: int(q.Workspaces), CPU: q.CPU.String(), Memory: q.Memory.String(), Storage: q.Storage.String(), GPU: int64(q.GPU)},
+		Used:  Totals{Workspaces: used.Workspaces, CPU: used.CPU.String(), Memory: used.Memory.String(), Storage: used.Storage.String(), GPU: used.GPU},
 	}
 }

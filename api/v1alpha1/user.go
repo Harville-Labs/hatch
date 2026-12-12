@@ -76,4 +76,10 @@ type Quota struct {
 	// Storage is the total size of the user's workspace volumes.
 	// +required
 	Storage resource.Quantity `json:"storage"`
+
+	// GPU is how many GPUs the user's workspaces may have in total. Without
+	// it, the user may have none.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	GPU int32 `json:"gpu,omitempty"`
 }
