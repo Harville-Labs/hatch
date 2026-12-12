@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to hatch are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, a minor version may break compatibility. Every such change is marked **Breaking**.
+
+## [Unreleased]
+
+hatch has no release yet. The first release, 0.1.0, will hold everything below. Breaking changes are relative to earlier builds of `main`.
+
+### Added
+
+- An sshpiper gateway plugin that authorizes SSH logins to agent-sandbox `Sandbox` workspaces, wakes a suspended workspace, waits until it is ready, and pipes the connection to its sshd. It accepts public keys only. ([#13](https://github.com/Harville-Labs/hatch/pull/13))
+- A key-only workspace image that runs sshd as `hatch` on port 2222, with sftp and TCP forwarding. ([#13](https://github.com/Harville-Labs/hatch/pull/13))
+- The Helm chart, `scripts/create-keys.sh` for the key Secrets, the reference workspace in `examples/workspace.yaml`, and a kind end-to-end test. Images publish to `ghcr.io/harville-labs/hatch` from `main`. ([#15](https://github.com/Harville-Labs/hatch/pull/15))
+- The `User` CRD (`hatch.harville.dev/v1alpha1`). A User holds SSH keys and quotas, and owns the workspaces whose `hatch.harville.dev/owner` label names it. ([#16](https://github.com/Harville-Labs/hatch/pull/16))
+- Workspace isolation on by default: a NetworkPolicy that admits only the gateway, and ValidatingAdmissionPolicies that refuse ServiceAccount tokens, host namespaces, `hostPath`, and privileged pods outside `isolation.runtimeClassName` (default `kata`). The chart refuses an empty runtime class unless `isolation.allowRunc` is true. ([#17](https://github.com/Harville-Labs/hatch/pull/17))
+- Docker workspaces: `examples/workspace-docker.yaml` runs a Docker daemon in a privileged sidecar with a pod-local socket, admitted only under the VM runtime. ([#20](https://github.com/Harville-Labs/hatch/pull/20))
+- The hatch API: an MCP server over SSH, reached as the reserved user `hatch`, with tools to create, request, list, update, and delete the caller's workspaces within their quota. ([#22](https://github.com/Harville-Labs/hatch/pull/22))
+- Idle suspension: `hatch-idler` suspends a workspace idle past `idler.timeout` or its `hatch.harville.dev/idle-timeout` annotation. The workspace image reports its own idle time on port 8222. ([#21](https://github.com/Harville-Labs/hatch/pull/21))
+- `build_image` and `build_status`: build a workspace image from a Dockerfile based on `images.buildBase`, in an isolated Job, and push it to `images.buildRepository`. ([#23](https://github.com/Harville-Labs/hatch/pull/23))
+- `workspaces.maxRequestTTL` (default `24h`) caps the `ttl` of `request_workspace`. ([#27](https://github.com/Harville-Labs/hatch/pull/27))
+- MCP over Streamable HTTP with OAuth bearer tokens, for clients that can't run `ssh`. It is off unless `api.http.enabled` is set with an issuer and audience. A User maps a token's issuer and subject with `spec.oidc`. ([#48](https://github.com/Harville-Labs/hatch/pull/48))
+- A docs site at <https://harville-labs.github.io/hatch/>. ([#49](https://github.com/Harville-Labs/hatch/pull/49))
+
+### Changed
+
+- hatch is licensed under Apache-2.0. ([#10](https://github.com/Harville-Labs/hatch/pull/10))
+- **Breaking:** the `hatch.harville.dev/authorized-keys` annotation is gone. A login is authorized only by a key in the owner User's `spec.sshKeys`. Create a User for each person, and label each Sandbox with `hatch.harville.dev/owner`. ([#16](https://github.com/Harville-Labs/hatch/pull/16))
+- **Breaking:** each workspace has its own host key, made on first start and kept on its home volume. The gateway pins each workspace's key in its `hatch.harville.dev/host-key` annotation on the first login. The shared workspace host key is gone from `scripts/create-keys.sh`, the example workspace, and the sshd config, and the gateway's `--workspace-host-key` flag and `HATCH_WORKSPACE_HOST_KEY` variable are removed. ([#18](https://github.com/Harville-Labs/hatch/pull/18))
+- **Breaking:** builds push to `<images.buildRepository>/<owner>`, not to `images.buildRepository` itself. Images pushed to the old path no longer pass the image check. Rebuild them with `build_image`. ([#28](https://github.com/Harville-Labs/hatch/pull/28))
+- The hatch API's Role can `list` Users, to find the User a token maps to. ([#48](https://github.com/Harville-Labs/hatch/pull/48))
+
+### Security
+
+- A suspended workspace wakes only after the client proves it holds the key: the gateway waits for the second consecutive offer of one key, which sshpiperd makes only after it verifies the signature. ([#16](https://github.com/Harville-Labs/hatch/pull/16))
+- A User can run only their own builds, pinned by digest. Before, any User could run any image under `images.buildRepository`, including another User's build. ([#28](https://github.com/Harville-Labs/hatch/pull/28))
+- A `request_workspace` whose label patch fails now deletes its SandboxClaim. Before, it left a workspace that no quota counted. The new `ttl` cap stops a caller from holding a claimed workspace indefinitely. ([#27](https://github.com/Harville-Labs/hatch/pull/27))
+
+[Unreleased]: https://github.com/Harville-Labs/hatch/commits/main
