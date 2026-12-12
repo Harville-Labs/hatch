@@ -54,7 +54,7 @@ jobs:
             context: .
           - image: workspace
             dockerfile: images/workspace/Dockerfile
-            context: images/workspace
+            context: .
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
