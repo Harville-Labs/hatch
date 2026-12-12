@@ -33,7 +33,9 @@ kata-deploy sets it. A hand-written containerd or CRI-O config may not, and the 
 ```
 
 !!! note "Not tested under Kata"
-    hatch's end-to-end test runs on kind, which can't run Kata. It stands in a RuntimeClass whose handler is runc. That proves the admission rules and that a Docker workspace's daemon is its own. It doesn't prove the Kata isolation, and the Docker volume under Kata is untested.
+    hatch's end-to-end test runs on kind, which can't run Kata. It stands in a RuntimeClass whose handler is runc. That proves the admission rules and that a Docker workspace's daemon is its own. It doesn't prove the Kata isolation. Docker under Kata was checked by hand, on Kata with Longhorn volumes.
+
+A Docker workspace keeps its images on a raw block volume (`volumeMode: Block`), because overlayfs can't use the virtiofs share through which Kata passes a filesystem volume into the VM. The cluster's default StorageClass must provision block volumes. Longhorn, Ceph RBD and most cloud block CSI drivers do. local-path and NFS don't, and a Docker workspace's `docker` claim stays `Pending` on them.
 
 GPU workspaces need a GPU RuntimeClass of their own, either Kata with GPU passthrough or the NVIDIA container runtime under runc. See [GPU workspaces](gpu.md).
 
@@ -41,7 +43,7 @@ For a test cluster without a VM runtime, install with `isolation.allowRunc=true`
 
 ## arm64 nodes
 
-hatch's images are published for `linux/amd64` and `linux/arm64`, so the gateway, the API, the idler, and workspaces run on either. The images the chart runs from other projects (Docker's daemon, BuildKit, crane) and the workspace image's Node.js and uv have both too. On arm64 nodes, check these:
+hatch's images are published for `linux/amd64` and `linux/arm64`, so the gateway, the API, the idler, and workspaces run on either. The images the chart runs from other projects (BuildKit, crane), the Docker daemon that hatch's `docker` image builds on, and the workspace image's Node.js and uv have both too. On arm64 nodes, check these:
 
 - **KVM.** Kata releases ship arm64 builds, and kata-deploy installs them, but a VM runtime needs hardware virtualization. Each node that runs workspaces needs `/dev/kvm`. Bare-metal arm64 servers have it. Many cloud arm64 virtual machines don't, because they don't offer nested virtualization; use a bare-metal instance type there.
 - **The RuntimeClass name.** Not every Kata handler exists on arm64; the confidential computing ones are x86 only. After installing Kata, run `kubectl get runtimeclass` and set `isolation.runtimeClassName` to one that exists.

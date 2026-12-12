@@ -14,13 +14,11 @@ type Sidecar struct {
 	Container string
 	volumes   []string
 	claims    []string
-	// fsGroupChangePolicy is the pod's, set for this sidecar's volume claims.
-	fsGroupChangePolicy bool
 }
 
 var (
 	// Docker runs a Docker daemon of the workspace's own on a socket in a pod-local emptyDir.
-	Docker = Sidecar{Container: "docker", volumes: []string{"docker-socket"}, claims: []string{"docker"}, fsGroupChangePolicy: true}
+	Docker = Sidecar{Container: "docker", volumes: []string{"docker-socket"}, claims: []string{"docker"}}
 	// Desktop runs an X display whose socket the workspace container shares.
 	Desktop  = Sidecar{Container: "desktop", volumes: []string{"x11"}}
 	sidecars = []Sidecar{Docker, Desktop}
@@ -38,8 +36,5 @@ func (s Sidecar) removeFrom(sb *agentsv1beta1.Sandbox) {
 		pod.Containers[i].VolumeMounts = slices.DeleteFunc(pod.Containers[i].VolumeMounts, func(m corev1.VolumeMount) bool { return slices.Contains(s.volumes, m.Name) })
 	}
 	pod.Volumes = slices.DeleteFunc(pod.Volumes, func(v corev1.Volume) bool { return slices.Contains(s.volumes, v.Name) })
-	if s.fsGroupChangePolicy && pod.SecurityContext != nil {
-		pod.SecurityContext.FSGroupChangePolicy = nil
-	}
 	sb.Spec.VolumeClaimTemplates = slices.DeleteFunc(sb.Spec.VolumeClaimTemplates, func(v agentsv1beta1.PersistentVolumeClaimTemplate) bool { return slices.Contains(s.claims, v.Name) })
 }

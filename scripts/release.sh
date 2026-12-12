@@ -35,7 +35,7 @@ chart() {
   trap 'rm -rf "$work"' EXIT
   cp -R charts/hatch "$work/hatch"
   template="$work/hatch/files/workspace.yaml"
-  for image in ghcr.io/harville-labs/hatch/workspace ghcr.io/harville-labs/hatch/desktop; do
+  for image in ghcr.io/harville-labs/hatch/workspace ghcr.io/harville-labs/hatch/desktop ghcr.io/harville-labs/hatch/docker; do
     if [ "$(grep -c "image: $image:latest\$" "$template")" -ne 1 ]; then
       echo "error: charts/hatch/files/workspace.yaml must name $image:latest exactly once so a release can pin it" >&2
       exit 1

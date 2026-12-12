@@ -109,6 +109,8 @@ A `build_image` build runs as a Job in the release namespace, so the workspace r
 
 A Docker workspace's daemon runs in a privileged `docker` sidecar in the workspace's own pod. It listens only on a socket in an `emptyDir` that only that pod shares. Never mount the node's container runtime socket or a `hostPath` into a workspace. Admission allows the privileged sidecar only under `isolation.runtimeClassName`, whose handler must set `privileged_without_host_devices = true`. See [Prerequisites](prerequisites.md#a-vm-runtime).
 
+The daemon keeps its images on the workspace's `docker` volume claim, which has `volumeMode: Block`. Kata hotplugs it into the VM as a disk, and the sidecar formats it as ext4 the first time and mounts it at `/var/lib/docker`. A filesystem volume would reach the VM over virtiofs, and overlayfs can't use virtiofs as its upper layer, so `docker run` would fail.
+
 ## Desktop workspaces
 
 A desktop workspace's display runs in an unprivileged `desktop` sidecar that drops every capability, so it needs no VM runtime. The X server listens only on a socket in an `emptyDir` that the workspace container and the sidecar share. VNC and noVNC listen only on the pod's loopback, so they are reached through an SSH port forward and through nothing else. The sidecar serves screenshots on port 8223, which the NetworkPolicy opens to the hatch API alone. A workspace can serve anything on that port, so the API takes at most 16 MiB, waits at most 10 seconds, follows no redirect, and accepts only a PNG no larger than 4096 pixels on a side.

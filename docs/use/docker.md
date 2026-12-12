@@ -15,8 +15,8 @@ printf 'FROM hello-world\n' | docker build -t my-image -
 
 ## What you get
 
-- **A daemon in a sidecar.** The `docker` container runs `docker:dind` in the same pod as the workspace. It listens only on `/run/docker/docker.sock`, a socket in a volume that only this pod shares. Nothing listens on TCP.
-- **A cache that survives sleep.** Images and build cache live on a volume of their own, 20Gi in the example and in the MCP server's template. They stay when the workspace sleeps.
+- **A daemon in a sidecar.** The `docker` container runs hatch's `docker` image, which is `docker:dind` plus a start script, in the same pod as the workspace. It listens only on `/run/docker/docker.sock`, a socket in a volume that only this pod shares. Nothing listens on TCP.
+- **A cache that survives sleep.** Images and build cache live on a volume of their own, 20Gi in the example and in the MCP server's template. They stay when the workspace sleeps. It is a raw block volume, which the VM sees as a disk of its own. The sidecar formats it as ext4 the first time it starts, so Docker uses its default overlayfs storage.
 - **The same network rules.** Containers the daemon starts share the workspace pod's network, so the workspace's [network policy](../operate/isolation.md#network) applies to them too.
 - **The same limits.** The sidecar's CPU and memory limits cap every container it runs. The sidecar's limits and its volume count against your quota.
 
