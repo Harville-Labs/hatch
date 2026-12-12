@@ -71,4 +71,12 @@ fi
 helm template hatch charts/hatch -s templates/workspace-networkpolicy.yaml \
   --set 'isolation.modelEndpoints[0].cidr=10.1.10.50/32' --set 'isolation.modelEndpoints[0].ports={8000}' |
   grep -A4 'cidr: 10.1.10.50/32' | grep -q 'port: 8000'
+stale=$(for source in docs/assets/diagrams/*.excalidraw; do
+  grep -qF "hatch-diagram-source: $(git hash-object "$source")" "${source%.excalidraw}.svg" 2>/dev/null || echo "$source"
+done)
+if [ -n "$stale" ]; then
+  echo "error: these diagrams changed since their .svg was rendered; run \`scripts/diagrams.sh\`:" >&2
+  echo "$stale" >&2
+  exit 1
+fi
 uv run --locked --group docs zensical build --strict --clean
