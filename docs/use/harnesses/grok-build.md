@@ -63,6 +63,10 @@ grok -p --always-approve --no-auto-update "fix the failing test" >~/task.log
 grok -p -c "now update the changelog"
 ```
 
+## Remote Control
+
+Not supported. Grok Build's `/remote` works only inside a running full-screen TUI, and each pairing needs approval in that TUI ([Grok Build docs](https://docs.grok.com/build/features/remote-control.md)). There's no command the supervisor could keep running, so `grok` isn't a `remoteControl` name. Start `grok` in `tmux` and run `/remote` there by hand. Not tested.
+
 ## Limits
 
 - `grok -p` denies tool calls you haven't approved. Pass `--always-approve`, or `--permission-mode dontAsk` with `--allow` rules.

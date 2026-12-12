@@ -1,8 +1,20 @@
 # Remote Control
 
-A workspace is reachable only over SSH, through the gateway. Remote Control turns it into a device that claude.ai/code, the Claude apps, or ChatGPT can drive from anywhere. The workspace keeps an outbound connection to Anthropic or OpenAI open, so nothing new listens in the cluster.
+A workspace is reachable only over SSH, through the gateway. Remote Control turns it into a device that claude.ai/code, the Claude apps, ChatGPT, T3 Code's apps, or the OpenCode app can drive from anywhere. The workspace keeps an outbound connection to the harness's service open, so nothing new listens in the cluster.
 
 hatch runs the remote-control command of each harness you name, in a `tmux` session, and starts it again whenever it exits.
+
+| Harness | `remoteControl` name | Command hatch runs | Waits for login file | Login shared across workspaces | Source |
+|---|---|---|---|---|---|
+| Claude Code | `claude` | `claude remote-control --spawn=same-dir` | `~/.claude/.credentials.json` | Yes, with [shared logins](logins.md) | [Claude Code docs](https://code.claude.com/docs/en/remote-control) |
+| Codex | `codex` | `codex remote-control --no-daemon` | `~/.codex/auth.json` | No | [Codex docs](https://learn.chatgpt.com/docs/remote-connections.md) |
+| T3 Code | `t3` | `t3 serve --no-lan` | `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin` | No: each workspace is its own T3 environment with its own key pair | [T3 Code remote access](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md), [CLI](https://github.com/pingdotgg/t3code/blob/main/docs/user/cli.md) |
+| OpenCode | `opencode` | `opencode serve --service` | None: it uses provider keys or `opencode providers` logins | No | [OpenCode docs](https://opencode.ai/docs/web/) |
+| Antigravity CLI | Not yet | | | | [Antigravity](harnesses/antigravity.md#remote-control) |
+| Grok Build | Not supported | | | | [Grok Build](harnesses/grok-build.md#remote-control) |
+| Pi | Not supported | | | | [Pi](harnesses/pi.md#remote-control) |
+
+The web app's `GET /api/session` lists the names in `options.remoteControl`, and again in `options.remoteControlHarnesses` with `shareable`, which says whether the harness's login may serve all your workspaces at once.
 
 | Step | Status |
 |---|---|
@@ -12,10 +24,13 @@ hatch runs the remote-control command of each harness you name, in a `tmux` sess
 | The supervisor waits for the CLI and its login file, starts the command in `~/work` in `tmux` session `remote-control-<harness>`, and starts it again after it exits | Tested by `scripts/workspace-smoke.sh` with stand-in `claude` and `codex` scripts |
 | `claude remote-control --spawn=same-dir` connects from a Kata workspace pod, asks its two questions once per folder, and two pods on one login connect at once | Tried by hand on a cluster with a claude.ai login, not in CI |
 | `codex remote-control --no-daemon` reaches ChatGPT from a workspace | Not tested: no ChatGPT login |
+| The supervisor starts `t3 serve --no-lan` once its T3 Connect credential exists and `opencode serve --service` once `opencode` is installed, and reports each connected on its line | Tested by `scripts/workspace-smoke.sh` with stand-in `t3` and `opencode` scripts |
+| `t3 up --connect --yes --headless` signs a workspace in to T3 Connect, and `t3 serve --no-lan` then registers its relay tunnel | Tried by hand on a cluster in a Kata pod with t3 v0.1.16: `t3 status` showed `T3 Connect on`. Not in CI, and hatch's supervisor didn't run it there. Driving Claude Code or Codex from the T3 mobile app wasn't tried |
+| `opencode serve --service` runs in `tmux` in a workspace, and `opencode pair --remote --yes` against it prints a one-time relay link | Tried by hand on a cluster in a Kata pod with opencode v2.5.1. Not in CI, and hatch's supervisor didn't run it there. Opening the link in the OpenCode app wasn't tried |
 
 ## Turn it on
 
-Pass `remoteControl` to `create_workspace` with the harnesses you want, `claude`, `codex`, or both:
+Pass `remoteControl` to `create_workspace` with the harnesses you want, from `claude`, `codex`, `t3` and `opencode`:
 
 ```json
 {"name": "dev", "image": "ghcr.io/harville-labs/hatch/workspace:latest", "remoteControl": ["claude"]}
@@ -45,7 +60,9 @@ claude auth login
 
 For Codex, install it and sign in with a device code or a copied login, so `~/.codex/auth.json` exists. See [Codex](harnesses/codex.md#authenticate).
 
-The supervisor checks every 30 seconds for the CLI on `PATH` and its login file: `~/.claude/.credentials.json` for Claude Code and `~/.codex/auth.json` for Codex.
+For T3 Code and OpenCode, see [T3 Code](#t3-code) and [OpenCode](#opencode) below.
+
+The supervisor checks every 30 seconds for the CLI on `PATH`, and for the login file of a harness that has one: `~/.claude/.credentials.json` for Claude Code, `~/.codex/auth.json` for Codex, and `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin` for T3 Code. OpenCode has no login file to wait for: it uses provider keys, so hatch starts it once it's installed.
 
 ## Answer the first-run questions
 
@@ -65,10 +82,16 @@ While the workspace runs, `get_workspace`, `list_workspaces` and the web app sho
 |---|---|
 | `waiting-install` | The CLI isn't on `PATH` yet. |
 | `waiting-login` | Its login file is missing or empty. |
-| `starting` | Its `tmux` session runs, but hasn't shown that it connected. Codex stays here: hatch doesn't know its connected marker yet. |
-| `connected` | Claude Code's session shows `Connected`. |
+| `starting` | Its `tmux` session runs, but hasn't shown that it connected. Codex stays here: hatch doesn't know its connected marker. |
+| `connected` | Claude Code's session shows `Connected`, T3 Code's shows `tunnel connection registered`, or OpenCode's shows `server listening`. For OpenCode that means its server is up: the internet tunnel starts at the first `opencode pair --remote`. |
 
 The supervisor writes the state to `~/.local/state/hatch/remote-control-<harness>.state`, the workspace's activity report passes it on, and the idler records it on the Sandbox about once a minute. It can lag by that much, and a stopped workspace shows none.
+
+A harness that prints a sign-in link, pairing code or QR code prints it in its session. Read it there:
+
+```sh
+ssh -t dev tmux attach -t remote-control-<harness>
+```
 
 Each start is logged with a timestamp, as is a wait for the CLI or its login:
 
@@ -87,3 +110,39 @@ Turn Remote Control off when you no longer need it, so the workspace can sleep a
 ## Codex
 
 `codex remote-control` is experimental upstream. hatch runs it as `codex remote-control --no-daemon`, which keeps the app server in the foreground. OpenAI documents pairing a phone only from the ChatGPT desktop app.
+
+## T3 Code
+
+T3 Code drives other agents' CLIs, so a T3 workspace needs Claude Code, Codex, or both installed and signed in there too. Their logins work as on their own pages, and a Claude Code login can be [shared](logins.md). The phone pairs through T3 Connect, T3 Code's relay, which reaches the server through an outbound tunnel.
+
+`t3 up` signs in to T3 Connect and then installs a systemd user service. A workspace has no systemd user manager, so that step fails with `user-manager-unavailable` and the CLI says to keep `t3 serve --no-lan` running instead. That is the command hatch runs. Once, after creating the workspace with `"remoteControl": ["t3"]`:
+
+```sh
+ssh dev 'curl -fsSL https://t3.codes/install.sh | sh'
+ssh dev 'curl -fsSL https://claude.ai/install.sh | bash'
+ssh -t dev claude auth login
+ssh -t dev t3 up --connect --yes --headless
+```
+
+The last command prints a link to `https://accounts.t3.codes/device` and a code, and waits up to 10 minutes. Open the link, sign in to your T3 account, and approve the code. It prints `Signed in to T3 Connect as <you>`, then the service error, which you can ignore. The sign-in writes `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin`, and within 30 seconds the supervisor starts `t3 serve --no-lan`. `ssh dev t3 status` shows `T3 Connect on`.
+
+Install and sign in to Codex the same way if you want T3 to drive it. Then sign in to the same T3 account in the T3 Code mobile app, and the workspace appears there. If T3 Connect asks a new device for a code, approve it with `ssh dev t3 auth connect-device approve <code>`.
+
+Each workspace is its own T3 environment, with its own credential and key pair, so it signs in on its own. If [your credentials](harnesses/index.md#provider-credentials) set `ANTHROPIC_API_KEY`, `t3 serve` inherits it, and Claude Code ranks an API key above its browser login.
+
+## OpenCode
+
+OpenCode's Remote Control is its shared background service plus a pairing link per device. `opencode service start` runs the service as a detached `opencode serve --service` on `127.0.0.1:49374`. hatch runs that same command in `tmux` so it is started again when it exits, and `opencode service status` recognizes it. `pair` and `service` need the v2 CLI: the v1 installer's 1.19.6 has neither. Once, after creating the workspace with `"remoteControl": ["opencode"]`:
+
+```sh
+ssh dev 'curl -fsSL https://opencode.ai/v2/install | bash'
+ssh dev '~/.opencode/bin/opencode --version'
+```
+
+Set up a model provider as on [OpenCode](harnesses/opencode.md#authenticate-with-a-hosted-provider). Then, for each phone or browser:
+
+```sh
+ssh dev '~/.opencode/bin/opencode pair --remote --yes'
+```
+
+It warns that this exposes the server to the internet, end to end encrypted and guarded by the server's password, and prints one-time links at `https://<id>.opentunnel.xyz/auth/connect...`. Each works once and expires in 5 minutes. Open one in the OpenCode app, or scan its QR code. `--yes` accepts the warning, which `pair` otherwise asks on a terminal. The relay is `opentunnel.xyz` unless you set `OPENTUNNEL_API`; check that your organization allows it.

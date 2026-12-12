@@ -53,3 +53,7 @@ pi -p "fix the failing test" >~/task.log
 ```
 
 `pi -c` continues the latest session in the current directory, and `pi --session <id>` opens one by ID. Pi has no tool approval prompts.
+
+## Remote Control
+
+Not supported. Pi has no remote mode ([pi-mono](https://github.com/badlogic/pi-mono)), so `pi` isn't a `remoteControl` name.

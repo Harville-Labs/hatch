@@ -200,6 +200,17 @@ opencode run --continue "now update the changelog"
 
 To drive OpenCode from another machine, run `opencode serve` in `tmux` and reach it through an SSH port forward, such as `ssh -L 4096:localhost:4096 dev`. The workspace accepts connections only from the gateway. `opencode pair --remote` goes through a public relay instead. Check that your organization allows it.
 
+## Remote Control
+
+OpenCode pairs its mobile app and web app through a relay ([OpenCode docs](https://opencode.ai/docs/web/), [CLI](https://opencode.ai/docs/cli/)). Pass `"remoteControl": ["opencode"]` and the workspace runs `opencode serve --service`, the shared background service, in `tmux`. It needs the v2 CLI from `https://opencode.ai/v2/install`. OpenCode has no account login of its own; it uses your provider keys or `opencode providers` logins, so there is no login file to share or wait for. Pair each device once:
+
+```sh
+ssh dev 'curl -fsSL https://opencode.ai/v2/install | bash'
+ssh dev '~/.opencode/bin/opencode pair --remote --yes'   # open a printed link within 5 minutes
+```
+
+Tried by hand in a Kata pod with v2.5.1: pairing against the `tmux` server printed a link. See [Remote Control](../remote-control.md#opencode).
+
 ## Limits
 
 - `opencode serve` keeps the workspace awake for as long as it runs. See [What keeps the workspace awake](leave-running.md#what-keeps-the-workspace-awake).

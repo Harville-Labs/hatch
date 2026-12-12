@@ -4,6 +4,11 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Remote Control for T3 Code and OpenCode: `remoteControl` accepts `t3`, which runs `t3 serve --no-lan` once the workspace is signed in to T3 Connect, and `opencode`, which runs OpenCode v2's `opencode serve --service` for `opencode pair --remote` to pair devices with. Antigravity, Grok Build and Pi aren't supported yet; their pages say why.
+- `GET /api/session` lists the Remote Control harnesses again in `options.remoteControlHarnesses`, each with `shareable`, which is true only for `claude`.
+
 ## [0.1.0-rc.2] - 2026-12-12
 
 ### Added

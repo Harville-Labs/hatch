@@ -80,6 +80,17 @@ A workspace requested from a warm pool keeps its own login.
 
 If Claude Code can't refresh the login, it rewrites the file without a refresh token, and every workspace is logged out at once. Sign in again from the web app, or run `claude auth login` in one of them. This was seen by hand, not in CI.
 
+## Which logins are shared
+
+The web app's `GET /api/session` gives each [Remote Control](remote-control.md) harness a `shareable` flag in `options.remoteControlHarnesses`. Only a harness whose login file hatch shares is `true`.
+
+| Harness | `shareable` | Why |
+|---|---|---|
+| `claude` | `true` | Its login file is shared, as above |
+| `codex` | `false` | OpenAI's docs say not to share `~/.codex/auth.json` between machines that run at once |
+| `t3` | `false` | Each workspace is its own T3 environment, with its own credential and key pair under `~/.t3/userdata/secrets` |
+| `opencode` | `false` | It has no login file: it uses provider keys or `opencode providers` logins |
+
 ## What isn't shared
 
 - **Codex.** Its login in `~/.codex/auth.json` stays in each workspace. OpenAI's docs say not to share that file between machines that run at once, and hatch hasn't tested it.

@@ -61,6 +61,10 @@ codex exec resume --last "now update the changelog"
 
 To drive Codex from ChatGPT, create the workspace with `remoteControl` and it runs `codex remote-control`, which is experimental upstream. See [Remote Control](../remote-control.md).
 
+## Remote Control
+
+Codex has Remote Control, experimental upstream: `codex remote-control` ([Codex docs](https://learn.chatgpt.com/docs/remote-connections.md)). Pass `"remoteControl": ["codex"]` and the workspace runs `codex remote-control --no-daemon`. It authenticates with the ChatGPT login in `~/.codex/auth.json`. That login isn't shared across workspaces: OpenAI's docs say not to share the file between machines that run at once. Once, sign in as under [Authenticate](#authenticate), then pair from the ChatGPT desktop app. hatch doesn't know the line Codex prints once connected, so it stays `starting`. Not tested: no ChatGPT login. See [Remote Control](../remote-control.md).
+
 ## Limits
 
 - Codex waits 10 seconds for an MCP server to start. Raise `startup_timeout_sec` under `[mcp_servers.hatch]` if the gateway is slow to answer.
