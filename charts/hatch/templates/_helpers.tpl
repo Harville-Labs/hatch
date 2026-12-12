@@ -72,6 +72,10 @@ workspaceGateway:
   port: {{ .Values.gateway.service.port }}
 runtimeClassName: {{ include "hatch.runtimeClassName" . | quote }}
 gpu: {{ include "hatch.gpu" . }}
+logins:
+  enabled: {{ .Values.logins.enabled }}
+  storageClassName: {{ (and .Values.logins.enabled (required "logins.storageClassName must name a StorageClass that provisions ReadWriteMany volumes, such as Longhorn's with NFS, when logins.enabled is true" .Values.logins.storageClassName)) | default "" | quote }}
+  size: {{ .Values.logins.size | quote }}
 {{- end }}
 
 {{- define "hatch.idlerSelector" -}}

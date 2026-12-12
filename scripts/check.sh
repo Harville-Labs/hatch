@@ -78,6 +78,12 @@ fi
 helm template hatch charts/hatch --set isolation.allowRunc=true --set api.http.enabled=true \
   --set api.http.issuer=https://auth.example.com/ --set api.http.audience=hatch --set api.http.ingress.host=hatch.example.com \
   --set api.web.enabled=true --set api.web.clientSecret.name=hatch-web | grep -q -- '- path: /$'
+if helm template hatch charts/hatch --set isolation.allowRunc=true --set logins.enabled=true >/dev/null 2>&1; then
+  echo "error: the chart rendered logins.enabled without a logins.storageClassName; it must refuse" >&2
+  exit 1
+fi
+helm template hatch charts/hatch --set isolation.allowRunc=true --set logins.enabled=true --set logins.storageClassName=rwx -s templates/api-config.yaml |
+  grep -q 'storageClassName: "rwx"'
 if helm template hatch charts/hatch --set 'isolation.modelEndpoints[0].cidr=10.1.10.50/32' >/dev/null 2>&1; then
   echo "error: the chart rendered an isolation.modelEndpoints entry without ports; it must refuse" >&2
   exit 1

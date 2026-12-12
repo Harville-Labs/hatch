@@ -27,6 +27,9 @@ rules:
     resources: [secrets]
     verbs: [create, patch]
   - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, create]
+  - apiGroups: [""]
     resources: [pods/log]
     verbs: [get]
 ---
