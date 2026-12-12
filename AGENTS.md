@@ -9,14 +9,16 @@ hatch makes Kubernetes pods usable as SSH hosts for coding agents: an sshpiper g
 ## Commands
 
 ```sh
-scripts/check.sh                      # everything the check CI job runs: file length, gofmt, go vet, go test
+scripts/check.sh                      # everything the check CI job runs: file length, gofmt, go vet, go test, helm lint
 go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
 scripts/workspace-smoke.sh            # build the workspace image and prove key-only SSH, sftp and forwarding (needs Docker)
 docker build -f images/gateway/Dockerfile .   # build the gateway image; runs go vet and go test too
+test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; proves ssh, sftp, wake from Suspended, key refusal (needs Docker, kind, kubectl, helm)
+HATCH_E2E_KEEP=1 test/e2e/run.sh      # same, and keep the kind cluster for debugging
 ```
 
-The gateway can't run without a cluster: the plugin needs the agent-sandbox API.
+The gateway can't run without a cluster: the plugin needs the agent-sandbox API. `test/e2e/run.sh` is the way to run it; never point it at a real cluster.
 
 ## Layout
 
@@ -27,7 +29,11 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API.
 | `internal/sandbox/` | Kubernetes adapter: Sandbox to `Observation`, resume patch, watch until settled | Make login decisions. |
 | `internal/gateway/` | The login flow and the sshpiper plugin config | Talk to Kubernetes except through its `Sandboxes` interface. |
 | `images/gateway/` | sshpiperd plus the hatch plugin | Ship other sshpiper plugins. |
-| `images/workspace/` | Workspace image and the `sshd_config` hatch mounts read-only at `/etc/hatch/sshd/` | Bake in an sshd config, host key or authorized keys. |
+| `images/workspace/` | Workspace image | Bake in an sshd config, host key or authorized keys. |
+| `charts/hatch/` | Gateway Deployment, Service, RBAC, and the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`) | Create key Secrets: Helm can't write OpenSSH public keys. |
+| `scripts/create-keys.sh` | The `hatch-gateway-keys` and `hatch-workspace-keys` Secrets, made once per namespace before install | Overwrite existing keys. |
+| `examples/workspace.yaml` | The reference workspace Sandbox; the e2e test applies it | Drift from what `test/e2e/run.sh` proves. |
+| `test/e2e/` | The kind end-to-end test (CI `e2e` job) | Touch any cluster but its own kind cluster. |
 
 ## Invariants
 
@@ -40,7 +46,10 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API.
 | Waiting for a workspace watches the Sandbox and stops at `HATCH_WAKE_TIMEOUT`. | `TestAwait*`, `TestConnectTimesOutWhenWorkspaceNeverBecomesReady` |
 | The gateway pins the workspace host key. | `assertHostKeyPinned` in `internal/gateway/gateway_test.go` |
 | `SSHPIPERD_LOGIN_GRACE_TIME` stays above `HATCH_WAKE_TIMEOUT`, or sshpiperd drops logins that are still waking. | Not checked: the image sets 120s against a 90s default. Keep them in step by hand. |
+| The gateway's Role grants only `get`, `list`, `watch` and `patch` on `sandboxes`, in its own namespace. | Review of `charts/hatch/templates/role.yaml` |
+| The workspace mounts `authorized_keys` by `subPath`. A whole Secret volume's directory is group-writable under `fsGroup`, and sshd's StrictModes then refuses every key. | `test/e2e/run.sh` (CI `e2e` job) |
 | Base images are pinned by tag and digest. | Review |
+| Images reach `ghcr.io/harville-labs/hatch/{gateway,workspace}` only from `main`, after check, images and e2e pass. | CI `publish` job |
 
 ## Things not to do
 

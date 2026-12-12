@@ -1,0 +1,11 @@
+The hatch gateway listens on Service hatch-gateway, port {{ .Values.gateway.service.port }}, in namespace {{ .Release.Namespace }}.
+
+It needs the Secrets hatch-gateway-keys and hatch-workspace-keys. If the gateway pod is stuck in ContainerCreating, create them with:
+
+  scripts/create-keys.sh {{ .Release.Namespace }}
+
+Pin the gateway host key in your known_hosts:
+
+  kubectl -n {{ .Release.Namespace }} get secret hatch-gateway-keys -o jsonpath='{.data.ssh_host_ed25519_key\.pub}' | base64 -d
+
+Create a workspace from examples/workspace.yaml, then connect with `ssh <workspace>@<gateway>`.

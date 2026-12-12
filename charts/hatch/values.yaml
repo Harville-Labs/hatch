@@ -1,0 +1,9 @@
+gateway:
+  image:
+    repository: ghcr.io/harville-labs/hatch/gateway
+    tag: ""
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 22
+  resources: {}

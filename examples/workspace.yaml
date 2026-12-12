@@ -1,0 +1,72 @@
+apiVersion: agents.x-k8s.io/v1beta1
+kind: Sandbox
+metadata:
+  name: dev
+  labels:
+    hatch.harville.dev/workspace: "true"
+  annotations:
+    hatch.harville.dev/authorized-keys: |
+      ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceWithYourOwnPublicKeyxxxxxxxxxxxxxx you@laptop
+spec:
+  podTemplate:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: workspace
+          image: ghcr.io/harville-labs/hatch/workspace:main
+          ports:
+            - name: ssh
+              containerPort: 2222
+          readinessProbe:
+            tcpSocket:
+              port: ssh
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: home
+              mountPath: /home/hatch
+            - name: sshd-config
+              mountPath: /etc/hatch/sshd
+              readOnly: true
+            - name: host-key
+              mountPath: /etc/hatch/host
+              readOnly: true
+            - name: upstream-key
+              mountPath: /etc/hatch/upstream/authorized_keys
+              subPath: authorized_keys
+              readOnly: true
+      volumes:
+        - name: sshd-config
+          configMap:
+            name: hatch-workspace-sshd
+        - name: host-key
+          secret:
+            secretName: hatch-workspace-keys
+            items:
+              - key: ssh_host_ed25519_key
+                path: ssh_host_ed25519_key
+            defaultMode: 0440
+        - name: upstream-key
+          secret:
+            secretName: hatch-workspace-keys
+            items:
+              - key: authorized_keys
+                path: authorized_keys
+            defaultMode: 0444
+  volumeClaimTemplates:
+    - metadata:
+        name: home
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
