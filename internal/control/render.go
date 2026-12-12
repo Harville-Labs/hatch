@@ -38,9 +38,14 @@ func (c Config) Render(owner workspace.Name, in Create, now time.Time) *agentsv1
 	if sb.Labels == nil {
 		sb.Labels = map[string]string{}
 	}
+	if sb.Spec.PodTemplate.ObjectMeta.Labels == nil {
+		sb.Spec.PodTemplate.ObjectMeta.Labels = map[string]string{}
+	}
 	for k, v := range OwnerLabels(owner) {
 		sb.Labels[k] = v
+		sb.Spec.PodTemplate.ObjectMeta.Labels[k] = v
 	}
+	withEnv(sb, owner)
 	sb.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeRunning
 	if !in.Docker {
 		withoutDocker(sb)

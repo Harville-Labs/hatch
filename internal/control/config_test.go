@@ -124,22 +124,16 @@ func TestExampleWorkspacesMatchTheChartTemplate(t *testing.T) {
 		}
 		return sb
 	}
-	dockerExample := read("../../examples/workspace-docker.yaml")
-	template := read("../../charts/hatch/files/workspace.yaml")
-	dockerExample.Spec.PodTemplate.Spec.RuntimeClassName = nil
-	if !equality.Semantic.DeepEqual(dockerExample.Spec, template.Spec) {
-		t.Fatal("examples/workspace-docker.yaml and charts/hatch/files/workspace.yaml differ beyond runtimeClassName; change both together")
-	}
-
 	c := newConfig(t)
-	in, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "medium"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	plain := c.Render("ada", in, now)
-	example := read("../../examples/workspace.yaml")
-	example.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeRunning
-	if !equality.Semantic.DeepEqual(example.Spec, plain.Spec) {
-		t.Fatal("a workspace created without docker differs from examples/workspace.yaml; the docker parts withoutDocker removes must be exactly what examples/workspace-docker.yaml adds")
+	for path, docker := range map[string]bool{"../../examples/workspace.yaml": false, "../../examples/workspace-docker.yaml": true} {
+		example := read(path)
+		in, err := c.ParseCreate("ada", control.CreateInput{Name: example.Name, Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "medium", Docker: docker})
+		if err != nil {
+			t.Fatal(err)
+		}
+		example.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeRunning
+		if !equality.Semantic.DeepEqual(example.Spec, c.Render("ada", in, now).Spec) {
+			t.Fatalf("%s differs from a workspace the API creates for ada from charts/hatch/files/workspace.yaml with docker=%t; change them together", path, docker)
+		}
 	}
 }

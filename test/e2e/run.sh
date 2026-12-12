@@ -46,6 +46,7 @@ step() { echo "--- $1"; }
 . test/e2e/idle.sh
 . test/e2e/build.sh
 . test/e2e/agents.sh
+. test/e2e/env.sh
 
 step "build images"
 docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
@@ -78,6 +79,9 @@ user() {
   sed -e "s/name: ada/name: $1/" -e "s#- ssh-ed25519 .*#- $(cat "$2")#" examples/user.yaml | kubectl -n "$namespace" apply -f - >/dev/null
 }
 user ada "$work/client.pub"
+env_value=e2e-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
+kubectl -n "$namespace" create secret generic hatch-env-ada --from-literal=E2E_PROVIDER_KEY="$env_value" --dry-run=client -o yaml |
+  kubectl apply -f - >/dev/null
 user other "$work/other.pub"
 sed -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" -e '/runtimeClassName: kata/d' examples/workspace.yaml | kubectl -n "$namespace" apply -f - >/dev/null
 kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$workspace" --timeout=180s >/dev/null
@@ -163,6 +167,7 @@ expect_ok "deleting the annotation accepts the new host key" client "$work/clien
   fail "pinned host key '$(pinned)' is not the workspace's new '$(presented)'"
 
 prove_mcp
+prove_env
 prove_http
 prove_build
 

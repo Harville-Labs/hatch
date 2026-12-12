@@ -38,12 +38,24 @@ uv tool install aider-chat                              # an agent that ships on
 
 - **The Codex app** runs `codex app-server` on the remote host. Install the Codex CLI in the workspace first.
 - **T3 Code** installs its runtime in `~/.t3/runtime` and starts the provider CLIs you installed.
-- **The Claude app** installs its own copy of Claude Code in `~/.claude/remote` over SFTP, about 1 GB. It doesn't read your shell profile: set environment variables for it in the `env` object of `~/.claude/settings.json` in the workspace.
+- **The Claude app** installs its own copy of Claude Code in `~/.claude/remote` over SFTP, about 1 GB. It doesn't read your shell profile: set environment variables for it in the `env` object of `~/.claude/settings.json` in the workspace. Your [provider credentials](#use-your-provider-credentials) come from the system's shell setup, not your profile, but whether the app's process inherits them wasn't checked.
 
 !!! note "Not verified"
     The app behavior above is from their documentation, and the apps weren't driven while writing this page. The end-to-end test does install Claude Code, Codex, and OpenCode with the commands above and runs each one's `--version` over a non-interactive `ssh`.
 
 Put other install directories on `PATH` with a symlink in `~/.local/bin`, since the session setup only adds those two. `~/.bashrc` and `~/.profile` work for interactive logins too, but a non-interactive `ssh dev cmd` reads neither.
+
+## Use your provider credentials
+
+Your administrator can give you API keys and tokens, such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, as environment variables in every SSH session in your workspaces, including a non-interactive `ssh dev cmd`. Check what you have:
+
+```sh
+ssh dev 'env | cut -d= -f1 | sort'
+```
+
+They come from a Kubernetes Secret only your workspaces can mount, not from your home directory, so they aren't in your files or in your workspace's settings, and no MCP tool shows them. A change your administrator makes reaches new sessions within about a minute. An agent already running keeps the values it started with, so restart it. A workspace requested from a warm pool doesn't get them. [Users and quotas](../operate/users.md#give-a-user-credentials) has the administrator's side.
+
+An agent can read and send anything in your workspace, these variables included. Give it keys you can rotate.
 
 ## Leave an agent running
 

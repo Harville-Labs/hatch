@@ -10,6 +10,7 @@ spec:
     metadata:
       labels:
         hatch.harville.dev/workspace: "true"
+        hatch.harville.dev/owner: ada
     spec:
       runtimeClassName: kata
       automountServiceAccountToken: false
@@ -58,6 +59,9 @@ spec:
               mountPath: /etc/hatch/upstream/authorized_keys
               subPath: authorized_keys
               readOnly: true
+            - name: env
+              mountPath: /etc/hatch/env
+              readOnly: true
         - name: docker
           image: docker:29.10.2-dind@sha256:ea4198646b458d9ba65d6d44df09d10552b16f0daf72d19444efbaa0f1c5728e
           # The data root is a subdirectory so dockerd's chmod of it leaves the volume root as kubelet set it,
@@ -105,6 +109,12 @@ spec:
               - key: authorized_keys
                 path: authorized_keys
             defaultMode: 0444
+        # The owner's environment: each key of Secret hatch-env-<owner> is a variable in every SSH session.
+        - name: env
+          secret:
+            secretName: hatch-env-ada
+            optional: true
+            defaultMode: 0440
   volumeClaimTemplates:
     - metadata:
         name: home
