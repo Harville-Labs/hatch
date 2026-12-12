@@ -77,6 +77,7 @@ func TestIdleFleetWorkspaces(t *testing.T) {
 			idleSandbox("pending", agentsv1beta1.SandboxOperatingModeRunning, true, nil),
 			idleSandbox("gone", agentsv1beta1.SandboxOperatingModeRunning, true, nil, "10.0.0.9"),
 			idleSandbox("plain", agentsv1beta1.SandboxOperatingModeRunning, false, nil),
+			idleSandbox("remote", agentsv1beta1.SandboxOperatingModeRunning, true, map[string]string{workspace.RemoteControlAnnotation: "claude,codex"}),
 		},
 		pod("dev", "uid-dev", corev1.PodRunning, "10.0.0.7"),
 		pod("unset", "uid-unset", corev1.PodRunning, "fd00::8"),
@@ -84,6 +85,7 @@ func TestIdleFleetWorkspaces(t *testing.T) {
 		deleting,
 		pod("stray", "", corev1.PodRunning, "10.0.0.10"),
 		pod("plain", "uid-plain", corev1.PodRunning, "10.0.0.11"),
+		pod("remote", "uid-remote", corev1.PodRunning, "10.0.0.12"),
 	)
 	got, err := fleet.Workspaces(context.Background())
 	if err != nil {
@@ -95,6 +97,7 @@ func TestIdleFleetWorkspaces(t *testing.T) {
 		"asleep":  {Name: "asleep"},
 		"pending": {Name: "pending", Running: true},
 		"gone":    {Name: "gone", Running: true},
+		"remote":  {Name: "remote", Running: true, PodIP: netip.MustParseAddr("10.0.0.12"), RemoteControl: true},
 	}
 	gotByName := map[string]idle.Workspace{}
 	for _, w := range got {

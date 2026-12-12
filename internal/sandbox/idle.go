@@ -46,10 +46,11 @@ func (f *IdleFleet) Workspaces(ctx context.Context) ([]idle.Workspace, error) {
 	workspaces := make([]idle.Workspace, 0, len(sandboxes.Items))
 	for _, sb := range sandboxes.Items {
 		workspaces = append(workspaces, idle.Workspace{
-			Name:    sb.Name,
-			Running: sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended,
-			PodIP:   podIPs[sb.UID],
-			Timeout: sb.Annotations[idle.TimeoutAnnotation],
+			Name:          sb.Name,
+			Running:       sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended,
+			PodIP:         podIPs[sb.UID],
+			Timeout:       sb.Annotations[idle.TimeoutAnnotation],
+			RemoteControl: sb.Annotations[workspace.RemoteControlAnnotation] != "",
 		})
 	}
 	return workspaces, nil

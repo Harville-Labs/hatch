@@ -34,10 +34,11 @@ type Report struct {
 // Workspace is what the idler knows about one workspace Sandbox. PodIP is the
 // IP of the running pod the Sandbox controls, and is invalid when there is none.
 type Workspace struct {
-	Name    string
-	Running bool
-	PodIP   netip.Addr
-	Timeout string
+	Name          string
+	Running       bool
+	PodIP         netip.Addr
+	Timeout       string
+	RemoteControl bool
 }
 
 func ParseStat(stat []byte) (Process, error) {
@@ -105,10 +106,10 @@ func ParseTimeout(value string, fallback time.Duration) (time.Duration, error) {
 }
 
 // Limit is how long w may stay idle before it is suspended. It is 0 when w is
-// never suspended for idleness: it isn't running, has no running pod, or its
-// TimeoutAnnotation is 0 or never.
+// never suspended for idleness: it isn't running, has no running pod, runs
+// Remote Control, or its TimeoutAnnotation is 0 or never.
 func Limit(w Workspace, fallback time.Duration) (time.Duration, error) {
-	if !w.Running || !w.PodIP.IsValid() {
+	if !w.Running || !w.PodIP.IsValid() || w.RemoteControl {
 		return 0, nil
 	}
 	return ParseTimeout(w.Timeout, fallback)

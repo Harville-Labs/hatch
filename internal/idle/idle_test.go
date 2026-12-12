@@ -124,6 +124,8 @@ func TestLimit(t *testing.T) {
 		{"running with its own timeout", idle.Workspace{Running: true, PodIP: ip, Timeout: "2h"}, 2 * time.Hour, false},
 		{"opted out with never", idle.Workspace{Running: true, PodIP: ip, Timeout: "never"}, 0, false},
 		{"opted out with 0", idle.Workspace{Running: true, PodIP: ip, Timeout: "0"}, 0, false},
+		{"running Remote Control", idle.Workspace{Running: true, PodIP: ip, RemoteControl: true}, 0, false},
+		{"running Remote Control with its own timeout", idle.Workspace{Running: true, PodIP: ip, Timeout: "2h", RemoteControl: true}, 0, false},
 		{"suspended", idle.Workspace{PodIP: ip}, 0, false},
 		{"running without a pod", idle.Workspace{Running: true}, 0, false},
 		{"suspended with a bad timeout", idle.Workspace{Timeout: "soon"}, 0, false},
