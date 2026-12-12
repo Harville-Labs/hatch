@@ -1,7 +1,9 @@
 # shellcheck shell=sh
 # Sourced by run.sh, which runs it last because it turns logins on. Proves two of ada's workspaces share one
 # ~/.claude/.credentials.json through hatch-login-ada, that update_workspace gives an existing workspace the shared
-# login and moves its own login there, and that admission keeps the claim to ada's pods and the API to login claims.
+# login and moves its own login there, and that admission keeps the claim to ada's pods and the API to login claims,
+# whose annotations alone it may change. The browser login's pod isn't run here: it uses the chart template's
+# workspace image, :latest, which kind would pull from the registry instead of this build.
 # It first sets isolation.runtimeClassName back to empty, as docker.sh leaves it, so dev, which has none, can start.
 # A hostPath PersistentVolume stands in for a ReadWriteMany volume on kind's one node; admission refuses hostPath on
 # pods, not on volumes.
@@ -103,6 +105,23 @@ PV
   else
     fail "admission refuses the API a login claim named for another user: $out"
   fi
+
+  if out=$(kubectl -n "$namespace" annotate --as="$api" --dry-run=server --overwrite pvc hatch-login-ada \
+    hatch.harville.dev/login-claude=loggedIn 2>&1); then
+    pass "admission lets the API record a login on the User's claim"
+  else
+    fail "admission lets the API record a login on the User's claim: $out"
+  fi
+  if out=$(kubectl -n "$namespace" label --as="$api" --dry-run=server --overwrite pvc hatch-login-ada \
+    hatch.harville.dev/owner=bob 2>&1); then
+    fail "admission refuses the API a relabeled login claim: it was admitted"
+  elif echo "$out" | grep -q 'only a user.s login volume'; then
+    pass "admission refuses the API a relabeled login claim"
+  else
+    fail "admission refuses the API a relabeled login claim: $out"
+  fi
+  [ "$(kubectl -n "$namespace" auth can-i delete jobs --as="$api")" = yes ] &&
+    pass "the API may delete the login Jobs it replaces" || fail "the API may delete the login Jobs it replaces"
 
   mcp "$work/client" delete_workspace '{"name":"login-b","confirm":"login-b"}' >/dev/null
 }
