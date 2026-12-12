@@ -43,6 +43,14 @@ go vet ./...
 go tool govulncheck ./...
 go test ./...
 helm lint --strict charts/hatch
+git_chart=$(mktemp -d)
+cp -R charts/hatch "$git_chart/hatch"
+sed -i.bak 's/^version: .*/&+0123abcd/' "$git_chart/hatch/Chart.yaml"
+if helm template hatch "$git_chart/hatch" | grep -q 'helm.sh/chart: .*+'; then
+  echo "charts/hatch: a chart version with build metadata (as Flux sets when installing from Git) must not reach a label; replace '+' in hatch.labels" >&2
+  exit 1
+fi
+rm -rf "$git_chart"
 scripts/release.sh chart v0.0.0 "$generated/release" >/dev/null
 if helm template hatch charts/hatch --set isolation.runtimeClassName= >/dev/null 2>&1; then
   echo "error: the chart rendered with an empty isolation.runtimeClassName and allowRunc false; it must refuse" >&2
