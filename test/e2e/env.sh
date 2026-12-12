@@ -68,7 +68,7 @@ prove_env() {
   })
   if out=$(echo "$template" | kubectl -n "$namespace" create --dry-run=server -f - 2>&1); then
     fail "admission refuses a warm pool template that mounts a user's environment Secret: it was admitted"
-  elif echo "$out" | grep -q 'must not use a hatch-env-<user> Secret'; then
+  elif echo "$out" | grep -q 'must not use a hatch-env-<user> or hatch-mcp-<workspace> Secret'; then
     pass "admission refuses a warm pool template that mounts a user's environment Secret"
   else
     fail "admission refuses a warm pool template that mounts a user's environment Secret: $out"
