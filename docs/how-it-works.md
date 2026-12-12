@@ -5,7 +5,7 @@ hatch has three components besides the workspaces. They all run in the release n
 | Component | Does |
 |---|---|
 | Gateway (`hatch-gateway`) | sshpiperd with the hatch plugin. Authenticates every login, wakes workspaces, and pipes connections to them or to the API. |
-| hatch API (`hatch-api`) | The MCP server. Reachable only through the gateway. |
+| hatch API (`hatch-api`) | The MCP server. Reachable through the gateway over SSH, and over HTTPS with OAuth when `api.http.enabled` is on. |
 | Idler (`hatch-idler`) | Asks each running workspace how long it has been idle, and suspends those past their timeout. |
 
 ```text
@@ -37,6 +37,8 @@ A client that offers several keys never makes two consecutive offers of one key.
 2. The plugin finds the one `User` whose `sshKeys` hold the client's key. It refuses a key that no User or more than one User lists.
 3. The plugin pipes the session to the hatch API's SSH server as that User, signing in with the upstream key. It checks the API's host key against `api_host_key.pub` in `hatch-gateway-keys`.
 4. The API accepts only the upstream key, refuses commands, terminals, and subsystems, and speaks MCP over the session as the User the gateway named.
+
+Over HTTPS, a client sends an OpenID Connect token with each request to `/mcp`. The API checks the token and acts as the one `User` whose `spec.oidc` names its issuer and subject. See [Security](security.md#the-https-endpoints-tokens).
 
 The API runs as one replica. It serializes each User's changes in memory, so two concurrent creates can't both pass the quota.
 

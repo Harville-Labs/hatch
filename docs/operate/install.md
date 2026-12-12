@@ -106,6 +106,7 @@ You should get a shell as `hatch` in `/home/hatch`. If you're refused, see [Trou
 | Deployment and Service `hatch-gateway` | sshpiperd with the hatch plugin. The Service listens on port 22, ClusterIP by default. |
 | Deployment and Service `hatch-api` | The MCP server. It accepts only the gateway's upstream key. |
 | Deployment `hatch-idler` | Suspends idle workspaces. Only with `idler.enabled`. |
+| Ingress `hatch-api` | The [MCP over HTTPS](mcp-https.md) endpoint. Only with `api.http.enabled` and `api.http.ingress.enabled`. |
 | ConfigMap `hatch-api` | The API's settings, the workspace template, and the image build Job template. |
 | ConfigMap `hatch-workspace-sshd` | The workspace sshd config. |
 | CRD `users.hatch.harville.dev` | The `User` type. |

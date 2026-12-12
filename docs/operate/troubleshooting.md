@@ -109,6 +109,16 @@ The workspace must mount `authorized_keys` by `subPath`, as the examples do. Und
 | `the warm pool gave no workspace in time; it may be empty` | The pool has no ready workspace. Raise its `replicas`, or wait. |
 | `the workspace's pod didn't stop in time to restart with the change` | The change is saved and the workspace is suspended. Call `wake_workspace`. |
 
+## Every MCP request over HTTPS gets 401
+
+Every refused token gets the same `401`, and the API logs the reason only at debug level, which it doesn't print. Check in this order:
+
+- The token's `iss` claim equals `api.http.issuer` exactly, trailing slash included.
+- The token's `aud` claim holds `api.http.audience`.
+- The token hasn't expired.
+- Exactly one User's `spec.oidc` holds that issuer and the token's `sub`.
+- The provider signs tokens with a key it publishes, such as Authentik's **Signing Key**, not with the client secret.
+
 ## A workspace never goes to sleep
 
 Something in it is still running, such as a `tmux` server, a `nohup` job, or an editor's server. See [what counts as busy](../use/sleep-and-wake.md#what-counts-as-busy). Other causes:

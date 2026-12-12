@@ -2,6 +2,8 @@
 
 Agents manage their own workspaces through hatch's MCP server. It speaks MCP over stdio, carried by SSH through the same gateway, and it knows who you are from the same key you use for a workspace. You don't need a token or a second login.
 
+Clients that can't run `ssh`, such as claude.ai, reach the same tools over HTTPS with OAuth instead. See [Connect claude.ai over HTTPS](mcp-https.md).
+
 ## Add it to your agent
 
 The server is the command `ssh -T hatch@<gateway>`. The username `hatch` is reserved for it: no workspace can take the name.

@@ -1,6 +1,6 @@
 # Users and quotas
 
-A `User` is a person who may own workspaces. You create one per person in the release namespace. Only administrators should be able to write Users: a key in a User is lasting access to every workspace it owns, and a quota is the only cap on what it can create. Nothing in hatch writes Users. The gateway may only read them, and the API may only `get` them.
+A `User` is a person who may own workspaces. You create one per person in the release namespace. Only administrators should be able to write Users: a key in a User is lasting access to every workspace it owns, and a quota is the only cap on what it can create. Nothing in hatch writes Users. The gateway and the API may only read them.
 
 ## The User object
 
@@ -23,6 +23,7 @@ spec:
 |---|---|
 | `metadata.name` | A DNS label: at most 63 lowercase letters, digits, or `-`. A workspace names its owner in a label, so the name must fit one. |
 | `spec.sshKeys` | At least one public key, one `authorized_keys` line each, without options: `<type> <base64> [comment]`. Allowed types are `ssh-ed25519`, `sk-ssh-ed25519@openssh.com`, `ecdsa-sha2-nistp256`, `-nistp384`, `-nistp521`, `sk-ecdsa-sha2-nistp256@openssh.com`, and `ssh-rsa`. A line with options such as `from=` is refused. |
+| `spec.oidc.issuer`, `spec.oidc.subject` | Optional. The person's OpenID Connect issuer and `sub` claim, for [MCP over HTTPS](mcp-https.md#map-each-person-to-a-user). Without them, the User reaches the API over SSH only. |
 | `spec.quota.workspaces` | How many workspaces the User may own. |
 | `spec.quota.cpu`, `spec.quota.memory` | The total CPU and memory limits across the User's workspaces. |
 | `spec.quota.storage` | The total size of the User's workspace volumes. |

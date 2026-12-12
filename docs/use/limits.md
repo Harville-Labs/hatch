@@ -38,9 +38,11 @@ The gateway waits up to 90 seconds for a sleeping workspace to become ready. A p
 
 **Workaround:** connect again. The workspace keeps starting after the first login gives up.
 
-## The MCP server is SSH only
+## MCP over HTTPS needs an OpenID Connect provider
 
-MCP clients reach hatch only through `ssh -T hatch@<gateway>`. Clients that can't start a local command, such as web-based ones, can't use it yet. Serving MCP over HTTPS is tracked in [issue #30](https://github.com/Harville-Labs/hatch/issues/30).
+Clients that can't start a local command, such as claude.ai, reach the MCP server only over HTTPS. Your administrator must turn that on and connect an OpenID Connect provider. hatch accepts tokens from one issuer.
+
+**Workaround:** use `ssh -T hatch@<gateway>` from a client that can run it. See [Connect claude.ai over HTTPS](mcp-https.md).
 
 ## Images are `linux/amd64` only
 

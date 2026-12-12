@@ -45,7 +45,7 @@ Both policies bind to the release namespace only.
 
 - Workspace pods mount no ServiceAccount token.
 - The gateway's Role grants `get`, `list`, `watch`, and `patch` on Sandboxes, and `get`, `list`, and `watch` on Users.
-- The hatch API's Role grants Sandbox reads and writes, SandboxClaim `get`, `list`, `create`, and `delete`, warm pool and template `get`, User `get`, Job `get`, `list`, and `create`, pod `list`, and `pods/log` `get`.
+- The hatch API's Role grants Sandbox reads and writes, SandboxClaim `get`, `list`, `create`, and `delete`, warm pool and template `get`, User `get` and `list`, Job `get`, `list`, and `create`, pod `list`, and `pods/log` `get`.
 - The idler's Role grants `list` and `patch` on Sandboxes and `list` on pods.
 
 Every Role is in the release namespace only.

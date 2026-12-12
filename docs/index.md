@@ -12,7 +12,7 @@ hatch builds on [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox
 - **An SSH host per workspace.** Each workspace is an agent-sandbox `Sandbox` with a Debian image, sshd, git, curl, bash, and the `docker` CLI. Its home directory, `/home/hatch`, lives on a persistent volume.
 - **One gateway.** Every workspace is reached through one SSH address. The gateway checks your key against the workspace owner's `User` object, wakes the workspace if it sleeps, and pipes the connection to the pod.
 - **Sleep when idle.** A workspace suspends itself after 30 minutes with nothing running, and the next `ssh` wakes it.
-- **An MCP server.** Agents create, resize, sleep, wake, and delete their own workspaces, and build their own images, through 10 MCP tools. The MCP server runs over the same SSH gateway with the same key.
+- **An MCP server.** Agents create, resize, sleep, wake, and delete their own workspaces, and build their own images, through 10 MCP tools. The MCP server runs over the same SSH gateway with the same key, or over HTTPS with OAuth for clients such as claude.ai.
 - **Isolation by default.** Workspaces run under a VM runtime such as Kata Containers, get no Kubernetes credentials, and reach only DNS and the internet.
 
 ## Pick your page
@@ -20,7 +20,7 @@ hatch builds on [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox
 | You want to | Read |
 |---|---|
 | Connect to a workspace someone set up for you | [Quick start](use/quick-start.md), then [Connect your tools](use/connect.md) |
-| Let an agent manage its own workspaces | [The MCP server](use/mcp.md) |
+| Let an agent manage its own workspaces | [The MCP server](use/mcp.md), or [over HTTPS](use/mcp-https.md) for claude.ai |
 | Install hatch on a cluster | [Prerequisites](operate/prerequisites.md), then [Install](operate/install.md) |
 | Decide whether hatch is safe enough for your users | [Security](security.md) |
 | Understand what happens on `ssh dev@gateway` | [How a login works](how-it-works.md) |

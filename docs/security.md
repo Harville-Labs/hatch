@@ -8,7 +8,8 @@ This page describes who hatch trusts, what it protects against, and what it does
 |---|---|
 | Cluster administrators | Write `User` objects, Sandboxes, the chart's values, and the release namespace. Anyone who can write a User can give a key access to that User's workspaces. |
 | The gateway | Authenticate every login. It holds the upstream private key, which signs in to every workspace and to the hatch API. |
-| The hatch API | Act for whichever User the gateway names. It trusts the gateway's choice completely. |
+| The hatch API | Act for whichever User the gateway names, or the token maps to. It trusts the gateway's choice completely. |
+| The OpenID Connect provider, when MCP over HTTPS is on | Sign people in and sign their tokens. Whoever controls the provider, or its signing key, can act as any User whose `spec.oidc` names it. |
 | The container runtime and Kata | Keep a workspace inside its VM. |
 | The network plugin | Enforce the NetworkPolicy. |
 | Users | Nothing beyond their own workspaces. |
@@ -50,6 +51,20 @@ Every MCP tool acts only on the caller's workspaces. A workspace another User ow
 
 The API accepts only the gateway's upstream key and serves only MCP sessions: a shell command is refused. The gateway checks the API's host key against `api_host_key.pub`. Enforced by `TestOnlyTheGatewayKeyMayConnect`, `TestACommandIsRefused`, and `TestVerifyHostKeyPinsTheAPIToItsConfiguredKey`.
 
+### The HTTPS endpoint's tokens
+
+When `api.http.enabled` is on, the API serves MCP over Streamable HTTP and acts as an OAuth resource server. It issues no tokens. On every request it checks the token's signature against the issuer's published keys (JWKS, found through the issuer's discovery document), the issuer, the audience, and the expiry. It then acts as the one User whose `spec.oidc` names the token's issuer and subject.
+
+- It maps the subject (`sub`), not the email. A provider never reassigns a subject, while an email can change hands.
+- It refuses an identity that no User maps, or that two Users map.
+- Only an administrator writes Users, so an agent can't map itself to another account. The API may only `get` and `list` Users.
+- Every refused token gets the same `401` with a `WWW-Authenticate` header that points at the protected resource metadata. The reason goes only to the debug log, and the token is never logged.
+- Request bodies stop at 1 MiB, and an idle MCP session ends after 30 minutes.
+
+Enforced by `TestHTTPRefusesEveryBadTokenAlike`, `TestHTTPActsAsTheUserTheTokenMapsTo`, `TestIdentityOwner`, `TestHTTPRefusesABodyOverTheLimit`, and `prove_http` in `test/e2e/http.sh`.
+
+The end-to-end test uses a test issuer over plain HTTP. TLS comes from the Ingress, and hatch doesn't check that the endpoint is served over HTTPS. The CRD accepts an `http://` issuer so the test can run. Use HTTPS for both in production.
+
 ### Running another User's image, or an image from anywhere
 
 Workspaces run images from `images.allowed`, or the caller's own builds from `<images.buildRepository>/<caller>`, pinned by digest. A registry resolves a digest only in the repository it was pushed to, so one User can't run another's build. Enforced by `TestOnlyTheCallersOwnBuildsPinnedByDigestAreAllowed` and `test/e2e/build.sh`.
@@ -80,6 +95,12 @@ A workspace can claim to be busy and stay awake, using its owner's quota. It can
 
 An agent with the MCP server can do anything you can: create workspaces up to your quota, change their images, and delete them with their home volumes. `delete_workspace`'s `confirm` field guards against mistakes, not against an agent that means it. The tools carry `destructiveHint` so a client can ask you first. Whether it asks is the client's choice.
 
+### A stolen token
+
+A token is a bearer credential. Anyone who holds an unexpired one can act as its User until it expires. hatch doesn't revoke tokens. To cut off a person at once, delete `spec.oidc` from their User, and disable them at the provider.
+
+Failures look the same in content, not strictly in time: a validly signed token for an unmapped identity costs the API one more call to list Users.
+
 ### Your private key
 
 hatch never sees your private key, and doesn't need to. If a workspace gets your key, it can log in to all your workspaces and act as you through MCP. Don't copy your key into a workspace, and don't forward your SSH agent to one.
@@ -105,6 +126,7 @@ Every protection on this page assumes the [prerequisites](operate/prerequisites.
 - It doesn't record sessions or commands.
 - It doesn't rotate the gateway, upstream, or API keys. To rotate them, delete the three Secrets and rerun `scripts/create-keys.sh`. Clients must then pin the new gateway host key.
 - It has no audit log of MCP calls beyond the Kubernetes API server's own audit log of the changes they make.
+- It has no setting to print the API's debug log, which holds why a token was refused.
 
 ## Host keys
 

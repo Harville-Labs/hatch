@@ -24,6 +24,24 @@ These are every value in [charts/hatch/values.yaml](https://github.com/Harville-
 | `api.sshHost` | `hatch-gateway.<namespace>.svc.cluster.local` | Host in the `ssh` commands and `~/.ssh/config` entries the MCP server reports. Set it to how clients reach the gateway. |
 | `api.sshPort` | `gateway.service.port` | Port in the same commands and entries. |
 
+## MCP over HTTPS
+
+See [MCP over HTTPS](mcp-https.md) for the setup.
+
+| Value | Default | Meaning |
+|---|---|---|
+| `api.http.enabled` | `false` | Serve MCP over Streamable HTTP with OAuth. |
+| `api.http.port` | `8080` | Container port of the HTTP server. Service `hatch-api` serves it on port 80 as `http`. |
+| `api.http.issuer` | `""` | OpenID Connect issuer URL, exactly as the token's `iss` claim reads. Required with `enabled`. |
+| `api.http.audience` | `""` | `aud` claim every token must carry, usually the OAuth client ID. Required with `enabled`. |
+| `api.http.url` | `https://<ingress.host>/mcp` | Public URL of the MCP endpoint, the OAuth resource. Required when the chart makes no Ingress. |
+| `api.http.ingress.enabled` | `true` | Make Ingress `hatch-api` for `/mcp` and `/.well-known/oauth-protected-resource`. |
+| `api.http.ingress.className` | `""` | Ingress class, such as `traefik-public`. Empty uses the cluster's default class. |
+| `api.http.ingress.host` | `""` | Public host name. Required with the Ingress. |
+| `api.http.ingress.annotations` | `{}` | Annotations for the Ingress, such as a cert-manager issuer. |
+| `api.http.ingress.tls.enabled` | `true` | Serve TLS for `host`. |
+| `api.http.ingress.tls.secretName` | `""` | Secret with the certificate for `host`. Empty leaves it out, so the ingress controller serves its default certificate. |
+
 ## Images
 
 | Value | Default | Meaning |
@@ -102,6 +120,10 @@ The gateway uses its in-cluster ServiceAccount, or `KUBECONFIG` outside a cluste
 | `HATCH_API_CONFIG` | `/etc/hatch/config/config.yaml` | Settings the chart renders from `images`, `builds`, and `workspaces`. |
 | `HATCH_API_TEMPLATE` | `/etc/hatch/config/workspace.yaml` | The workspace Sandbox template. |
 | `HATCH_API_BUILD_TEMPLATE` | `/etc/hatch/config/build.yaml` | The image build Job template. |
+| `HATCH_API_HTTP_LISTEN` | empty | Address the MCP Streamable HTTP server listens on. Empty turns it off. |
+| `HATCH_API_MCP_URL` | required with `HATCH_API_HTTP_LISTEN` | Public URL of the MCP endpoint, the OAuth resource. |
+| `HATCH_API_OIDC_ISSUER` | required with `HATCH_API_HTTP_LISTEN` | OpenID Connect issuer whose tokens the HTTP server accepts. |
+| `HATCH_API_OIDC_AUDIENCE` | required with `HATCH_API_HTTP_LISTEN` | `aud` claim every accepted token must carry. |
 | `HATCH_API_RESTART_TIMEOUT` | `2m` | How long `update_workspace` waits for a pod to stop before restarting it. |
 
 ### Idler
