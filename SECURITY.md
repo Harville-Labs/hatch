@@ -50,4 +50,4 @@ hatch is a small project with one maintainer. There is no security team and no o
 - You get an acknowledgement within 7 days.
 - A confirmed vulnerability is fixed as soon as a fix is ready, ahead of other work. There is no fixed deadline.
 - The advisory is published on GitHub when the fix ships, with credit to you unless you ask otherwise.
-- Please keep the details private until the advisory is published, or for 90 days after your report, whichever comes first.
+- Keep the details private until the advisory is published, or for 90 days after your report, whichever comes first.
