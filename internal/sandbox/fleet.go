@@ -146,28 +146,39 @@ func (f *Fleet) Pool(ctx context.Context, name workspace.Name) (agentsv1beta1.Sa
 
 // Claim creates claim, waits for the pool to bind a Sandbox to it, and labels
 // that Sandbox as a workspace of the claim's owner so the gateway routes to it.
-// A claim that isn't bound before ctx ends is deleted.
+// If any step after the create fails, the claim is deleted, and its Sandbox
+// with it: an unlabeled claimed Sandbox counts against no quota.
 func (f *Fleet) Claim(ctx context.Context, claim *extensionsv1beta1.SandboxClaim) (*agentsv1beta1.Sandbox, error) {
 	created, err := f.claims.Create(ctx, claim, metav1.CreateOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("create sandbox claim: %w", err)
 	}
+	sb, err := f.bindAndLabel(ctx, created)
+	if err != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if derr := f.claims.Delete(cleanup, created.Name, metav1.DeleteOptions{}); derr != nil && !apierrors.IsNotFound(derr) {
+			return nil, errors.Join(err, fmt.Errorf("delete sandbox claim %s: %w", created.Name, derr))
+		}
+		return nil, err
+	}
+	return sb, nil
+}
+
+func (f *Fleet) bindAndLabel(ctx context.Context, claim *extensionsv1beta1.SandboxClaim) (*agentsv1beta1.Sandbox, error) {
 	var bound string
-	err = wait.PollUntilContextCancel(ctx, claimPollEvery, true, func(ctx context.Context) (bool, error) {
-		c, err := f.claims.Get(ctx, created.Name, metav1.GetOptions{})
+	err := wait.PollUntilContextCancel(ctx, claimPollEvery, true, func(ctx context.Context) (bool, error) {
+		c, err := f.claims.Get(ctx, claim.Name, metav1.GetOptions{})
 		if err != nil {
-			return false, fmt.Errorf("get sandbox claim %s: %w", created.Name, err)
+			return false, fmt.Errorf("get sandbox claim %s: %w", claim.Name, err)
 		}
 		bound = c.Status.SandboxStatus.Name
 		return bound != "", nil
 	})
+	if err != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("claim %s from warm pool %s: %w", claim.Name, claim.Spec.WarmPoolRef.Name, ErrUnclaimed)
+	}
 	if err != nil {
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		_ = f.claims.Delete(cleanup, created.Name, metav1.DeleteOptions{})
-		if ctx.Err() != nil {
-			return nil, fmt.Errorf("claim %s from warm pool %s: %w", created.Name, claim.Spec.WarmPoolRef.Name, ErrUnclaimed)
-		}
 		return nil, err
 	}
 	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{"labels": map[string]string{
