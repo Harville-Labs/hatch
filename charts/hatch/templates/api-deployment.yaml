@@ -47,6 +47,14 @@ spec:
               value: {{ required "api.http.audience must name the aud claim tokens carry, usually the OAuth client ID" .audience | quote }}
             {{- end }}
             {{- end }}
+            {{- if include "hatch.web" . }}
+            - name: HATCH_API_WEB_DIR
+              value: /web
+            - name: HATCH_API_OIDC_CLIENT_ID
+              value: {{ .Values.api.web.clientID | default .Values.api.http.audience | quote }}
+            - name: HATCH_API_OIDC_CLIENT_SECRET_FILE
+              value: /etc/hatch/web/client-secret
+            {{- end }}
           ports:
             - name: ssh
               containerPort: 2222
@@ -76,6 +84,11 @@ spec:
             - name: gateway-host-key
               mountPath: /etc/hatch/gateway
               readOnly: true
+            {{- if include "hatch.web" . }}
+            - name: web-client-secret
+              mountPath: /etc/hatch/web
+              readOnly: true
+            {{- end }}
       volumes:
         - name: keys
           secret:
@@ -91,3 +104,12 @@ spec:
               - key: ssh_host_ed25519_key.pub
                 path: ssh_host_ed25519_key.pub
             defaultMode: 0440
+        {{- if include "hatch.web" . }}
+        - name: web-client-secret
+          secret:
+            secretName: {{ .Values.api.web.clientSecret.name }}
+            items:
+              - key: {{ .Values.api.web.clientSecret.key }}
+                path: client-secret
+            defaultMode: 0440
+        {{- end }}

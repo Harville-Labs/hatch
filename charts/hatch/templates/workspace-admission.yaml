@@ -221,14 +221,24 @@ spec:
   matchConditions:
     - name: hatch-api
       expression: {{ printf "request.userInfo.username == 'system:serviceaccount:%s:hatch-api'" .Release.Namespace | quote }}
-  validations:
-    - expression: >-
+  variables:
+    - name: env
+      expression: >-
+        object.metadata.name.startsWith('hatch-env-') && has(object.type) && object.type == 'Opaque' &&
+        has(object.metadata.labels) && 'hatch.harville.dev/owner' in object.metadata.labels &&
+        object.metadata.name == 'hatch-env-' + object.metadata.labels['hatch.harville.dev/owner']
+    - name: mcpKey
+      expression: >-
+        request.operation == 'CREATE' &&
         object.type == 'hatch.harville.dev/mcp-key' && has(object.metadata.ownerReferences) &&
         object.metadata.ownerReferences.exists(r, r.kind == 'Sandbox' && r.apiVersion.startsWith('agents.x-k8s.io/') &&
         object.metadata.name == 'hatch-mcp-' + r.name)
+  validations:
+    - expression: "variables.env || variables.mcpKey"
       message: >-
-        The hatch API may create only a workspace's MCP key: Secret hatch-mcp-<workspace> of type
-        hatch.harville.dev/mcp-key, owned by Sandbox <workspace>.
+        The hatch API may create or change only a User's credentials, Secret hatch-env-<user> of type Opaque labeled
+        hatch.harville.dev/owner=<user>, and may only create a workspace's MCP key, Secret hatch-mcp-<workspace> of
+        type hatch.harville.dev/mcp-key, owned by Sandbox <workspace>.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -238,6 +248,53 @@ metadata:
     {{- include "hatch.labels" . | nindent 4 }}
 spec:
   policyName: hatch-api-secrets.{{ .Release.Namespace }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: hatch-api-users.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [hatch.harville.dev]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: ["users", "users/*"]
+  matchConditions:
+    - name: hatch-api
+      expression: {{ printf "request.userInfo.username == 'system:serviceaccount:%s:hatch-api'" .Release.Namespace | quote }}
+  validations:
+    - expression: >-
+        object.spec.quota == oldObject.spec.quota &&
+        has(object.spec.oidc) == has(oldObject.spec.oidc) && (!has(object.spec.oidc) || object.spec.oidc == oldObject.spec.oidc) &&
+        has(object.metadata.labels) == has(oldObject.metadata.labels) &&
+        (!has(object.metadata.labels) || object.metadata.labels == oldObject.metadata.labels) &&
+        has(object.metadata.annotations) == has(oldObject.metadata.annotations) &&
+        (!has(object.metadata.annotations) || object.metadata.annotations == oldObject.metadata.annotations) &&
+        has(object.metadata.ownerReferences) == has(oldObject.metadata.ownerReferences) &&
+        (!has(object.metadata.ownerReferences) || object.metadata.ownerReferences == oldObject.metadata.ownerReferences) &&
+        has(object.metadata.finalizers) == has(oldObject.metadata.finalizers) &&
+        (!has(object.metadata.finalizers) || object.metadata.finalizers == oldObject.metadata.finalizers)
+      message: >-
+        The hatch API may change only a User's spec.sshKeys: its quota, OIDC identity, labels, annotations, owners and
+        finalizers belong to an administrator.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: hatch-api-users.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  policyName: hatch-api-users.{{ .Release.Namespace }}
   validationActions: [Deny]
   matchResources:
     namespaceSelector:
