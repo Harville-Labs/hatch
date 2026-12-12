@@ -10,20 +10,22 @@ container=hatch-workspace-smoke-$$
 
 cleanup() {
   docker rm -f "$container" >/dev/null 2>&1 || true
-  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/upstream >/dev/null 2>&1 || true
+  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/upstream /w/env >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
 
 docker build -q -t "$image" -f images/workspace/Dockerfile . >/dev/null
 
-mkdir -p "$work/sshd" "$work/home" "$work/upstream"
+mkdir -p "$work/sshd" "$work/home" "$work/upstream" "$work/env"
+printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
+printf x >"$work/env/not-a-name"
 cp charts/hatch/files/sshd_config "$work/sshd/sshd_config"
 ssh-keygen -q -t ed25519 -N '' -C gateway-upstream -f "$work/upstream_key"
 ssh-keygen -q -t ed25519 -N '' -C stranger -f "$work/stranger_key"
 cp "$work/upstream_key.pub" "$work/upstream/authorized_keys"
 docker run --rm -u 0 -v "$work:/w" --entrypoint sh "$image" -c \
-  'chown -R 0:0 /w/sshd /w/upstream && chown 1000:1000 /w/home'
+  'chown -R 0:0 /w/sshd /w/upstream && chown -R 0:1000 /w/env && chmod 0440 /w/env/* && chown 1000:1000 /w/home'
 
 host_key=/home/hatch/.local/state/hatch/ssh_host_ed25519_key
 start() {
@@ -31,6 +33,7 @@ start() {
     -v "$work/sshd:/etc/hatch/sshd:ro" \
     -v "$work/home:/home/hatch" \
     -v "$work/upstream:/etc/hatch/upstream:ro" \
+    -v "$work/env:/etc/hatch/env:ro" \
     "$image" >/dev/null
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if docker exec "$container" test -f "$host_key.pub" 2>/dev/null; then break; fi
@@ -100,6 +103,10 @@ expect_ok "an interactive login shell finds CLIs installed in the home directory
   -o UserKnownHostsFile=$work/known_hosts -i $work/upstream_key hatch@127.0.0.1 | grep -q '^opencode'"
 client -i "$work/upstream_key" hatch@127.0.0.1 'tmux new-session -d -s smoke sleep 600'
 expect_ok "a tmux session survives the ssh session that started it" client -i "$work/upstream_key" hatch@127.0.0.1 'tmux has-session -t smoke'
+expect_ok "a non-interactive ssh command gets the owner's environment verbatim" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'test "$SMOKE_TOKEN" = '"'"'sk-smoke $HOME "quoted" `x`'"'"
+expect_ok "a login shell gets the owner's environment" client -i "$work/upstream_key" hatch@127.0.0.1 "bash -lc 'test -n \"\$SMOKE_TOKEN\"'"
+expect_ok "a Secret key that isn't a variable name is skipped" client -i "$work/upstream_key" hatch@127.0.0.1 '! env | grep -q not-a-name'
 expect_ok "the activity report answers on 8222" sh -c "curl -fsS http://127.0.0.1:$activity_port/ | grep -q '\"idleSeconds\":'"
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "keyboard-interactive login is refused" client -o PreferredAuthentications=keyboard-interactive -o PubkeyAuthentication=no hatch@127.0.0.1 true

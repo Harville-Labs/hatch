@@ -160,3 +160,41 @@ func TestClaimDeletesTheWorkspaceAtItsTTL(t *testing.T) {
 		t.Fatalf("lifecycle = %+v, want deletion in an hour", claim.Spec.Lifecycle)
 	}
 }
+
+func TestAWorkspaceMountsOnlyItsOwnersEnvironmentSecret(t *testing.T) {
+	c := newConfig(t)
+	for _, owner := range []workspace.Name{"ada", "bob"} {
+		in, err := c.ParseCreate(owner, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Docker: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sb := c.Render(owner, in, now)
+		pod := sb.Spec.PodTemplate
+		if pod.ObjectMeta.Labels[workspace.OwnerLabel] != string(owner) {
+			t.Fatalf("pod labels = %v, want the owner %s, which admission checks the Secret against", pod.ObjectMeta.Labels, owner)
+		}
+		var secrets []string
+		for _, v := range pod.Spec.Volumes {
+			if v.Secret != nil && strings.HasPrefix(v.Secret.SecretName, control.EnvSecretPrefix) {
+				secrets = append(secrets, v.Secret.SecretName)
+				if v.Secret.Optional == nil || !*v.Secret.Optional {
+					t.Fatal("the environment Secret must be optional, so a User without one can still start workspaces")
+				}
+			}
+		}
+		if len(secrets) != 1 || secrets[0] != control.EnvSecret(owner) {
+			t.Fatalf("%s's workspace mounts environment Secrets %v, want only %s", owner, secrets, control.EnvSecret(owner))
+		}
+		for _, ct := range pod.Spec.Containers {
+			mounted := false
+			for _, m := range ct.VolumeMounts {
+				if m.Name == control.EnvVolume {
+					mounted = m.MountPath == control.EnvDir && m.ReadOnly
+				}
+			}
+			if mounted != (ct.Name == control.Container) {
+				t.Fatalf("container %s mounts the environment: %t; only the workspace container may, read-only at %s", ct.Name, mounted, control.EnvDir)
+			}
+		}
+	}
+}

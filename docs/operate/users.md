@@ -36,15 +36,31 @@ Give each key to one User only. The MCP server refuses a key that two Users list
 
 A workspace belongs to the User named in its Sandbox's `hatch.harville.dev/owner` label. The gateway lets a key into a workspace only when the owner's `sshKeys` hold it. The MCP server shows each User only the workspaces they own.
 
-To give a workspace to someone else, change the label:
+A workspace the MCP server creates, and the examples, also carry the owner label on the pod template, because it picks the owner's [credentials Secret](#give-a-user-credentials). Admission refuses a Sandbox whose two owner labels differ. To give a workspace to someone else, run `kubectl -n hatch edit sandbox dev` and change three values together: `metadata.labels`, `spec.podTemplate.metadata.labels`, and the `env` volume's `secretName` (`hatch-env-grace`). The change reaches the pod the next time it starts, so put the workspace to sleep and wake it.
 
-```sh
-kubectl -n hatch label --overwrite sandbox dev hatch.harville.dev/owner=grace
-```
-
-The end-to-end test doesn't run this command. The workspace's pinned host key stays, so the new owner connects without a re-pin.
+The end-to-end test doesn't move a workspace; it checks that admission refuses changing only the Sandbox's label. The workspace's pinned host key stays, so the new owner connects without a re-pin.
 
 To take away a person's access, delete the key from their User, or delete the User. A User's workspaces stay until you delete them.
+
+## Give a user credentials
+
+Agents need provider credentials such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GEMINI_API_KEY`, and often a git token. Put them in a Secret named `hatch-env-<user>` in the release namespace. Each key becomes an environment variable in every SSH session in that user's workspaces:
+
+```sh
+kubectl -n hatch create secret generic hatch-env-ada \
+  --from-literal=ANTHROPIC_API_KEY=sk-ant-... \
+  --from-literal=GH_TOKEN=github_pat_...
+```
+
+- **Who gets it.** A workspace mounts its owner's Secret only, read-only at `/etc/hatch/env`, one file per key. The MCP server picks the Secret from the caller, and no tool input can name another. Admission refuses any pod that uses a `hatch-env-<user>` Secret unless the pod is labeled `hatch.harville.dev/owner=<user>`.
+- **Where it shows.** The Sandbox names the Secret, never its values, and no MCP tool reports it. Values reach the workspace through the volume, not the pod's environment.
+- **Changes.** The Secret is optional: a User without one gets no variables. Changes reach new SSH sessions within about a minute, with no restart. A process already running keeps the values it started with. To revoke a credential, delete the key or the Secret, then rotate the credential at its provider, because the workspace may have kept a copy.
+- **Key names.** A key must be a shell variable name: letters, digits, and `_`, not starting with a digit. Other keys are skipped. A key such as `PATH` replaces the session's value.
+- **Several users, one credential.** Each user needs their own Secret. Copy a shared value into each, or keep it in one place with a tool such as reflector or External Secrets.
+
+A workspace you write by hand needs the volume and the pod label too. Copy them from [examples/workspace.yaml](https://github.com/Harville-Labs/hatch/blob/main/examples/workspace.yaml) and change `ada`. A workspace requested from a warm pool gets no credentials, because its pod starts before anyone owns it.
+
+Everything in a workspace can read these values, including the agent and any code it runs. See [Security](../security.md#anything-the-workspace-itself-does).
 
 ## Quotas
 
@@ -64,8 +80,9 @@ The quota is not a Kubernetes `ResourceQuota`. The gateway doesn't read it, and 
 
 - Label its pod `hatch.harville.dev/workspace: "true"`. Without the label, admission refuses to mark the claimed Sandbox as a workspace, and `request_workspace` deletes the claim.
 - Set `networkPolicyManagement: Unmanaged`, so that the chart's NetworkPolicy is the only one that applies.
+- Leave out the `hatch.harville.dev/owner` pod label and the `env` volume and mount. Whoever claims the workspace would get that user's credentials, so admission refuses a template with them.
 
-This pool, from the end-to-end test, keeps one workspace ready from the spec of `examples/workspace.yaml`:
+This pool, from the end-to-end test, keeps one workspace ready from the spec of `examples/workspace.yaml`, without its owner:
 
 ```yaml
 apiVersion: extensions.agents.x-k8s.io/v1beta1
@@ -74,7 +91,8 @@ metadata:
   name: fast
 spec:
   networkPolicyManagement: Unmanaged
-  # podTemplate and volumeClaimTemplates, copied from the spec of examples/workspace.yaml
+  # podTemplate and volumeClaimTemplates, copied from the spec of examples/workspace.yaml,
+  # without the hatch.harville.dev/owner pod label and the env volume and mount
 ---
 apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxWarmPool

@@ -10,6 +10,7 @@ spec:
     metadata:
       labels:
         hatch.harville.dev/workspace: "true"
+        hatch.harville.dev/owner: ada
     spec:
       runtimeClassName: kata
       automountServiceAccountToken: false
@@ -54,6 +55,9 @@ spec:
               mountPath: /etc/hatch/upstream/authorized_keys
               subPath: authorized_keys
               readOnly: true
+            - name: env
+              mountPath: /etc/hatch/env
+              readOnly: true
       volumes:
         - name: sshd-config
           configMap:
@@ -65,6 +69,12 @@ spec:
               - key: authorized_keys
                 path: authorized_keys
             defaultMode: 0444
+        # The owner's environment: each key of Secret hatch-env-<owner> is a variable in every SSH session.
+        - name: env
+          secret:
+            secretName: hatch-env-ada
+            optional: true
+            defaultMode: 0440
   volumeClaimTemplates:
     - metadata:
         name: home

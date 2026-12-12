@@ -23,6 +23,7 @@ hatch has no release yet. The first release, 0.1.0, will hold everything below. 
 - The workspace image runs coding-agent CLIs: it adds Node.js 26 LTS, Python with uv, tmux, ripgrep, fd, jq, build tools, and an editor, and npm installs global packages into `~/.local`. `~/.local/bin` and `~/.opencode/bin` are on `PATH` in every SSH session, including a non-interactive `ssh ws cmd`, so agents installed with their official installers run from remote launchers such as the Codex app and T3 Code. The image is about 2.5 times larger. ([#63](https://github.com/Harville-Labs/hatch/pull/63))
 - Tag-driven releases: a `vX.Y.Z` tag publishes images tagged with it, the chart at `oci://ghcr.io/harville-labs/charts/hatch` with its version and every hatch image pinned to the release, and a GitHub release with this file's notes. `hatch-api --version` prints the version it was built from. ([#56](https://github.com/Harville-Labs/hatch/pull/56))
 - Images for `linux/arm64` alongside `linux/amd64`. [Prerequisites](https://harville-labs.github.io/hatch/operate/prerequisites/#arm64-nodes) lists what arm64 nodes need for Kata. ([#62](https://github.com/Harville-Labs/hatch/pull/62))
+- Provider credentials: the keys of Secret `hatch-env-<user>` are environment variables in every SSH session in that User's workspaces, including a non-interactive `ssh ws cmd`. The Secret is mounted, not put in the pod's environment, so changes reach new sessions without a restart, and the Sandbox holds only its name. Admission refuses a pod, Sandbox, or warm pool template that would hand one User's Secret to another. Workspaces created before this change and warm pool workspaces don't get credentials. ([#45](https://github.com/Harville-Labs/hatch/issues/45))
 
 ### Changed
 
@@ -31,6 +32,7 @@ hatch has no release yet. The first release, 0.1.0, will hold everything below. 
 - **Breaking:** each workspace has its own host key, made on first start and kept on its home volume. The gateway pins each workspace's key in its `hatch.harville.dev/host-key` annotation on the first login. The shared workspace host key is gone from `scripts/create-keys.sh`, the example workspace, and the sshd config, and the gateway's `--workspace-host-key` flag and `HATCH_WORKSPACE_HOST_KEY` variable are removed. ([#18](https://github.com/Harville-Labs/hatch/pull/18))
 - **Breaking:** builds push to `<images.buildRepository>/<owner>`, not to `images.buildRepository` itself. Images pushed to the old path no longer pass the image check. Rebuild them with `build_image`. ([#28](https://github.com/Harville-Labs/hatch/pull/28))
 - The hatch API's Role can `list` Users, to find the User a token maps to. ([#48](https://github.com/Harville-Labs/hatch/pull/48))
+- **Breaking:** a workspace's pod template carries the `hatch.harville.dev/owner` label too, and admission refuses a Sandbox whose two owner labels differ. To move a workspace to another User, change both labels and its `env` volume's Secret together. ([#45](https://github.com/Harville-Labs/hatch/issues/45))
 
 ### Security
 

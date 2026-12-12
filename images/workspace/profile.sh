@@ -6,3 +6,11 @@ case ":$PATH:" in
 esac
 export PATH
 export LANG="${LANG:-C.UTF-8}"
+for hatch_env in /etc/hatch/env/*; do
+  [ -f "$hatch_env" ] || continue
+  case ${hatch_env##*/} in
+    [!A-Za-z_]* | *[!A-Za-z0-9_]*) ;;
+    *) export "${hatch_env##*/}=$(cat "$hatch_env")" ;;
+  esac
+done
+unset hatch_env

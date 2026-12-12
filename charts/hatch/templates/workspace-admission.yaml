@@ -3,6 +3,9 @@
 {{- $privileged := "exists(c, has(c.securityContext) && has(c.securityContext.privileged) && c.securityContext.privileged)" -}}
 {{- $unconfined := "((has(S.seccompProfile) && S.seccompProfile.type == 'Unconfined') || (has(S.appArmorProfile) && S.appArmorProfile.type == 'Unconfined'))" -}}
 {{- $confined := printf "!has(c.securityContext) || !%s" ($unconfined | replace "S." "c.securityContext.") -}}
+{{- $envOK := "(!__N__.startsWith('hatch-env-') || __N__ == __ALLOWED__)" -}}
+{{- $containerEnvOK := printf "all(c, (!has(c.envFrom) || c.envFrom.all(e, !has(e.secretRef) || %s)) && (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef) || %s)))" ($envOK | replace "__N__" "e.secretRef.name") ($envOK | replace "__N__" "e.valueFrom.secretKeyRef.name") -}}
+{{- $envRefsOK := printf "(!has(__S__.volumes) || __S__.volumes.all(v, (!has(v.secret) || !has(v.secret.secretName) || %s) && (!has(v.projected) || !has(v.projected.sources) || v.projected.sources.all(p, !has(p.secret) || !has(p.secret.name) || %s)))) && __S__.containers.%s && (!has(__S__.initContainers) || __S__.initContainers.%s) && (!has(__S__.ephemeralContainers) || __S__.ephemeralContainers.%s)" ($envOK | replace "__N__" "v.secret.secretName") ($envOK | replace "__N__" "p.secret.name") $containerEnvOK $containerEnvOK $containerEnvOK -}}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -28,6 +31,10 @@ spec:
       expression: "has(object.metadata.labels) && object.metadata.labels.exists(k, k == 'hatch.harville.dev/build' && object.metadata.labels[k] == 'true')"
     - name: runtimeClass
       expression: "has(object.spec.runtimeClassName) ? object.spec.runtimeClassName : ''"
+    - name: envSecret
+      expression: >-
+        has(object.metadata.labels) && 'hatch.harville.dev/owner' in object.metadata.labels ?
+        'hatch-env-' + object.metadata.labels['hatch.harville.dev/owner'] : ''
     - name: privileged
       expression: >-
         object.spec.containers.{{ $privileged }} ||
@@ -47,6 +54,10 @@ spec:
       message: >-
         In a workspace pod, only the buildkit init container of a build pod (hatch.harville.dev/build=true) may set an
         Unconfined seccomp or AppArmor profile: rootless BuildKit needs it to create a user namespace.
+    - expression: {{ $envRefsOK | replace "__S__" "object.spec" | replace "__ALLOWED__" "variables.envSecret" | quote }}
+      message: >-
+        A pod may use Secret hatch-env-<user> only when it is labeled hatch.harville.dev/owner=<user>: that Secret
+        holds the user's credentials.
     - expression: "!variables.build || !variables.privileged"
       message: "A build pod must not run privileged containers."
     - expression: >-
@@ -103,6 +114,15 @@ spec:
       message: >-
         A Sandbox labeled hatch.harville.dev/workspace=true must carry the same label in
         spec.podTemplate.metadata.labels, or its pod escapes the workspace NetworkPolicy and admission checks.
+    - expression: >-
+        !has(object.spec.podTemplate.metadata) || !has(object.spec.podTemplate.metadata.labels) ||
+        !('hatch.harville.dev/owner' in object.spec.podTemplate.metadata.labels) ||
+        (has(object.metadata.labels) && 'hatch.harville.dev/owner' in object.metadata.labels &&
+        object.metadata.labels['hatch.harville.dev/owner'] == object.spec.podTemplate.metadata.labels['hatch.harville.dev/owner'])
+      message: >-
+        A Sandbox's hatch.harville.dev/owner label must match the one in spec.podTemplate.metadata.labels, which picks
+        the hatch-env-<user> Secret its pod may mount. To give a workspace to another user, change both labels and
+        the env volume's secretName together.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -112,6 +132,46 @@ metadata:
     {{- include "hatch.labels" . | nindent 4 }}
 spec:
   policyName: hatch-workspace-sandboxes.{{ .Release.Namespace }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: hatch-workspace-templates.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [extensions.agents.x-k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [sandboxtemplates]
+  validations:
+    - expression: {{ $envRefsOK | replace "__S__" "object.spec.podTemplate.spec" | replace "__ALLOWED__" "''" | quote }}
+      message: >-
+        A SandboxTemplate must not use a hatch-env-<user> Secret: whoever claims a workspace from its pool would get
+        that user's credentials. Leave the env volume out of warm pool templates.
+    - expression: >-
+        !has(object.spec.podTemplate.metadata) || !has(object.spec.podTemplate.metadata.labels) ||
+        !('hatch.harville.dev/owner' in object.spec.podTemplate.metadata.labels)
+      message: >-
+        A SandboxTemplate's pod must not carry hatch.harville.dev/owner: request_workspace sets the owner on the
+        Sandbox it claims, and a different owner in the pod template would make the claim fail.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: hatch-workspace-templates.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  policyName: hatch-workspace-templates.{{ .Release.Namespace }}
   validationActions: [Deny]
   matchResources:
     namespaceSelector:

@@ -42,6 +42,14 @@ sandbox_field() {
   kubectl -n "$namespace" get sandbox "$1" -o jsonpath="$2" 2>&1
 }
 
+# The spec of examples/workspace.yaml without its owner: the owner label and the owner's environment Secret.
+pool_template() {
+  sed -e '1,/^spec:$/d' -e '/runtimeClassName: kata/d' -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" \
+    -e '/hatch.harville.dev\/owner: ada/d' -e "/The owner's environment/d" \
+    -e '/^            - name: env$/,/readOnly: true/d' -e '/^        - name: env$/,/defaultMode: 0440/d' \
+    examples/workspace.yaml
+}
+
 prove_mcp() {
   step "prove the MCP server through the gateway"
   ws=agent
@@ -125,7 +133,7 @@ prove_request_workspace() {
     echo 'metadata: {name: fast}'
     echo 'spec:'
     echo '  networkPolicyManagement: Unmanaged'
-    sed -e '1,/^spec:$/d' -e '/runtimeClassName: kata/d' -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" examples/workspace.yaml
+    pool_template
     echo '---'
     echo 'apiVersion: extensions.agents.x-k8s.io/v1beta1'
     echo 'kind: SandboxWarmPool'

@@ -45,6 +45,10 @@ Enforced by `prove_isolation` in `test/e2e/isolation.sh`, against an unlabeled c
 
 Workspaces run under the VM runtime, so a workspace's kernel is not the node's. A privileged container, such as a Docker workspace's daemon, is admitted only under that runtime. Its privilege stops at the VM's kernel only when the runtime sets `privileged_without_host_devices = true`. See [Prerequisites](operate/prerequisites.md#a-vm-runtime).
 
+### Reading another User's credentials
+
+A User's credentials live in Secret `hatch-env-<user>`. A workspace the MCP server creates mounts only its owner's, and no tool input can name a Secret. Admission refuses any pod that uses a `hatch-env-<user>` Secret without the label `hatch.harville.dev/owner=<user>`, a Sandbox whose pod's owner label differs from its own, and a warm pool template that uses one or sets an owner. The Sandbox holds the Secret's name, not its values, and the API's Role can't read Secrets. Enforced by `TestAWorkspaceMountsOnlyItsOwnersEnvironmentSecret` and `prove_env` in `test/e2e/env.sh`.
+
 ### Seeing or changing another User's workspaces through MCP
 
 Every MCP tool acts only on the caller's workspaces. A workspace another User owns is reported as missing, with the same error as one that doesn't exist. The caller is the one User whose `sshKeys` hold the client's key, and a key listed by two Users is refused. Enforced by `TestAnotherUsersWorkspaceIsInvisible`, `TestKeyOwner`, and `test/e2e/mcp.sh`.
@@ -81,7 +85,7 @@ A workspace reports its own idleness, and the idler asks each workspace at the I
 
 ### Anything the workspace itself does
 
-hatch doesn't limit what runs inside a workspace. Workspaces reach the internet, so an agent can send anything in its workspace anywhere. If you put a secret in a workspace, assume the agent and its tools can read it and send it out.
+hatch doesn't limit what runs inside a workspace. Workspaces reach the internet, so an agent can send anything in its workspace anywhere. If you put a secret in a workspace, its owner's credentials Secret included, assume the agent and its tools can read it and send it out.
 
 ### The workspace's own sshd
 
