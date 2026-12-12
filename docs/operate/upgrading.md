@@ -1,6 +1,6 @@
 # Upgrading
 
-hatch has no releases yet. The chart's `appVersion` is `main`, and every push to `main` that passes CI publishes images tagged `main` and `sha-<commit>`.
+hatch has no releases yet. The chart's `appVersion` is `main`, and every push to `main` that passes CI publishes images tagged `main` and `sha-<commit>`. The [changelog](https://github.com/Harville-Labs/hatch/blob/main/CHANGELOG.md) lists what changed, and marks each breaking change.
 
 ## Pin the images
 
@@ -19,14 +19,17 @@ The idler runs from the gateway image, so `gateway.image.tag` sets both. Use the
 
 ## Upgrade the chart
 
-1. Update your clone of the repository to the commit you want.
-2. Apply the `User` CRD. Helm installs CRDs from a chart's `crds/` directory but never upgrades them:
+1. Update your clone of the repository to the commit or release you want.
+2. Read `CHANGELOG.md` for every version between yours and the new one. Do what each **Breaking** entry says before you continue.
+3. Apply the `User` CRD. Helm installs CRDs from a chart's `crds/` directory but never upgrades them, so `helm upgrade` alone leaves the old schema in place:
 
     ```sh
-    kubectl apply --server-side -f charts/hatch/crds/
+    kubectl apply --server-side --force-conflicts -f charts/hatch/crds/
     ```
 
-3. Upgrade the release with your values:
+    `--force-conflicts` is needed because Helm, which created the CRD, still owns its fields. Without it, the first apply fails with `conflict with "helm": .spec.versions`.
+
+4. Upgrade the release with your values:
 
     ```sh
     helm upgrade hatch charts/hatch -n hatch -f values.yaml
@@ -36,8 +39,48 @@ The idler runs from the gateway image, so `gateway.image.tag` sets both. Use the
 
 The gateway, the API, and the idler restart. Open SSH sessions through the gateway end when its pod restarts. Workspaces keep running, and clients reconnect.
 
+Apply the CRD before the chart. Under the old CRD, the API server drops fields it doesn't know from Users, so the new gateway and API would see those fields empty.
+
+## CRD compatibility
+
+The `User` CRD is `hatch.harville.dev/v1alpha1`. Until hatch reaches 1.0:
+
+- A minor release may make a breaking change to the CRD: rename or remove a field, add a required field, or tighten validation.
+- Every breaking change is listed in `CHANGELOG.md` under **Changed**, starting with **Breaking:**, with what to change in your Users.
+- hatch serves one version of the CRD and has no conversion webhook. When a field changes, you edit your Users yourself.
+- A patch release never breaks the CRD, the chart's values, or the MCP tools.
+
+## Check that the new CRD is served
+
+This check proves the steps above on a kind cluster that it deletes at the end. It installs the chart from `main`, adds a field to a copy of the CRD, and upgrades to the copy. Run it from the repository root, with Docker, kind, kubectl, and helm:
+
+```sh
+kind create cluster --name hatch-upgrade-check
+kubectl create namespace hatch
+helm install hatch charts/hatch -n hatch \
+	--set isolation.runtimeClassName= --set isolation.allowRunc=true
+
+next=$(mktemp -d)
+cp -R charts/hatch "$next/hatch"
+perl -pi -e 's/^(\s+)oidc:$/$1displayName:\n$1  type: string\n$&/' \
+	"$next/hatch/crds/hatch.harville.dev_users.yaml"
+
+helm upgrade hatch "$next/hatch" -n hatch --reuse-values
+kubectl get crd users.hatch.harville.dev \
+	-o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties}' |
+	grep -c displayName
+
+kubectl apply --server-side --force-conflicts -f "$next/hatch/crds/"
+helm upgrade hatch "$next/hatch" -n hatch --reuse-values
+kubectl explain user.spec.displayName --cache-dir "$next/cache"
+
+kind delete cluster --name hatch-upgrade-check
+```
+
+The `grep -c` prints `0`: `helm upgrade` left the CRD without the field. After the apply, `kubectl explain` prints `FIELD: displayName <string>`. It reads the API's schema into a new `--cache-dir`, because kubectl can otherwise answer from a cache made before the CRD changed.
+
 !!! note "What ran"
-    The end-to-end test runs `helm upgrade hatch charts/hatch -n hatch --reuse-values --set ...` against a live release several times. The CRD step and an upgrade between two published commits weren't run.
+    The check above ran as written on kind v0.33.0, with the chart at the commit that added this section. Without `--force-conflicts`, the apply failed with the conflict shown in step 3. The end-to-end test runs `helm upgrade hatch charts/hatch -n hatch --reuse-values --set ...` against a live release several times. An upgrade between two published releases hasn't run, because there are none yet.
 
 ## Upgrade workspaces
 
