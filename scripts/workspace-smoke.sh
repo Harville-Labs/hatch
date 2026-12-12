@@ -23,7 +23,7 @@ printf x >"$work/env/not-a-name"
 printf sk-api >"$work/env/ANTHROPIC_API_KEY"
 mkdir -p "$work/home/.local/bin" "$work/home/.claude" "$work/home/.codex"
 for harness in claude codex; do
-  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\nsleep 5\n' "$harness" >"$work/home/.local/bin/$harness"
+  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "Connected · work"\nsleep 12\n' "$harness" >"$work/home/.local/bin/$harness"
   chmod +x "$work/home/.local/bin/$harness"
 done
 echo '{}' >"$work/home/.claude/.credentials.json"
@@ -136,14 +136,21 @@ eventually() {
 eventually "Remote Control runs a logged-in claude in tmux session remote-control-claude" 20 'tmux has-session -t =remote-control-claude'
 expect_ok "claude runs remote-control in ~/work without the owner's API key" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'head -n 1 ~/claude-runs | grep -qx "/home/hatch/work unset remote-control --spawn=same-dir"'
+eventually "the supervisor reports claude connected once its session shows Connected" 25 \
+  'grep -qx connected ~/.local/state/hatch/remote-control-claude.state'
+expect_ok "the activity report carries the Remote Control states" sh -c \
+  "curl -fsS http://127.0.0.1:$activity_port/ | jq -e '.remoteControl.claude == \"connected\" and .remoteControl.codex == \"waiting-login\" and (.remoteControl | has(\"bogus\") | not)'"
 eventually "the supervisor starts claude again after it exits" 30 'test "$(wc -l <~/claude-runs)" -ge 2'
 expect_ok "the supervisor logs each start" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -q "started .*/claude remote-control" ~/.local/state/hatch/remote-control-claude.log'
 expect_ok "codex with an empty login file isn't started" client -i "$work/upstream_key" hatch@127.0.0.1 \
   '! tmux has-session -t =remote-control-codex 2>/dev/null && ! test -e ~/codex-runs &&
-   grep -q "waiting: codex is not logged in" ~/.local/state/hatch/remote-control-codex.log'
+   grep -q "waiting: codex is not logged in" ~/.local/state/hatch/remote-control-codex.log &&
+   grep -qx waiting-login ~/.local/state/hatch/remote-control-codex.state'
 client -i "$work/upstream_key" hatch@127.0.0.1 'echo {} >~/.codex/auth.json'
 eventually "codex starts once it is logged in" 45 'grep -qx "/home/hatch/work sk-api remote-control --no-daemon" ~/codex-runs'
+expect_ok "codex, which has no connected marker, reports starting" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'grep -qx starting ~/.local/state/hatch/remote-control-codex.state && ! test -e ~/.local/state/hatch/remote-control-bogus.state'
 if docker logs "$container" 2>&1 | grep -q "unknown harness 'bogus'"; then pass "an unknown harness is logged and ignored"; else fail "an unknown harness is logged and ignored"; fi
 
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true

@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,12 +17,14 @@ import (
 )
 
 // Tracker samples the processes in a workspace and serves how long it has
-// been idle. Baseline holds the PIDs that run in every workspace: the init
-// process, the reporter and sshd's listener.
+// been idle, and each Remote Control state RemoteControl reads. Baseline holds
+// the PIDs that run in every workspace: the init process, the reporter and
+// sshd's listener.
 type Tracker struct {
-	proc     fs.FS
-	baseline []int
-	now      func() time.Time
+	proc          fs.FS
+	baseline      []int
+	now           func() time.Time
+	RemoteControl func() map[string]string
 
 	mu         sync.Mutex
 	prev       []idle.Process
@@ -68,6 +72,9 @@ func (t *Tracker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	t.mu.Lock()
 	report := idle.Report{IdleSeconds: int64(t.now().Sub(t.lastActive) / time.Second)}
 	t.mu.Unlock()
+	if t.RemoteControl != nil {
+		report.RemoteControl = t.RemoteControl()
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(report)
 }
@@ -95,4 +102,27 @@ func Processes(proc fs.FS) ([]idle.Process, error) {
 		processes = append(processes, p)
 	}
 	return processes, nil
+}
+
+const maxState = 64
+
+// RemoteControlStates reads the state each harness's Remote Control
+// supervisor writes to remote-control-<harness>.state in dir. A harness
+// without a readable file is left out.
+func RemoteControlStates(dir fs.FS, harnesses []string) func() map[string]string {
+	return func() map[string]string {
+		states := map[string]string{}
+		for _, h := range harnesses {
+			f, err := dir.Open("remote-control-" + h + ".state")
+			if err != nil {
+				continue
+			}
+			data, err := io.ReadAll(io.LimitReader(f, maxState))
+			_ = f.Close()
+			if err == nil {
+				states[h] = strings.TrimSpace(string(data))
+			}
+		}
+		return states
+	}
 }

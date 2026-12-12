@@ -3,6 +3,7 @@ package idle
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -11,10 +12,15 @@ import (
 )
 
 const (
-	TimeoutAnnotation = "hatch.harville.dev/idle-timeout"
-	Never             = "never"
-	Port              = 8222
+	TimeoutAnnotation             = "hatch.harville.dev/idle-timeout"
+	RemoteControlStatusAnnotation = "hatch.harville.dev/remote-control-status"
+	Never                         = "never"
+	Port                          = 8222
 )
+
+// RemoteControlStates are the states a workspace's Remote Control supervisor
+// reports for its harness, in the order it reaches them.
+var RemoteControlStates = []string{"waiting-install", "waiting-login", "starting", "connected"}
 
 var ErrStat = errors.New("not a /proc/<pid>/stat line")
 
@@ -28,17 +34,21 @@ type Process struct {
 
 // Report is what a workspace answers on Port.
 type Report struct {
-	IdleSeconds int64 `json:"idleSeconds"`
+	IdleSeconds   int64             `json:"idleSeconds"`
+	RemoteControl map[string]string `json:"remoteControl,omitempty"`
 }
 
 // Workspace is what the idler knows about one workspace Sandbox. PodIP is the
 // IP of the running pod the Sandbox controls, and is invalid when there is none.
+// RemoteControl lists the harnesses whose Remote Control it runs, and
+// RemoteControlStatus is its RemoteControlStatusAnnotation.
 type Workspace struct {
-	Name          string
-	Running       bool
-	PodIP         netip.Addr
-	Timeout       string
-	RemoteControl bool
+	Name                string
+	Running             bool
+	PodIP               netip.Addr
+	Timeout             string
+	RemoteControl       []string
+	RemoteControlStatus string
 }
 
 func ParseStat(stat []byte) (Process, error) {
@@ -109,8 +119,43 @@ func ParseTimeout(value string, fallback time.Duration) (time.Duration, error) {
 // never suspended for idleness: it isn't running, has no running pod, runs
 // Remote Control, or its TimeoutAnnotation is 0 or never.
 func Limit(w Workspace, fallback time.Duration) (time.Duration, error) {
-	if !w.Running || !w.PodIP.IsValid() || w.RemoteControl {
+	if !w.Running || !w.PodIP.IsValid() || len(w.RemoteControl) > 0 {
 		return 0, nil
 	}
 	return ParseTimeout(w.Timeout, fallback)
+}
+
+// RemoteControlStatus keeps the states a report gives for harnesses, the
+// workspace's own list, and drops any other harness and any state outside
+// RemoteControlStates. The report comes from inside the workspace.
+func RemoteControlStatus(harnesses []string, report map[string]string) map[string]string {
+	status := map[string]string{}
+	for _, h := range harnesses {
+		if state, ok := report[h]; ok && slices.Contains(RemoteControlStates, state) {
+			status[h] = state
+		}
+	}
+	return status
+}
+
+// FormatRemoteControlStatus writes status as RemoteControlStatusAnnotation's
+// value, such as claude=connected,codex=starting, sorted by harness.
+func FormatRemoteControlStatus(status map[string]string) string {
+	parts := make([]string, 0, len(status))
+	for _, h := range slices.Sorted(maps.Keys(status)) {
+		parts = append(parts, h+"="+status[h])
+	}
+	return strings.Join(parts, ",")
+}
+
+// ParseRemoteControlStatus reads RemoteControlStatusAnnotation's value,
+// keeping only harnesses' entries with a known state.
+func ParseRemoteControlStatus(harnesses []string, value string) map[string]string {
+	report := map[string]string{}
+	for part := range strings.SplitSeq(value, ",") {
+		if h, state, ok := strings.Cut(part, "="); ok {
+			report[h] = state
+		}
+	}
+	return RemoteControlStatus(harnesses, report)
 }

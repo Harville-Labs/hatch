@@ -24,10 +24,12 @@ var ErrReport = errors.New("workspace activity report is not a JSON object with 
 type Fleet interface {
 	Workspaces(ctx context.Context) ([]idle.Workspace, error)
 	Suspend(ctx context.Context, name string) error
+	// SetRemoteControlStatus sets the workspace's idle.RemoteControlStatusAnnotation, or removes it when status is empty.
+	SetRemoteControlStatus(ctx context.Context, name, status string) error
 }
 
-// Probe asks the workspace serving addr how long it has been idle.
-type Probe func(ctx context.Context, addr netip.AddrPort) (time.Duration, error)
+// Probe reads the activity report of the workspace serving addr.
+type Probe func(ctx context.Context, addr netip.AddrPort) (idle.Report, error)
 
 type Idler struct {
 	Fleet   Fleet
@@ -94,6 +96,9 @@ func (i *Idler) Stalled(since time.Time, stall time.Duration) func(context.Conte
 	}
 }
 
+// check reads a workspace's report when it may sleep or runs Remote Control.
+// A Remote Control workspace is never suspended, but its report's status is
+// recorded; a workspace that isn't running loses any status it had.
 func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 	log := i.Log.With("workspace", w.Name)
 	limit, err := idle.Limit(w, i.Timeout)
@@ -101,16 +106,24 @@ func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 		log.Warn("invalid "+idle.TimeoutAnnotation+"; the workspace won't sleep", "err", err)
 		return
 	}
-	if limit == 0 {
+	watch := len(w.RemoteControl) > 0 && w.Running && w.PodIP.IsValid()
+	if !watch {
+		i.recordStatus(ctx, log, w, "")
+	}
+	if limit == 0 && !watch {
 		return
 	}
-	idleFor, err := i.Probe(ctx, netip.AddrPortFrom(w.PodIP, idle.Port))
+	report, err := i.Probe(ctx, netip.AddrPortFrom(w.PodIP, idle.Port))
 	if err != nil {
 		i.Metrics.unanswered.Inc()
 		log.Debug("no activity report; leaving the workspace running", "err", err)
 		return
 	}
-	if idleFor < limit {
+	if watch {
+		i.recordStatus(ctx, log, w, idle.FormatRemoteControlStatus(idle.RemoteControlStatus(w.RemoteControl, report.RemoteControl)))
+	}
+	idleFor := time.Duration(report.IdleSeconds) * time.Second
+	if limit == 0 || idleFor < limit {
 		return
 	}
 	err = i.Fleet.Suspend(ctx, w.Name)
@@ -122,6 +135,15 @@ func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 	log.Info("suspended idle workspace", "idle", idleFor, "limit", limit)
 }
 
+func (i *Idler) recordStatus(ctx context.Context, log *slog.Logger, w idle.Workspace, status string) {
+	if status == w.RemoteControlStatus {
+		return
+	}
+	if err := i.Fleet.SetRemoteControlStatus(ctx, w.Name, status); err != nil {
+		log.Error("record Remote Control status", "err", err)
+	}
+}
+
 // HTTPProbe reads a workspace's idle.Report. The workspace is untrusted, so the
 // answer is bounded in time and size, and redirects and proxies are refused.
 func HTTPProbe(timeout time.Duration) Probe {
@@ -130,26 +152,26 @@ func HTTPProbe(timeout time.Duration) Probe {
 		Transport:     &http.Transport{Proxy: nil, DisableKeepAlives: true},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return func(ctx context.Context, addr netip.AddrPort) (time.Duration, error) {
+	return func(ctx context.Context, addr netip.AddrPort) (idle.Report, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr.String()+"/", nil)
 		if err != nil {
-			return 0, err
+			return idle.Report{}, err
 		}
 		resp, err := client.Do(req)
 		if err != nil {
-			return 0, err
+			return idle.Report{}, err
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			return 0, fmt.Errorf("activity report from %s: status %d", addr, resp.StatusCode)
+			return idle.Report{}, fmt.Errorf("activity report from %s: status %d", addr, resp.StatusCode)
 		}
 		var report idle.Report
 		if err := json.NewDecoder(io.LimitReader(resp.Body, maxReport)).Decode(&report); err != nil {
-			return 0, fmt.Errorf("activity report from %s: %w: %w", addr, ErrReport, err)
+			return idle.Report{}, fmt.Errorf("activity report from %s: %w: %w", addr, ErrReport, err)
 		}
 		if report.IdleSeconds < 0 || report.IdleSeconds > math.MaxInt64/int64(time.Second) {
-			return 0, fmt.Errorf("activity report from %s: %w: got %d", addr, ErrReport, report.IdleSeconds)
+			return idle.Report{}, fmt.Errorf("activity report from %s: %w: got %d", addr, ErrReport, report.IdleSeconds)
 		}
-		return time.Duration(report.IdleSeconds) * time.Second, nil
+		return report, nil
 	}
 }

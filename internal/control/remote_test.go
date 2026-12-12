@@ -9,6 +9,7 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -71,8 +72,12 @@ func TestApplyTurnsRemoteControlOnChangesItAndTurnsItOff(t *testing.T) {
 	kept := c.Apply(both, control.Update{Name: "dev", TTL: time.Hour, SetTTL: true}, now)
 	expectRemoteControl(t, kept, "claude,codex", "claude codex")
 
+	kept.Annotations[idle.RemoteControlStatusAnnotation] = "claude=connected"
 	off := c.Apply(kept, control.Update{Name: "dev", SetRemoteControl: true}, now)
 	expectRemoteControl(t, off, "", "")
+	if status, ok := off.Annotations[idle.RemoteControlStatusAnnotation]; ok {
+		t.Fatalf("turning Remote Control off kept its status %q", status)
+	}
 }
 
 func TestViewReportsTheRemoteControlHarnesses(t *testing.T) {
