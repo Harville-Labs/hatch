@@ -155,8 +155,10 @@ func (c Config) validate() error {
 	if !slices.ContainsFunc(spec.VolumeClaimTemplates, func(v agentsv1beta1.PersistentVolumeClaimTemplate) bool { return v.Name == HomeVolume }) {
 		errs = append(errs, fmt.Errorf("the workspace template has no volumeClaimTemplate named %q", HomeVolume))
 	}
-	if !HasDocker(&c.Template) {
-		errs = append(errs, fmt.Errorf("the workspace template has no container named %q, so the docker option couldn't work", DockerContainer))
+	for _, s := range sidecars {
+		if !s.In(&c.Template) {
+			errs = append(errs, fmt.Errorf("the workspace template has no container named %q, so the %s option couldn't work", s.Container, s.Container))
+		}
 	}
 	if spec.PodTemplate.ObjectMeta.Labels[workspace.Label] != "true" {
 		errs = append(errs, fmt.Errorf("the workspace template's pod must be labeled %s=true", workspace.Label))

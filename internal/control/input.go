@@ -23,12 +23,13 @@ var (
 )
 
 type CreateInput struct {
-	Name   string `json:"name" jsonschema:"workspace name and SSH user: a DNS label of at most 63 lowercase letters, digits or '-'"`
-	Image  string `json:"image" jsonschema:"container image; must be in the allowed list"`
-	Size   string `json:"size,omitempty" jsonschema:"size name; empty means the default size"`
-	Disk   string `json:"disk,omitempty" jsonschema:"home volume size such as 20Gi; empty means the default; can't change later"`
-	TTL    string `json:"ttl,omitempty" jsonschema:"stop the workspace after this long, such as 8h; its home is kept; empty means never"`
-	Docker bool   `json:"docker,omitempty" jsonschema:"run a Docker daemon of its own beside the workspace; counts against the quota; can't change later"`
+	Name    string `json:"name" jsonschema:"workspace name and SSH user: a DNS label of at most 63 lowercase letters, digits or '-'"`
+	Image   string `json:"image" jsonschema:"container image; must be in the allowed list"`
+	Size    string `json:"size,omitempty" jsonschema:"size name; empty means the default size"`
+	Disk    string `json:"disk,omitempty" jsonschema:"home volume size such as 20Gi; empty means the default; can't change later"`
+	TTL     string `json:"ttl,omitempty" jsonschema:"stop the workspace after this long, such as 8h; its home is kept; empty means never"`
+	Docker  bool   `json:"docker,omitempty" jsonschema:"run a Docker daemon of its own beside the workspace; counts against the quota; can't change later"`
+	Desktop bool   `json:"desktop,omitempty" jsonschema:"run a desktop beside the workspace: an X display GUI apps open on, for computer use and screenshot_workspace; counts against the quota; can't change later"`
 }
 
 type UpdateInput struct {
@@ -53,7 +54,7 @@ type DeleteInput struct {
 }
 
 type Create struct {
-	Docker     bool
+	Sidecars   []Sidecar
 	Name       workspace.Name
 	Image      string
 	PullSecret string
@@ -100,7 +101,14 @@ func (c Config) ParseCreate(caller workspace.Name, in CreateInput) (Create, erro
 	if err != nil {
 		return Create{}, err
 	}
-	return Create{Name: name, Image: in.Image, PullSecret: c.pullSecret(caller, in.Image), Size: size, Disk: disk, TTL: ttl, Docker: in.Docker}, nil
+	var sidecars []Sidecar
+	if in.Docker {
+		sidecars = append(sidecars, Docker)
+	}
+	if in.Desktop {
+		sidecars = append(sidecars, Desktop)
+	}
+	return Create{Name: name, Image: in.Image, PullSecret: c.pullSecret(caller, in.Image), Size: size, Disk: disk, TTL: ttl, Sidecars: sidecars}, nil
 }
 
 func (c Config) ParseUpdate(caller workspace.Name, in UpdateInput) (Update, error) {

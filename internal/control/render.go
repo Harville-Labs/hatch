@@ -47,8 +47,10 @@ func (c Config) Render(owner workspace.Name, in Create, now time.Time) *agentsv1
 	}
 	withEnv(sb, owner)
 	sb.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeRunning
-	if !in.Docker {
-		withoutDocker(sb)
+	for _, s := range sidecars {
+		if !slices.ContainsFunc(in.Sidecars, func(w Sidecar) bool { return w.Container == s.Container }) {
+			s.removeFrom(sb)
+		}
 	}
 	if c.RuntimeClassName != "" {
 		sb.Spec.PodTemplate.Spec.RuntimeClassName = &c.RuntimeClassName

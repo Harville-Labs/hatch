@@ -1,0 +1,103 @@
+apiVersion: agents.x-k8s.io/v1beta1
+kind: Sandbox
+metadata:
+  name: dev-desktop
+  labels:
+    hatch.harville.dev/workspace: "true"
+    hatch.harville.dev/owner: ada
+spec:
+  podTemplate:
+    metadata:
+      labels:
+        hatch.harville.dev/workspace: "true"
+    spec:
+      runtimeClassName: kata
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: workspace
+          image: ghcr.io/harville-labs/hatch/workspace:main
+          ports:
+            - name: ssh
+              containerPort: 2222
+            - name: activity
+              containerPort: 8222
+          readinessProbe:
+            tcpSocket:
+              port: ssh
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+              ephemeral-storage: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+              ephemeral-storage: 10Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: home
+              mountPath: /home/hatch
+            - name: x11
+              mountPath: /tmp/.X11-unix
+            - name: sshd-config
+              mountPath: /etc/hatch/sshd
+              readOnly: true
+            - name: upstream-key
+              mountPath: /etc/hatch/upstream/authorized_keys
+              subPath: authorized_keys
+              readOnly: true
+        - name: desktop
+          image: ghcr.io/harville-labs/hatch/desktop:main
+          ports:
+            - name: screenshot
+              containerPort: 8223
+          readinessProbe:
+            exec:
+              command: [test, -S, /tmp/.X11-unix/X0]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              ephemeral-storage: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+              ephemeral-storage: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: x11
+              mountPath: /tmp/.X11-unix
+      volumes:
+        - name: x11
+          emptyDir: {}
+        - name: sshd-config
+          configMap:
+            name: hatch-workspace-sshd
+        - name: upstream-key
+          secret:
+            secretName: hatch-workspace-keys
+            items:
+              - key: authorized_keys
+                path: authorized_keys
+            defaultMode: 0444
+  volumeClaimTemplates:
+    - metadata:
+        name: home
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi

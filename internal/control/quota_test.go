@@ -74,8 +74,8 @@ func TestResourcesOfCountsEveryContainerAndVolume(t *testing.T) {
 	c := newConfig(t)
 	sb := c.Template.DeepCopy()
 	got := control.ResourcesOf(sb.Spec.SandboxBlueprint)
-	if got.CPU.String() != "4" || got.Memory.String() != "8Gi" || got.Storage.String() != "30Gi" {
-		t.Fatalf("ResourcesOf(chart template with docker) = cpu %s memory %s storage %s, want both containers' limits 4, 8Gi and both volumes' 30Gi",
+	if got.CPU.String() != "5" || got.Memory.String() != "9Gi" || got.Storage.String() != "30Gi" {
+		t.Fatalf("ResourcesOf(chart template with docker and desktop) = cpu %s memory %s storage %s, want the three containers' limits 5, 9Gi and both volumes' 30Gi",
 			got.CPU.String(), got.Memory.String(), got.Storage.String())
 	}
 	sb = create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "medium"})

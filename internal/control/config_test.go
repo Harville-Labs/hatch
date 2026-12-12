@@ -125,15 +125,20 @@ func TestExampleWorkspacesMatchTheChartTemplate(t *testing.T) {
 		return sb
 	}
 	c := newConfig(t)
-	for path, docker := range map[string]bool{"../../examples/workspace.yaml": false, "../../examples/workspace-docker.yaml": true} {
+	for path, in := range map[string]control.CreateInput{
+		"../../examples/workspace.yaml":         {},
+		"../../examples/workspace-docker.yaml":  {Docker: true},
+		"../../examples/workspace-desktop.yaml": {Desktop: true},
+	} {
 		example := read(path)
-		in, err := c.ParseCreate("ada", control.CreateInput{Name: example.Name, Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "medium", Docker: docker})
+		in.Name, in.Image, in.Size = example.Name, "ghcr.io/harville-labs/hatch/workspace:main", "medium"
+		parsed, err := c.ParseCreate("ada", in)
 		if err != nil {
 			t.Fatal(err)
 		}
 		example.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeRunning
-		if !equality.Semantic.DeepEqual(example.Spec, c.Render("ada", in, now).Spec) {
-			t.Fatalf("%s differs from a workspace the API creates for ada from charts/hatch/files/workspace.yaml with docker=%t; change them together", path, docker)
+		if !equality.Semantic.DeepEqual(example.Spec, c.Render("ada", parsed, now).Spec) {
+			t.Errorf("%s differs from a workspace the API creates for ada from charts/hatch/files/workspace.yaml with %+v; change them together", path, in)
 		}
 	}
 }

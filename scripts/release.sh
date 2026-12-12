@@ -31,17 +31,18 @@ notes() {
 
 chart() {
   out=$3
-  workspace=ghcr.io/harville-labs/hatch/workspace
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   cp -R charts/hatch "$work/hatch"
   template="$work/hatch/files/workspace.yaml"
-  if [ "$(grep -c "image: $workspace:main\$" "$template")" -ne 1 ]; then
-    echo "error: charts/hatch/files/workspace.yaml must name $workspace:main exactly once so a release can pin it" >&2
-    exit 1
-  fi
-  sed "s|image: $workspace:main\$|image: $workspace:$tag|" "$template" >"$template.new"
-  mv "$template.new" "$template"
+  for image in ghcr.io/harville-labs/hatch/workspace ghcr.io/harville-labs/hatch/desktop; do
+    if [ "$(grep -c "image: $image:main\$" "$template")" -ne 1 ]; then
+      echo "error: charts/hatch/files/workspace.yaml must name $image:main exactly once so a release can pin it" >&2
+      exit 1
+    fi
+    sed "s|image: $image:main\$|image: $image:$tag|" "$template" >"$template.new"
+    mv "$template.new" "$template"
+  done
   mkdir -p "$out"
   helm package "$work/hatch" --version "$version" --app-version "$tag" --destination "$out" >/dev/null
   package="$out/hatch-$version.tgz"

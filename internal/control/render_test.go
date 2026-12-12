@@ -73,8 +73,8 @@ func TestDockerAddsTheDaemonAndItsVolumes(t *testing.T) {
 	c := newConfig(t)
 	plain := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main"})
 	docker := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Docker: true})
-	if control.HasDocker(plain) || !control.HasDocker(docker) {
-		t.Fatalf("HasDocker: plain %v, docker %v", control.HasDocker(plain), control.HasDocker(docker))
+	if control.Docker.In(plain) || !control.Docker.In(docker) || control.Desktop.In(docker) {
+		t.Fatalf("Docker.In: plain %v, docker %v", control.Docker.In(plain), control.Docker.In(docker))
 	}
 	p, d := control.ResourcesOf(plain.Spec.SandboxBlueprint), control.ResourcesOf(docker.Spec.SandboxBlueprint)
 	if p.Storage.String() != "10Gi" || d.Storage.String() != "30Gi" || d.CPU.Cmp(p.CPU) <= 0 {
@@ -87,6 +87,42 @@ func TestDockerAddsTheDaemonAndItsVolumes(t *testing.T) {
 	}
 	if !c.View(docker).Docker || c.View(plain).Docker {
 		t.Fatal("View misreports docker")
+	}
+}
+
+func TestDesktopAddsTheDisplayAndSharesItsSocketWithTheWorkspace(t *testing.T) {
+	c := newConfig(t)
+	plain := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main"})
+	desktop := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Desktop: true})
+	if control.Desktop.In(plain) || !control.Desktop.In(desktop) || control.Docker.In(desktop) {
+		t.Fatalf("Desktop.In: plain %v, desktop %v", control.Desktop.In(plain), control.Desktop.In(desktop))
+	}
+	p, d := control.ResourcesOf(plain.Spec.SandboxBlueprint), control.ResourcesOf(desktop.Spec.SandboxBlueprint)
+	if d.CPU.Cmp(p.CPU) <= 0 || d.Memory.Cmp(p.Memory) <= 0 || d.Storage.Cmp(p.Storage) != 0 {
+		t.Fatalf("plain %+v, desktop %+v: the desktop's limits must count against the quota, and it adds no volume", p, d)
+	}
+	mounts := func(sb *agentsv1beta1.Sandbox) bool {
+		for _, m := range workspaceContainer(t, sb).VolumeMounts {
+			if m.Name == "x11" && m.MountPath == "/tmp/.X11-unix" {
+				return true
+			}
+		}
+		return false
+	}
+	if !mounts(desktop) || mounts(plain) {
+		t.Fatal("only a desktop workspace's container mounts the X socket directory")
+	}
+	for _, ct := range desktop.Spec.PodTemplate.Spec.Containers {
+		if ct.Name != "desktop" {
+			continue
+		}
+		sc := ct.SecurityContext
+		if sc == nil || sc.Privileged != nil || sc.AllowPrivilegeEscalation == nil || *sc.AllowPrivilegeEscalation || len(sc.Capabilities.Drop) != 1 || sc.Capabilities.Drop[0] != "ALL" {
+			t.Fatalf("desktop securityContext = %+v, want unprivileged with every capability dropped", sc)
+		}
+	}
+	if !c.View(desktop).Desktop || c.View(plain).Desktop {
+		t.Fatal("View misreports desktop")
 	}
 }
 
