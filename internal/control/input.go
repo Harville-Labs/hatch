@@ -46,7 +46,7 @@ type NameInput struct {
 
 type DeleteInput struct {
 	Name    string `json:"name" jsonschema:"workspace name"`
-	Confirm string `json:"confirm" jsonschema:"must equal name: deleting removes the workspace and its home volume for good"`
+	Confirm string `json:"confirm,omitempty" jsonschema:"must equal name: deleting removes the workspace and its home volume for good"`
 }
 
 type Create struct {

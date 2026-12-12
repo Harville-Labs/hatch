@@ -86,6 +86,24 @@ func (c *Client) PinHostKey(ctx context.Context, name workspace.Name, line strin
 }
 
 func (c *Client) Await(ctx context.Context, name workspace.Name, done func(workspace.Observation) bool) (workspace.Observation, error) {
+	var last workspace.Observation
+	err := c.watch(ctx, name, func(sb *agentsv1beta1.Sandbox) (bool, error) {
+		last = workspace.Observation{}
+		if sb != nil {
+			o, err := c.observe(ctx, sb)
+			if err != nil {
+				return false, err
+			}
+			last = o
+		}
+		return done(last), nil
+	})
+	return last, err
+}
+
+// watch calls check with each version of the Sandbox, or nil while it doesn't
+// exist, until check returns true or ctx ends.
+func (c *Client) watch(ctx context.Context, name workspace.Name, check func(*agentsv1beta1.Sandbox) (bool, error)) error {
 	selector := fields.OneTermEqualSelector("metadata.name", string(name)).String()
 	lw := cache.ToListWatcherWithWatchListSemantics(&cache.ListWatch{
 		ListWithContextFunc: func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
@@ -97,37 +115,29 @@ func (c *Client) Await(ctx context.Context, name workspace.Name, done func(works
 			return c.sandboxes.Watch(ctx, opts)
 		},
 	}, c.clientset)
-	var last workspace.Observation
-	check := func(event apiwatch.Event) (bool, error) {
+	event := func(event apiwatch.Event) (bool, error) {
 		sb, ok := event.Object.(*agentsv1beta1.Sandbox)
 		if !ok || sb.Name != string(name) {
 			return false, nil
 		}
 		if event.Type == apiwatch.Deleted {
-			last = workspace.Observation{}
-			return done(last), nil
+			return check(nil)
 		}
-		o, err := c.observe(ctx, sb)
-		if err != nil {
-			return false, err
-		}
-		last = o
-		return done(last), nil
+		return check(sb)
 	}
 	absent := func(store cache.Store) (bool, error) {
 		if len(store.List()) > 0 {
 			return false, nil
 		}
-		last = workspace.Observation{}
-		return done(last), nil
+		return check(nil)
 	}
-	if _, err := watch.UntilWithSync(ctx, lw, &agentsv1beta1.Sandbox{}, absent, check); err != nil {
+	if _, err := watch.UntilWithSync(ctx, lw, &agentsv1beta1.Sandbox{}, absent, event); err != nil {
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		return last, fmt.Errorf("wait for sandbox %s: %w", name, err)
+		return fmt.Errorf("wait for sandbox %s: %w", name, err)
 	}
-	return last, nil
+	return nil
 }
 
 func (c *Client) observe(ctx context.Context, sb *agentsv1beta1.Sandbox) (workspace.Observation, error) {

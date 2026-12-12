@@ -1,0 +1,222 @@
+package api_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
+)
+
+const image = "ghcr.io/harville-labs/hatch/workspace:main"
+
+func TestOnlyTheGatewayKeyMayConnect(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.dial(t, "ada", newSigner(t)); err == nil {
+		t.Fatal("a key other than the gateway's upstream key connected")
+	}
+	if _, err := h.dial(t, "Not-A-Label", h.gateway); err == nil {
+		t.Fatal("a username that is no DNS label connected")
+	}
+}
+
+func TestACommandIsRefused(t *testing.T) {
+	h := newHarness(t)
+	client, err := h.dial(t, "ada", h.gateway)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	session, err := client.NewSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := session.CombinedOutput("rm -rf /")
+	if err == nil {
+		t.Fatalf("exec succeeded: %s", out)
+	}
+}
+
+func TestToolsCarryAnnotations(t *testing.T) {
+	cs := newHarness(t).connect(t, "ada")
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type hints struct{ readOnly, destructive bool }
+	want := map[string]hints{
+		"list_workspaces":   {readOnly: true},
+		"get_workspace":     {readOnly: true},
+		"create_workspace":  {},
+		"request_workspace": {},
+		"update_workspace":  {destructive: true},
+		"sleep_workspace":   {},
+		"wake_workspace":    {},
+		"delete_workspace":  {destructive: true},
+	}
+	for _, tool := range res.Tools {
+		w, ok := want[tool.Name]
+		if !ok {
+			t.Errorf("unexpected tool %s", tool.Name)
+			continue
+		}
+		delete(want, tool.Name)
+		a := tool.Annotations
+		destructive := a.DestructiveHint == nil || *a.DestructiveHint
+		if a == nil || a.ReadOnlyHint != w.readOnly || (!w.readOnly && destructive != w.destructive) {
+			t.Errorf("%s annotations = %+v, want readOnly %v destructive %v", tool.Name, a, w.readOnly, w.destructive)
+		}
+	}
+	for name := range want {
+		t.Errorf("missing tool %s", name)
+	}
+}
+
+func TestCreateListGetAndDelete(t *testing.T) {
+	h := newHarness(t)
+	ada := h.connect(t, "ada")
+
+	created := mustCall(t, ada, "create_workspace", map[string]any{"name": "dev", "image": image, "ttl": "2h"})
+	if created["name"] != "dev" || created["size"] != "small" || !strings.Contains(created["sshConfig"].(string), "IdentitiesOnly yes") {
+		t.Fatalf("create_workspace = %v", created)
+	}
+	sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), "dev", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sb.Labels["hatch.harville.dev/owner"] != "ada" || sb.Spec.ShutdownTime == nil {
+		t.Fatalf("created Sandbox labels %v lifecycle %+v", sb.Labels, sb.Spec.Lifecycle)
+	}
+
+	list := mustCall(t, ada, "list_workspaces", nil)
+	if ws := list["workspaces"].([]any); len(ws) != 1 || ws[0].(map[string]any)["name"] != "dev" {
+		t.Fatalf("list_workspaces = %v", list)
+	}
+	if got := mustCall(t, ada, "get_workspace", map[string]any{"name": "dev"}); got["image"] != image {
+		t.Fatalf("get_workspace = %v", got)
+	}
+
+	if _, errText := call(t, ada, "delete_workspace", map[string]any{"name": "dev"}); !strings.Contains(errText, "confirm must equal") {
+		t.Fatalf("delete without confirm: %q", errText)
+	}
+	if _, errText := call(t, ada, "delete_workspace", map[string]any{"name": "dev", "confirm": "yes"}); !strings.Contains(errText, "confirm must equal") {
+		t.Fatalf("delete with a wrong confirm: %q", errText)
+	}
+	mustCall(t, ada, "delete_workspace", map[string]any{"name": "dev", "confirm": "dev"})
+	if list := mustCall(t, ada, "list_workspaces", nil); len(list["workspaces"].([]any)) != 0 {
+		t.Fatalf("list after delete = %v", list)
+	}
+}
+
+func TestCreateRefusesWhatTheCallerMayNotHave(t *testing.T) {
+	h := newHarness(t)
+	ada := h.connect(t, "ada")
+	tests := []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"name": "big", "image": image, "size": "large", "disk": "1Gi"}, ""},
+		{map[string]any{"name": "more", "image": image, "disk": "1Gi"}, "cpu would total 5, above the quota of 4"},
+		{map[string]any{"name": "evil", "image": "docker.io/evil:latest"}, "not in the chart's images.allowed list"},
+		{map[string]any{"name": "hatch", "image": image}, "reserved"},
+		{map[string]any{"name": "big", "image": image, "size": "small"}, "name is taken"},
+	}
+	for _, tt := range tests {
+		_, errText := call(t, ada, "create_workspace", tt.args)
+		if tt.want == "" && errText != "" || tt.want != "" && !strings.Contains(errText, tt.want) {
+			t.Errorf("create_workspace(%v) error %q, want %q", tt.args, errText, tt.want)
+		}
+	}
+	mustCall(t, ada, "sleep_workspace", map[string]any{"name": "big"})
+	mustCall(t, ada, "update_workspace", map[string]any{"name": "big", "size": "small"})
+	mustCall(t, ada, "create_workspace", map[string]any{"name": "second", "image": image, "disk": "1Gi"})
+	if _, errText := call(t, ada, "create_workspace", map[string]any{"name": "third", "image": image, "disk": "1Gi"}); !strings.Contains(errText, "3 workspaces would exceed the quota of 2") {
+		t.Errorf("a third workspace: %q", errText)
+	}
+	if _, errText := call(t, ada, "update_workspace", map[string]any{"name": "second", "size": "large"}); !strings.Contains(errText, "over quota") {
+		t.Errorf("growing past the cpu quota: %q", errText)
+	}
+}
+
+func TestAnotherUsersWorkspaceIsInvisible(t *testing.T) {
+	h := newHarness(t)
+	mustCall(t, h.connect(t, "bob"), "create_workspace", map[string]any{"name": "bobs", "image": image})
+	ada := h.connect(t, "ada")
+
+	if list := mustCall(t, ada, "list_workspaces", nil); len(list["workspaces"].([]any)) != 0 {
+		t.Fatalf("ada lists bob's workspace: %v", list)
+	}
+	for _, tool := range []string{"get_workspace", "sleep_workspace", "wake_workspace", "update_workspace"} {
+		if _, errText := call(t, ada, tool, map[string]any{"name": "bobs"}); !strings.Contains(errText, "no workspace with that name") {
+			t.Errorf("%s on bob's workspace: %q, want not found", tool, errText)
+		}
+	}
+	if _, errText := call(t, ada, "delete_workspace", map[string]any{"name": "bobs", "confirm": "bobs"}); !strings.Contains(errText, "no workspace with that name") {
+		t.Errorf("delete_workspace on bob's workspace: %q", errText)
+	}
+	if _, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), "bobs", metav1.GetOptions{}); err != nil {
+		t.Fatalf("bob's workspace is gone: %v", err)
+	}
+}
+
+func TestSleepAndWakeSetTheOperatingMode(t *testing.T) {
+	h := newHarness(t)
+	ada := h.connect(t, "ada")
+	mustCall(t, ada, "create_workspace", map[string]any{"name": "dev", "image": image})
+	if got := mustCall(t, ada, "sleep_workspace", map[string]any{"name": "dev"}); got["state"] != "suspended" {
+		t.Fatalf("sleep_workspace = %v", got)
+	}
+	mode := func() agentsv1beta1.SandboxOperatingMode {
+		sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), "dev", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sb.Spec.OperatingMode
+	}
+	if mode() != agentsv1beta1.SandboxOperatingModeSuspended {
+		t.Fatal("sleep_workspace left the Sandbox running")
+	}
+	// A suspended workspace takes a new image without a restart.
+	if got := mustCall(t, ada, "update_workspace", map[string]any{"name": "dev", "image": "ghcr.io/harville-labs/hatch/workspace:next"}); got["image"] != "ghcr.io/harville-labs/hatch/workspace:next" {
+		t.Fatalf("update_workspace = %v", got)
+	}
+	if got := mustCall(t, ada, "wake_workspace", map[string]any{"name": "dev"}); got["state"] != "starting" {
+		t.Fatalf("wake_workspace = %v", got)
+	}
+	if mode() != agentsv1beta1.SandboxOperatingModeRunning {
+		t.Fatal("wake_workspace left the Sandbox suspended")
+	}
+}
+
+func TestUpdateRestartsARunningWorkspaceOnceItsPodStops(t *testing.T) {
+	h := newHarness(t)
+	ada := h.connect(t, "ada")
+	mustCall(t, ada, "create_workspace", map[string]any{"name": "dev", "image": image})
+	sandboxes := h.sandbox.AgentsV1beta1().Sandboxes(namespace)
+	stopped := make(chan agentsv1beta1.SandboxOperatingMode, 1)
+	go func() {
+		for {
+			sb, err := sandboxes.Get(context.Background(), "dev", metav1.GetOptions{})
+			if err == nil && sb.Spec.OperatingMode == agentsv1beta1.SandboxOperatingModeSuspended {
+				sb.Status.Conditions = []metav1.Condition{{Type: string(agentsv1beta1.SandboxConditionSuspended), Status: metav1.ConditionTrue, Reason: "PodTerminated"}}
+				_, _ = sandboxes.UpdateStatus(context.Background(), sb, metav1.UpdateOptions{})
+				stopped <- sb.Spec.OperatingMode
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	got := mustCall(t, ada, "update_workspace", map[string]any{"name": "dev", "image": "ghcr.io/harville-labs/hatch/workspace:next"})
+	if <-stopped != agentsv1beta1.SandboxOperatingModeSuspended {
+		t.Fatal("the update never suspended the workspace")
+	}
+	sb, err := sandboxes.Get(context.Background(), "dev", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["image"] != "ghcr.io/harville-labs/hatch/workspace:next" || sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeRunning {
+		t.Fatalf("after update: %v, mode %s; want the new image, running again", got, sb.Spec.OperatingMode)
+	}
+}

@@ -4,7 +4,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY api ./api
 COPY cmd ./cmd
-COPY charts/hatch/crds ./charts/hatch/crds
+COPY charts/hatch ./charts/hatch
+COPY examples ./examples
 COPY internal ./internal
 RUN go vet ./... && go test ./...
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hatch ./cmd/hatch-plugin
