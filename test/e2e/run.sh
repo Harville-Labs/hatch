@@ -123,6 +123,13 @@ expect_ok() {
 
 step "prove SSH through the gateway"
 expect_ok "ssh through the gateway runs a command" client "$work/client" true
+# shellcheck disable=SC2086
+if out=$(ssh $ssh_opts -o UpdateHostKeys=yes -p "$port" -i "$work/client" "$workspace@127.0.0.1" true 2>&1); then
+  echo "$out" | grep -q 'bad signature' && fail "a login with UpdateHostKeys warns: $out" ||
+    pass "a login with UpdateHostKeys shows no host key warning"
+else
+  fail "a login with UpdateHostKeys failed: $out"
+fi
 expect_ok "a file written in the home directory" client "$work/client" 'echo kept >~/e2e-marker'
 # shellcheck disable=SC2086
 expect_ok "sftp lists the home directory" sh -c "echo ls | sftp -q $ssh_opts -P $port -i $work/client $workspace@127.0.0.1 | grep -q e2e-marker"

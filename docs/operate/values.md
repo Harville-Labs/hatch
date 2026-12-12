@@ -158,7 +158,7 @@ The chart sets these. You need them only to run a component outside the chart.
 | `HATCH_API_HOST_KEY` | `/etc/hatch/gateway/api_host_key.pub` | The hatch API's public host key. |
 | `HATCH_SSHPIPERD_ADDR` | `127.0.0.1:2222` | Where sshpiperd accepts SSH. `/readyz` fails while it refuses connections. |
 
-The gateway uses its in-cluster ServiceAccount, or `KUBECONFIG` outside a cluster. The chart sets sshpiperd's `SSHPIPERD_LOG_FORMAT` and `SSHPIPERD_LOG_LEVEL` from `logging` too.
+The gateway uses its in-cluster ServiceAccount, or `KUBECONFIG` outside a cluster. The chart sets sshpiperd's `SSHPIPERD_LOG_FORMAT` and `SSHPIPERD_LOG_LEVEL` from `logging` too. The image sets `SSHPIPERD_DROP_HOSTKEYS_MESSAGE=true`, so a workspace's host key announcement never reaches the client.
 
 ### hatch API
 

@@ -47,6 +47,10 @@ hatch has no release yet. The first release, 0.1.0, will hold everything below. 
 
 - The setup guides for Gemini CLI, GitHub Copilot CLI, VS Code with Cline or Roo Code, Amp, Kiro, Junie, Goose, Factory Droid, Aider and Zed. The guides for Claude Code, the Claude app, claude.ai, Codex, the ChatGPT app, Antigravity, Grok Build (formerly Cursor), T3 Code, OpenCode and Pi remain. Any MCP client can still follow [The MCP server](https://harville-labs.github.io/hatch/use/mcp/) or [MCP over HTTPS](https://harville-labs.github.io/hatch/use/mcp-https/).
 
+### Fixed
+
+- SSH logins through the gateway no longer print `client_global_hostkeys_prove_confirm: server gave bad signature`. sshpiperd passed the workspace sshd's `hostkeys-00@openssh.com` announcement through to the client, whose `UpdateHostKeys` then asked the workspace to prove its key over a different session. The gateway image now sets `SSHPIPERD_DROP_HOSTKEYS_MESSAGE=true`. ([#80](https://github.com/Harville-Labs/hatch/pull/80))
+
 ### Security
 
 - A suspended workspace wakes only after the client proves it holds the key: the gateway waits for the second consecutive offer of one key, which sshpiperd makes only after it verifies the signature. ([#16](https://github.com/Harville-Labs/hatch/pull/16))

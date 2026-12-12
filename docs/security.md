@@ -150,7 +150,7 @@ Every protection on this page assumes the [prerequisites](operate/prerequisites.
 
 ## Host keys
 
-You pin one host key, the gateway's, for every workspace. The gateway pins each workspace's own key for you. If you expect a workspace's key to change, for example after its home volume was replaced, delete the annotation and the next login pins the new key:
+You pin one host key, the gateway's, for every workspace. The gateway pins each workspace's own key for you. It also drops the `hostkeys-00@openssh.com` message a workspace's sshd sends after login, so OpenSSH's `UpdateHostKeys` never sees a workspace's key and never warns `server gave bad signature`. If you expect a workspace's key to change, for example after its home volume was replaced, delete the annotation and the next login pins the new key:
 
 ```sh
 kubectl -n hatch annotate sandbox dev hatch.harville.dev/host-key-
