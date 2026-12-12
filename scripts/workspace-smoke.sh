@@ -89,6 +89,8 @@ expect_ok "ssh sessions point the docker CLI at the workspace's daemon socket" c
 expect_ok "the agent runtimes and tools are installed" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'node --version && npm --version && python3 --version && uv --version && tmux -V && rg --version && fd --version &&
    jq --version && make --version && cc --version && unzip -v && less --version && nano --version && xdg-open --version'
+expect_ok "ssh sessions point X clients at the desktop and hatch-computer is installed" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'test "$DISPLAY" = :0 && hatch-computer -h 2>&1 | grep -q "computer tool" && command -v xdotool xterm xev xwininfo >/dev/null'
 expect_ok "npm installs global packages into the home directory" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'test "$(npm config get prefix)" = /home/hatch/.local'
 client -i "$work/upstream_key" hatch@127.0.0.1 \

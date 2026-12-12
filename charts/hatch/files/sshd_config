@@ -14,5 +14,5 @@ PermitEmptyPasswords no
 AllowTcpForwarding yes
 X11Forwarding no
 PrintMotd no
-SetEnv DOCKER_HOST=unix:///run/docker/docker.sock
+SetEnv DOCKER_HOST=unix:///run/docker/docker.sock DISPLAY=:0
 Subsystem sftp internal-sftp
