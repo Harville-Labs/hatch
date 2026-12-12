@@ -58,7 +58,7 @@ spec:
       message: "Pods in the workspace namespace must not mount hostPath volumes."
     {{- if $runtimeClass }}
     - expression: {{ printf "!variables.privileged || variables.runtimeClass == '%s'" $runtimeClass | quote }}
-      message: {{ printf "A privileged container needs runtimeClassName: %s, so its privilege stops at the VM's kernel." $runtimeClass | quote }}
+      message: {{ printf "A privileged container needs runtimeClassName: %s. Its handler must set privileged_without_host_devices = true (kata-deploy does) for its privilege to stop at the VM's kernel." $runtimeClass | quote }}
     - expression: {{ printf "!variables.workspace || variables.runtimeClass == '%s'" $runtimeClass | quote }}
       message: {{ printf "A workspace pod must set runtimeClassName: %s." $runtimeClass | quote }}
     {{- else }}
