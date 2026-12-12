@@ -1,7 +1,7 @@
 # shellcheck shell=sh
 # Sourced by run.sh. Proves the idler: only it reaches a workspace's activity report, a workspace
-# with a process left running after its SSH session ends stays Running, an idle one is suspended,
-# and ssh wakes it again.
+# with a process left running after its SSH session ends stays Running, an idle one with Remote
+# Control stays Running, an idle one without is suspended, and ssh wakes it again.
 
 workspace_mode() {
   kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}'
@@ -25,6 +25,12 @@ prove_idle() {
     fail "a workspace running a process after SSH ends stays Running: it is $mode"
 
   expect_ok "the process stops" client "$work/client" 'pkill -x sleep'
+  kubectl -n "$namespace" annotate --overwrite sandbox "$workspace" hatch.harville.dev/remote-control=claude >/dev/null
+  sleep 45
+  mode=$(workspace_mode)
+  [ "$mode" = Running ] && pass "an idle workspace running Remote Control stays Running" ||
+    fail "an idle workspace running Remote Control stays Running: it is $mode"
+  kubectl -n "$namespace" annotate sandbox "$workspace" hatch.harville.dev/remote-control- >/dev/null
   for _ in $(seq 90); do
     [ "$(workspace_mode)" = Suspended ] && break
     sleep 1
