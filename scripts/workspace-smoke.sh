@@ -20,12 +20,20 @@ docker build -q -t "$image" -f images/workspace/Dockerfile . >/dev/null
 mkdir -p "$work/sshd" "$work/home" "$work/upstream" "$work/env"
 printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
 printf x >"$work/env/not-a-name"
+printf sk-api >"$work/env/ANTHROPIC_API_KEY"
+mkdir -p "$work/home/.local/bin" "$work/home/.claude" "$work/home/.codex"
+for harness in claude codex; do
+  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\nsleep 5\n' "$harness" >"$work/home/.local/bin/$harness"
+  chmod +x "$work/home/.local/bin/$harness"
+done
+echo '{}' >"$work/home/.claude/.credentials.json"
+: >"$work/home/.codex/auth.json"
 cp charts/hatch/files/sshd_config "$work/sshd/sshd_config"
 ssh-keygen -q -t ed25519 -N '' -C gateway-upstream -f "$work/upstream_key"
 ssh-keygen -q -t ed25519 -N '' -C stranger -f "$work/stranger_key"
 cp "$work/upstream_key.pub" "$work/upstream/authorized_keys"
 docker run --rm -u 0 -v "$work:/w" --entrypoint sh "$image" -c \
-  'chown -R 0:0 /w/sshd /w/upstream && chown -R 0:1000 /w/env && chmod 0440 /w/env/* && chown 1000:1000 /w/home'
+  'chown -R 0:0 /w/sshd /w/upstream && chown -R 0:1000 /w/env && chmod 0440 /w/env/* && chown -R 1000:1000 /w/home'
 
 host_key=/home/hatch/.local/state/hatch/ssh_host_ed25519_key
 start() {
@@ -34,6 +42,7 @@ start() {
     -v "$work/home:/home/hatch" \
     -v "$work/upstream:/etc/hatch/upstream:ro" \
     -v "$work/env:/etc/hatch/env:ro" \
+    -e HATCH_REMOTE_CONTROL='claude codex bogus' \
     "$image" >/dev/null
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if docker exec "$container" test -f "$host_key.pub" 2>/dev/null; then break; fi
@@ -111,6 +120,32 @@ expect_ok "a login shell gets the owner's environment" client -i "$work/upstream
 expect_ok "a Secret key that isn't a variable name is skipped" client -i "$work/upstream_key" hatch@127.0.0.1 '! env | grep -q not-a-name'
 expect_ok "ssh reads its config without a mounted MCP key" client -i "$work/upstream_key" hatch@127.0.0.1 'ssh -G hatch-mcp >/dev/null'
 expect_ok "the activity report answers on 8222" sh -c "curl -fsS http://127.0.0.1:$activity_port/ | grep -q '\"idleSeconds\":'"
+eventually() {
+  name=$1
+  seconds=$2
+  shift 2
+  for _ in $(seq "$seconds"); do
+    if client -i "$work/upstream_key" hatch@127.0.0.1 "$@" >/dev/null 2>&1; then
+      pass "$name"
+      return
+    fi
+    sleep 1
+  done
+  fail "$name"
+}
+eventually "Remote Control runs a logged-in claude in tmux session remote-control-claude" 20 'tmux has-session -t =remote-control-claude'
+expect_ok "claude runs remote-control in ~/work without the owner's API key" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'head -n 1 ~/claude-runs | grep -qx "/home/hatch/work unset remote-control --spawn=same-dir"'
+eventually "the supervisor starts claude again after it exits" 30 'test "$(wc -l <~/claude-runs)" -ge 2'
+expect_ok "the supervisor logs each start" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'grep -q "started .*/claude remote-control" ~/.local/state/hatch/remote-control-claude.log'
+expect_ok "codex with an empty login file isn't started" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  '! tmux has-session -t =remote-control-codex 2>/dev/null && ! test -e ~/codex-runs &&
+   grep -q "waiting: codex is not logged in" ~/.local/state/hatch/remote-control-codex.log'
+client -i "$work/upstream_key" hatch@127.0.0.1 'echo {} >~/.codex/auth.json'
+eventually "codex starts once it is logged in" 45 'grep -qx "/home/hatch/work sk-api remote-control --no-daemon" ~/codex-runs'
+if docker logs "$container" 2>&1 | grep -q "unknown harness 'bogus'"; then pass "an unknown harness is logged and ignored"; else fail "an unknown harness is logged and ignored"; fi
+
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "keyboard-interactive login is refused" client -o PreferredAuthentications=keyboard-interactive -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "an unlisted key is refused" client -i "$work/stranger_key" hatch@127.0.0.1 true

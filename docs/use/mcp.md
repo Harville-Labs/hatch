@@ -133,7 +133,7 @@ The server has 11 tools: 8 for workspaces, 1 for your quota, and 2 for images. T
 | `get_workspace` | Shows one workspace, with a `~/.ssh/config` entry. | read-only |
 | `create_workspace` | Creates a persistent workspace. | not destructive |
 | `request_workspace` | Claims a ready workspace from a warm pool, deleted when its ttl ends. | not destructive |
-| `update_workspace` | Changes the image, size, or ttl. | destructive |
+| `update_workspace` | Changes the image, size, ttl, or Remote Control harnesses. | destructive |
 | `sleep_workspace` | Suspends a workspace. | idempotent |
 | `wake_workspace` | Resumes a workspace. | idempotent |
 | `delete_workspace` | Deletes a workspace and its home volume. | destructive |
@@ -160,6 +160,7 @@ Every workspace tool except `delete_workspace` returns workspaces in this shape:
 | `docker` | Whether it runs a Docker daemon of its own. |
 | `desktop` | Whether it runs a desktop. |
 | `requested` | Whether it was claimed from a warm pool, and so is deleted when its ttl ends. |
+| `remoteControl` | The harnesses whose Remote Control it runs, when it has any. |
 | `ssh` | The command that opens a shell, such as `ssh -p 22 dev@hatch.example.com`. |
 | `sshConfig` | A `~/.ssh/config` entry. Only `get_workspace`, `create_workspace`, `request_workspace`, `update_workspace`, `sleep_workspace`, and `wake_workspace` return it. |
 
@@ -190,6 +191,7 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | `ttl` | no | A Go duration such as `8h`. At the ttl, the pod stops and the home volume stays. Empty means never. |
 | `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. Refused on a size that runs outside a VM, such as a GPU size under runc. |
 | `desktop` | no | `true` gives the workspace a desktop for GUI apps and computer use. See [Desktop in a workspace](desktop.md). It can't change later. |
+| `remoteControl` | no | A list of harnesses, `claude` and `codex`, whose Remote Control the workspace runs. Each needs the harness installed and logged in with a browser login. A Remote Control workspace is never suspended for idleness. See [Remote Control](remote-control.md). |
 
 The workspace counts against your quota. A name that is taken is refused.
 
@@ -207,9 +209,9 @@ Claims a ready workspace from a `SandboxWarmPool` that your administrator set up
 {"name": "agent", "image": "ghcr.io/harville-labs/hatch/workspace:latest", "size": "medium", "ttl": "8h"}
 ```
 
-Only `name` is required. An empty field keeps its current value. A `ttl` of `0` removes the expiry.
+Only `name` is required. An empty field keeps its current value. A `ttl` of `0` removes the expiry. `remoteControl` replaces the list of [Remote Control](remote-control.md) harnesses; an empty list turns it off, and leaving it out keeps it.
 
-A new image or size restarts a running workspace's pod, which ends every process in it. The home volume stays. If the pod doesn't stop within 2 minutes, the tool leaves the workspace suspended with the change saved, and `wake_workspace` starts it.
+A new image, size, or set of Remote Control harnesses restarts a running workspace's pod, which ends every process in it. The home volume stays. If the pod doesn't stop within 2 minutes, the tool leaves the workspace suspended with the change saved, and `wake_workspace` starts it.
 
 ### `sleep_workspace` and `wake_workspace`
 

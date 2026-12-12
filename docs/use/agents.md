@@ -60,3 +60,5 @@ An agent can read and send anything in your workspace, these variables included.
 ## Leave an agent running
 
 Start the agent in `tmux`, detach with `Ctrl-b d`, and disconnect. The tmux session keeps running, and so does the workspace. [Leave an agent running](harnesses/leave-running.md) covers each harness's unattended mode and what keeps a workspace awake.
+
+To drive Claude Code or Codex from claude.ai/code, the Claude apps, or ChatGPT while you are away from the LAN, turn on [Remote Control](remote-control.md).

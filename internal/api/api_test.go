@@ -2,12 +2,15 @@ package api_test
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
+
+	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 const image = "ghcr.io/harville-labs/hatch/workspace:latest"
@@ -233,32 +236,73 @@ func TestSleepAndWakeSetTheOperatingMode(t *testing.T) {
 }
 
 func TestUpdateRestartsARunningWorkspaceOnceItsPodStops(t *testing.T) {
+	tests := []struct {
+		name   string
+		update map[string]any
+		want   func(map[string]any) bool
+	}{
+		{"a new image", map[string]any{"image": "ghcr.io/harville-labs/hatch/workspace:next"},
+			func(got map[string]any) bool { return got["image"] == "ghcr.io/harville-labs/hatch/workspace:next" }},
+		{"new Remote Control harnesses", map[string]any{"remoteControl": []string{"claude"}},
+			func(got map[string]any) bool { return reflect.DeepEqual(got["remoteControl"], []any{"claude"}) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			ada := h.connect(t, "ada")
+			mustCall(t, ada, "create_workspace", map[string]any{"name": "dev", "image": image})
+			sandboxes := h.sandbox.AgentsV1beta1().Sandboxes(namespace)
+			stopped := make(chan agentsv1beta1.SandboxOperatingMode, 1)
+			go func() {
+				for {
+					sb, err := sandboxes.Get(context.Background(), "dev", metav1.GetOptions{})
+					if err == nil && sb.Spec.OperatingMode == agentsv1beta1.SandboxOperatingModeSuspended {
+						sb.Status.Conditions = []metav1.Condition{{Type: string(agentsv1beta1.SandboxConditionSuspended), Status: metav1.ConditionTrue, Reason: "PodTerminated"}}
+						_, _ = sandboxes.UpdateStatus(context.Background(), sb, metav1.UpdateOptions{})
+						stopped <- sb.Spec.OperatingMode
+						return
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}()
+			tt.update["name"] = "dev"
+			got := mustCall(t, ada, "update_workspace", tt.update)
+			if <-stopped != agentsv1beta1.SandboxOperatingModeSuspended {
+				t.Fatal("the update never suspended the workspace")
+			}
+			sb, err := sandboxes.Get(context.Background(), "dev", metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tt.want(got) || sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeRunning {
+				t.Fatalf("after update: %v, mode %s; want the change, running again", got, sb.Spec.OperatingMode)
+			}
+		})
+	}
+}
+
+func TestRemoteControlIsSetShownAndTurnedOffThroughTheTools(t *testing.T) {
 	h := newHarness(t)
 	ada := h.connect(t, "ada")
-	mustCall(t, ada, "create_workspace", map[string]any{"name": "dev", "image": image})
-	sandboxes := h.sandbox.AgentsV1beta1().Sandboxes(namespace)
-	stopped := make(chan agentsv1beta1.SandboxOperatingMode, 1)
-	go func() {
-		for {
-			sb, err := sandboxes.Get(context.Background(), "dev", metav1.GetOptions{})
-			if err == nil && sb.Spec.OperatingMode == agentsv1beta1.SandboxOperatingModeSuspended {
-				sb.Status.Conditions = []metav1.Condition{{Type: string(agentsv1beta1.SandboxConditionSuspended), Status: metav1.ConditionTrue, Reason: "PodTerminated"}}
-				_, _ = sandboxes.UpdateStatus(context.Background(), sb, metav1.UpdateOptions{})
-				stopped <- sb.Spec.OperatingMode
-				return
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-	}()
-	got := mustCall(t, ada, "update_workspace", map[string]any{"name": "dev", "image": "ghcr.io/harville-labs/hatch/workspace:next"})
-	if <-stopped != agentsv1beta1.SandboxOperatingModeSuspended {
-		t.Fatal("the update never suspended the workspace")
+	created := mustCall(t, ada, "create_workspace", map[string]any{"name": "dev", "image": image, "remoteControl": []string{"codex", "claude"}})
+	if got := created["remoteControl"]; !reflect.DeepEqual(got, []any{"claude", "codex"}) {
+		t.Fatalf("create_workspace remoteControl = %v, want [claude codex]", got)
 	}
-	sb, err := sandboxes.Get(context.Background(), "dev", metav1.GetOptions{})
+	sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), "dev", metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["image"] != "ghcr.io/harville-labs/hatch/workspace:next" || sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeRunning {
-		t.Fatalf("after update: %v, mode %s; want the new image, running again", got, sb.Spec.OperatingMode)
+	if got := sb.Annotations[workspace.RemoteControlAnnotation]; got != "claude,codex" {
+		t.Fatalf("annotation = %q, want claude,codex", got)
+	}
+	mustCall(t, ada, "sleep_workspace", map[string]any{"name": "dev"})
+	if got := mustCall(t, ada, "update_workspace", map[string]any{"name": "dev", "ttl": "1h"}); !reflect.DeepEqual(got["remoteControl"], []any{"claude", "codex"}) {
+		t.Fatalf("an update without remoteControl changed it: %v", got["remoteControl"])
+	}
+	if got := mustCall(t, ada, "update_workspace", map[string]any{"name": "dev", "remoteControl": []string{}}); got["remoteControl"] != nil {
+		t.Fatalf("update_workspace with an empty remoteControl = %v, want it off", got["remoteControl"])
+	}
+	if got := mustCall(t, ada, "get_workspace", map[string]any{"name": "dev"}); got["remoteControl"] != nil {
+		t.Fatalf("get_workspace remoteControl = %v after turning it off", got["remoteControl"])
 	}
 }

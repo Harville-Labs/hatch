@@ -55,7 +55,8 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	}, tool(user, s.Quota))
 	addTool(server, known, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
-		Description: "Create a persistent workspace from an allowed image and a size. Counts against your quota. Its home directory survives sleep, restarts and image changes. " + s.Config.SizeGuide(),
+		Description: "Create a persistent workspace from an allowed image and a size. Counts against your quota. Its home directory survives sleep, restarts and image changes. " +
+			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps or ChatGPT can drive it from anywhere, and it is never suspended for idleness. " + s.Config.SizeGuide(),
 	}, tool(user, s.Create))
 	addTool(server, known, &mcp.Tool{
 		Name: "request_workspace", Annotations: additive,
@@ -63,7 +64,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	}, tool(user, s.Request))
 	addTool(server, known, &mcp.Tool{
 		Name: "update_workspace", Annotations: destructive,
-		Description: "Change a workspace's image, size or ttl. A new image or size restarts a running workspace's pod, ending its processes; the home directory stays. " + s.Config.SizeGuide(),
+		Description: "Change a workspace's image, size, ttl or Remote Control harnesses. A new image, size or set of Remote Control harnesses restarts a running workspace's pod, ending its processes, and takes effect when it starts again; the home directory stays. " + s.Config.SizeGuide(),
 	}, tool(user, s.Update))
 	addTool(server, known, &mcp.Tool{
 		Name: "sleep_workspace", Annotations: idempotent,

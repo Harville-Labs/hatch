@@ -21,20 +21,21 @@ const (
 
 // Workspace is what the tools report about one workspace.
 type Workspace struct {
-	Name      string     `json:"name"`
-	State     string     `json:"state" jsonschema:"running, starting, suspended or expired"`
-	Image     string     `json:"image"`
-	Size      string     `json:"size,omitempty" jsonschema:"size name, or empty when the limits match no size"`
-	Requests  Amounts    `json:"requests" jsonschema:"CPU and memory the scheduler reserves for the workspace's containers"`
-	Limits    Amounts    `json:"limits" jsonschema:"most CPU and memory the workspace's containers may use; your quota counts these"`
-	Disk      string     `json:"disk" jsonschema:"total size of the workspace's volumes; your quota counts this"`
-	GPU       int64      `json:"gpu,omitempty" jsonschema:"GPUs the workspace has; your quota counts these"`
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
-	Docker    bool       `json:"docker" jsonschema:"runs a Docker daemon of its own"`
-	Desktop   bool       `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
-	Requested bool       `json:"requested" jsonschema:"claimed from a warm pool and deleted when its ttl ends"`
-	SSH       string     `json:"ssh" jsonschema:"command that opens a shell in the workspace"`
-	SSHConfig string     `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
+	Name          string     `json:"name"`
+	State         string     `json:"state" jsonschema:"running, starting, suspended or expired"`
+	Image         string     `json:"image"`
+	Size          string     `json:"size,omitempty" jsonschema:"size name, or empty when the limits match no size"`
+	Requests      Amounts    `json:"requests" jsonschema:"CPU and memory the scheduler reserves for the workspace's containers"`
+	Limits        Amounts    `json:"limits" jsonschema:"most CPU and memory the workspace's containers may use; your quota counts these"`
+	Disk          string     `json:"disk" jsonschema:"total size of the workspace's volumes; your quota counts this"`
+	GPU           int64      `json:"gpu,omitempty" jsonschema:"GPUs the workspace has; your quota counts these"`
+	ExpiresAt     *time.Time `json:"expiresAt,omitempty"`
+	Docker        bool       `json:"docker" jsonschema:"runs a Docker daemon of its own"`
+	Desktop       bool       `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
+	Requested     bool       `json:"requested" jsonschema:"claimed from a warm pool and deleted when its ttl ends"`
+	RemoteControl []string   `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs; it is never suspended for idleness"`
+	SSH           string     `json:"ssh" jsonschema:"command that opens a shell in the workspace"`
+	SSHConfig     string     `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
 }
 
 type Amounts struct {
@@ -49,16 +50,17 @@ func amounts(c Compute) Amounts {
 func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 	r := c.ResourcesOf(sb.Spec.SandboxBlueprint)
 	w := Workspace{
-		Name:      sb.Name,
-		State:     State(sb),
-		Requests:  amounts(containerTotal(sb.Spec.SandboxBlueprint, request)),
-		Limits:    Amounts{CPU: r.CPU.String(), Memory: r.Memory.String()},
-		Disk:      r.Storage.String(),
-		GPU:       r.GPU,
-		Requested: Requested(sb),
-		Docker:    Docker.In(sb),
-		Desktop:   Desktop.In(sb),
-		SSH:       fmt.Sprintf("ssh -p %d %s@%s", c.Gateway.Port, sb.Name, c.Gateway.Host),
+		Name:          sb.Name,
+		State:         State(sb),
+		Requests:      amounts(containerTotal(sb.Spec.SandboxBlueprint, request)),
+		Limits:        Amounts{CPU: r.CPU.String(), Memory: r.Memory.String()},
+		Disk:          r.Storage.String(),
+		GPU:           r.GPU,
+		Requested:     Requested(sb),
+		Docker:        Docker.In(sb),
+		Desktop:       Desktop.In(sb),
+		RemoteControl: RemoteControlOf(sb),
+		SSH:           fmt.Sprintf("ssh -p %d %s@%s", c.Gateway.Port, sb.Name, c.Gateway.Host),
 	}
 	if t := sb.Spec.ShutdownTime; t != nil {
 		at := t.UTC()

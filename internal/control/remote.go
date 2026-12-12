@@ -1,0 +1,81 @@
+package control
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	corev1 "k8s.io/api/core/v1"
+	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
+
+	"github.com/Harville-Labs/hatch/internal/workspace"
+)
+
+// A Harness is an agent CLI whose Remote Control the workspace image can run.
+type Harness string
+
+const (
+	Claude Harness = "claude"
+	Codex  Harness = "codex"
+
+	RemoteControlEnv    = "HATCH_REMOTE_CONTROL"
+	remoteControlJoiner = ","
+)
+
+var (
+	harnesses         = []Harness{Claude, Codex}
+	ErrUnknownHarness = errors.New("unknown remoteControl harness")
+)
+
+func parseRemoteControl(names []string) ([]Harness, error) {
+	for _, name := range names {
+		if !slices.Contains(harnesses, Harness(name)) {
+			return nil, fmt.Errorf("%q: %w (harnesses: %s)", name, ErrUnknownHarness, joinHarnesses(harnesses, ", "))
+		}
+	}
+	var parsed []Harness
+	for _, h := range harnesses {
+		if slices.Contains(names, string(h)) {
+			parsed = append(parsed, h)
+		}
+	}
+	return parsed, nil
+}
+
+func joinHarnesses(hs []Harness, sep string) string {
+	names := make([]string, len(hs))
+	for i, h := range hs {
+		names[i] = string(h)
+	}
+	return strings.Join(names, sep)
+}
+
+func withRemoteControl(sb *agentsv1beta1.Sandbox, hs []Harness) {
+	delete(sb.Annotations, workspace.RemoteControlAnnotation)
+	if len(hs) > 0 {
+		if sb.Annotations == nil {
+			sb.Annotations = map[string]string{}
+		}
+		sb.Annotations[workspace.RemoteControlAnnotation] = joinHarnesses(hs, remoteControlJoiner)
+	}
+	for i := range sb.Spec.PodTemplate.Spec.Containers {
+		ct := &sb.Spec.PodTemplate.Spec.Containers[i]
+		if ct.Name != Container {
+			continue
+		}
+		ct.Env = slices.DeleteFunc(ct.Env, func(e corev1.EnvVar) bool { return e.Name == RemoteControlEnv })
+		if len(hs) > 0 {
+			ct.Env = append(ct.Env, corev1.EnvVar{Name: RemoteControlEnv, Value: joinHarnesses(hs, " ")})
+		}
+	}
+}
+
+// RemoteControlOf lists the harnesses whose Remote Control sb runs.
+func RemoteControlOf(sb *agentsv1beta1.Sandbox) []string {
+	value := sb.Annotations[workspace.RemoteControlAnnotation]
+	if value == "" {
+		return nil
+	}
+	return strings.Split(value, remoteControlJoiner)
+}

@@ -36,6 +36,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8
 COPY --chmod=0644 images/workspace/profile.sh /etc/profile.d/hatch.sh
 COPY --from=build /out/hatch-activity /out/hatch-computer /usr/local/bin/
 COPY --chmod=0755 images/workspace/start.sh /usr/local/bin/hatch-workspace-start
+COPY --chmod=0755 images/workspace/remote-control.sh /usr/local/bin/hatch-remote-control
 USER 1000:1000
 WORKDIR /home/hatch
 EXPOSE 2222 8222

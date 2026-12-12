@@ -67,7 +67,7 @@ claude -p --continue "now update the changelog"
 
 `claude -p` starts in a mode that denies tool calls needing approval. Grant what the task needs with `--permission-mode` or `--allowedTools`.
 
-To drive the session from claude.ai or the Claude mobile app, run `claude remote-control` in `tmux`. It needs a claude.ai subscription login: an API key or a `setup-token` token doesn't work. The first run asks two questions, whether to trust the directory and whether to turn on Remote Control, so start it once interactively. It exits after about 10 minutes without a network connection.
+To drive the session from claude.ai or the Claude mobile app, run `claude remote-control` in `tmux`. It needs a claude.ai subscription login: an API key or a `setup-token` token doesn't work. The first run asks two questions, whether to trust the directory and whether to turn on Remote Control, so start it once interactively. It exits after about 10 minutes without a network connection. To have the workspace run it and start it again whenever it exits, create the workspace with `remoteControl`. See [Remote Control](../remote-control.md).
 
 ## Limits
 
