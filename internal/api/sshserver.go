@@ -71,7 +71,11 @@ func (s *SSHServer) handle(ctx context.Context, conn net.Conn, config *ssh.Serve
 	_ = conn.SetDeadline(time.Now().Add(handshakeTimeout))
 	sconn, channels, requests, err := ssh.NewServerConn(conn, config)
 	if err != nil {
-		s.Log.Info("refused SSH connection", "remote", conn.RemoteAddr().String(), "err", err)
+		level := slog.LevelInfo
+		if errors.Is(err, io.EOF) {
+			level = slog.LevelDebug
+		}
+		s.Log.Log(ctx, level, "refused SSH connection", "remote", conn.RemoteAddr().String(), "err", err)
 		return
 	}
 	defer sconn.Close()

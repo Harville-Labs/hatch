@@ -48,7 +48,7 @@ prove_mcp() {
   next_image=${workspace_image%:*}:e2e-next
 
   tools=$(mcp "$work/client" tools)
-  echo "$tools" | jq -e '.delete_workspace.destructiveHint == true and .list_workspaces.readOnlyHint == true and
+  printf "%s\n" "$tools" | jq -e '.delete_workspace.destructiveHint == true and .list_workspaces.readOnlyHint == true and
     .update_workspace.destructiveHint == true and .create_workspace.destructiveHint == false' >/dev/null &&
     pass "tools carry readOnlyHint and destructiveHint" || fail "tool annotations: $tools"
   expect_mcp "list_workspaces shows the caller's workspaces" '"name":"dev-2"' "$work/client" list_workspaces
@@ -134,8 +134,8 @@ prove_request_workspace() {
     fail "request_workspace claims a ready workspace: $out"
     return
   fi
-  claimed=$(echo "$out" | jq -r .name)
-  echo "$out" | jq -e '.requested == true' >/dev/null && pass "request_workspace claims a ready workspace" ||
+  claimed=$(printf "%s\n" "$out" | jq -r .name)
+  printf "%s\n" "$out" | jq -e '.requested == true' >/dev/null && pass "request_workspace claims a ready workspace" ||
     fail "request_workspace: $out"
   expect_ok "ssh reaches the requested workspace" ssh_as "$work/client" "$claimed" true
   expect_mcp "delete_workspace deletes the requested workspace" "\"deleted\":\"$claimed\"" "$work/client" delete_workspace \
