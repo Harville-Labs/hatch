@@ -138,4 +138,4 @@ kubectl -n hatch annotate sandbox dev hatch.harville.dev/host-key-
 
 ## Reporting a vulnerability
 
-Don't put the details in a public issue. Report it privately through [GitHub's private vulnerability reporting](https://github.com/Harville-Labs/hatch/security/advisories/new) instead.
+Don't put the details in a public issue. Report it privately through [GitHub's private vulnerability reporting](https://github.com/Harville-Labs/hatch/security/advisories/new) instead. The [security policy](https://github.com/Harville-Labs/hatch/blob/main/SECURITY.md) says which versions get fixes, what counts as a hatch vulnerability, and how quickly to expect an answer.
