@@ -53,6 +53,11 @@ kubectl -n hatch create secret generic hatch-env-ada \
   --from-literal=GH_TOKEN=github_pat_...
 ```
 
+<figure markdown="span">
+  [![The hatch API names Secret hatch-env-ada in ada's Sandbox. ada's pod mounts it at /etc/hatch/env, and profile.sh exports each key in every SSH session. Admission refuses the Secret in warm pool templates and in pods not labeled owner: ada.](../assets/diagrams/credentials.svg)](../assets/diagrams/credentials.svg)
+  <figcaption>How a User's credentials reach their sessions, and only theirs.</figcaption>
+</figure>
+
 - **Who gets it.** A workspace mounts its owner's Secret only, read-only at `/etc/hatch/env`, one file per key. The MCP server picks the Secret from the caller, and no tool input can name another. Admission refuses any pod that uses a `hatch-env-<user>` Secret unless the pod is labeled `hatch.harville.dev/owner=<user>`.
 - **Where it shows.** The Sandbox names the Secret, never its values, and no MCP tool reports it. Values reach the workspace through the volume, not the pod's environment.
 - **Changes.** The Secret is optional: a User without one gets no variables. Changes reach new SSH sessions within about a minute, with no restart. A process already running keeps the values it started with. To revoke a credential, delete the key or the Secret, then rotate the credential at its provider, because the workspace may have kept a copy.

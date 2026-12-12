@@ -23,6 +23,11 @@ The endpoint is off unless your administrator turns it on. See [MCP over HTTPS](
 
 The provider signs you in and gives claude.ai a token. claude.ai sends the token with every request. hatch checks the token and acts as the one `User` whose `spec.oidc` names the token's issuer and subject (`sub`). It never uses your email.
 
+<figure markdown="span">
+  [![Sequence: the client gets a 401 that points at the protected resource metadata, reads it, signs in at the OpenID Connect provider, and sends the token. The API checks it against the provider's keys and maps its issuer and subject to one User.](../assets/diagrams/mcp-https.svg)](../assets/diagrams/mcp-https.svg)
+  <figcaption>The sign-in and token check, step by step.</figcaption>
+</figure>
+
 A refused request gets `401 Unauthorized`, whatever the reason: an expired token, the wrong audience, or an account no `User` maps. If your connector stops working, sign in again, then ask your administrator to check your `User`'s `spec.oidc`.
 
 An MCP session idle for 30 minutes ends, and the client must start a new one.

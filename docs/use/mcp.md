@@ -95,6 +95,11 @@ An agent in a workspace can call the same tools, for instance to start a fresh w
 - **An `ssh` alias.** `ssh hatch-mcp` reaches the gateway's in-cluster Service with that key and the gateway's pinned host key. It needs no `-T` and asks nothing.
 - **A route.** The workspace NetworkPolicy lets workspaces reach the gateway's SSH port in the cluster, and nothing else in it.
 
+<figure markdown="span">
+  [![An agent in workspace dev runs ssh hatch-mcp with its own key. The gateway maps the key to ada, from dev, and the API creates workspace web with a new key Secret owned by its Sandbox.](../assets/diagrams/workspace-mcp.svg)](../assets/diagrams/workspace-mcp.svg)
+  <figcaption>An agent in one workspace starts another, as the same owner.</figcaption>
+</figure>
+
 So the server is the command `ssh hatch-mcp`:
 
 ```sh

@@ -2,6 +2,11 @@
 
 This page describes who hatch trusts, what it protects against, and what it doesn't. It is written from the code and the chart at the time of writing. Each claim names the check that enforces it, so you can verify it yourself. The mechanisms are listed in [Isolation](operate/isolation.md).
 
+<figure markdown="span">
+  [![Trust zones: workspaces each in a Kata VM, reachable only from the gateway on 2222, the idler on 8222 and the API on 8223, blocked from each other and from the Kubernetes API, nodes and metadata address, with internet egress and opt-in model servers. Red boxes name the control behind each line.](assets/diagrams/security.svg)](assets/diagrams/security.svg)
+  <figcaption>The trust zones, and what enforces each boundary.</figcaption>
+</figure>
+
 ## Who hatch trusts
 
 | Party | Trusted to |
@@ -49,6 +54,11 @@ Workspaces run under the VM runtime, so a workspace's kernel is not the node's. 
 
 A User's credentials live in Secret `hatch-env-<user>`. A workspace the MCP server creates mounts only its owner's, and no tool input can name a Secret. Admission refuses any pod that uses a `hatch-env-<user>` Secret without the label `hatch.harville.dev/owner=<user>`, a Sandbox whose pod's owner label differs from its own, and a warm pool template that uses one or sets an owner. The Sandbox holds the Secret's name, not its values, and the API's Role can't read Secrets. Enforced by `TestAWorkspaceMountsOnlyItsOwnersEnvironmentSecret` and `prove_env` in `test/e2e/env.sh`.
 
+<figure markdown="span">
+  [![The hatch API names Secret hatch-env-ada in ada's Sandbox. ada's pod mounts it at /etc/hatch/env, and profile.sh exports each key in every SSH session. Admission refuses the Secret in warm pool templates and in pods not labeled owner: ada.](assets/diagrams/credentials.svg)](assets/diagrams/credentials.svg)
+  <figcaption>How a User's credentials reach their sessions, and only theirs.</figcaption>
+</figure>
+
 ### Seeing or changing another User's workspaces through MCP
 
 Every MCP tool acts only on the caller's workspaces. A workspace another User owns is reported as missing, with the same error as one that doesn't exist. The caller is the one User whose `sshKeys` hold the client's key, or the owner of the one workspace whose MCP key it is. A key listed twice is refused. Enforced by `TestAnotherUsersWorkspaceIsInvisible`, `TestKeyCaller`, and `test/e2e/mcp.sh`.
@@ -56,6 +66,11 @@ Every MCP tool acts only on the caller's workspaces. A workspace another User ow
 ### A workspace's MCP key
 
 Each workspace `create_workspace` makes holds a key to the MCP server that acts as its owner. It is a new trust edge: code in the workspace can do anything its owner can through MCP, without the owner's private key.
+
+<figure markdown="span">
+  [![An agent in workspace dev runs ssh hatch-mcp with its own key. The gateway maps the key to ada, from dev, and the API creates workspace web with a new key Secret owned by its Sandbox.](assets/diagrams/workspace-mcp.svg)](assets/diagrams/workspace-mcp.svg)
+  <figcaption>An agent in one workspace starts another, as the same owner.</figcaption>
+</figure>
 
 - The gateway accepts it only for the reserved user `hatch`. It refuses it for every workspace login, the workspace's own included, because a workspace login checks only the owner User's `sshKeys`.
 - Only that workspace's pod mounts it. Admission refuses any other pod that uses the Secret, and any warm pool template.
