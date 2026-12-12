@@ -37,6 +37,7 @@ type Observation struct {
 	Ready   bool
 	Expired bool
 	PodIP   netip.Addr
+	HostKey HostKeyPin
 }
 
 // Owner is the User a workspace's owner label names. Name is empty when the

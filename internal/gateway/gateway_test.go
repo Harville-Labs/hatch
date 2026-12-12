@@ -5,16 +5,12 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
-	"net"
 	"net/netip"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/tg123/sshpiper/libplugin"
 	"golang.org/x/crypto/ssh"
-	"golang.org/x/crypto/ssh/knownhosts"
 
 	"github.com/Harville-Labs/hatch/internal/gateway"
 	"github.com/Harville-Labs/hatch/internal/workspace"
@@ -25,6 +21,13 @@ type fakeSandboxes struct {
 	later   []workspace.Observation
 	resumed []workspace.Name
 	awaited int
+	pinned  []string
+}
+
+func (f *fakeSandboxes) PinHostKey(_ context.Context, _ workspace.Name, line string) error {
+	f.pinned = append(f.pinned, line)
+	f.current.HostKey = workspace.HostKeyPin{Pinned: true, Line: line}
+	return nil
 }
 
 func (f *fakeSandboxes) Observe(context.Context, workspace.Name) (workspace.Observation, error) {
@@ -51,7 +54,6 @@ func (f *fakeSandboxes) Await(ctx context.Context, _ workspace.Name, done func(w
 type keys struct {
 	user     ssh.PublicKey
 	wire     []byte
-	host     ssh.PublicKey
 	upstream []byte
 }
 
@@ -71,11 +73,11 @@ func newPublicKey(t *testing.T) ssh.PublicKey {
 func newKeys(t *testing.T) keys {
 	t.Helper()
 	user := newPublicKey(t)
-	return keys{user: user, wire: user.Marshal(), host: newPublicKey(t), upstream: []byte("upstream private key bytes")}
+	return keys{user: user, wire: user.Marshal(), upstream: []byte("upstream private key bytes")}
 }
 
 func (k keys) gateway(s *fakeSandboxes, timeout time.Duration) *gateway.Gateway {
-	return &gateway.Gateway{Sandboxes: s, WakeTimeout: timeout, UpstreamKey: k.upstream, HostKey: k.host}
+	return &gateway.Gateway{Sandboxes: s, WakeTimeout: timeout, UpstreamKey: k.upstream}
 }
 
 func (k keys) observation(mode workspace.Mode, ready bool, ip string) workspace.Observation {
@@ -113,7 +115,6 @@ func TestConnectRoutesReadyWorkspaceToItsPod(t *testing.T) {
 	if len(s.resumed) != 0 || s.awaited != 0 {
 		t.Fatalf("ready workspace was resumed %d times and awaited %d times, want neither", len(s.resumed), s.awaited)
 	}
-	assertHostKeyPinned(t, up.KnownHostsData, "10.0.0.7:2222", k.host)
 }
 
 func TestConnectUsesBracketedIPv6Address(t *testing.T) {
@@ -127,7 +128,6 @@ func TestConnectUsesBracketedIPv6Address(t *testing.T) {
 	if up.Uri != "tcp://[fd00::7]:2222" {
 		t.Fatalf("upstream = %s, want tcp://[fd00::7]:2222", up.Uri)
 	}
-	assertHostKeyPinned(t, up.KnownHostsData, "[fd00::7]:2222", k.host)
 }
 
 func TestConnectWakesSuspendedWorkspace(t *testing.T) {
@@ -245,27 +245,5 @@ func TestConnectRefusesWorkspaceThatExpiresWhileStarting(t *testing.T) {
 	_, err := k.gateway(s, time.Second).Connect(context.Background(), conn("dev", "c1"), k.wire)
 	if !errors.Is(err, workspace.ErrExpired) {
 		t.Fatalf("error = %v, want ErrExpired", err)
-	}
-}
-
-func assertHostKeyPinned(t *testing.T, data []byte, addr string, host ssh.PublicKey) {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "known_hosts")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	check, err := knownhosts.New(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	remote, err := net.ResolveTCPAddr("tcp", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := check(addr, remote, host); err != nil {
-		t.Fatalf("known_hosts rejects the workspace host key at %s: %v", addr, err)
-	}
-	if err := check(addr, remote, newPublicKey(t)); err == nil {
-		t.Fatalf("known_hosts accepts a different host key at %s", addr)
 	}
 }

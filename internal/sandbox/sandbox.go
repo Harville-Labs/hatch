@@ -2,6 +2,8 @@ package sandbox
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 
@@ -22,6 +24,8 @@ import (
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
+
+var ErrAlreadyPinned = errors.New("another login pinned a host key first; log in again")
 
 var resumePatch = []byte(`{"spec":{"operatingMode":"` + agentsv1beta1.SandboxOperatingModeRunning + `"}}`)
 
@@ -53,6 +57,29 @@ func (c *Client) Observe(ctx context.Context, name workspace.Name) (workspace.Ob
 func (c *Client) Resume(ctx context.Context, name workspace.Name) error {
 	if _, err := c.sandboxes.Patch(ctx, string(name), types.MergePatchType, resumePatch, metav1.PatchOptions{}); err != nil {
 		return fmt.Errorf("resume sandbox %s: %w", name, err)
+	}
+	return nil
+}
+
+// PinHostKey records line as the workspace's host key. It refuses to replace a
+// pin, including one another login recorded since the caller looked.
+func (c *Client) PinHostKey(ctx context.Context, name workspace.Name, line string) error {
+	sb, err := c.sandboxes.Get(ctx, string(name), metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("get sandbox %s: %w", name, err)
+	}
+	if _, pinned := sb.Annotations[workspace.HostKeyAnnotation]; pinned {
+		return fmt.Errorf("sandbox %s: %w", name, ErrAlreadyPinned)
+	}
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{
+		"resourceVersion": sb.ResourceVersion,
+		"annotations":     map[string]string{workspace.HostKeyAnnotation: line},
+	}})
+	if err != nil {
+		return err
+	}
+	if _, err := c.sandboxes.Patch(ctx, string(name), types.MergePatchType, patch, metav1.PatchOptions{}); err != nil {
+		return fmt.Errorf("pin host key on sandbox %s: %w", name, err)
 	}
 	return nil
 }
@@ -118,6 +145,9 @@ func (c *Client) observe(ctx context.Context, sb *agentsv1beta1.Sandbox) (worksp
 	}
 	if sb.Spec.OperatingMode == agentsv1beta1.SandboxOperatingModeSuspended {
 		o.Mode = workspace.Suspended
+	}
+	if line, ok := sb.Annotations[workspace.HostKeyAnnotation]; ok {
+		o.HostKey = workspace.HostKeyPin{Pinned: true, Line: line}
 	}
 	for _, ip := range sb.Status.PodIPs {
 		if addr, err := netip.ParseAddr(ip); err == nil {

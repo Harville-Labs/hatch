@@ -123,6 +123,26 @@ expect_ok "ssh wakes the suspended workspace and keeps its home" sh -c \
 mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')
 [ "$mode" = Running ] && pass "the workspace is Running after the wake" || fail "the workspace is $mode after the wake"
 
+step "pin the workspace host key"
+host_key=/home/hatch/.local/state/hatch/ssh_host_ed25519_key
+pinned() { kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.metadata.annotations.hatch\.harville\.dev/host-key}'; }
+presented() { kubectl -n "$namespace" exec "$workspace" -- cut -d' ' -f1,2 "$host_key.pub"; }
+first_pin=$(pinned)
+[ -n "$first_pin" ] && [ "$first_pin" = "$(presented)" ] && pass "the first login pinned the workspace's own host key" ||
+  fail "pinned host key '$first_pin' is not the workspace's '$(presented)'"
+expect_ok "a later login checks the pinned host key and succeeds" client "$work/client" true
+kubectl -n "$namespace" exec "$workspace" -- rm "$host_key" "$host_key.pub"
+kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null
+kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
+kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Running"}}' >/dev/null
+kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$workspace" --timeout=180s >/dev/null
+expect_refused "a workspace whose host key changed is refused" "$work/client"
+[ "$(pinned)" = "$first_pin" ] && pass "a refused host key does not replace the pin" || fail "the pin changed to '$(pinned)'"
+kubectl -n "$namespace" annotate sandbox "$workspace" hatch.harville.dev/host-key- >/dev/null
+expect_ok "deleting the annotation accepts the new host key" client "$work/client" true
+[ "$(pinned)" = "$(presented)" ] && [ "$(pinned)" != "$first_pin" ] && pass "the new host key is pinned" ||
+  fail "pinned host key '$(pinned)' is not the workspace's new '$(presented)'"
+
 prove_vm_runtime_policy
 
 exit "$failed"

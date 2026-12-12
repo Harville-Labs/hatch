@@ -24,7 +24,7 @@ scripts/create-keys.sh hatch
 helm install hatch charts/hatch -n hatch
 ```
 
-`scripts/create-keys.sh` makes three ed25519 key pairs and stores them in two Secrets: `hatch-gateway-keys` (the gateway's host key, the upstream private key and the workspace host public key) and `hatch-workspace-keys` (the workspace host key and the upstream public key). Helm can't write OpenSSH public keys, so the chart doesn't make them. The script refuses to overwrite existing Secrets.
+`scripts/create-keys.sh` makes two ed25519 key pairs and stores them in two Secrets: `hatch-gateway-keys` (the gateway's host key and the upstream private key) and `hatch-workspace-keys` (the upstream public key). Each workspace makes its own host key; see [Workspace host keys](#workspace-host-keys). Helm can't write OpenSSH public keys, so the chart doesn't make them. The script refuses to overwrite existing Secrets.
 
 The chart installs the gateway as Service `hatch-gateway` on port 22 (ClusterIP by default; set `gateway.service.type=LoadBalancer` to reach it from outside the cluster). Images come from `ghcr.io/harville-labs/hatch/{gateway,workspace}`, built from `main` (`linux/amd64` only for now).
 
@@ -72,11 +72,11 @@ ssh -p 2222 dev@127.0.0.1
 
 Put the workspace to sleep with `kubectl -n hatch patch sandbox dev --type=merge -p '{"spec":{"operatingMode":"Suspended"}}'`. The pod goes away, `/home/hatch` stays on its volume, and the next `ssh` wakes it.
 
-The example workspace runs as UID 1000 with `fsGroup: 1000`, so the host key Secret (mode `0440`) is readable by sshd and `/home/hatch` is writable. It mounts `authorized_keys` by `subPath`: sshd refuses keys in a group-writable directory, and a whole Secret volume is one under `fsGroup`.
+The example workspace runs as UID 1000 with `fsGroup: 1000`, so `/home/hatch` is writable. It mounts `authorized_keys` by `subPath`: sshd refuses keys in a group-writable directory, and a whole Secret volume is one under `fsGroup`.
 
 ## How a login works
 
-`ssh dev@<gateway>` reaches sshpiper, which asks the hatch plugin where to send it. The plugin reads `Sandbox/dev` in its namespace and refuses the login unless the Sandbox is labeled `hatch.harville.dev/workspace=true`, its `hatch.harville.dev/owner` label names a `User`, and the client's key is one of that User's `sshKeys`. A suspended workspace wakes only after the client has signed with that key, so knowing a public key isn't enough to wake one. The first offer of the key gets a partial success back; once sshpiper has checked the client's signature, the client offers the same key again, and only then does the plugin set the Sandbox back to `operatingMode: Running` and watch it until it is ready. It then pipes the connection to the pod's sshd on port 2222 as user `hatch`, signing in with the gateway's upstream key and checking the workspace host key. Only public keys are accepted, at the gateway and at the workspace.
+`ssh dev@<gateway>` reaches sshpiper, which asks the hatch plugin where to send it. The plugin reads `Sandbox/dev` in its namespace and refuses the login unless the Sandbox is labeled `hatch.harville.dev/workspace=true`, its `hatch.harville.dev/owner` label names a `User`, and the client's key is one of that User's `sshKeys`. A suspended workspace wakes only after the client has signed with that key, so knowing a public key isn't enough to wake one. The first offer of the key gets a partial success back; once sshpiper has checked the client's signature, the client offers the same key again, and only then does the plugin set the Sandbox back to `operatingMode: Running` and watch it until it is ready. It then pipes the connection to the pod's sshd on port 2222 as user `hatch`, signing in with the gateway's upstream key and checking the workspace host key against the one pinned on its Sandbox. Only public keys are accepted, at the gateway and at the workspace.
 
 A client that offers several keys moves on to its next key after the partial success, so it can reach a running workspace but can't wake a suspended one. Offer only the workspace key:
 
@@ -85,6 +85,16 @@ Host hatch
   HostName <gateway>
   IdentitiesOnly yes
   IdentityFile ~/.ssh/id_ed25519
+```
+
+## Workspace host keys
+
+Each workspace makes its own ed25519 host key on first start and keeps it on its home volume, at `/home/hatch/.local/state/hatch/ssh_host_ed25519_key`. The gateway trusts it on first use: the first login to a Sandbox without a `hatch.harville.dev/host-key` annotation records the key the pod presents there, and every later login must see that key. One workspace pod therefore can't pose as another.
+
+A workspace whose key changes (the file was deleted, or the volume replaced) is refused. If you expect the change, delete the annotation, and the next login pins the new key:
+
+```sh
+kubectl -n hatch annotate sandbox dev hatch.harville.dev/host-key-
 ```
 
 ## Users
@@ -113,7 +123,7 @@ Each `sshKeys` entry is one authorized_keys line without options. The quota caps
 | Image | Contents |
 |---|---|
 | `images/gateway` | sshpiperd with the hatch plugin. Listens on 2222. |
-| `images/workspace` | Debian with sshd, git, curl and bash, running as `hatch` (UID 1000) with home `/home/hatch`. sshd reads `/etc/hatch/sshd/sshd_config`, which you mount read-only from the chart's `hatch-workspace-sshd` ConfigMap ([source](charts/hatch/files/sshd_config)), with the host key in `/etc/hatch/host/` and the gateway's public key in `/etc/hatch/upstream/authorized_keys`. |
+| `images/workspace` | Debian with sshd, git, curl and bash, running as `hatch` (UID 1000) with home `/home/hatch`. sshd reads `/etc/hatch/sshd/sshd_config`, which you mount read-only from the chart's `hatch-workspace-sshd` ConfigMap ([source](charts/hatch/files/sshd_config)), with the gateway's public key in `/etc/hatch/upstream/authorized_keys`. |
 
 ## Gateway configuration
 
@@ -122,7 +132,6 @@ Each `sshKeys` entry is one authorized_keys line without options. The quota caps
 | `HATCH_NAMESPACE` | required | Namespace holding the workspace Sandboxes and Users. |
 | `HATCH_WAKE_TIMEOUT` | `90s` | How long a login waits for a workspace to become ready. Keep it below `SSHPIPERD_LOGIN_GRACE_TIME` (`120s` in the image). |
 | `HATCH_UPSTREAM_KEY` | `/etc/hatch/gateway/upstream_key` | Private key the gateway signs in to workspaces with. |
-| `HATCH_WORKSPACE_HOST_KEY` | `/etc/hatch/gateway/workspace_host_key.pub` | The workspaces' public host key. |
 
 The plugin uses its in-cluster service account, or `KUBECONFIG` outside a cluster. It needs `get`, `list`, `watch` and `patch` on `sandboxes.agents.x-k8s.io` and `get`, `list` and `watch` on `users.hatch.harville.dev` in its namespace. The chart installs the `User` CRD from `charts/hatch/crds/` and grants both.
 
