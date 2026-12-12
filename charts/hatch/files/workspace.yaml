@@ -117,9 +117,13 @@ spec:
               mountPath: /tmp/.X11-unix
       volumes:
         - name: docker-socket
-          emptyDir: {}
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
         - name: x11
-          emptyDir: {}
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
         - name: sshd-config
           configMap:
             name: hatch-workspace-sshd

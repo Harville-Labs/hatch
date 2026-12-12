@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- The Docker socket and the desktop's X11 socket use memory-backed `emptyDir` volumes. Under a VM runtime such as Kata, a disk-backed `emptyDir` reaches the VM over virtiofs, which refuses connections to a Unix socket another container created, so `docker` and the desktop couldn't reach their daemons.
+
 ## [0.1.0-rc.1] - 2026-12-12
 
 The first release candidate. Breaking changes are relative to earlier builds of `main`.

@@ -98,7 +98,9 @@ spec:
               mountPath: /run/docker
       volumes:
         - name: docker-socket
-          emptyDir: {}
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
         - name: sshd-config
           configMap:
             name: hatch-workspace-sshd
