@@ -2,18 +2,18 @@
 
 hatch turns Kubernetes pods into SSH hosts for coding agents. Point the Claude app, Codex, or your editor at `ssh <workspace>@<gateway>` and the agent runs in a pod in your cluster instead of on your laptop. A workspace can stay up all the time, or sleep and wake when you connect. Its home directory survives either way. Agents manage their own workspaces through an MCP server, reached over the same SSH gateway or over HTTPS with OAuth for clients such as claude.ai.
 
-hatch builds on [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) for the pods and [sshpiper](https://github.com/tg123/sshpiper) for the SSH proxy. It is in development: images are published from `main`, and there are no releases yet.
+hatch builds on [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) for the pods and [sshpiper](https://github.com/tg123/sshpiper) for the SSH proxy. Releases are tagged `vX.Y.Z` and publish images and a chart; see the [changelog](CHANGELOG.md) and [releases](https://github.com/Harville-Labs/hatch/releases).
 
 **Documentation: [harville-labs.github.io/hatch](https://harville-labs.github.io/hatch/)**
 
 ## Quick start
 
-On a cluster with agent-sandbox v1.0.14, a VM RuntimeClass named `kata`, and a network plugin that enforces NetworkPolicy, from a clone of this repository:
+On a cluster with agent-sandbox v1.0.14, a VM RuntimeClass named `kata`, and a network plugin that enforces NetworkPolicy, from a clone of this repository at the release you install:
 
 ```sh
 kubectl create namespace hatch
 scripts/create-keys.sh hatch
-helm install hatch charts/hatch -n hatch
+helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.0 -n hatch
 kubectl -n hatch apply -f user.yaml -f workspace.yaml   # edited copies of examples/
 ssh -o IdentitiesOnly=yes -p 2222 dev@127.0.0.1           # after kubectl port-forward svc/hatch-gateway 2222:22
 ```

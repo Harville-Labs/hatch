@@ -6,9 +6,11 @@ The gateway, the hatch API, the idler, every workspace, and every `User` live in
 
 ## 1. Create the namespace and the keys
 
-Run these from a clone of the hatch repository:
+Run these from a clone of the hatch repository at the release you install, here `v0.1.0`:
 
 ```sh
+git clone --branch v0.1.0 https://github.com/Harville-Labs/hatch.git
+cd hatch
 kubectl create namespace hatch
 scripts/create-keys.sh hatch
 ```
@@ -25,9 +27,13 @@ Helm can't write OpenSSH public keys, so the chart doesn't make these. The scrip
 
 ## 2. Install the chart
 
+Each release publishes the chart to `oci://ghcr.io/harville-labs/charts/hatch`, with its version and its images' tags set to the release:
+
 ```sh
-helm install hatch charts/hatch -n hatch
+helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.0 -n hatch
 ```
+
+The chart version has no `v`; the images it runs are tagged `v0.1.0`. The [releases page](https://github.com/Harville-Labs/hatch/releases) lists each version and what changed. To run an unreleased commit, install `charts/hatch` from a clone instead; its images follow `main` (see [Upgrading](upgrading.md#run-an-unreleased-commit)).
 
 The defaults expect a RuntimeClass named `kata`. To reach the gateway from outside the cluster and have the MCP server report that address, write a values file:
 
@@ -47,13 +53,13 @@ isolation:
 Set `deniedCIDRs` to your cluster's pod and Service ranges. Then install with it:
 
 ```sh
-helm install hatch charts/hatch -n hatch -f values.yaml
+helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.0 -n hatch -f values.yaml
 ```
 
 Every value is in the [values reference](values.md).
 
 !!! note "What the end-to-end test runs"
-    `test/e2e/run.sh` installs with `helm upgrade --install hatch charts/hatch -n hatch --wait` and `--set isolation.runtimeClassName= --set isolation.allowRunc=true`, because kind can't run Kata. The LoadBalancer values above weren't run.
+    `test/e2e/run.sh` installs from the clone with `helm upgrade --install hatch charts/hatch -n hatch --wait` and `--set isolation.runtimeClassName= --set isolation.allowRunc=true`, because kind can't run Kata. The LoadBalancer values above and an install from the OCI chart weren't run.
 
 ## 3. Create a User
 
@@ -114,4 +120,4 @@ You should get a shell as `hatch` in `/home/hatch`. If you're refused, see [Trou
 | ValidatingAdmissionPolicies `hatch-workspace-pods.hatch`, `hatch-workspace-sandboxes.hatch` | Workspace pod isolation. |
 | ServiceAccounts, Roles, and RoleBindings | Each component's permissions, in the release namespace only. |
 
-Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built from `main` for `linux/amd64` only.
+Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built for `linux/amd64` only. A release's images are tagged with the release, such as `v0.1.0`; images built from `main` are tagged `main` and `sha-<commit>`.

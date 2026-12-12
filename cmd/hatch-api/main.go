@@ -28,8 +28,9 @@ var version = "dev"
 
 func main() {
 	app := &cli.App{
-		Name:  "hatch-api",
-		Usage: "serve the hatch MCP server over SSH to the hatch gateway, and optionally over Streamable HTTP with OAuth",
+		Name:    "hatch-api",
+		Version: version,
+		Usage:   "serve the hatch MCP server over SSH to the hatch gateway, and optionally over Streamable HTTP with OAuth",
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "namespace", Usage: "namespace holding the workspace Sandboxes and Users", EnvVars: []string{"HATCH_NAMESPACE"}, Required: true},
 			&cli.StringFlag{Name: "listen", Usage: "address the SSH server listens on", EnvVars: []string{"HATCH_API_LISTEN"}, Value: ":2222"},

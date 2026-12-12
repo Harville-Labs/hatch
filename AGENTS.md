@@ -9,9 +9,11 @@ hatch makes Kubernetes pods usable as SSH hosts for coding agents: an sshpiper g
 ## Commands
 
 ```sh
-scripts/check.sh                      # everything the check CI job runs: file length, cited test names exist, actions pinned by SHA, gofmt, CRDs up to date, go vet, govulncheck, go test, helm lint, strict docs build (needs uv)
+scripts/check.sh                      # everything the check CI job runs: file length, cited test names exist, actions pinned by SHA, gofmt, CRDs up to date, go vet, govulncheck, go test, helm lint, chart packages for a release, strict docs build (needs uv)
 uv run --locked --group docs zensical build --strict --clean   # build the docs site into site/; fails on a broken link or anchor
 uv run --group docs zensical serve    # preview the docs at http://localhost:8000
+scripts/release.sh chart v0.1.0 dist  # package the chart as the release workflow does: version, appVersion and workspace image set to the tag
+scripts/release.sh notes v0.1.0       # print CHANGELOG.md's section for a release; fails if it's missing
 scripts/generate.sh                   # regenerate charts/hatch/crds from the Go types in api/ (controller-gen, pinned as a go tool)
 go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
@@ -42,6 +44,7 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | `images/api/` | The hatch API binary on distroless | Run as root. |
 | `images/workspace/` | Workspace image: tini runs `hatch-activity`, which runs `start.sh` and so sshd. The runtimes agent CLIs need, and `profile.sh`, which every SSH session sources. Built from the repository root. | Bake in an sshd config, host key, authorized keys, `sudo`, or agent CLIs (they install into the home volume). |
 | `charts/hatch/` | Gateway, hatch API and idler Deployments, Services, RBAC, the API's settings and the one workspace template it builds from (`files/workspace.yaml`) and the image build Job (`files/build.yaml`), both served in ConfigMap `hatch-api`, the `User` CRD (`crds/`, generated from `api/`; never edit by hand), the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`), and workspace isolation: NetworkPolicy and ValidatingAdmissionPolicies | Create key Secrets: Helm can't write OpenSSH public keys. |
+| `scripts/release.sh` | Turning a `v*` tag into the packaged chart (version, appVersion and workspace image pinned to the tag) and the release notes from `CHANGELOG.md`; the CI `release` job runs it | Push, tag or publish anything. |
 | `scripts/create-keys.sh` | The `hatch-gateway-keys`, `hatch-workspace-keys` and `hatch-api-keys` Secrets, made once per namespace before install | Overwrite existing keys, or make a workspace host key: each workspace makes its own. |
 | `examples/workspace.yaml`, `examples/workspace-docker.yaml`, `examples/user.yaml` | The reference workspace Sandbox, the same with its own Docker daemon, and their owner User; the e2e test applies all three | Drift from what `test/e2e/run.sh` proves. |
 | `docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock` | The user, operator and security docs, published to GitHub Pages by `.github/workflows/docs.yml` on `main`; Zensical pinned by `uv.lock` | Document a behavior, value or command the code, chart or e2e test doesn't have. Say what wasn't run. |
@@ -90,7 +93,8 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | Base images are pinned by tag and digest. Renovate (`renovate.json`) bumps them, Go modules, chart and example image refs, e2e images and workflow actions. | Review |
 | Workflow actions are pinned by full commit SHA with the release as a comment. | `scripts/check.sh` |
 | No known vulnerability reaches hatch's code from the Go standard library or a module. | `go tool govulncheck ./...` in `scripts/check.sh` |
-| Images reach `ghcr.io/harville-labs/hatch/{gateway,api,workspace}` only from `main`, after check, images and e2e pass. | CI `publish` job |
+| Images reach `ghcr.io/harville-labs/hatch/{gateway,api,workspace}` only from `main` (as `main` and `sha-<commit>`) or a `v*` tag (as the tag), after check, images and e2e pass. The chart reaches `oci://ghcr.io/harville-labs/charts/hatch`, and a GitHub release is made, only from a `v*` tag whose `CHANGELOG.md` section exists. | CI `publish` and `release` jobs; `scripts/release.sh` |
+| A packaged chart names only hatch images tagged with its release. | `scripts/release.sh chart`, run by `scripts/check.sh` and the `release` job |
 
 ## Things not to do
 
