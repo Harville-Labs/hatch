@@ -25,9 +25,9 @@ type Workspace struct {
 	State     string     `json:"state" jsonschema:"running, starting, suspended or expired"`
 	Image     string     `json:"image"`
 	Size      string     `json:"size,omitempty" jsonschema:"size name, or empty when the limits match no size"`
-	CPU       string     `json:"cpu"`
-	Memory    string     `json:"memory"`
-	Disk      string     `json:"disk"`
+	Requests  Amounts    `json:"requests" jsonschema:"CPU and memory the scheduler reserves for the workspace's containers"`
+	Limits    Amounts    `json:"limits" jsonschema:"most CPU and memory the workspace's containers may use; your quota counts these"`
+	Disk      string     `json:"disk" jsonschema:"total size of the workspace's volumes; your quota counts this"`
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	Docker    bool       `json:"docker" jsonschema:"runs a Docker daemon of its own"`
 	Requested bool       `json:"requested" jsonschema:"claimed from a warm pool and deleted when its ttl ends"`
@@ -35,13 +35,22 @@ type Workspace struct {
 	SSHConfig string     `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
 }
 
+type Amounts struct {
+	CPU    string `json:"cpu"`
+	Memory string `json:"memory"`
+}
+
+func amounts(c Compute) Amounts {
+	return Amounts{CPU: c.CPU.String(), Memory: c.Memory.String()}
+}
+
 func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 	r := ResourcesOf(sb.Spec.SandboxBlueprint)
 	w := Workspace{
 		Name:      sb.Name,
 		State:     State(sb),
-		CPU:       r.CPU.String(),
-		Memory:    r.Memory.String(),
+		Requests:  amounts(containerTotal(sb.Spec.SandboxBlueprint, request)),
+		Limits:    Amounts{CPU: r.CPU.String(), Memory: r.Memory.String()},
 		Disk:      r.Storage.String(),
 		Requested: Requested(sb),
 		Docker:    HasDocker(sb),
@@ -98,11 +107,22 @@ func Stopped(sb *agentsv1beta1.Sandbox) bool {
 func (c Config) sizeOf(r corev1.ResourceRequirements) string {
 	for _, name := range c.SizeNames() {
 		s := c.Sizes[name]
-		if r.Limits.Cpu().Cmp(s.CPU) == 0 && r.Limits.Memory().Cmp(s.Memory) == 0 {
+		if r.Limits.Cpu().Cmp(s.Limits.CPU) == 0 && r.Limits.Memory().Cmp(s.Limits.Memory) == 0 {
 			return name
 		}
 	}
 	return ""
+}
+
+// SizeGuide lists each size's requests and limits, for the tools that take a size.
+func (c Config) SizeGuide() string {
+	parts := make([]string, 0, len(c.Sizes))
+	for _, name := range c.SizeNames() {
+		s := c.Sizes[name]
+		parts = append(parts, fmt.Sprintf("%s requests %s CPU and %s memory, limited to %s CPU and %s memory",
+			name, s.Requests.CPU.String(), s.Requests.Memory.String(), s.Limits.CPU.String(), s.Limits.Memory.String()))
+	}
+	return fmt.Sprintf("Sizes: %s. The default is %s. Quota counts the limits.", strings.Join(parts, "; "), c.DefaultSize)
 }
 
 func (c Config) SizeNames() []string {

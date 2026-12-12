@@ -62,11 +62,27 @@ See [MCP over HTTPS](mcp-https.md) for the setup.
 
 | Value | Default | Meaning |
 |---|---|---|
-| `workspaces.sizes` | `small`: 1 CPU, 2Gi. `medium`: 2 CPU, 4Gi. `large`: 4 CPU, 8Gi. | Sizes an agent picks from. Each sets the workspace container's CPU and memory limits. |
+| `workspaces.sizes` | `small`: 1 CPU, 2Gi, requests 500m CPU. `medium`: 2 CPU, 4Gi, requests 1 CPU. `large`: 4 CPU, 8Gi, requests 2 CPU. | Sizes an agent picks from. Each sets the workspace container's CPU and memory requests and limits: `cpu` and `memory` are the limits, and the optional `requests.cpu` and `requests.memory` default to them. The API refuses to start when a request is above its limit. See [Sizes](#sizes). |
 | `workspaces.defaultSize` | `small` | Size when an agent names none. |
 | `workspaces.disk` | `10Gi` | Home volume size when an agent names none. |
 | `workspaces.requestTTL` | `1h` | Lifetime of a `request_workspace` workspace when the agent names none. |
 | `workspaces.maxRequestTTL` | `24h` | Longest lifetime an agent may ask `request_workspace` for. At least `requestTTL`. |
+
+### Sizes
+
+A size sets the workspace container's requests, which the scheduler reserves on a node, and its limits, the most it may use:
+
+```yaml
+workspaces:
+  sizes:
+    small: {cpu: "1", memory: 2Gi, requests: {cpu: 500m}}
+```
+
+This `small` workspace reserves 500m CPU and 2Gi memory and may use up to 1 CPU and 2Gi. Leave the memory request at the limit: a container using more memory than it requested is among the first evicted when its node runs short. A lower CPU request packs more workspaces on a node, which then share its CPU when several are busy.
+
+Quota counts limits, not requests, so a User's quota is the most their workspaces may use at once. Whether they fit on the nodes depends on the requests: a workspace whose requests no node has room for stays `starting`. Keep the largest size's requests within one node's allocatable CPU and memory.
+
+Sizes written before hatch set requests from them, as `{cpu, memory}`, still parse; their requests are now their limits. Before, every size requested the template's 250m CPU and 512Mi.
 
 The MCP server builds every workspace from one template, [charts/hatch/files/workspace.yaml](https://github.com/Harville-Labs/hatch/blob/main/charts/hatch/files/workspace.yaml). To change what a workspace looks like beyond these values, edit that file in your clone.
 

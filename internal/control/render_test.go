@@ -6,7 +6,6 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
@@ -56,8 +55,8 @@ func TestRenderBuildsAnOwnedWorkspaceFromTheTemplate(t *testing.T) {
 	if ct.Resources.Limits.Cpu().String() != "4" || ct.Resources.Limits.Memory().String() != "8Gi" {
 		t.Fatalf("limits = %v, want the large size", ct.Resources.Limits)
 	}
-	if ct.Resources.Requests.Cpu().String() != "250m" {
-		t.Fatalf("requests = %v, want the template's requests kept below the limits", ct.Resources.Requests)
+	if ct.Resources.Requests.Cpu().String() != "4" || ct.Resources.Requests.Memory().String() != "8Gi" {
+		t.Fatalf("requests = %v, want the large size's limits, which it requests by default", ct.Resources.Requests)
 	}
 	if got := control.ResourcesOf(sb.Spec.SandboxBlueprint).Storage; got.String() != "20Gi" {
 		t.Fatalf("home volume = %s, want 20Gi", got.String())
@@ -91,18 +90,39 @@ func TestDockerAddsTheDaemonAndItsVolumes(t *testing.T) {
 	}
 }
 
-func TestRenderWithoutTTLNeverExpiresAndClampsRequests(t *testing.T) {
+func TestRenderWithoutTTLNeverExpires(t *testing.T) {
 	c := newConfig(t)
-	c.Sizes["tiny"] = control.Size{CPU: resource.MustParse("100m"), Memory: resource.MustParse("256Mi")}
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "tiny"})
+	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main"})
 	if sb.Spec.ShutdownTime != nil || sb.Spec.ShutdownPolicy != nil {
 		t.Fatalf("lifecycle = %+v, want none", sb.Spec.Lifecycle)
 	}
-	req := workspaceContainer(t, sb).Resources.Requests
-	if req.Cpu().String() != "100m" || req.Memory().String() != "256Mi" {
-		t.Fatalf("requests = %v, want them lowered to the tiny limits", req)
+}
+
+func TestEverySizeSetsTheWorkspacesRequestsAndLimits(t *testing.T) {
+	c := newConfig(t)
+	want := map[string][4]string{
+		"small":  {"500m", "2Gi", "1", "2Gi"},
+		"medium": {"250m", "512Mi", "2", "4Gi"},
+		"large":  {"4", "8Gi", "4", "8Gi"},
+	}
+	for _, name := range c.SizeNames() {
+		r := workspaceContainer(t, create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: name})).Resources
+		got := [4]string{r.Requests.Cpu().String(), r.Requests.Memory().String(), r.Limits.Cpu().String(), r.Limits.Memory().String()}
+		if got != want[name] {
+			t.Errorf("%s: requests cpu, memory and limits cpu, memory = %v, want %v", name, got, want[name])
+		}
+		if r.Requests.StorageEphemeral().String() != "1Gi" || r.Limits.StorageEphemeral().String() != "10Gi" {
+			t.Errorf("%s: ephemeral storage %v / %v, want the template's kept", name, r.Requests, r.Limits)
+		}
+	}
+	shrunk := control.Apply(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "large"}),
+		control.Update{Name: "dev", Size: ptr(c.Sizes["small"])}, now)
+	if r := workspaceContainer(t, shrunk).Resources; r.Requests.Cpu().String() != "500m" || r.Limits.Memory().String() != "2Gi" {
+		t.Fatalf("a large workspace updated to small has %v / %v", r.Requests, r.Limits)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }
 
 func TestApplyChangesOnlyTheGivenFields(t *testing.T) {
 	c := newConfig(t)

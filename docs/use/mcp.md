@@ -95,8 +95,9 @@ Every workspace tool except `delete_workspace` returns workspaces in this shape:
 | `state` | `running`, `starting`, `suspended`, or `expired`. |
 | `image` | The workspace container's image. |
 | `size` | The size name, or empty when the limits match no size. |
-| `cpu`, `memory` | The total limits of the workspace's containers, the Docker daemon included. |
-| `disk` | The total size of the workspace's volumes. |
+| `requests` | `{"cpu", "memory"}`: what the scheduler reserves for the workspace's containers, the Docker daemon included. |
+| `limits` | `{"cpu", "memory"}`: the most the workspace's containers may use, the Docker daemon included. Your quota counts these. |
+| `disk` | The total size of the workspace's volumes. Your quota counts it. |
 | `expiresAt` | When the ttl ends, if it has one. |
 | `docker` | Whether it runs a Docker daemon of its own. |
 | `requested` | Whether it was claimed from a warm pool, and so is deleted when its ttl ends. |
@@ -125,7 +126,7 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 |---|---|---|
 | `name` | yes | A DNS label: at most 63 lowercase letters, digits, or `-`, starting and ending with a letter or digit. Not `hatch`. |
 | `image` | yes | An image the administrator allows in `images.allowed`, or one of your own builds pinned by digest. |
-| `size` | no | A size name. The chart's defaults are `small` (1 CPU, 2Gi), `medium` (2 CPU, 4Gi), and `large` (4 CPU, 8Gi). Empty means the default, `small`. |
+| `size` | no | A size name. The tool's description lists each configured size with its CPU and memory requests and limits. The chart's defaults are `small` (limits 1 CPU, 2Gi; requests 500m CPU, 2Gi), `medium` (2 CPU, 4Gi; 1 CPU, 4Gi), and `large` (4 CPU, 8Gi; 2 CPU, 8Gi). Empty means the default, `small`. |
 | `disk` | no | The home volume size, such as `20Gi`. Empty means the chart's default, `10Gi`. It can't change later. |
 | `ttl` | no | A Go duration such as `8h`. At the ttl, the pod stops and the home volume stays. Empty means never. |
 | `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. |

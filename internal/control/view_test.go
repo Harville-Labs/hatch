@@ -54,3 +54,29 @@ func TestDetailGivesAnSSHConfigThatCanWakeTheWorkspace(t *testing.T) {
 		t.Error("View includes the sshConfig; only get_workspace should")
 	}
 }
+
+func TestViewReportsTheWorkspacesRequestsLimitsAndDisk(t *testing.T) {
+	c := newConfig(t)
+	plain := c.View(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Disk: "20Gi"}))
+	if plain.Size != "small" || plain.Requests != (control.Amounts{CPU: "500m", Memory: "2Gi"}) || plain.Limits != (control.Amounts{CPU: "1", Memory: "2Gi"}) || plain.Disk != "20Gi" {
+		t.Errorf("View = size %s requests %+v limits %+v disk %s, want small's 500m/2Gi requested, 1/2Gi limits, 20Gi", plain.Size, plain.Requests, plain.Limits, plain.Disk)
+	}
+	docker := c.View(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Docker: true}))
+	if docker.Requests != (control.Amounts{CPU: "750m", Memory: "2304Mi"}) || docker.Limits != (control.Amounts{CPU: "3", Memory: "6Gi"}) || docker.Disk != "30Gi" {
+		t.Errorf("a Docker workspace's View = requests %+v limits %+v disk %s, want the daemon's counted too", docker.Requests, docker.Limits, docker.Disk)
+	}
+}
+
+func TestSizeGuideListsEverySizesRequestsAndLimits(t *testing.T) {
+	got := newConfig(t).SizeGuide()
+	for _, want := range []string{
+		"large requests 4 CPU and 8Gi memory, limited to 4 CPU and 8Gi memory",
+		"medium requests 250m CPU and 512Mi memory, limited to 2 CPU and 4Gi memory",
+		"small requests 500m CPU and 2Gi memory, limited to 1 CPU and 2Gi memory",
+		"The default is small.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("SizeGuide() = %q, lacks %q", got, want)
+		}
+	}
+}

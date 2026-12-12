@@ -53,14 +53,14 @@ func TestParseCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Size.CPU.String() != "4" || got.Disk.String() != "20Gi" || got.TTL != 8*time.Hour {
+	if got.Size.Limits.CPU.String() != "4" || got.Disk.String() != "20Gi" || got.TTL != 8*time.Hour {
 		t.Fatalf("ParseCreate = %+v, want size large, disk 20Gi, ttl 8h", got)
 	}
 	got, err = c.ParseCreate("ada", valid)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Size.CPU.String() != "1" || got.Disk.String() != "10Gi" || got.TTL != 0 {
+	if got.Size.Limits.CPU.String() != "1" || got.Disk.String() != "10Gi" || got.TTL != 0 {
 		t.Fatalf("ParseCreate defaults = %+v, want size small, disk 10Gi and no ttl", got)
 	}
 }
@@ -91,7 +91,7 @@ func TestParseUpdateChangesOnlyTheGivenFields(t *testing.T) {
 		})
 	}
 	got, err := c.ParseUpdate("ada", control.UpdateInput{Name: "dev", Size: "large"})
-	if err != nil || got.Size == nil || got.Size.Memory.String() != "8Gi" {
+	if err != nil || got.Size == nil || got.Size.Limits.Memory.String() != "8Gi" {
 		t.Fatalf("ParseUpdate size = %+v, %v; want the large size", got, err)
 	}
 }

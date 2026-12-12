@@ -20,6 +20,12 @@ A `tmux` server, a `nohup` job, or VS Code's server keeps the workspace running,
 
 **Workaround:** end what you started when you're done, such as with `tmux kill-server`, or call `sleep_workspace`.
 
+## A size's limit is not a guarantee
+
+A workspace is guaranteed only its requests: the CPU and memory the scheduler reserved on its node. It may use more, up to its limits, when the node has room. With the chart's sizes the memory request equals the limit, and the CPU request is half of it, so a busy node can slow a workspace to its requested CPU. Your quota counts limits. A workspace whose requests no node has room for stays `starting`, even within your quota.
+
+**Workaround:** pick a smaller size, or ask your administrator for more nodes or a lower request. `get_workspace` reports a workspace's `requests` and `limits`.
+
 ## Only the home directory persists
 
 Everything outside `/home/hatch` comes from the image and resets when the pod restarts: after a sleep, an image or size change, or a node failure. You have no root, so you can't install system packages at run time.
