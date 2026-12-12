@@ -211,14 +211,36 @@ func (s *Service) owned(ctx context.Context, caller workspace.Name, raw string) 
 	return sb, nil
 }
 
+// Quota reports the caller's quota and what their workspaces count against
+// it, as admit counts them.
+func (s *Service) Quota(ctx context.Context, caller workspace.Name, _ struct{}) (control.QuotaReport, error) {
+	user, owned, err := s.holdings(ctx, caller)
+	if err != nil {
+		return control.QuotaReport{}, err
+	}
+	used := make([]control.Resources, 0, len(owned))
+	for i := range owned {
+		used = append(used, control.ResourcesOf(owned[i].Spec.SandboxBlueprint))
+	}
+	return control.Report(user.Spec.Quota, control.UsageOf(used)), nil
+}
+
+func (s *Service) holdings(ctx context.Context, caller workspace.Name) (*hatchv1alpha1.User, []agentsv1beta1.Sandbox, error) {
+	user, err := s.Fleet.User(ctx, caller)
+	if err != nil {
+		return nil, nil, err
+	}
+	owned, err := s.Fleet.Owned(ctx, caller)
+	if err != nil {
+		return nil, nil, err
+	}
+	return user, owned, nil
+}
+
 // admit checks the caller's quota for replacing the workspace named replaces
 // (none when empty) with one built from next.
 func (s *Service) admit(ctx context.Context, caller, replaces workspace.Name, next *agentsv1beta1.SandboxBlueprint) error {
-	user, err := s.Fleet.User(ctx, caller)
-	if err != nil {
-		return err
-	}
-	owned, err := s.Fleet.Owned(ctx, caller)
+	user, owned, err := s.holdings(ctx, caller)
 	if err != nil {
 		return err
 	}

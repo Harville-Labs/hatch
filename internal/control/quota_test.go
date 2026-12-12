@@ -54,6 +54,22 @@ func TestAdmit(t *testing.T) {
 	}
 }
 
+func TestReportSumsWhatTheWorkspacesCountAgainstTheQuota(t *testing.T) {
+	quota := hatchv1alpha1.Quota{Workspaces: 3, CPU: resource.MustParse("8"), Memory: resource.MustParse("16Gi"), Storage: resource.MustParse("100Gi")}
+	used := control.UsageOf([]control.Resources{res("2", "4Gi", "10Gi"), res("500m", "1Gi", "20Gi")})
+	got := control.Report(quota, used)
+	want := control.QuotaReport{
+		Quota: control.Totals{Workspaces: 3, CPU: "8", Memory: "16Gi", Storage: "100Gi"},
+		Used:  control.Totals{Workspaces: 2, CPU: "2500m", Memory: "5Gi", Storage: "30Gi"},
+	}
+	if got != want {
+		t.Fatalf("Report = %+v, want %+v", got, want)
+	}
+	if empty := control.Report(quota, control.UsageOf(nil)).Used; empty != (control.Totals{CPU: "0", Memory: "0", Storage: "0"}) {
+		t.Fatalf("Report with no workspaces used %+v, want zeros", empty)
+	}
+}
+
 func TestResourcesOfCountsEveryContainerAndVolume(t *testing.T) {
 	c := newConfig(t)
 	sb := c.Template.DeepCopy()

@@ -54,7 +54,7 @@ The MCP server checks the quota in `create_workspace`, `request_workspace`, and 
 - **CPU and memory:** each container's limit, or its request when it has no limit, across every workspace. A Docker workspace's daemon counts. Quota counts limits, not the requests the scheduler reserves, so it caps what a User may use, not what fits on the nodes. See [Sizes](values.md#sizes).
 - **Storage:** the volume claims of every workspace. A Docker workspace's image volume counts.
 
-A change is refused only when it raises a total past the quota. Lowering a quota never blocks shrinking a workspace, and a User over a lowered quota keeps what they have.
+A change is refused only when it raises a total past the quota. Lowering a quota never blocks shrinking a workspace, and a User over a lowered quota keeps what they have. Agents see their quota and these totals with the read-only `get_quota` tool.
 
 The quota is not a Kubernetes `ResourceQuota`. The gateway doesn't read it, and nothing checks a workspace an administrator creates with `kubectl`. Image builds don't count against it. Use a `ResourceQuota` on the namespace for a hard cap.
 

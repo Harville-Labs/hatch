@@ -49,6 +49,7 @@ func TestToolsCarryAnnotations(t *testing.T) {
 	want := map[string]hints{
 		"list_workspaces":   {readOnly: true},
 		"get_workspace":     {readOnly: true},
+		"get_quota":         {readOnly: true},
 		"create_workspace":  {},
 		"request_workspace": {},
 		"update_workspace":  {destructive: true},
@@ -159,6 +160,24 @@ func TestCreateRefusesWhatTheCallerMayNotHave(t *testing.T) {
 	}
 	if _, errText := call(t, ada, "update_workspace", map[string]any{"name": "second", "size": "large"}); !strings.Contains(errText, "over quota") {
 		t.Errorf("growing past the cpu quota: %q", errText)
+	}
+}
+
+func TestGetQuotaReportsWhatAdmitCounts(t *testing.T) {
+	h := newHarness(t)
+	ada := h.connect(t, "ada")
+	mustCall(t, ada, "create_workspace", map[string]any{"name": "big", "image": image, "size": "large", "disk": "1Gi"})
+	mustCall(t, h.connect(t, "bob"), "create_workspace", map[string]any{"name": "bobs", "image": image})
+	got := mustCall(t, ada, "get_quota", nil)
+	quota, used := got["quota"].(map[string]any), got["used"].(map[string]any)
+	if quota["workspaces"] != 2.0 || quota["cpu"] != "4" {
+		t.Errorf("get_quota quota = %v, want ada's User's quota of 2 workspaces and 4 CPU", quota)
+	}
+	if used["workspaces"] != 1.0 || used["cpu"] != "4" || used["memory"] != "8Gi" || used["storage"] != "1Gi" {
+		t.Errorf("get_quota used = %v, want ada's large workspace only", used)
+	}
+	if _, errText := call(t, ada, "create_workspace", map[string]any{"name": "more", "image": image, "disk": "1Gi"}); !strings.Contains(errText, "cpu would total 5, above the quota of 4") {
+		t.Errorf("the next create: %q, want the cpu get_quota reported to refuse it", errText)
 	}
 }
 

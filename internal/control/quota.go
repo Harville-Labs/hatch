@@ -44,6 +44,22 @@ func request(r corev1.ResourceRequirements, name corev1.ResourceName) resource.Q
 	return r.Requests[name]
 }
 
+// Usage is what a set of workspaces counts against their owner's quota.
+type Usage struct {
+	Workspaces int
+	Resources
+}
+
+func UsageOf(rs []Resources) Usage {
+	u := Usage{Workspaces: len(rs)}
+	for _, r := range rs {
+		u.CPU.Add(r.CPU)
+		u.Memory.Add(r.Memory)
+		u.Storage.Add(r.Storage)
+	}
+	return u
+}
+
 func limitOrRequest(r corev1.ResourceRequirements, name corev1.ResourceName) resource.Quantity {
 	if q, ok := r.Limits[name]; ok {
 		return q
@@ -55,26 +71,38 @@ func limitOrRequest(r corev1.ResourceRequirements, name corev1.ResourceName) res
 // total it raises ends above the quota. A change that raises nothing is always
 // admitted, so lowering a quota never blocks shrinking or restarting.
 func Admit(q hatchv1alpha1.Quota, before, after []Resources) error {
+	was, now := UsageOf(before), UsageOf(after)
 	var errs []error
-	if n, was := len(after), len(before); n > was && n > int(q.Workspaces) {
-		errs = append(errs, fmt.Errorf("%w: %d workspaces would exceed the quota of %d", ErrQuota, n, q.Workspaces))
+	if now.Workspaces > was.Workspaces && now.Workspaces > int(q.Workspaces) {
+		errs = append(errs, fmt.Errorf("%w: %d workspaces would exceed the quota of %d", ErrQuota, now.Workspaces, q.Workspaces))
 	}
-	check := func(name string, quota resource.Quantity, get func(Resources) resource.Quantity) {
-		was, now := total(before, get), total(after, get)
+	check := func(name string, quota, was, now resource.Quantity) {
 		if now.Cmp(was) > 0 && now.Cmp(quota) > 0 {
 			errs = append(errs, fmt.Errorf("%w: %s would total %s, above the quota of %s", ErrQuota, name, now.String(), quota.String()))
 		}
 	}
-	check("cpu", q.CPU, func(r Resources) resource.Quantity { return r.CPU })
-	check("memory", q.Memory, func(r Resources) resource.Quantity { return r.Memory })
-	check("storage", q.Storage, func(r Resources) resource.Quantity { return r.Storage })
+	check("cpu", q.CPU, was.CPU, now.CPU)
+	check("memory", q.Memory, was.Memory, now.Memory)
+	check("storage", q.Storage, was.Storage, now.Storage)
 	return errors.Join(errs...)
 }
 
-func total(rs []Resources, get func(Resources) resource.Quantity) resource.Quantity {
-	var sum resource.Quantity
-	for _, r := range rs {
-		sum.Add(get(r))
+// QuotaReport is what get_quota returns.
+type QuotaReport struct {
+	Quota Totals `json:"quota" jsonschema:"the most your workspaces may count, set by your administrator"`
+	Used  Totals `json:"used" jsonschema:"what your workspaces count now: CPU and memory limits, volume sizes, and every workspace, sleeping ones included"`
+}
+
+type Totals struct {
+	Workspaces int    `json:"workspaces"`
+	CPU        string `json:"cpu"`
+	Memory     string `json:"memory"`
+	Storage    string `json:"storage"`
+}
+
+func Report(q hatchv1alpha1.Quota, used Usage) QuotaReport {
+	return QuotaReport{
+		Quota: Totals{Workspaces: int(q.Workspaces), CPU: q.CPU.String(), Memory: q.Memory.String(), Storage: q.Storage.String()},
+		Used:  Totals{Workspaces: used.Workspaces, CPU: used.CPU.String(), Memory: used.Memory.String(), Storage: used.Storage.String()},
 	}
-	return sum
 }
