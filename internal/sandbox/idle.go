@@ -18,8 +18,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-var suspendPatch = []byte(`{"spec":{"operatingMode":"` + agentsv1beta1.SandboxOperatingModeSuspended + `"}}`)
-
 // IdleFleet lists the workspaces in a namespace for the idler, and suspends them.
 type IdleFleet struct {
 	sandboxes sandboxclient.SandboxInterface
@@ -58,10 +56,8 @@ func (f *IdleFleet) Workspaces(ctx context.Context) ([]idle.Workspace, error) {
 }
 
 func (f *IdleFleet) Suspend(ctx context.Context, name string) error {
-	if _, err := f.sandboxes.Patch(ctx, name, types.MergePatchType, suspendPatch, metav1.PatchOptions{}); err != nil {
-		return fmt.Errorf("suspend sandbox %s: %w", name, err)
-	}
-	return nil
+	_, err := setMode(ctx, f.sandboxes, name, agentsv1beta1.SandboxOperatingModeSuspended)
+	return err
 }
 
 func runningPodIPs(pods []corev1.Pod) map[types.UID]netip.Addr {
