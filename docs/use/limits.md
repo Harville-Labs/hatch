@@ -56,6 +56,8 @@ Clients that can't start a local command, such as claude.ai, reach the MCP serve
 
 **Workaround:** use `ssh -T hatch@<gateway>` from a client that can run it. See [Connect claude.ai over HTTPS](mcp-https.md).
 
-## Images are `linux/amd64` only
+## A built image has one architecture
 
-The published gateway, API, and workspace images are built for `linux/amd64`. Nodes on other architectures can't run them.
+hatch's own images run on `linux/amd64` and `linux/arm64` nodes. An image from `build_image` is built for the architecture of the node its build ran on. In a cluster with both kinds of node, a workspace on the other kind can't start it.
+
+**Workaround:** build the image yourself for both, with `docker buildx build --platform linux/amd64,linux/arm64 --push`, to a repository in `images.allowed`. See [arm64 nodes](../operate/prerequisites.md#arm64-nodes).

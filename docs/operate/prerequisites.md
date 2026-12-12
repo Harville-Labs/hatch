@@ -37,6 +37,17 @@ kata-deploy sets it. A hand-written containerd or CRI-O config may not, and the 
 
 For a test cluster without a VM runtime, install with `isolation.allowRunc=true`. Workspaces then share the node's kernel, and Docker workspaces are refused. See [Isolation](isolation.md#testing-without-a-vm-runtime).
 
+## arm64 nodes
+
+hatch's images are published for `linux/amd64` and `linux/arm64`, so the gateway, the API, the idler, and workspaces run on either. The images the chart runs from other projects (Docker's daemon, BuildKit, crane) and the workspace image's Node.js and uv have both too. On arm64 nodes, check these:
+
+- **KVM.** Kata releases ship arm64 builds, and kata-deploy installs them, but a VM runtime needs hardware virtualization. Each node that runs workspaces needs `/dev/kvm`. Bare-metal arm64 servers have it. Many cloud arm64 virtual machines don't, because they don't offer nested virtualization; use a bare-metal instance type there.
+- **The RuntimeClass name.** Not every Kata handler exists on arm64; the confidential computing ones are x86 only. After installing Kata, run `kubectl get runtimeclass` and set `isolation.runtimeClassName` to one that exists.
+- **Workspace images.** Every image in `images.allowed` needs an arm64 variant. `build_image` builds for the architecture of the node its Job runs on, so in a cluster that mixes amd64 and arm64 nodes a built image may not run on the node a workspace lands on.
+
+!!! note "Not tested on arm64"
+    CI's end-to-end test runs on amd64 only. The arm64 images were built, their binaries started, and `scripts/workspace-smoke.sh` passed on an arm64 machine, but hatch hasn't run on an arm64 cluster, under Kata or runc.
+
 ## A network plugin that enforces NetworkPolicy
 
 The chart's NetworkPolicy keeps workspaces away from the Kubernetes API, the nodes, and each other. Kubernetes enforces a NetworkPolicy only when the cluster's network plugin supports it. Calico, Cilium, and kind's default kindnet do. Flannel alone doesn't. Without enforcement, every workspace can reach everything in the cluster.
