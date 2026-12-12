@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Harville-Labs/hatch/internal/idle"
@@ -33,6 +34,9 @@ type Idler struct {
 	Probe   Probe
 	Timeout time.Duration
 	Log     *slog.Logger
+	Metrics *Metrics
+
+	lastRound atomic.Int64
 }
 
 func (i *Idler) Run(ctx context.Context, interval time.Duration) {
@@ -53,6 +57,15 @@ func (i *Idler) Run(ctx context.Context, interval time.Duration) {
 // Round checks every workspace once and suspends those idle past their limit.
 // A workspace that doesn't answer is left running.
 func (i *Idler) Round(ctx context.Context) error {
+	err := i.round(ctx)
+	now := time.Now()
+	i.lastRound.Store(now.UnixNano())
+	i.Metrics.lastRound.Set(float64(now.Unix()))
+	i.Metrics.rounds.WithLabelValues(result(err, "ok")).Inc()
+	return err
+}
+
+func (i *Idler) round(ctx context.Context) error {
 	workspaces, err := i.Fleet.Workspaces(ctx)
 	if err != nil {
 		return err
@@ -63,6 +76,22 @@ func (i *Idler) Round(ctx context.Context) error {
 	}
 	wg.Wait()
 	return nil
+}
+
+// Stalled reports an error when no round has finished within stall, so a
+// liveness probe restarts an idler whose loop hangs. Before the first round
+// finishes, it measures from since.
+func (i *Idler) Stalled(since time.Time, stall time.Duration) func(context.Context) error {
+	return func(context.Context) error {
+		last := since
+		if n := i.lastRound.Load(); n != 0 {
+			last = time.Unix(0, n)
+		}
+		if age := time.Since(last); age > stall {
+			return fmt.Errorf("no round finished in %s", age.Round(time.Second))
+		}
+		return nil
+	}
 }
 
 func (i *Idler) check(ctx context.Context, w idle.Workspace) {
@@ -77,13 +106,16 @@ func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 	}
 	idleFor, err := i.Probe(ctx, netip.AddrPortFrom(w.PodIP, idle.Port))
 	if err != nil {
+		i.Metrics.unanswered.Inc()
 		log.Debug("no activity report; leaving the workspace running", "err", err)
 		return
 	}
 	if idleFor < limit {
 		return
 	}
-	if err := i.Fleet.Suspend(ctx, w.Name); err != nil {
+	err = i.Fleet.Suspend(ctx, w.Name)
+	i.Metrics.suspensions.WithLabelValues(result(err, "suspended")).Inc()
+	if err != nil {
 		log.Error("suspend idle workspace", "err", err)
 		return
 	}

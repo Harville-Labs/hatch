@@ -26,6 +26,8 @@ var ErrRestartTimeout = errors.New("the workspace's pod didn't stop in time to r
 
 type Fleet interface {
 	User(ctx context.Context, name workspace.Name) (*hatchv1alpha1.User, error)
+	Users(ctx context.Context) ([]*hatchv1alpha1.User, error)
+	Workspaces(ctx context.Context) ([]agentsv1beta1.Sandbox, error)
 	IdentityOwner(ctx context.Context, id workspace.Identity) (workspace.Name, error)
 	Owned(ctx context.Context, owner workspace.Name) ([]agentsv1beta1.Sandbox, error)
 	Get(ctx context.Context, name workspace.Name) (*agentsv1beta1.Sandbox, error)
@@ -46,6 +48,7 @@ type Service struct {
 	Screens        Screens
 	Now            func() time.Time
 	RestartTimeout time.Duration
+	Metrics        *Metrics
 
 	mu    sync.Mutex
 	locks map[workspace.Name]*sync.Mutex

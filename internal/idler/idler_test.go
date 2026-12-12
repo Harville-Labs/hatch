@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/idler"
 )
@@ -132,7 +134,7 @@ func TestRound(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fleet{workspaces: tt.workspaces}
 			var probed sync.Map
-			i := &idler.Idler{Fleet: f, Probe: probeOf(tt.reports, &probed), Timeout: limit, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+			i := &idler.Idler{Fleet: f, Probe: probeOf(tt.reports, &probed), Timeout: limit, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: idler.NewMetrics(prometheus.NewRegistry())}
 			if err := i.Round(context.Background()); err != nil {
 				t.Fatal(err)
 			}
@@ -155,7 +157,7 @@ func TestRound(t *testing.T) {
 
 func TestRoundReportsAListError(t *testing.T) {
 	f := &fleet{listErr: errors.New("forbidden")}
-	i := &idler.Idler{Fleet: f, Probe: probeOf(nil, &sync.Map{}), Timeout: limit, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	i := &idler.Idler{Fleet: f, Probe: probeOf(nil, &sync.Map{}), Timeout: limit, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: idler.NewMetrics(prometheus.NewRegistry())}
 	if err := i.Round(context.Background()); err == nil {
 		t.Fatal("Round succeeded although listing workspaces failed")
 	}

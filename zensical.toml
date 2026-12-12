@@ -51,6 +51,7 @@ nav = [
     "operate/users.md",
     "operate/mcp-https.md",
     "operate/values.md",
+    "operate/monitoring.md",
     "operate/isolation.md",
     "operate/upgrading.md",
     "operate/verify.md",

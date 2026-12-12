@@ -11,7 +11,7 @@ These are every value in [charts/hatch/values.yaml](https://github.com/Harville-
 | `gateway.image.pullPolicy` | `IfNotPresent` | Gateway and idler image pull policy. |
 | `gateway.service.type` | `ClusterIP` | Service type. Set `LoadBalancer` to reach the gateway from outside the cluster. |
 | `gateway.service.port` | `22` | Service port. |
-| `gateway.resources` | `{}` | Gateway container resources. |
+| `gateway.resources` | requests 50m CPU and 64Mi, limit 256Mi | Gateway container resources. There is no CPU limit, so a burst of logins isn't throttled. |
 
 ## hatch API
 
@@ -20,7 +20,7 @@ These are every value in [charts/hatch/values.yaml](https://github.com/Harville-
 | `api.image.repository` | `ghcr.io/harville-labs/hatch/api` | hatch API image. |
 | `api.image.tag` | the chart's `appVersion`, `main` | hatch API image tag. |
 | `api.image.pullPolicy` | `IfNotPresent` | hatch API image pull policy. |
-| `api.resources` | `{}` | hatch API container resources. |
+| `api.resources` | requests 50m CPU and 64Mi, limit 256Mi | hatch API container resources. |
 | `api.sshHost` | `hatch-gateway.<namespace>.svc.cluster.local` | Host in the `ssh` commands and `~/.ssh/config` entries the MCP server reports. Set it to how clients reach the gateway. |
 | `api.sshPort` | `gateway.service.port` | Port in the same commands and entries. |
 
@@ -107,7 +107,34 @@ The chart refuses to render with an empty `isolation.runtimeClassName` unless `i
 | `idler.enabled` | `true` | Run the idler, which suspends idle workspaces. |
 | `idler.timeout` | `30m` | Idle timeout for workspaces without a `hatch.harville.dev/idle-timeout` annotation. `0` or `never` turns it off. |
 | `idler.interval` | `1m` | How often the idler checks every workspace. |
-| `idler.resources` | `{}` | Idler container resources. |
+| `idler.resources` | requests 10m CPU and 64Mi, limit 128Mi | Idler container resources. |
+
+## Logging
+
+| Value | Default | Meaning |
+|---|---|---|
+| `logging.format` | `text` | `text` or `json`, for sshpiperd, the gateway plugin, the API and the idler. |
+| `logging.level` | `info` | `debug`, `info`, `warn` or `error`. At `debug` the API logs why it refused each bearer token, never the token. |
+
+## Metrics
+
+See [Monitoring](monitoring.md).
+
+| Value | Default | Meaning |
+|---|---|---|
+| `metrics.port` | `9090` | Port the gateway, API and idler serve `/metrics`, `/healthz` and `/readyz` on. The probes use it. |
+| `metrics.networkPolicy.enabled` | `true` | NetworkPolicies that admit each component's metrics port only from `metrics.networkPolicy.namespace`, and its SSH and HTTP ports from anywhere. |
+| `metrics.networkPolicy.namespace` | `monitoring` | Namespace whose pods may scrape. |
+| `metrics.networkPolicy.podLabels` | `{}` | Admit only pods with these labels in that namespace. |
+| `metrics.podMonitor.enabled` | `false` | Make PodMonitor `hatch` for the Prometheus Operator. |
+| `metrics.podMonitor.interval` | `30s` | Scrape interval. |
+| `metrics.podMonitor.labels` | `{}` | Labels your Prometheus selects PodMonitors by, such as `release: kube-prometheus-stack`. |
+| `metrics.dashboard.enabled` | `false` | Make ConfigMap `hatch-dashboard` with the Grafana dashboard. |
+| `metrics.dashboard.namespace` | the release namespace | Namespace of the ConfigMap. Grafana's dashboard sidecar must search it. |
+| `metrics.dashboard.labels` | `{grafana_dashboard: "1"}` | Labels the sidecar loads dashboards by. |
+| `metrics.dashboard.annotations` | `{}` | Annotations, such as the sidecar's folder annotation. |
+| `metrics.prometheusRule.enabled` | `false` | Make PrometheusRule `hatch` with the [alerts](monitoring.md#alerts). |
+| `metrics.prometheusRule.labels` | `{}` | Labels your Prometheus selects rules by. |
 
 ## Environment variables
 
@@ -122,8 +149,9 @@ The chart sets these. You need them only to run a component outside the chart.
 | `HATCH_UPSTREAM_KEY` | `/etc/hatch/gateway/upstream_key` | Private key the gateway signs in to workspaces and the hatch API with. |
 | `HATCH_API_ADDR` | required | `host:port` of the hatch API's SSH server. |
 | `HATCH_API_HOST_KEY` | `/etc/hatch/gateway/api_host_key.pub` | The hatch API's public host key. |
+| `HATCH_SSHPIPERD_ADDR` | `127.0.0.1:2222` | Where sshpiperd accepts SSH. `/readyz` fails while it refuses connections. |
 
-The gateway uses its in-cluster ServiceAccount, or `KUBECONFIG` outside a cluster.
+The gateway uses its in-cluster ServiceAccount, or `KUBECONFIG` outside a cluster. The chart sets sshpiperd's `SSHPIPERD_LOG_FORMAT` and `SSHPIPERD_LOG_LEVEL` from `logging` too.
 
 ### hatch API
 
@@ -149,3 +177,11 @@ The gateway uses its in-cluster ServiceAccount, or `KUBECONFIG` outside a cluste
 | `HATCH_NAMESPACE` | required | Namespace that holds the workspace Sandboxes. |
 | `HATCH_IDLE_TIMEOUT` | `30m` | Default idle timeout. |
 | `HATCH_IDLE_INTERVAL` | `1m` | How often to check every workspace. |
+
+### Every component
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HATCH_LOG_FORMAT` | `text` | `text` or `json`. |
+| `HATCH_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `HATCH_METRICS_LISTEN` | `:9090` | Address `/metrics`, `/healthz` and `/readyz` are served on. |

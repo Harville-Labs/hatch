@@ -11,7 +11,7 @@ kubectl -n hatch logs deploy/hatch-idler --tail=50
 kubectl -n hatch get sandbox,pod,pvc -o wide
 ```
 
-The end-to-end test prints these when it fails.
+The end-to-end test prints these when it fails. Set `logging.level=debug` for more, and `logging.format=json` to feed the logs to a log store. The [dashboard](monitoring.md#the-dashboard) shows refused logins by reason, which tells you which check below failed without reading a log.
 
 ## `Permission denied` on `ssh <workspace>@<gateway>`
 
@@ -111,7 +111,7 @@ The workspace must mount `authorized_keys` by `subPath`, as the examples do. Und
 
 ## Every MCP request over HTTPS gets 401
 
-Every refused token gets the same `401`, and the API logs the reason only at debug level, which it doesn't print. Check in this order:
+Every refused token gets the same `401`. `hatch_api_http_token_refusals_total` counts them as `invalid` or `unmapped`, and at `logging.level=debug` the API logs each reason, never the token. Check in this order:
 
 - The token's `iss` claim equals `api.http.issuer` exactly, trailing slash included.
 - The token's `aud` claim holds `api.http.audience`.
@@ -126,6 +126,21 @@ Something in it is still running, such as a `tmux` server, a `nohup` job, or an 
 - The Sandbox sets `hatch.harville.dev/idle-timeout` to `0` or `never`.
 - The workspace's image doesn't serve the activity report on port 8222, for example a built image that replaced the entrypoint.
 - `idler.enabled` is `false`.
+
+## Prometheus doesn't scrape hatch
+
+- `kubectl get podmonitor,prometheusrule -A | grep hatch` finds nothing: set `metrics.podMonitor.enabled`, and the labels your Prometheus selects by in `metrics.podMonitor.labels`.
+- The targets show as down with a timeout: Prometheus runs outside `metrics.networkPolicy.namespace`. Set it to Prometheus's namespace.
+- `hatch_inventory_up` is 0: the API couldn't list Users, Sandboxes or Jobs. Its log says why.
+
+## A pod restarts or stays unready
+
+The gateway is ready only while sshpiperd accepts connections on port 2222, so an unready gateway with a running plugin means sshpiperd isn't listening. The idler's liveness check fails when no round finished within three intervals plus a minute, so a restarting idler means its rounds hang, usually on the Kubernetes API. Ask a pod directly:
+
+```sh
+kubectl -n hatch port-forward deploy/hatch-gateway 9090 &
+curl -s localhost:9090/readyz
+```
 
 ## A workspace can reach something it shouldn't
 

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs agent-sandbox and the chart on a kind cluster and proves SSH through the gateway reaches a
-# workspace, including waking a suspended one, runs agent CLIs installed in it, and drives the MCP server. Needs docker, kind, kubectl, helm, go,
+# workspace, including waking a suspended one, runs agent CLIs installed in it, drives the MCP server, and scrapes each
+# component's metrics. Needs docker, kind, kubectl, helm, go,
 # jq, ssh and sftp.
 # HATCH_E2E_KEEP=1 keeps the cluster afterwards.
 set -eu
@@ -50,6 +51,7 @@ step() { echo "--- $1"; }
 . test/e2e/build.sh
 . test/e2e/agents.sh
 . test/e2e/env.sh
+. test/e2e/metrics.sh
 
 step "build images"
 docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
@@ -73,7 +75,7 @@ kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -
 kubectl -n "$namespace" get secret hatch-gateway-keys >/dev/null 2>&1 || scripts/create-keys.sh "$namespace" >/dev/null
 helm upgrade --install hatch charts/hatch -n "$namespace" --wait --timeout 180s \
   --set gateway.image.tag="$tag" --set gateway.image.pullPolicy=Never --set api.image.tag="$tag" --set api.image.pullPolicy=Never \
-  --set isolation.runtimeClassName= --set isolation.allowRunc=true --set idler.interval=5s >/dev/null
+  --set isolation.runtimeClassName= --set isolation.allowRunc=true --set idler.interval=5s --set logging.format=json >/dev/null
 
 step "create workspace $workspace"
 ssh-keygen -q -t ed25519 -N '' -C e2e -f "$work/client"
@@ -137,6 +139,8 @@ expect_refused "another User's key is refused" "$work/other"
 prove_isolation
 prove_agents
 
+start_scraper
+
 step "suspend and wake"
 kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null
 kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
@@ -174,6 +178,7 @@ prove_mcp
 prove_env
 prove_http
 prove_desktop
+prove_metrics
 prove_build
 
 prove_idle

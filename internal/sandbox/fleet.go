@@ -69,6 +69,16 @@ func (f *Fleet) PodIP(ctx context.Context, sb *agentsv1beta1.Sandbox) (netip.Add
 	return ip, nil
 }
 
+// Workspaces lists every workspace, whoever owns it.
+func (f *Fleet) Workspaces(ctx context.Context) ([]agentsv1beta1.Sandbox, error) {
+	selector := labels.SelectorFromSet(labels.Set{workspace.Label: "true"}).String()
+	list, err := f.sandboxes.List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return nil, fmt.Errorf("list workspaces: %w", err)
+	}
+	return list.Items, nil
+}
+
 func (f *Fleet) Owned(ctx context.Context, owner workspace.Name) ([]agentsv1beta1.Sandbox, error) {
 	selector := labels.SelectorFromSet(labels.Set{workspace.Label: "true", workspace.OwnerLabel: string(owner)}).String()
 	list, err := f.sandboxes.List(ctx, metav1.ListOptions{LabelSelector: selector})

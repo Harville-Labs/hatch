@@ -14,6 +14,12 @@ import (
 // the host key the workspace named by conn's user
 // presented against the key pinned on its Sandbox, pinning it if none is.
 func (g *Gateway) VerifyHostKey(ctx context.Context, conn libplugin.ConnMetadata, wireKey []byte) error {
+	err := g.verifyHostKey(ctx, conn, wireKey)
+	g.Metrics.hostKey(targetOf(conn), err)
+	return err
+}
+
+func (g *Gateway) verifyHostKey(ctx context.Context, conn libplugin.ConnMetadata, wireKey []byte) error {
 	key, err := ssh.ParsePublicKey(wireKey)
 	if err != nil {
 		return fmt.Errorf("parse %s host key: %w", conn.User(), err)

@@ -40,7 +40,8 @@ func TestPluginOffersPublicKeyAuthOnlyAndVerifiesHostKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := reply.GetCallbacks(); !slices.Equal(got, []string{"PublicKeyAuth", "VerifyHostKey"}) {
-		t.Fatalf("plugin registers callbacks %v, want only [PublicKeyAuth VerifyHostKey]", got)
+	want := []string{"PublicKeyAuth", "VerifyHostKey", "PipeStart", "PipeError"}
+	if got := reply.GetCallbacks(); !slices.Equal(got, want) {
+		t.Fatalf("plugin registers callbacks %v, want only %v: public keys and host keys, and the pipe callbacks that count sessions", got, want)
 	}
 }

@@ -18,10 +18,12 @@ import (
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned"
 	extensionsclient "sigs.k8s.io/agent-sandbox/clients/k8s/extensions/clientset/versioned"
 
+	"github.com/Harville-Labs/hatch/cmd/internal/flags"
 	"github.com/Harville-Labs/hatch/cmd/internal/kubeconfig"
 	"github.com/Harville-Labs/hatch/internal/api"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/sandbox"
+	"github.com/Harville-Labs/hatch/internal/telemetry"
 )
 
 var version = "dev"
@@ -31,7 +33,7 @@ func main() {
 		Name:    "hatch-api",
 		Version: version,
 		Usage:   "serve the hatch MCP server over SSH to the hatch gateway, and optionally over Streamable HTTP with OAuth",
-		Flags: []cli.Flag{
+		Flags: append([]cli.Flag{
 			&cli.StringFlag{Name: "namespace", Usage: "namespace holding the workspace Sandboxes and Users", EnvVars: []string{"HATCH_NAMESPACE"}, Required: true},
 			&cli.StringFlag{Name: "listen", Usage: "address the SSH server listens on", EnvVars: []string{"HATCH_API_LISTEN"}, Value: ":2222"},
 			&cli.PathFlag{Name: "host-key", Usage: "the API's SSH host private key", EnvVars: []string{"HATCH_API_HOST_KEY"}, Value: "/etc/hatch/api/ssh_host_ed25519_key"},
@@ -44,7 +46,7 @@ func main() {
 			&cli.StringFlag{Name: "oidc-issuer", Usage: "OpenID Connect issuer URL whose tokens the HTTP server accepts", EnvVars: []string{"HATCH_API_OIDC_ISSUER"}},
 			&cli.StringFlag{Name: "oidc-audience", Usage: "audience (aud claim) every accepted token must carry", EnvVars: []string{"HATCH_API_OIDC_AUDIENCE"}},
 			&cli.DurationFlag{Name: "restart-timeout", Usage: "how long update_workspace waits for a pod to stop before restarting it", EnvVars: []string{"HATCH_API_RESTART_TIMEOUT"}, Value: api.DefaultRestartTimeout},
-		},
+		}, flags.Telemetry()...),
 		Action: run,
 	}
 	if err := app.Run(os.Args); err != nil {
@@ -54,6 +56,10 @@ func main() {
 }
 
 func run(c *cli.Context) error {
+	log, err := flags.Logger(c)
+	if err != nil {
+		return err
+	}
 	cfg, err := loadConfig(c.Path("config"), c.Path("template"), c.Path("build-template"))
 	if err != nil {
 		return err
@@ -94,7 +100,7 @@ func run(c *cli.Context) error {
 	if err != nil {
 		return fmt.Errorf("create Job client: %w", err)
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	registry := telemetry.NewRegistry()
 	service := &api.Service{
 		Config:         cfg,
 		Fleet:          sandbox.NewFleet(clientset, extensions, users, kube, c.String("namespace")),
@@ -102,7 +108,9 @@ func run(c *cli.Context) error {
 		Screens:        api.HTTPScreens(10 * time.Second),
 		Now:            time.Now,
 		RestartTimeout: c.Duration("restart-timeout"),
+		Metrics:        api.NewMetrics(registry),
 	}
+	registry.MustRegister(api.Inventory{Service: service, Log: log})
 	sshServer := &api.SSHServer{HostKey: hostKey, Gateway: gatewayKey, Service: service, Version: version, Log: log}
 	httpServer, err := newHTTPServer(c, service, log)
 	if err != nil {
@@ -126,6 +134,12 @@ func run(c *cli.Context) error {
 		log.Info("serving MCP over Streamable HTTP", "addr", httpListener.Addr().String(), "url", httpServer.Resource)
 		group.Go(func() error { return httpServer.Serve(ctx, httpListener) })
 	}
+	metricsListener, err := net.Listen("tcp", c.String("metrics-listen"))
+	if err != nil {
+		return fmt.Errorf("listen on %s for metrics: %w", c.String("metrics-listen"), err)
+	}
+	telemetryServer := &telemetry.Server{Gatherer: registry, Live: telemetry.Always, Ready: telemetry.Always, Log: log}
+	group.Go(func() error { return telemetryServer.Serve(ctx, metricsListener) })
 	return group.Wait()
 }
 

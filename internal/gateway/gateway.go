@@ -40,6 +40,7 @@ type Gateway struct {
 	WakeTimeout time.Duration
 	UpstreamKey []byte
 	API         API
+	Metrics     *Metrics
 
 	offers offers
 }
@@ -52,10 +53,19 @@ func (g *Gateway) PluginConfig() *libplugin.SshPiperPluginConfig {
 		VerifyHostKeyCallback: func(conn libplugin.ConnMetadata, _, _ string, key []byte) error {
 			return g.VerifyHostKey(context.Background(), conn, key)
 		},
+		PipeStartCallback: g.Metrics.pipeStarted,
+		PipeErrorCallback: g.Metrics.pipeEnded,
 	}
 }
 
+// Connect routes one public key offer, and counts it as a login or a refusal.
 func (g *Gateway) Connect(ctx context.Context, conn libplugin.ConnMetadata, wireKey []byte) (*libplugin.Upstream, error) {
+	up, err := g.connect(ctx, conn, wireKey)
+	g.Metrics.login(targetOf(conn), err)
+	return up, err
+}
+
+func (g *Gateway) connect(ctx context.Context, conn libplugin.ConnMetadata, wireKey []byte) (*libplugin.Upstream, error) {
 	proven := g.offers.repeated(conn, wireKey)
 	key, err := ssh.ParsePublicKey(wireKey)
 	if err != nil {
@@ -81,13 +91,14 @@ func (g *Gateway) Connect(ctx context.Context, conn libplugin.ConnMetadata, wire
 	return g.upstream(ip), nil
 }
 
-func (g *Gateway) wake(ctx context.Context, name workspace.Name, login workspace.Login) (netip.Addr, error) {
+func (g *Gateway) wake(ctx context.Context, name workspace.Name, login workspace.Login) (_ netip.Addr, err error) {
 	obs, err := g.Sandboxes.Observe(ctx, name)
 	if err != nil {
 		return netip.Addr{}, err
 	}
 	action := workspace.Decide(obs, login)
 	if _, ok := action.(workspace.Resume); ok {
+		defer func(started time.Time) { g.Metrics.woke(started, err) }(time.Now())
 		if err := g.Sandboxes.Resume(ctx, name); err != nil {
 			return netip.Addr{}, err
 		}
