@@ -139,7 +139,7 @@ expect_api_refused() {
     return
   fi
   leaked=$(kubectl -n "$namespace" get secret hatch-gateway-keys -o json | jq -r '.data[]' | while read -r value; do
-    printf "%s\n" "$out" | grep -qF "$value" && echo leaked
+    if printf "%s\n" "$out" | grep -qF "$value"; then echo leaked; fi
   done)
   if [ -n "$leaked" ]; then
     fail "$name: the answer holds key data"
