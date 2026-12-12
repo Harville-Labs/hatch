@@ -234,3 +234,21 @@ func TestAWorkspaceMountsOnlyItsOwnersEnvironmentSecret(t *testing.T) {
 		}
 	}
 }
+
+func TestSocketVolumesAreMemoryBackedSoTheyWorkInsideAVM(t *testing.T) {
+	c := newConfig(t)
+	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true, Desktop: true})
+	found := 0
+	for _, v := range sb.Spec.PodTemplate.Spec.Volumes {
+		if v.Name != "docker-socket" && v.Name != "x11" {
+			continue
+		}
+		found++
+		if v.EmptyDir == nil || v.EmptyDir.Medium != corev1.StorageMediumMemory {
+			t.Errorf("volume %s holds a Unix socket shared between containers and must be emptyDir with medium: Memory; a disk-backed emptyDir reaches a Kata VM over virtiofs, which refuses connections to a socket another container created", v.Name)
+		}
+	}
+	if found != 2 {
+		t.Fatalf("found %d of the docker-socket and x11 volumes, want 2", found)
+	}
+}

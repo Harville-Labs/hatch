@@ -86,7 +86,9 @@ spec:
               mountPath: /tmp/.X11-unix
       volumes:
         - name: x11
-          emptyDir: {}
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
         - name: sshd-config
           configMap:
             name: hatch-workspace-sshd
