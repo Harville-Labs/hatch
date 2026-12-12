@@ -76,13 +76,16 @@ func TestBuildImageRunsOneBuildPerUserAndReportsThePinnedImage(t *testing.T) {
 		t.Fatalf("bob reads ada's build: %q, want not found", errText)
 	}
 
-	pinned := "registry.example.com/built@sha256:" + strings.Repeat("ab", 32)
+	pinned := "registry.example.com/built/ada@sha256:" + strings.Repeat("ab", 32)
 	finish(t, h, name, pinned+"\n")
 	done := mustCall(t, ada, "build_status", map[string]any{"build": name})
 	if done["state"] != "succeeded" || done["image"] != pinned || !strings.Contains(done["log"].(string), "fake logs") {
 		t.Fatalf("build_status = %v, want succeeded with %s and the log", done, pinned)
 	}
 	mustCall(t, ada, "create_workspace", map[string]any{"name": "built", "image": pinned})
+	if _, errText := call(t, h.connect(t, "bob"), "create_workspace", map[string]any{"name": "stolen", "image": pinned}); !strings.Contains(errText, "not in the chart's images.allowed") {
+		t.Fatalf("bob creates a workspace on ada's build: %q, want it refused", errText)
+	}
 	if next := mustCall(t, ada, "build_image", map[string]any{"dockerfile": dockerfile + "\nRUN true"}); next["state"] != "running" {
 		t.Fatalf("a build after the first finished: %v", next)
 	}

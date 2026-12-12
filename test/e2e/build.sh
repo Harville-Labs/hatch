@@ -80,7 +80,7 @@ DOCKERFILE
   fi
   image=$(printf "%s\n" "$out" | jq -r '.image // empty')
   case $image in
-    "$registry/hatch-workspaces@sha256:"*) pass "build_image pushes the image and reports it pinned by digest" ;;
+    "$registry/hatch-workspaces/ada@sha256:"*) pass "build_image pushes the image to the caller's path and reports it pinned by digest" ;;
     *) fail "build_image builds an image: $out" ;;
   esac
   printf "%s\n" "$out" | jq -r .log | grep -q "can't reach the Kubernetes API" &&
@@ -98,6 +98,10 @@ DOCKERFILE
     "$work/client" build_image '{"dockerfile":"FROM docker.io/library/alpine:3\nRUN apk add jq"}'
   expect_mcp_refused "update_workspace refuses an image outside buildRepository and images.allowed" 'images.allowed' \
     "$work/client" update_workspace "{\"name\":\"$ws\",\"image\":\"$registry/hatch/workspace:$tag\"}"
+  expect_mcp_refused "update_workspace refuses the caller's own build by tag" 'images.allowed' \
+    "$work/client" update_workspace "{\"name\":\"$ws\",\"image\":\"$registry/hatch-workspaces/ada:latest\"}"
+  expect_mcp_refused "another User can't run the caller's build" 'images.allowed' \
+    "$work/other" create_workspace "{\"name\":\"stolen\",\"image\":\"$image\",\"disk\":\"1Gi\"}"
 
   step "prove admission confines Unconfined profiles to the build container"
   build_labels='hatch.harville.dev/workspace: "true", hatch.harville.dev/build: "true"'

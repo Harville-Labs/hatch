@@ -128,7 +128,7 @@ func TestExampleWorkspacesMatchTheChartTemplate(t *testing.T) {
 	}
 
 	c := newConfig(t)
-	in, err := c.ParseCreate(control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "medium"})
+	in, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "medium"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -94,8 +94,8 @@ func (c Config) ParseBuild(owner workspace.Name, in BuildInput) (Build, error) {
 		return Build{}, err
 	}
 	sum := sha256.Sum256([]byte(in.Dockerfile + "\x00" + context))
-	tag := string(owner) + "-" + hex.EncodeToString(sum[:])[:12]
-	return Build{Dockerfile: in.Dockerfile, Context: context, Image: c.Images.BuildRepository + ":" + tag}, nil
+	tag := hex.EncodeToString(sum[:])[:12]
+	return Build{Dockerfile: in.Dockerfile, Context: context, Image: c.BuildRepositoryOf(owner) + ":" + tag}, nil
 }
 
 func parseContext(in *BuildContext) (string, error) {

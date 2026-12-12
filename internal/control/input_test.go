@@ -42,21 +42,21 @@ func TestParseCreate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := c.ParseCreate(tt.in)
+			_, err := c.ParseCreate("ada", tt.in)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("ParseCreate error = %v, want %v", err, tt.want)
 			}
 		})
 	}
 
-	got, err := c.ParseCreate(with(func(in *control.CreateInput) { in.Size = "large"; in.Disk = "20Gi"; in.TTL = "8h" }))
+	got, err := c.ParseCreate("ada", with(func(in *control.CreateInput) { in.Size = "large"; in.Disk = "20Gi"; in.TTL = "8h" }))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Size.CPU.String() != "4" || got.Disk.String() != "20Gi" || got.TTL != 8*time.Hour {
 		t.Fatalf("ParseCreate = %+v, want size large, disk 20Gi, ttl 8h", got)
 	}
-	got, err = c.ParseCreate(valid)
+	got, err = c.ParseCreate("ada", valid)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestParseUpdateChangesOnlyTheGivenFields(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := c.ParseUpdate(tt.in)
+			got, err := c.ParseUpdate("ada", tt.in)
 			if !errors.Is(err, tt.err) {
 				t.Fatalf("ParseUpdate error = %v, want %v", err, tt.err)
 			}
@@ -90,7 +90,7 @@ func TestParseUpdateChangesOnlyTheGivenFields(t *testing.T) {
 			}
 		})
 	}
-	got, err := c.ParseUpdate(control.UpdateInput{Name: "dev", Size: "large"})
+	got, err := c.ParseUpdate("ada", control.UpdateInput{Name: "dev", Size: "large"})
 	if err != nil || got.Size == nil || got.Size.Memory.String() != "8Gi" {
 		t.Fatalf("ParseUpdate size = %+v, %v; want the large size", got, err)
 	}
