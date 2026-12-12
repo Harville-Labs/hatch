@@ -16,7 +16,7 @@ The activity reporter sees processes in the workspace container, not containers 
 
 ## Any long-lived process keeps a workspace awake
 
-A `tmux` server, a `nohup` job, or VS Code's server keeps the workspace running, and using its CPU and memory quota, until the process ends.
+A `tmux` server, a `nohup` job, or an editor's remote server keeps the workspace running, and using its CPU and memory quota, until the process ends.
 
 **Workaround:** end what you started when you're done, such as with `tmux kill-server`, or call `sleep_workspace`.
 

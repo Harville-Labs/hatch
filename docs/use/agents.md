@@ -1,6 +1,6 @@
 # Run coding agents
 
-A workspace can run any coding-agent CLI that runs on Linux: Claude Code, Codex, Antigravity CLI, Grok Build, OpenCode, T3 Code, Copilot CLI, Amp, Aider, and others. Install each one into your home directory with its own installer. It stays there across sleeps, and it updates itself the way it would on a laptop. [Agent harnesses](harnesses/index.md) has a setup page for each one.
+A workspace can run any coding-agent CLI that runs on Linux: Claude Code, Codex, Antigravity CLI, Grok Build (formerly Cursor), OpenCode, T3 Code, Pi, and others. Install each one into your home directory with its own installer. It stays there across sleeps, and it updates itself the way it would on a laptop. [Agent harnesses](harnesses/index.md) has a setup page for each one.
 
 ## What the image has
 
@@ -9,7 +9,7 @@ The workspace image is Debian with these tools, so agent installers and the agen
 | For | Tools |
 |---|---|
 | Agent CLIs that ship on npm | Node.js 26 LTS, `npm`, `npx` |
-| Python agents such as Aider | `python3`, `uv`, `uvx` |
+| Agents that ship on PyPI | `python3`, `uv`, `uvx` |
 | Leaving an agent running | `tmux` |
 | What agents call while they work | `git`, `curl`, `rg` (ripgrep), `fd`, `jq`, `less`, `unzip`, `nano`, `xdg-open` |
 | Building native modules | `build-essential` (`gcc`, `g++`, `make`) |
@@ -26,8 +26,8 @@ curl -fsSL https://claude.ai/install.sh | bash          # Claude Code
 curl -fsSL https://chatgpt.com/codex/install.sh | sh    # Codex
 curl -fsSL https://opencode.ai/v2/install | bash        # OpenCode
 curl -fsSL https://t3.codes/install.sh | sh             # T3 Code
-npm install -g @google/gemini-cli                       # an agent that ships on npm
-uv tool install aider-chat                              # an agent that ships on PyPI
+npm install -g <package>                                # an agent that ships on npm
+uv tool install <package>                               # an agent that ships on PyPI
 ```
 
 `npm install -g` and `uv tool install` put commands in `~/.local/bin`, because npm's global prefix is `~/.local`. Most installers use `~/.local/bin` too; OpenCode's uses `~/.opencode/bin`.

@@ -20,7 +20,7 @@ Connect with `ssh`, or call `wake_workspace`. The gateway waits up to 90 seconds
 
 The workspace measures its own activity. Every 10 seconds, it lists the processes in its pod. It is busy while any process besides PID 1, the activity reporter, and sshd's listener shows up in two samples in a row. These keep it awake:
 
-- A live SSH session, including VS Code's server and an agent's session.
+- A live SSH session, including an editor's remote server and an agent's session.
 - An agent that keeps running after you disconnect.
 - A `tmux` or `screen` server, even with nothing running inside it.
 - A job started with `nohup` or `&` that is still running.
