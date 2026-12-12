@@ -92,7 +92,7 @@ prove_metrics() {
   else
     fail "the api reports ada's quota"
   fi
-  if scrape api /metrics | grep -Eq 'BEGIN|ssh-ed25519|Bearer|eyJ'; then
+  if scrape api /metrics | grep -v '^#' | grep -Eq 'BEGIN|ssh-(ed25519|rsa)|AAAA[A-Za-z0-9+/]{20}|eyJ'; then
     fail "the api's metrics hold a key or a token"
   else
     pass "the api's metrics hold no key or token"
