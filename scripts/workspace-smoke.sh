@@ -9,6 +9,7 @@ container=hatch-workspace-smoke-$$
 
 cleanup() {
   docker rm -f "$container" >/dev/null 2>&1 || true
+  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/host /w/upstream >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
