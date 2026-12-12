@@ -74,6 +74,18 @@ Put the workspace to sleep with `kubectl -n hatch patch sandbox dev --type=merge
 
 The example workspace runs as UID 1000 with `fsGroup: 1000`, so `/home/hatch` is writable. It mounts `authorized_keys` by `subPath`: sshd refuses keys in a group-writable directory, and a whole Secret volume is one under `fsGroup`.
 
+## Docker in a workspace
+
+[examples/workspace-docker.yaml](examples/workspace-docker.yaml) is a workspace with its own Docker daemon, so an agent can build and run containers without touching the node's container runtime or another workspace's daemon. It is [examples/workspace.yaml](examples/workspace.yaml) plus:
+
+- A `docker` sidecar running `docker:dind`, pinned by digest. Its image and build cache live on their own volume, from the `docker` volumeClaimTemplate, and survive a suspend.
+- A `docker-socket` emptyDir. The daemon listens only on `/run/docker/docker.sock` in it, owned by group 1000, so the `hatch` user can use it. The workspace mounts it read-only. Nothing listens on TCP.
+- `fsGroupChangePolicy: OnRootMismatch` and a daemon data root one directory below the volume root, so kubelet doesn't re-own every image layer each time the pod starts.
+
+The workspace image ships the `docker` CLI with the buildx and compose plugins, and the workspace sshd sets `DOCKER_HOST=unix:///run/docker/docker.sock` in every session. Containers the daemon starts share the workspace pod's network, so the workspace NetworkPolicy applies to them too, and the sidecar's resource limits cap them.
+
+The daemon needs a privileged container. The chart's admission policy admits one only under `isolation.runtimeClassName`, where its privilege stops at the VM's kernel, so a Docker workspace can't run under `isolation.allowRunc`. Pod Security admission must allow privileged pods in the namespace too (label it `pod-security.kubernetes.io/enforce: privileged`); the chart's policy is then what keeps privileged containers off runc. The end-to-end test runs this workspace under a RuntimeClass whose handler is runc, because kind can't run Kata. That proves the daemon works and is the workspace's own; it doesn't prove the Kata isolation, and the docker volume under Kata is untested.
+
 ## How a login works
 
 `ssh dev@<gateway>` reaches sshpiper, which asks the hatch plugin where to send it. The plugin reads `Sandbox/dev` in its namespace and refuses the login unless the Sandbox is labeled `hatch.harville.dev/workspace=true`, its `hatch.harville.dev/owner` label names a `User`, and the client's key is one of that User's `sshKeys`. A suspended workspace wakes only after the client has signed with that key, so knowing a public key isn't enough to wake one. The first offer of the key gets a partial success back; once sshpiper has checked the client's signature, the client offers the same key again, and only then does the plugin set the Sandbox back to `operatingMode: Running` and watch it until it is ready. It then pipes the connection to the pod's sshd on port 2222 as user `hatch`, signing in with the gateway's upstream key and checking the workspace host key against the one pinned on its Sandbox. Only public keys are accepted, at the gateway and at the workspace.
@@ -123,7 +135,7 @@ Each `sshKeys` entry is one authorized_keys line without options. The quota caps
 | Image | Contents |
 |---|---|
 | `images/gateway` | sshpiperd with the hatch plugin. Listens on 2222. |
-| `images/workspace` | Debian with sshd, git, curl and bash, running as `hatch` (UID 1000) with home `/home/hatch`. sshd reads `/etc/hatch/sshd/sshd_config`, which you mount read-only from the chart's `hatch-workspace-sshd` ConfigMap ([source](charts/hatch/files/sshd_config)), with the gateway's public key in `/etc/hatch/upstream/authorized_keys`. |
+| `images/workspace` | Debian with sshd, git, curl, bash and the `docker` CLI, running as `hatch` (UID 1000) with home `/home/hatch`. sshd reads `/etc/hatch/sshd/sshd_config`, which you mount read-only from the chart's `hatch-workspace-sshd` ConfigMap ([source](charts/hatch/files/sshd_config)), with the gateway's public key in `/etc/hatch/upstream/authorized_keys`. |
 
 ## Gateway configuration
 
@@ -141,7 +153,7 @@ The plugin uses its in-cluster service account, or `KUBECONFIG` outside a cluste
 scripts/check.sh              # everything the check CI job runs
 scripts/generate.sh           # regenerate charts/hatch/crds after changing api/
 scripts/workspace-smoke.sh    # build the workspace image and test SSH against it (needs Docker)
-test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended, isolation (needs Docker, kind, kubectl, helm)
+test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended, isolation, Docker (needs Docker, kind, kubectl, helm)
 ```
 
 ## License

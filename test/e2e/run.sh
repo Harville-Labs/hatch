@@ -31,6 +31,7 @@ trap cleanup EXIT
 
 step() { echo "--- $1"; }
 . test/e2e/isolation.sh
+. test/e2e/docker.sh
 
 step "build images"
 docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
@@ -144,5 +145,6 @@ expect_ok "deleting the annotation accepts the new host key" client "$work/clien
   fail "pinned host key '$(pinned)' is not the workspace's new '$(presented)'"
 
 prove_vm_runtime_policy
+prove_docker
 
 exit "$failed"

@@ -80,6 +80,8 @@ expect_ok "sftp lists the home directory" sh -c "echo ls -la | sftp -q -F /dev/n
 expect_ok "TCP forwarding reaches a port inside the pod" sh -c "$(command -v ssh) -F /dev/null -p $port -o BatchMode=yes \
   -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts -i $work/upstream_key \
   -W 127.0.0.1:2222 hatch@127.0.0.1 </dev/null | head -c 8 | grep -q '^SSH-2.0-'"
+expect_ok "ssh sessions point the docker CLI at the workspace's daemon socket" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'test "$DOCKER_HOST" = unix:///run/docker/docker.sock && docker --version && docker buildx version && docker compose version'
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "keyboard-interactive login is refused" client -o PreferredAuthentications=keyboard-interactive -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "an unlisted key is refused" client -i "$work/stranger_key" hatch@127.0.0.1 true

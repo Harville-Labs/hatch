@@ -7,6 +7,8 @@ RUN apt-get update \
  && useradd --uid 1000 --user-group --create-home --home-dir /home/hatch --shell /bin/bash hatch \
  && usermod --password '*' hatch \
  && mkdir -p /run/sshd
+COPY --from=docker:29.10.2-cli@sha256:04cbc2724f4e80bad1647a05ba727c85e1dc6f48a75022438d5865a593109798 /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:29.10.2-cli@sha256:04cbc2724f4e80bad1647a05ba727c85e1dc6f48a75022438d5865a593109798 /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
 COPY --chmod=0755 start.sh /usr/local/bin/hatch-workspace-start
 USER 1000:1000
 WORKDIR /home/hatch
