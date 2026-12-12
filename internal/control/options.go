@@ -7,6 +7,8 @@ type FormOptions struct {
 	Sizes       []SizeOption `json:"sizes"`
 	DefaultSize string       `json:"defaultSize"`
 	Disk        string       `json:"disk"`
+	// RemoteControl names the harnesses create_workspace's remoteControl accepts.
+	RemoteControl []string `json:"remoteControl"`
 }
 
 // SizeOption is one size: its limits, which quota counts, and its requests.
@@ -24,5 +26,5 @@ func (c Config) FormOptions() FormOptions {
 		s := c.Sizes[name]
 		sizes = append(sizes, SizeOption{Name: name, CPU: s.Limits.CPU.String(), Memory: s.Limits.Memory.String(), Requests: amounts(s.Requests), GPU: s.GPU})
 	}
-	return FormOptions{Images: c.Images.Allowed, Sizes: sizes, DefaultSize: c.DefaultSize, Disk: c.Disk.String()}
+	return FormOptions{Images: c.Images.Allowed, Sizes: sizes, DefaultSize: c.DefaultSize, Disk: c.Disk.String(), RemoteControl: harnessNames(harnesses)}
 }

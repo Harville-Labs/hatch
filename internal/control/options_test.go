@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestFormOptionsOfferEverySizeInOrderWithTheDefaults(t *testing.T) {
+func TestFormOptionsOfferEverySizeInOrderWithTheDefaultsAndRemoteControlHarnesses(t *testing.T) {
 	got, err := json.Marshal(newConfig(t).FormOptions())
 	if err != nil {
 		t.Fatal(err)
@@ -14,7 +14,7 @@ func TestFormOptionsOfferEverySizeInOrderWithTheDefaults(t *testing.T) {
 		`"sizes":[{"name":"large","cpu":"4","memory":"8Gi","requests":{"cpu":"4","memory":"8Gi"},"gpu":0},` +
 		`{"name":"medium","cpu":"2","memory":"4Gi","requests":{"cpu":"250m","memory":"512Mi"},"gpu":0},` +
 		`{"name":"small","cpu":"1","memory":"2Gi","requests":{"cpu":"500m","memory":"2Gi"},"gpu":0}],` +
-		`"defaultSize":"small","disk":"10Gi"}`
+		`"defaultSize":"small","disk":"10Gi","remoteControl":["claude","codex"]}`
 	if string(got) != want {
 		t.Errorf("FormOptions =\n%s\nwant\n%s", got, want)
 	}

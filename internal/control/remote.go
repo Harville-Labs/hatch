@@ -44,11 +44,15 @@ func parseRemoteControl(names []string) ([]Harness, error) {
 }
 
 func joinHarnesses(hs []Harness, sep string) string {
+	return strings.Join(harnessNames(hs), sep)
+}
+
+func harnessNames(hs []Harness) []string {
 	names := make([]string, len(hs))
 	for i, h := range hs {
 		names[i] = string(h)
 	}
-	return strings.Join(names, sep)
+	return names
 }
 
 func withRemoteControl(sb *agentsv1beta1.Sandbox, hs []Harness) {
