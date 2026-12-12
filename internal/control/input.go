@@ -31,7 +31,7 @@ type CreateInput struct {
 	Docker  bool   `json:"docker,omitempty" jsonschema:"run a Docker daemon of its own beside the workspace; counts against the quota; can't change later"`
 	Desktop bool   `json:"desktop,omitempty" jsonschema:"run a desktop beside the workspace: an X display GUI apps open on, for computer use and screenshot_workspace; counts against the quota; can't change later"`
 
-	RemoteControl []string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude and codex, so claude.ai/code, the Claude apps or ChatGPT can drive it from anywhere. Each harness must be installed and logged in with a browser login; answer its first-run questions once with tmux attach -t remote-control-<harness>. Keeps the workspace awake: it is never suspended for idleness"`
+	RemoteControl []string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3 and antigravity, so claude.ai/code, the Claude apps, ChatGPT, T3 Code or the Antigravity dashboard can drive it from anywhere. Each harness must be installed and signed in; answer its first-run questions once with tmux attach -t remote-control-<harness>. Keeps the workspace awake: it is never suspended for idleness"`
 }
 
 type UpdateInput struct {
@@ -40,7 +40,7 @@ type UpdateInput struct {
 	Size  string `json:"size,omitempty" jsonschema:"new size name; empty keeps the current one"`
 	TTL   string `json:"ttl,omitempty" jsonschema:"new time to live from now, such as 8h; 0 removes the expiry; empty keeps it"`
 
-	RemoteControl *[]string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude and codex; an empty list turns it off; omitted keeps it. Each harness must be installed and logged in with a browser login; answer its first-run questions once with tmux attach -t remote-control-<harness>. Keeps the workspace awake: it is never suspended for idleness"`
+	RemoteControl *[]string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3 and antigravity; an empty list turns it off; omitted keeps it. Each harness must be installed and signed in; answer its first-run questions once with tmux attach -t remote-control-<harness>. Keeps the workspace awake: it is never suspended for idleness"`
 }
 
 type RequestInput struct {

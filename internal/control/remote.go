@@ -17,15 +17,17 @@ import (
 type Harness string
 
 const (
-	Claude Harness = "claude"
-	Codex  Harness = "codex"
+	Claude      Harness = "claude"
+	Codex       Harness = "codex"
+	T3          Harness = "t3"
+	Antigravity Harness = "antigravity"
 
 	RemoteControlEnv    = "HATCH_REMOTE_CONTROL"
 	remoteControlJoiner = ","
 )
 
 var (
-	harnesses         = []Harness{Claude, Codex}
+	harnesses         = []Harness{Claude, Codex, T3, Antigravity}
 	ErrUnknownHarness = errors.New("unknown remoteControl harness")
 )
 
@@ -42,6 +44,12 @@ func parseRemoteControl(names []string) ([]Harness, error) {
 		}
 	}
 	return parsed, nil
+}
+
+// Shareable reports whether h's login may serve all of a User's workspaces at
+// once, which holds only for a harness in SharedLogins.
+func (h Harness) Shareable() bool {
+	return slices.ContainsFunc(SharedLogins, func(l Login) bool { return l.Harness == h })
 }
 
 func joinHarnesses(hs []Harness, sep string) string {
