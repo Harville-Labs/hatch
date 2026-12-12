@@ -12,12 +12,22 @@ LABEL org.opencontainers.image.source=https://github.com/Harville-Labs/hatch \
       org.opencontainers.image.licenses=Apache-2.0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssh-server git curl ca-certificates bash tar procps tini \
+      python3 tmux ripgrep fd-find jq unzip build-essential less nano xdg-utils \
  && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
+ && ln -s /usr/bin/fdfind /usr/local/bin/fd \
+ && sed -i '1i . /etc/profile.d/hatch.sh' /etc/bash.bashrc \
  && useradd --uid 1000 --user-group --create-home --home-dir /home/hatch --shell /bin/bash hatch \
  && usermod --password '*' hatch \
  && mkdir -p /run/sshd
 COPY --from=docker:29.10.2-cli@sha256:04cbc2724f4e80bad1647a05ba727c85e1dc6f48a75022438d5865a593109798 /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:29.10.2-cli@sha256:04cbc2724f4e80bad1647a05ba727c85e1dc6f48a75022438d5865a593109798 /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
+COPY --from=node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && echo 'prefix=${HOME}/.local' >/usr/local/lib/node_modules/npm/npmrc
+COPY --from=ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 /uv /uvx /usr/local/bin/
+COPY --chmod=0644 images/workspace/profile.sh /etc/profile.d/hatch.sh
 COPY --from=build /out/hatch-activity /usr/local/bin/hatch-activity
 COPY --chmod=0755 images/workspace/start.sh /usr/local/bin/hatch-workspace-start
 USER 1000:1000

@@ -20,6 +20,7 @@ hatch has no release yet. The first release, 0.1.0, will hold everything below. 
 - `workspaces.maxRequestTTL` (default `24h`) caps the `ttl` of `request_workspace`. ([#27](https://github.com/Harville-Labs/hatch/pull/27))
 - MCP over Streamable HTTP with OAuth bearer tokens, for clients that can't run `ssh`. It is off unless `api.http.enabled` is set with an issuer and audience. A User maps a token's issuer and subject with `spec.oidc`. ([#48](https://github.com/Harville-Labs/hatch/pull/48))
 - A docs site at <https://harville-labs.github.io/hatch/>. ([#49](https://github.com/Harville-Labs/hatch/pull/49))
+- The workspace image runs coding-agent CLIs: it adds Node.js 26 LTS, Python with uv, tmux, ripgrep, fd, jq, build tools, and an editor, and npm installs global packages into `~/.local`. `~/.local/bin` and `~/.opencode/bin` are on `PATH` in every SSH session, including a non-interactive `ssh ws cmd`, so agents installed with their official installers run from remote launchers such as the Codex app and T3 Code. The image is about 2.5 times larger. ([#63](https://github.com/Harville-Labs/hatch/pull/63))
 
 ### Changed
 
