@@ -47,6 +47,28 @@ spec:
             type: object
           spec:
             properties:
+              oidc:
+                description: |-
+                  OIDC is the OpenID Connect identity whose tokens act as this user on
+                  the hatch API's HTTPS endpoint. Without it, the user reaches the API
+                  over SSH only.
+                properties:
+                  issuer:
+                    description: |-
+                      Issuer is the provider's issuer URL, exactly as tokens carry it in
+                      their iss claim.
+                    maxLength: 2048
+                    pattern: ^https?://[^\s]+$
+                    type: string
+                  subject:
+                    description: Subject is the account's sub claim at that issuer.
+                    maxLength: 255
+                    minLength: 1
+                    type: string
+                required:
+                - issuer
+                - subject
+                type: object
               quota:
                 description: |-
                   Quota limits what the user's workspaces may claim in total. The MCP

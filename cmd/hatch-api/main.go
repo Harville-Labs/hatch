@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sync/errgroup"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned"
@@ -27,7 +29,7 @@ var version = "dev"
 func main() {
 	app := &cli.App{
 		Name:  "hatch-api",
-		Usage: "serve the hatch MCP server over SSH to the hatch gateway",
+		Usage: "serve the hatch MCP server over SSH to the hatch gateway, and optionally over Streamable HTTP with OAuth",
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "namespace", Usage: "namespace holding the workspace Sandboxes and Users", EnvVars: []string{"HATCH_NAMESPACE"}, Required: true},
 			&cli.StringFlag{Name: "listen", Usage: "address the SSH server listens on", EnvVars: []string{"HATCH_API_LISTEN"}, Value: ":2222"},
@@ -36,6 +38,10 @@ func main() {
 			&cli.PathFlag{Name: "config", Usage: "settings file rendered by the chart", EnvVars: []string{"HATCH_API_CONFIG"}, Value: "/etc/hatch/config/config.yaml"},
 			&cli.PathFlag{Name: "template", Usage: "workspace Sandbox template rendered by the chart", EnvVars: []string{"HATCH_API_TEMPLATE"}, Value: "/etc/hatch/config/workspace.yaml"},
 			&cli.PathFlag{Name: "build-template", Usage: "image build Job template rendered by the chart", EnvVars: []string{"HATCH_API_BUILD_TEMPLATE"}, Value: "/etc/hatch/config/build.yaml"},
+			&cli.StringFlag{Name: "http-listen", Usage: "address the MCP Streamable HTTP server listens on; empty turns it off", EnvVars: []string{"HATCH_API_HTTP_LISTEN"}},
+			&cli.StringFlag{Name: "mcp-url", Usage: "public URL of the MCP endpoint, such as https://hatch.example.com/mcp; the OAuth resource clients ask tokens for", EnvVars: []string{"HATCH_API_MCP_URL"}},
+			&cli.StringFlag{Name: "oidc-issuer", Usage: "OpenID Connect issuer URL whose tokens the HTTP server accepts", EnvVars: []string{"HATCH_API_OIDC_ISSUER"}},
+			&cli.StringFlag{Name: "oidc-audience", Usage: "audience (aud claim) every accepted token must carry", EnvVars: []string{"HATCH_API_OIDC_AUDIENCE"}},
 			&cli.DurationFlag{Name: "restart-timeout", Usage: "how long update_workspace waits for a pod to stop before restarting it", EnvVars: []string{"HATCH_API_RESTART_TIMEOUT"}, Value: api.DefaultRestartTimeout},
 		},
 		Action: run,
@@ -88,27 +94,62 @@ func run(c *cli.Context) error {
 		return fmt.Errorf("create Job client: %w", err)
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	server := &api.SSHServer{
-		HostKey: hostKey,
-		Gateway: gatewayKey,
-		Service: &api.Service{
-			Config:         cfg,
-			Fleet:          sandbox.NewFleet(clientset, extensions, users, c.String("namespace")),
-			Builds:         sandbox.NewBuilds(kube, c.String("namespace")),
-			Now:            time.Now,
-			RestartTimeout: c.Duration("restart-timeout"),
-		},
-		Version: version,
-		Log:     log,
+	service := &api.Service{
+		Config:         cfg,
+		Fleet:          sandbox.NewFleet(clientset, extensions, users, c.String("namespace")),
+		Builds:         sandbox.NewBuilds(kube, c.String("namespace")),
+		Now:            time.Now,
+		RestartTimeout: c.Duration("restart-timeout"),
 	}
-	l, err := net.Listen("tcp", c.String("listen"))
+	sshServer := &api.SSHServer{HostKey: hostKey, Gateway: gatewayKey, Service: service, Version: version, Log: log}
+	httpServer, err := newHTTPServer(c, service, log)
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(c.Context, syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	group, ctx := errgroup.WithContext(ctx)
+	sshListener, err := net.Listen("tcp", c.String("listen"))
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", c.String("listen"), err)
 	}
-	ctx, stop := signal.NotifyContext(c.Context, syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	log.Info("serving MCP over SSH", "addr", l.Addr().String())
-	return server.Serve(ctx, l)
+	log.Info("serving MCP over SSH", "addr", sshListener.Addr().String())
+	group.Go(func() error { return sshServer.Serve(ctx, sshListener) })
+	if httpServer != nil {
+		httpListener, err := net.Listen("tcp", c.String("http-listen"))
+		if err != nil {
+			return fmt.Errorf("listen on %s: %w", c.String("http-listen"), err)
+		}
+		log.Info("serving MCP over Streamable HTTP", "addr", httpListener.Addr().String(), "url", httpServer.Resource)
+		group.Go(func() error { return httpServer.Serve(ctx, httpListener) })
+	}
+	return group.Wait()
+}
+
+// newHTTPServer returns the MCP Streamable HTTP server, or nil when
+// --http-listen is empty.
+func newHTTPServer(c *cli.Context, service *api.Service, log *slog.Logger) (*api.HTTPServer, error) {
+	if c.String("http-listen") == "" {
+		return nil, nil
+	}
+	for _, name := range []string{"mcp-url", "oidc-issuer", "oidc-audience"} {
+		if c.String(name) == "" {
+			return nil, fmt.Errorf("--http-listen needs --%s too; the chart sets it from api.http", name)
+		}
+	}
+	return &api.HTTPServer{
+		Resource: c.String("mcp-url"),
+		Issuer:   c.String("oidc-issuer"),
+		Verifier: &api.OIDCVerifier{
+			Client:   &http.Client{Timeout: 10 * time.Second},
+			Issuer:   c.String("oidc-issuer"),
+			Audience: c.String("oidc-audience"),
+		},
+		Service: service,
+		Version: version,
+		Log:     log,
+	}, nil
 }
 
 func loadConfig(settingsPath, templatePath, buildPath string) (control.Config, error) {

@@ -89,3 +89,61 @@ func TestUserSSHKeyPattern(t *testing.T) {
 		}
 	}
 }
+
+func TestUserOIDCNeedsAnIssuerURLAndASubject(t *testing.T) {
+	data, err := os.ReadFile("../../charts/hatch/crds/hatch.harville.dev_users.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var crd struct {
+		Spec struct {
+			Versions []struct {
+				Schema struct {
+					OpenAPIV3Schema struct {
+						Properties struct {
+							Spec struct {
+								Required   []string `json:"required"`
+								Properties struct {
+									OIDC struct {
+										Required   []string `json:"required"`
+										Properties struct {
+											Issuer  struct{ Pattern string } `json:"issuer"`
+											Subject struct {
+												MinLength int `json:"minLength"`
+											} `json:"subject"`
+										} `json:"properties"`
+									} `json:"oidc"`
+								} `json:"properties"`
+							} `json:"spec"`
+						} `json:"properties"`
+					} `json:"openAPIV3Schema"`
+				} `json:"schema"`
+			} `json:"versions"`
+		} `json:"spec"`
+	}
+	if err := yaml.Unmarshal(data, &crd); err != nil {
+		t.Fatal(err)
+	}
+	spec := crd.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties.Spec
+	oidc := spec.Properties.OIDC
+	if strings.Contains(strings.Join(spec.Required, " "), "oidc") {
+		t.Error("spec.oidc is required; a User may reach hatch over SSH only")
+	}
+	if got := strings.Join(oidc.Required, " "); got != "issuer subject" {
+		t.Errorf("spec.oidc requires %q; want issuer and subject", got)
+	}
+	if oidc.Properties.Subject.MinLength != 1 {
+		t.Errorf("spec.oidc.subject minLength is %d; want 1", oidc.Properties.Subject.MinLength)
+	}
+	issuer := regexp.MustCompile(oidc.Properties.Issuer.Pattern)
+	for _, ok := range []string{"https://auth.example.com/application/o/hatch/", "http://oidc.oidc.svc:8080"} {
+		if !issuer.MatchString(ok) {
+			t.Errorf("the CRD rejects the issuer %q", ok)
+		}
+	}
+	for _, bad := range []string{"", "auth.example.com", "https://", "https://auth.example.com/ x"} {
+		if issuer.MatchString(bad) {
+			t.Errorf("the CRD accepts the issuer %q", bad)
+		}
+	}
+}

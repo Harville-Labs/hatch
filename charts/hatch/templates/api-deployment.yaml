@@ -34,9 +34,25 @@ spec:
           env:
             - name: HATCH_NAMESPACE
               value: {{ .Release.Namespace }}
+            {{- with .Values.api.http }}
+            {{- if .enabled }}
+            - name: HATCH_API_HTTP_LISTEN
+              value: {{ printf ":%v" .port | quote }}
+            - name: HATCH_API_MCP_URL
+              value: {{ include "hatch.mcpURL" $ | quote }}
+            - name: HATCH_API_OIDC_ISSUER
+              value: {{ required "api.http.issuer must name the OpenID Connect issuer whose tokens the API accepts" .issuer | quote }}
+            - name: HATCH_API_OIDC_AUDIENCE
+              value: {{ required "api.http.audience must name the aud claim tokens carry, usually the OAuth client ID" .audience | quote }}
+            {{- end }}
+            {{- end }}
           ports:
             - name: ssh
               containerPort: 2222
+            {{- if .Values.api.http.enabled }}
+            - name: http
+              containerPort: {{ .Values.api.http.port }}
+            {{- end }}
           readinessProbe:
             tcpSocket:
               port: ssh

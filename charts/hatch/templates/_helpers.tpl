@@ -54,3 +54,14 @@ app.kubernetes.io/name: hatch
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: idler
 {{- end }}
+
+{{- define "hatch.mcpURL" -}}
+{{- $http := .Values.api.http -}}
+{{- if $http.url -}}
+{{- $http.url -}}
+{{- else if and $http.ingress.enabled $http.ingress.host -}}
+{{- printf "https://%s/mcp" $http.ingress.host -}}
+{{- else -}}
+{{- fail "api.http.enabled needs api.http.ingress.host, or api.http.url when the chart makes no Ingress" -}}
+{{- end -}}
+{{- end }}

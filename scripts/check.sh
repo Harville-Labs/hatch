@@ -40,3 +40,10 @@ if helm template hatch charts/hatch --set isolation.runtimeClassName= >/dev/null
   exit 1
 fi
 helm template hatch charts/hatch --set isolation.runtimeClassName= --set isolation.allowRunc=true >/dev/null
+if helm template hatch charts/hatch --set isolation.allowRunc=true --set api.http.enabled=true >/dev/null 2>&1; then
+  echo "error: the chart rendered api.http without an issuer, audience and host; it must refuse" >&2
+  exit 1
+fi
+helm template hatch charts/hatch --set isolation.allowRunc=true --set api.http.enabled=true \
+  --set api.http.issuer=https://auth.example.com/ --set api.http.audience=hatch --set api.http.ingress.host=hatch.example.com |
+  grep -q '^kind: Ingress$'

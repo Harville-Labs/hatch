@@ -15,5 +15,5 @@ LABEL org.opencontainers.image.source=https://github.com/Harville-Labs/hatch \
       org.opencontainers.image.licenses=Apache-2.0
 COPY --from=build /out/hatch-api /hatch-api
 USER 65532:65532
-EXPOSE 2222
+EXPOSE 2222 8080
 ENTRYPOINT ["/hatch-api"]

@@ -28,6 +28,26 @@ api:
   # at. Empty means the gateway Service's in-cluster name and port.
   sshHost: ""
   sshPort: 0
+  # The MCP server over Streamable HTTP with OAuth, for clients that can't run ssh, such as claude.ai. hatch checks
+  # tokens from one OpenID Connect issuer and maps each to the User whose spec.oidc names its issuer and subject.
+  http:
+    enabled: false
+    port: 8080
+    # Issuer URL of the OpenID Connect provider, exactly as its tokens' iss claim reads.
+    issuer: ""
+    # The aud claim every token must carry: usually the OAuth client ID your MCP clients sign in with.
+    audience: ""
+    # Public URL of the MCP endpoint, the OAuth resource. Empty means https://<ingress.host>/mcp.
+    url: ""
+    ingress:
+      enabled: true
+      className: ""
+      host: ""
+      annotations: {}
+      tls:
+        enabled: true
+        # Secret holding the certificate for host. Empty uses the ingress controller's default certificate.
+        secretName: ""
 images:
   # Images create_workspace and update_workspace accept: an exact reference,
   # or a repository without a tag, which allows any tag or digest of it.

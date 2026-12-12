@@ -84,18 +84,8 @@ func newUser(name string, workspaces int32, cpu string) *unstructured.Unstructur
 	return &unstructured.Unstructured{Object: content}
 }
 
-// harness runs the API's SSH server on a loopback port against fake
-// Kubernetes clients, as the users ada and bob.
-type harness struct {
-	addr    string
-	gateway ssh.Signer
-	hostKey ssh.PublicKey
-	sandbox *fake.Clientset
-	kube    *kubefake.Clientset
-	cfg     control.Config
-}
-
-func newHarness(t *testing.T) *harness {
+// newService returns a Service on fake Kubernetes clients holding users.
+func newService(t *testing.T, users ...runtime.Object) (*api.Service, *fake.Clientset, *kubefake.Clientset) {
 	t.Helper()
 	template, err := os.ReadFile("../../charts/hatch/files/workspace.yaml")
 	if err != nil {
@@ -110,13 +100,27 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	cs := fake.NewSimpleClientset()
-	users := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
-		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList"},
-		newUser("ada", 2, "4"), newUser("bob", 3, "8"))
-	fleet := sandbox.NewFleet(cs, extensionsfake.NewSimpleClientset(), users, namespace)
+	dynamic := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList"}, users...)
+	fleet := sandbox.NewFleet(cs, extensionsfake.NewSimpleClientset(), dynamic, namespace)
 	kube := kubefake.NewClientset()
-	service := &api.Service{Config: cfg, Fleet: fleet, Builds: sandbox.NewBuilds(kube, namespace), Now: time.Now, RestartTimeout: time.Second}
+	return &api.Service{Config: cfg, Fleet: fleet, Builds: sandbox.NewBuilds(kube, namespace), Now: time.Now, RestartTimeout: time.Second}, cs, kube
+}
 
+// harness runs the API's SSH server on a loopback port against fake
+// Kubernetes clients, as the users ada and bob.
+type harness struct {
+	addr    string
+	gateway ssh.Signer
+	hostKey ssh.PublicKey
+	sandbox *fake.Clientset
+	kube    *kubefake.Clientset
+	cfg     control.Config
+}
+
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	service, cs, kube := newService(t, newUser("ada", 2, "4"), newUser("bob", 3, "8"))
 	gateway, host := newSigner(t), newSigner(t)
 	server := &api.SSHServer{HostKey: host, Gateway: gateway.PublicKey(), Service: service, Version: "test", Log: slog.New(slog.DiscardHandler)}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -126,7 +130,7 @@ func newHarness(t *testing.T) *harness {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = server.Serve(ctx, l) }()
-	return &harness{addr: l.Addr().String(), gateway: gateway, hostKey: host.PublicKey(), sandbox: cs, kube: kube, cfg: cfg}
+	return &harness{addr: l.Addr().String(), gateway: gateway, hostKey: host.PublicKey(), sandbox: cs, kube: kube, cfg: service.Config}
 }
 
 func (h *harness) dial(t *testing.T, user string, key ssh.Signer) (*ssh.Client, error) {

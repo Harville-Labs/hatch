@@ -200,7 +200,57 @@ Every tool works only on the caller's own workspaces. Another User's workspace i
 
 `create_workspace`, `request_workspace` and `update_workspace` check the caller's `User.spec.quota`: workspace count, and total CPU, memory and storage. CPU and memory count each container's limit, or its request when it has no limit; storage counts the volume claims. A change is refused only when it raises a total past the quota, so lowering a quota never blocks shrinking a workspace.
 
-Workspaces are built from one template the chart owns, [charts/hatch/files/workspace.yaml](charts/hatch/files/workspace.yaml), with the chart's `isolation.runtimeClassName`. It is the Docker workspace; a workspace created without `docker` drops the daemon container, its socket volume and its data volume. The daemon's limits and volume count against the quota. A warm pool is the administrator's: its `SandboxTemplate` must label its pod `hatch.harville.dev/workspace: "true"` (without it, admission refuses to label the claimed workspace and `request_workspace` deletes the claim), and should set `networkPolicyManagement: Unmanaged` so the chart's NetworkPolicy alone applies. Agents can't change Users or keys: the API may only `get` Users.
+Workspaces are built from one template the chart owns, [charts/hatch/files/workspace.yaml](charts/hatch/files/workspace.yaml), with the chart's `isolation.runtimeClassName`. It is the Docker workspace; a workspace created without `docker` drops the daemon container, its socket volume and its data volume. The daemon's limits and volume count against the quota. A warm pool is the administrator's: its `SandboxTemplate` must label its pod `hatch.harville.dev/workspace: "true"` (without it, admission refuses to label the claimed workspace and `request_workspace` deletes the claim), and should set `networkPolicyManagement: Unmanaged` so the chart's NetworkPolicy alone applies. Agents can't change Users or keys: the API may only `get` and `list` Users.
+
+## MCP over HTTPS
+
+Clients that can't run `ssh`, such as claude.ai on the web and phone and cloud agent sessions, can reach the same MCP tools over the MCP [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#streamable-http) transport with OAuth. The endpoint is off by default. It calls the same tool code as the SSH transport, so ownership, quotas and the image allow-list work the same.
+
+hatch is an OAuth resource server only. It issues no tokens. An OpenID Connect provider, such as Authentik, signs the user in and issues the token. hatch then checks four things on every request: the signature, against the issuer's JWKS from its discovery document; the issuer; the audience; and the expiry. Then it finds the one `User` whose `spec.oidc` names the token's issuer and subject:
+
+```yaml
+spec:
+  oidc:
+    issuer: https://auth.example.com/application/o/hatch/
+    subject: 6f1c0d2e-3b4a-4c5d-8e9f-0a1b2c3d4e5f
+```
+
+hatch maps the subject (`sub`), not the email. A provider never reassigns a subject, while an email can change hands, and access tokens often carry no verified email. hatch refuses an identity that no User maps, or that two Users map. Only an administrator writes Users, so an agent can't map itself to another account.
+
+A request without a token, or with a token that fails any check, gets `401` with `WWW-Authenticate: Bearer resource_metadata="https://<host>/.well-known/oauth-protected-resource/mcp"`. Every refused token gets the same answer, and the reason goes only to the API's debug log. The token itself is never logged. The metadata (RFC 9728) names the endpoint as the resource and the issuer as its authorization server, so a client finds where to sign in. Request bodies are capped at 1 MiB, and an idle MCP session ends after 30 minutes.
+
+| Value | Default | Meaning |
+|---|---|---|
+| `api.http.enabled` | `false` | Serve MCP over Streamable HTTP. |
+| `api.http.port` | `8080` | Container port of the HTTP server. Service `hatch-api` serves it on port 80 as `http`. |
+| `api.http.issuer` | `""` | Issuer URL, exactly as the token's `iss` claim reads. Required. |
+| `api.http.audience` | `""` | `aud` claim every token must carry, usually the OAuth client ID. Required. |
+| `api.http.url` | `https://<ingress.host>/mcp` | Public URL of the MCP endpoint. Set it when the chart makes no Ingress. |
+| `api.http.ingress.enabled` | `true` | Make Ingress `hatch-api` for `/mcp` and `/.well-known/oauth-protected-resource`. |
+| `api.http.ingress.className` | `""` | Ingress class, such as `traefik-public`. Empty uses the cluster's default class. |
+| `api.http.ingress.host` | `""` | Public host name. Required with the Ingress. |
+| `api.http.ingress.annotations` | `{}` | Annotations for the Ingress, such as a cert-manager issuer. |
+| `api.http.ingress.tls.enabled` | `true` | Serve TLS for `host`. |
+| `api.http.ingress.tls.secretName` | `""` | Secret with the certificate. Empty leaves it out, so the ingress controller serves its default certificate. |
+
+Don't put an authenticating proxy, such as a ForwardAuth middleware, in front of the endpoint: MCP clients send a bearer token and can't complete a browser login.
+
+### Authentik
+
+1. In Authentik, create an **OAuth2/OpenID Provider**. Set **Client type** to Confidential and add the redirect URI of each client, for claude.ai `https://claude.ai/api/mcp/auth_callback`. Pick a **Signing Key**, so tokens are signed with RS256 rather than the client secret, which hatch doesn't have. Set **Subject mode** to *Based on the User's UUID*, so each subject is a UUID that you can read on the user's page in Authentik.
+2. Create an **Application** with slug `hatch` that uses the provider. The issuer is `https://<authentik>/application/o/hatch/`, and the audience is the provider's Client ID.
+3. Install the chart with the endpoint on:
+
+   ```sh
+   helm upgrade hatch charts/hatch -n hatch --reuse-values \
+     --set api.http.enabled=true \
+     --set api.http.issuer=https://auth.example.com/application/o/hatch/ \
+     --set api.http.audience=<client-id> \
+     --set api.http.ingress.className=<class> --set api.http.ingress.host=hatch.example.com
+   ```
+
+4. Set each User's `spec.oidc` to the issuer and the user's UUID.
+5. In claude.ai, add a custom connector with the URL `https://hatch.example.com/mcp`. Under advanced settings, enter the provider's Client ID and Client Secret, because Authentik doesn't support dynamic client registration.
 
 ## Building workspace images
 
@@ -245,8 +295,12 @@ The plugin uses its in-cluster service account, or `KUBECONFIG` outside a cluste
 | `HATCH_API_TEMPLATE` | `/etc/hatch/config/workspace.yaml` | The workspace Sandbox template. |
 | `HATCH_API_BUILD_TEMPLATE` | `/etc/hatch/config/build.yaml` | The image build Job template. |
 | `HATCH_API_RESTART_TIMEOUT` | `2m` | How long `update_workspace` waits for a pod to stop before restarting it. |
+| `HATCH_API_HTTP_LISTEN` | empty | Address the MCP Streamable HTTP server listens on. Empty turns it off. See [MCP over HTTPS](#mcp-over-https). |
+| `HATCH_API_MCP_URL` | required with `HATCH_API_HTTP_LISTEN` | Public URL of the MCP endpoint, the OAuth resource. |
+| `HATCH_API_OIDC_ISSUER` | required with `HATCH_API_HTTP_LISTEN` | OpenID Connect issuer whose tokens the HTTP server accepts. |
+| `HATCH_API_OIDC_AUDIENCE` | required with `HATCH_API_HTTP_LISTEN` | `aud` claim every accepted token must carry. |
 
-The API needs `get`, `list`, `watch`, `create`, `update`, `patch` and `delete` on `sandboxes`, `get`, `list`, `create` and `delete` on `sandboxclaims`, `get` on `sandboxwarmpools` and `sandboxtemplates`, `get` on `users`, `get`, `list` and `create` on `jobs`, `list` on `pods` and `get` on `pods/log`, all in its namespace. It runs as one replica: it serializes each User's changes in memory so concurrent creates can't both pass the quota.
+The API needs `get`, `list`, `watch`, `create`, `update`, `patch` and `delete` on `sandboxes`, `get`, `list`, `create` and `delete` on `sandboxclaims`, `get` on `sandboxwarmpools` and `sandboxtemplates`, `get` and `list` on `users`, `get`, `list` and `create` on `jobs`, `list` on `pods` and `get` on `pods/log`, all in its namespace. It runs as one replica: it serializes each User's changes in memory so concurrent creates can't both pass the quota.
 
 ## Development
 

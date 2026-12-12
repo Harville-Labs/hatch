@@ -25,6 +25,7 @@ var ErrRestartTimeout = errors.New("the workspace's pod didn't stop in time to r
 
 type Fleet interface {
 	User(ctx context.Context, name workspace.Name) (*hatchv1alpha1.User, error)
+	IdentityOwner(ctx context.Context, id workspace.Identity) (workspace.Name, error)
 	Owned(ctx context.Context, owner workspace.Name) ([]agentsv1beta1.Sandbox, error)
 	Get(ctx context.Context, name workspace.Name) (*agentsv1beta1.Sandbox, error)
 	Create(ctx context.Context, sb *agentsv1beta1.Sandbox) (*agentsv1beta1.Sandbox, error)
