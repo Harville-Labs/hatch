@@ -5,12 +5,14 @@ cd "$(dirname "$0")/.."
 image=hatch-workspace:smoke
 port=${HATCH_SMOKE_PORT:-2222}
 activity_port=${HATCH_SMOKE_ACTIVITY_PORT:-8222}
+login_port=${HATCH_SMOKE_LOGIN_PORT:-8224}
 work=$(mktemp -d)
 container=hatch-workspace-smoke-$$
+login_container=hatch-login-smoke-$$
 
 cleanup() {
-  docker rm -f "$container" >/dev/null 2>&1 || true
-  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/upstream /w/env >/dev/null 2>&1 || true
+  docker rm -f "$container" "$login_container" >/dev/null 2>&1 || true
+  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/upstream /w/env /w/login >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -164,6 +166,48 @@ start
 await_sshd
 expect_ok "a restart keeps the host key made on first start, even after fsGroup loosens its mode" \
   client -i "$work/upstream_key" hatch@127.0.0.1 true
+
+mkdir -p "$work/login/bin" "$work/login/claude"
+cat >"$work/login/bin/claude" <<'CLI'
+#!/bin/sh
+echo "If the browser didn't open, visit:"
+echo "https://claude.ai/oauth/authorize?code=true&state=smoke"
+while read -r code; do
+  case $code in
+    good*) echo '{"claudeAiOauth":{}}' >"$HOME/.claude/.credentials.json"; exit 0 ;;
+    *) echo "That doesn't look like the full code. Copy all of it, including the # in the middle." ;;
+  esac
+done
+CLI
+chmod +x "$work/login/bin/claude"
+: >"$work/login/claude/.credentials.json"
+docker run --rm -u 0 -v "$work:/w" --entrypoint chown "$image" -R 1000:1000 /w/login
+docker run -d --name "$login_container" -p "127.0.0.1:$login_port:8224" -e HATCH_LOGIN_TOKEN=smoke-token \
+  -e PATH=/opt/fake:/usr/local/bin:/usr/bin:/bin -v "$work/login/bin:/opt/fake:ro" \
+  -v "$work/login/claude/.credentials.json:/home/hatch/.claude/.credentials.json" \
+  --entrypoint /usr/bin/tini "$image" -- hatch-login --install false -- claude auth login >/dev/null
+login_api() {
+  curl -fsS -H 'Authorization: Bearer smoke-token' "$@"
+}
+for _ in $(seq 20); do
+  if login_api "http://127.0.0.1:$login_port/" 2>/dev/null | jq -e '.url' >/dev/null; then break; fi
+  sleep 1
+done
+expect_ok "hatch-login serves the CLI's authorize URL to the token's holder" sh -c \
+  "curl -fsS -H 'Authorization: Bearer smoke-token' http://127.0.0.1:$login_port/ |
+   jq -e '.state == \"pending\" and .url == \"https://claude.ai/oauth/authorize?code=true&state=smoke\"'"
+expect_ok "hatch-login refuses a caller without the token" sh -c \
+  "test \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$login_port/)\" = 401"
+expect_ok "hatch-login passes on the CLI's answer to a malformed code" sh -c \
+  "curl -fsS -H 'Authorization: Bearer smoke-token' -d '{\"code\":\"short\"}' http://127.0.0.1:$login_port/code |
+   jq -e '.state == \"pending\" and (.message | startswith(\"That doesn\"))'"
+expect_ok "hatch-login logs in with a good code, writing the bound file in place" sh -c \
+  "curl -fsS -H 'Authorization: Bearer smoke-token' -d '{\"code\":\"good#smoke\"}' http://127.0.0.1:$login_port/code |
+   jq -e '.state == \"loggedIn\"' && grep -q claudeAiOauth $work/login/claude/.credentials.json"
+if docker logs "$login_container" 2>&1 | grep -q 'good#smoke'; then fail "hatch-login never logs the code"; else pass "hatch-login never logs the code"; fi
+expect_ok "hatch-login --logout empties the login file" sh -c \
+  "docker run --rm -v $work/login/claude/.credentials.json:/home/hatch/.claude/.credentials.json --entrypoint hatch-login \
+   $image --logout /home/hatch/.claude/.credentials.json && test ! -s $work/login/claude/.credentials.json"
 
 if [ "$failed" != 0 ]; then docker logs "$container" >&2; fi
 exit "$failed"
