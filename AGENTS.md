@@ -108,7 +108,7 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | Base images are pinned by tag and digest. Renovate (`renovate.json`) bumps them, Go modules, chart and example image refs, e2e images and workflow actions. | Review |
 | Workflow actions are pinned by full commit SHA with the release as a comment. | `scripts/check.sh` |
 | No known vulnerability reaches hatch's code from the Go standard library or a module. | `go tool govulncheck ./...` in `scripts/check.sh` |
-| Images reach `ghcr.io/harville-labs/hatch/{gateway,api,workspace,desktop}` only from `main` (as `main` and `sha-<commit>`) or a `v*` tag (as the tag), after check, images and e2e pass. The chart reaches `oci://ghcr.io/harville-labs/charts/hatch`, and a GitHub release is made, only from a `v*` tag whose `CHANGELOG.md` section exists. | CI `publish` and `release` jobs; `scripts/release.sh` |
+| Images reach `ghcr.io/harville-labs/hatch/{gateway,api,workspace,desktop}` only from `main` (as `latest` and `sha-<commit>`) or a `v*` tag (as the tag), after check, images and e2e pass. The chart reaches `oci://ghcr.io/harville-labs/charts/hatch`, and a GitHub release is made, only from a `v*` tag whose `CHANGELOG.md` section exists. | CI `publish` and `release` jobs; `scripts/release.sh` |
 | A packaged chart names only hatch images tagged with its release. | `scripts/release.sh chart`, run by `scripts/check.sh` and the `release` job |
 | Every published image is signed keylessly by cosign, by digest, and carries a BuildKit SBOM and max-mode provenance. `docs/operate/verify.md` names the identity to verify. | CI `publish` job |
 

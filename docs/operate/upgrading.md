@@ -28,7 +28,7 @@ Apply the CRD before the chart. Under the old CRD, the API server drops fields i
 
 ## Run an unreleased commit
 
-Every push to `main` that passes CI publishes images tagged `main` and `sha-<commit>`. The chart in a clone has `appVersion` `main`. With the default pull policy `IfNotPresent`, a node that already has a `main` image keeps running it. Different nodes can run different builds. Pin a commit instead, and change the pin to upgrade:
+Every push to `main` that passes CI publishes images tagged `latest` and `sha-<commit>`. The chart in a clone has `appVersion` `latest`. With the default pull policy `IfNotPresent`, a node that already has a `latest` image keeps running it. Different nodes can run different builds. Pin a commit instead, and change the pin to upgrade:
 
 ```yaml
 gateway:

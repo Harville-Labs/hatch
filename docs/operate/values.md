@@ -7,7 +7,7 @@ These are every value in [charts/hatch/values.yaml](https://github.com/Harville-
 | Value | Default | Meaning |
 |---|---|---|
 | `gateway.image.repository` | `ghcr.io/harville-labs/hatch/gateway` | Gateway image. The idler runs from the same image. |
-| `gateway.image.tag` | the chart's `appVersion`, `main` | Gateway and idler image tag. |
+| `gateway.image.tag` | the chart's `appVersion`, `latest` | Gateway and idler image tag. |
 | `gateway.image.pullPolicy` | `IfNotPresent` | Gateway and idler image pull policy. |
 | `gateway.service.type` | `ClusterIP` | Service type. Set `LoadBalancer` to reach the gateway from outside the cluster. |
 | `gateway.service.port` | `22` | Service port. |
@@ -18,7 +18,7 @@ These are every value in [charts/hatch/values.yaml](https://github.com/Harville-
 | Value | Default | Meaning |
 |---|---|---|
 | `api.image.repository` | `ghcr.io/harville-labs/hatch/api` | hatch API image. |
-| `api.image.tag` | the chart's `appVersion`, `main` | hatch API image tag. |
+| `api.image.tag` | the chart's `appVersion`, `latest` | hatch API image tag. |
 | `api.image.pullPolicy` | `IfNotPresent` | hatch API image pull policy. |
 | `api.resources` | requests 50m CPU and 64Mi, limit 256Mi | hatch API container resources. |
 | `api.sshHost` | `hatch-gateway.<namespace>.svc.cluster.local` | Host in the `ssh` commands and `~/.ssh/config` entries the MCP server reports. Set it to how clients reach the gateway. |

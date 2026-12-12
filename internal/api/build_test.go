@@ -12,7 +12,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 )
 
-const dockerfile = "FROM ghcr.io/harville-labs/hatch/workspace:main\nRUN apt-get install -y jq"
+const dockerfile = "FROM ghcr.io/harville-labs/hatch/workspace:latest\nRUN apt-get install -y jq"
 
 // nameGenerated makes the fake clientset fill generateName, as the API server does.
 func nameGenerated(h *harness) {

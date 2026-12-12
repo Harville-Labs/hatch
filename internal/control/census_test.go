@@ -31,8 +31,8 @@ func buildJob(owner string, done batchv1.JobConditionType) batchv1.Job {
 
 func TestCensusCountsUsageAsAdmitDoesAndOwnersOnlyByUser(t *testing.T) {
 	c := newConfig(t)
-	large := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Size: "large"})
-	stray := create(t, c, control.CreateInput{Name: "stray", Image: "ghcr.io/harville-labs/hatch/workspace:main"})
+	large := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "large"})
+	stray := create(t, c, control.CreateInput{Name: "stray", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
 	stray.Labels[workspace.OwnerLabel] = "nobody"
 	stray.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeSuspended
 

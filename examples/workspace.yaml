@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: workspace
-          image: ghcr.io/harville-labs/hatch/workspace:main
+          image: ghcr.io/harville-labs/hatch/workspace:latest
           ports:
             - name: ssh
               containerPort: 2222

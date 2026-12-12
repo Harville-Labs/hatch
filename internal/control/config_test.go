@@ -132,7 +132,7 @@ func TestExampleWorkspacesMatchTheChartTemplate(t *testing.T) {
 		"../../examples/workspace-desktop.yaml": {Desktop: true},
 	} {
 		example := read(path)
-		in.Name, in.Image, in.Size = example.Name, "ghcr.io/harville-labs/hatch/workspace:main", "medium"
+		in.Name, in.Image, in.Size = example.Name, "ghcr.io/harville-labs/hatch/workspace:latest", "medium"
 		parsed, err := c.ParseCreate("ada", in)
 		if err != nil {
 			t.Fatal(err)

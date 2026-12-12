@@ -149,7 +149,7 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 ### `create_workspace`
 
 ```json
-{"name": "agent", "image": "ghcr.io/harville-labs/hatch/workspace:main", "size": "small", "ttl": "2h"}
+{"name": "agent", "image": "ghcr.io/harville-labs/hatch/workspace:latest", "size": "small", "ttl": "2h"}
 ```
 
 | Argument | Required | Meaning |
@@ -175,7 +175,7 @@ Claims a ready workspace from a `SandboxWarmPool` that your administrator set up
 ### `update_workspace`
 
 ```json
-{"name": "agent", "image": "ghcr.io/harville-labs/hatch/workspace:main", "size": "medium", "ttl": "8h"}
+{"name": "agent", "image": "ghcr.io/harville-labs/hatch/workspace:latest", "size": "medium", "ttl": "8h"}
 ```
 
 Only `name` is required. An empty field keeps its current value. A `ttl` of `0` removes the expiry.
@@ -222,7 +222,7 @@ Takes no arguments and returns your quota and what your workspaces count against
 ### `build_image` and `build_status`
 
 ```json
-{"dockerfile": "FROM ghcr.io/harville-labs/hatch/workspace:main\nUSER root\nRUN apt-get update && apt-get install -y --no-install-recommends ripgrep\nUSER 1000:1000\n"}
+{"dockerfile": "FROM ghcr.io/harville-labs/hatch/workspace:latest\nUSER root\nRUN apt-get update && apt-get install -y --no-install-recommends ripgrep\nUSER 1000:1000\n"}
 ```
 
 Builds an image and pushes it. See [Build an environment image](build-images.md) for the rules and the `context` argument. A build returns:

@@ -19,7 +19,7 @@ func TestAWorkspaceMountsOnlyItsOwnMCPKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sb := control.WithMCPKey(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main", Docker: true}), key.Public)
+	sb := control.WithMCPKey(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true}), key.Public)
 
 	if sb.Annotations[workspace.MCPKeyAnnotation] != workspace.HostKeyLine(key.Public) {
 		t.Fatalf("annotation = %q, want the key's public half", sb.Annotations[workspace.MCPKeyAnnotation])
@@ -53,7 +53,7 @@ func TestTheMCPKeySecretSignsAsTheAnnotatedKeyAndPinsTheGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 	gateway := newPublicKey(t)
-	sb := control.WithMCPKey(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main"}), key.Public)
+	sb := control.WithMCPKey(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"}), key.Public)
 	sb.UID = types.UID("uid-1")
 	secret := c.MCPKeySecret(sb, key, gateway)
 

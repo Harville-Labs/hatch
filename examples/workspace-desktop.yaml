@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: workspace
-          image: ghcr.io/harville-labs/hatch/workspace:main
+          image: ghcr.io/harville-labs/hatch/workspace:latest
           ports:
             - name: ssh
               containerPort: 2222
@@ -61,7 +61,7 @@ spec:
               mountPath: /etc/hatch/env
               readOnly: true
         - name: desktop
-          image: ghcr.io/harville-labs/hatch/desktop:main
+          image: ghcr.io/harville-labs/hatch/desktop:latest
           ports:
             - name: screenshot
               containerPort: 8223

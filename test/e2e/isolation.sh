@@ -49,7 +49,7 @@ POD
 
 prove_isolation() {
   step "start a second workspace and an unlabeled control pod"
-  sed -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" -e '/runtimeClassName: kata/d' \
+  sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e '/runtimeClassName: kata/d' \
     -e "s/^  name: $workspace\$/  name: $workspace-2/" examples/workspace.yaml | kubectl -n "$namespace" apply -f - >/dev/null
   kubectl -n "$namespace" apply -f - >/dev/null <<POD
 apiVersion: v1

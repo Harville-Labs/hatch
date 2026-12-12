@@ -9,7 +9,7 @@ Builds are off until your administrator sets `images.buildRepository` and `image
 The stage you build must start `FROM` a tag or digest of the chart's `images.buildBase`, `ghcr.io/harville-labs/hatch/workspace` by default. Earlier stages may use any image, as long as the chain of `FROM`s ends at the base.
 
 ```dockerfile
-FROM ghcr.io/harville-labs/hatch/workspace:main
+FROM ghcr.io/harville-labs/hatch/workspace:latest
 USER root
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ripgrep python3 \
@@ -29,14 +29,14 @@ USER 1000:1000
 Pass the Dockerfile's text as `dockerfile`:
 
 ```json
-{"dockerfile": "FROM ghcr.io/harville-labs/hatch/workspace:main\nUSER root\nRUN apt-get update && apt-get install -y --no-install-recommends ripgrep\nUSER 1000:1000\n"}
+{"dockerfile": "FROM ghcr.io/harville-labs/hatch/workspace:latest\nUSER root\nRUN apt-get update && apt-get install -y --no-install-recommends ripgrep\nUSER 1000:1000\n"}
 ```
 
 To `COPY` files, add a Git repository as the build context:
 
 ```json
 {
-  "dockerfile": "FROM ghcr.io/harville-labs/hatch/workspace:main\nCOPY tools/ /opt/tools/\n",
+  "dockerfile": "FROM ghcr.io/harville-labs/hatch/workspace:latest\nCOPY tools/ /opt/tools/\n",
   "context": {"url": "https://github.com/example/app.git", "ref": "main", "path": "docker"}
 }
 ```

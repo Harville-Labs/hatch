@@ -11,7 +11,7 @@ import (
 
 func TestParseCreate(t *testing.T) {
 	c := newConfig(t)
-	valid := control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main"}
+	valid := control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"}
 	with := func(edit func(*control.CreateInput)) control.CreateInput {
 		in := valid
 		edit(&in)
@@ -29,7 +29,7 @@ func TestParseCreate(t *testing.T) {
 		}), nil},
 		{"an exactly listed image", with(func(in *control.CreateInput) { in.Image = "docker.io/library/debian:13" }), nil},
 		{"another tag of an exactly listed image", with(func(in *control.CreateInput) { in.Image = "docker.io/library/debian:12" }), control.ErrImageNotAllowed},
-		{"a repository that only shares a prefix", with(func(in *control.CreateInput) { in.Image = "ghcr.io/harville-labs/hatch/workspace-evil:main" }), control.ErrImageNotAllowed},
+		{"a repository that only shares a prefix", with(func(in *control.CreateInput) { in.Image = "ghcr.io/harville-labs/hatch/workspace-evil:latest" }), control.ErrImageNotAllowed},
 		{"a path below an allowed repository", with(func(in *control.CreateInput) { in.Image = "ghcr.io/harville-labs/hatch/workspace:x/y" }), control.ErrImageNotAllowed},
 		{"an allowed repository without a tag", with(func(in *control.CreateInput) { in.Image = "ghcr.io/harville-labs/hatch/workspace" }), nil},
 		{"the reserved name", with(func(in *control.CreateInput) { in.Name = "hatch" }), control.ErrReserved},

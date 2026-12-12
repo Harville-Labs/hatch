@@ -9,7 +9,7 @@
 # clear of Docker Hub's pull limits.
 
 docker_sandbox() {
-  sed -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" -e 's#image: docker:#image: mirror.gcr.io/library/docker:#' -e "s/^  name: dev-docker\$/  name: $1/" \
+  sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e 's#image: docker:#image: mirror.gcr.io/library/docker:#' -e "s/^  name: dev-docker\$/  name: $1/" \
     -e "s/runtimeClassName: kata/runtimeClassName: $2/" -e '/runtimeClassName: $/d' examples/workspace-docker.yaml
 }
 
