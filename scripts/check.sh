@@ -4,6 +4,19 @@ cd "$(dirname "$0")/.."
 
 scripts/check-file-length.sh
 
+missing=$(grep -o 'Test[A-Za-z0-9_]*\**' AGENTS.md | sort -u | while IFS= read -r cited; do
+  case $cited in
+    (*\*) pattern="^func ${cited%\*}[A-Za-z0-9_]*\(" ;;
+    (*) pattern="^func $cited\(" ;;
+  esac
+  grep -rqE --include='*_test.go' "$pattern" . || echo "$cited"
+done)
+if [ -n "$missing" ]; then
+  echo "error: AGENTS.md cites tests that don't exist; rename the citation or the test:" >&2
+  echo "$missing" >&2
+  exit 1
+fi
+
 unformatted=$(gofmt -l .)
 if [ -n "$unformatted" ]; then
   echo "error: gofmt would change these files; run \`gofmt -w .\`:" >&2
