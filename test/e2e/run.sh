@@ -1,0 +1,107 @@
+#!/bin/sh
+# Installs agent-sandbox and the chart on a kind cluster and proves SSH through the gateway reaches a
+# workspace, including waking a suspended one. Needs docker, kind, kubectl, helm, ssh and sftp.
+# HATCH_E2E_KEEP=1 keeps the cluster afterwards.
+set -eu
+cd "$(dirname "$0")/../.."
+
+cluster=${HATCH_E2E_CLUSTER:-hatch-e2e}
+port=${HATCH_E2E_PORT:-2223}
+kind=${KIND:-kind}
+agent_sandbox=https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.14/sandbox.yaml
+namespace=hatch
+workspace=dev
+gateway_image=ghcr.io/harville-labs/hatch/gateway:e2e
+workspace_image=ghcr.io/harville-labs/hatch/workspace:e2e
+work=$(mktemp -d)
+forward=
+
+cleanup() {
+  status=$?
+  if [ -n "$forward" ]; then kill "$forward" 2>/dev/null; wait "$forward" 2>/dev/null || true; fi
+  if [ "$status" != 0 ]; then
+    kubectl -n "$namespace" get sandbox,pod,pvc -o wide >&2 || true
+    kubectl -n "$namespace" logs deploy/hatch-gateway --tail=50 >&2 || true
+    kubectl -n "$namespace" logs "$workspace" --tail=50 >&2 || true
+  fi
+  [ "${HATCH_E2E_KEEP:-}" = 1 ] || "$kind" delete cluster --name "$cluster" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+step() { echo "--- $1"; }
+
+step "build images"
+docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
+docker build -q -t "$workspace_image" images/workspace >/dev/null
+
+step "create kind cluster $cluster"
+"$kind" get clusters 2>/dev/null | grep -qx "$cluster" || "$kind" create cluster --name "$cluster" --wait 120s
+kubectl config use-context "kind-$cluster" >/dev/null
+"$kind" load docker-image --name "$cluster" "$gateway_image" "$workspace_image"
+
+step "install agent-sandbox"
+kubectl apply --server-side -f "$agent_sandbox" >/dev/null
+kubectl -n agent-sandbox-system rollout status deploy/agent-sandbox-controller --timeout=180s
+
+step "install the chart"
+kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+kubectl -n "$namespace" get secret hatch-gateway-keys >/dev/null 2>&1 || scripts/create-keys.sh "$namespace" >/dev/null
+helm upgrade --install hatch charts/hatch -n "$namespace" --wait --timeout 180s \
+  --set gateway.image.tag=e2e --set gateway.image.pullPolicy=Never >/dev/null
+
+step "create workspace $workspace"
+ssh-keygen -q -t ed25519 -N '' -C e2e -f "$work/client"
+ssh-keygen -q -t ed25519 -N '' -C stranger -f "$work/stranger"
+sed "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" examples/workspace.yaml | kubectl -n "$namespace" apply -f - >/dev/null
+kubectl -n "$namespace" annotate --overwrite sandbox "$workspace" "hatch.harville.dev/authorized-keys=$(cat "$work/client.pub")" >/dev/null
+kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$workspace" --timeout=180s >/dev/null
+
+printf '[127.0.0.1]:%s %s\n' "$port" "$(kubectl -n "$namespace" get secret hatch-gateway-keys \
+  -o jsonpath='{.data.ssh_host_ed25519_key\.pub}' | base64 -d)" >"$work/known_hosts"
+kubectl -n "$namespace" port-forward svc/hatch-gateway "$port:22" >"$work/port-forward.log" 2>&1 &
+forward=$!
+for _ in $(seq 30); do
+  grep -q Forwarding "$work/port-forward.log" && break
+  sleep 1
+done
+
+ssh_opts="-F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts"
+client() {
+  key=$1
+  shift
+  # shellcheck disable=SC2086
+  ssh $ssh_opts -p "$port" -i "$key" "$workspace@127.0.0.1" "$@"
+}
+
+failed=0
+pass() { echo "ok   $1"; }
+fail() { echo "FAIL $1" >&2; failed=1; }
+expect_ok() {
+  name=$1
+  shift
+  if out=$("$@" 2>&1); then pass "$name"; else fail "$name: $out"; fi
+}
+
+step "prove SSH through the gateway"
+expect_ok "ssh through the gateway runs a command" client "$work/client" true
+expect_ok "a file written in the home directory" client "$work/client" 'echo kept >~/e2e-marker'
+# shellcheck disable=SC2086
+expect_ok "sftp lists the home directory" sh -c "echo ls | sftp -q $ssh_opts -P $port -i $work/client $workspace@127.0.0.1 | grep -q e2e-marker"
+if out=$(client "$work/stranger" true 2>&1); then
+  fail "an unlisted key is refused: login succeeded"
+elif echo "$out" | grep -q 'Permission denied'; then
+  pass "an unlisted key is refused"
+else
+  fail "an unlisted key is refused: $out"
+fi
+
+step "suspend and wake"
+kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null
+kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
+expect_ok "ssh wakes the suspended workspace and keeps its home" sh -c \
+  "$(command -v ssh) $ssh_opts -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
+mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')
+[ "$mode" = Running ] && pass "the workspace is Running after the wake" || fail "the workspace is $mode after the wake"
+
+exit "$failed"

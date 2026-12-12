@@ -17,7 +17,7 @@ trap cleanup EXIT
 docker build -q -t "$image" images/workspace >/dev/null
 
 mkdir -p "$work/sshd" "$work/host" "$work/upstream"
-cp images/workspace/sshd_config "$work/sshd/sshd_config"
+cp charts/hatch/files/sshd_config "$work/sshd/sshd_config"
 ssh-keygen -q -t ed25519 -N '' -C workspace-host -f "$work/host/ssh_host_ed25519_key"
 ssh-keygen -q -t ed25519 -N '' -C gateway-upstream -f "$work/upstream_key"
 ssh-keygen -q -t ed25519 -N '' -C stranger -f "$work/stranger_key"

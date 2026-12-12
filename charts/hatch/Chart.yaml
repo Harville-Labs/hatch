@@ -1,0 +1,9 @@
+apiVersion: v2
+name: hatch
+description: SSH gateway that wakes agent-sandbox workspaces and pipes SSH to them
+type: application
+version: 0.1.0
+appVersion: main
+home: https://github.com/Harville-Labs/hatch
+sources:
+  - https://github.com/Harville-Labs/hatch

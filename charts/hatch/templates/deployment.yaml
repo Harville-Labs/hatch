@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hatch-gateway
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hatch.gatewaySelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hatch.gatewaySelector" . | nindent 8 }}
+    spec:
+      serviceAccountName: hatch-gateway
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gateway
+          image: "{{ .Values.gateway.image.repository }}:{{ .Values.gateway.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.gateway.image.pullPolicy }}
+          env:
+            - name: HATCH_NAMESPACE
+              value: {{ .Release.Namespace }}
+            - name: SSHPIPERD_SERVER_KEY
+              value: /etc/hatch/gateway/ssh_host_ed25519_key
+            - name: SSHPIPERD_SERVER_KEY_GENERATE_MODE
+              value: disable
+          ports:
+            - name: ssh
+              containerPort: 2222
+          readinessProbe:
+            tcpSocket:
+              port: ssh
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          {{- with .Values.gateway.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: keys
+              mountPath: /etc/hatch/gateway
+              readOnly: true
+      volumes:
+        - name: keys
+          secret:
+            secretName: hatch-gateway-keys
+            defaultMode: 0440

@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hatch-workspace-sshd
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+data:
+  sshd_config: |
+    {{- .Files.Get "files/sshd_config" | nindent 4 }}

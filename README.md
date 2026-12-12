@@ -6,7 +6,56 @@ hatch builds on [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox
 
 ## Status
 
-In development. Nothing is released yet.
+In development. Images are published from `main`; there are no releases yet.
+
+## Install
+
+hatch needs a cluster with [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) v1.0.14 or later installed. It is a prerequisite, not part of the chart:
+
+```sh
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.14/sandbox.yaml
+```
+
+The gateway and its workspaces live in one namespace. Create it, create the SSH keys, and install the chart from a clone of this repository:
+
+```sh
+kubectl create namespace hatch
+scripts/create-keys.sh hatch
+helm install hatch charts/hatch -n hatch
+```
+
+`scripts/create-keys.sh` makes three ed25519 key pairs and stores them in two Secrets: `hatch-gateway-keys` (the gateway's host key, the upstream private key and the workspace host public key) and `hatch-workspace-keys` (the workspace host key and the upstream public key). Helm can't write OpenSSH public keys, so the chart doesn't make them. The script refuses to overwrite existing Secrets.
+
+The chart installs the gateway as Service `hatch-gateway` on port 22 (ClusterIP by default; set `gateway.service.type=LoadBalancer` to reach it from outside the cluster). Images come from `ghcr.io/harville-labs/hatch/{gateway,workspace}`, built from `main` (`linux/amd64` only for now).
+
+| Value | Default | Meaning |
+|---|---|---|
+| `gateway.image.repository` | `ghcr.io/harville-labs/hatch/gateway` | Gateway image. |
+| `gateway.image.tag` | the chart's `appVersion` (`main`) | Gateway image tag. |
+| `gateway.image.pullPolicy` | `IfNotPresent` | Gateway image pull policy. |
+| `gateway.service.type` | `ClusterIP` | Service type for the gateway. |
+| `gateway.service.port` | `22` | Service port for the gateway. |
+| `gateway.resources` | `{}` | Gateway container resources. |
+
+## Quick start
+
+Copy [examples/workspace.yaml](examples/workspace.yaml), put your public key in its `hatch.harville.dev/authorized-keys` annotation (one key per line), and create it:
+
+```sh
+kubectl -n hatch apply -f workspace.yaml
+```
+
+Pin the gateway's host key, then connect. Without a LoadBalancer, port-forward the Service:
+
+```sh
+kubectl -n hatch port-forward svc/hatch-gateway 2222:22 &
+echo "[127.0.0.1]:2222 $(kubectl -n hatch get secret hatch-gateway-keys -o jsonpath='{.data.ssh_host_ed25519_key\.pub}' | base64 -d)" >>~/.ssh/known_hosts
+ssh -p 2222 dev@127.0.0.1
+```
+
+Put the workspace to sleep with `kubectl -n hatch patch sandbox dev --type=merge -p '{"spec":{"operatingMode":"Suspended"}}'`. The pod goes away, `/home/hatch` stays on its volume, and the next `ssh` wakes it.
+
+The example workspace runs as UID 1000 with `fsGroup: 1000`, so the host key Secret (mode `0440`) is readable by sshd and `/home/hatch` is writable. It mounts `authorized_keys` by `subPath`: sshd refuses keys in a group-writable directory, and a whole Secret volume is one under `fsGroup`.
 
 ## How a login works
 
@@ -17,7 +66,7 @@ In development. Nothing is released yet.
 | Image | Contents |
 |---|---|
 | `images/gateway` | sshpiperd with the hatch plugin. Listens on 2222. |
-| `images/workspace` | Debian with sshd, git, curl and bash, running as `hatch` (UID 1000) with home `/home/hatch`. sshd reads `/etc/hatch/sshd/sshd_config`, which you mount read-only from [images/workspace/sshd_config](images/workspace/sshd_config), with the host key in `/etc/hatch/host/` and the gateway's public key in `/etc/hatch/upstream/authorized_keys`. |
+| `images/workspace` | Debian with sshd, git, curl and bash, running as `hatch` (UID 1000) with home `/home/hatch`. sshd reads `/etc/hatch/sshd/sshd_config`, which you mount read-only from the chart's `hatch-workspace-sshd` ConfigMap ([source](charts/hatch/files/sshd_config)), with the host key in `/etc/hatch/host/` and the gateway's public key in `/etc/hatch/upstream/authorized_keys`. |
 
 ## Gateway configuration
 
@@ -35,6 +84,7 @@ The plugin uses its in-cluster service account, or `KUBECONFIG` outside a cluste
 ```sh
 scripts/check.sh              # everything the check CI job runs
 scripts/workspace-smoke.sh    # build the workspace image and test SSH against it (needs Docker)
+test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended (needs Docker, kind, kubectl, helm)
 ```
 
 ## License
