@@ -26,6 +26,12 @@ A workspace is guaranteed only its requests: the CPU and memory the scheduler re
 
 **Workaround:** pick a smaller size, or ask your administrator for more nodes or a lower request. `get_workspace` reports a workspace's `requests` and `limits`.
 
+## A sleeping workspace still counts against your quota
+
+Your quota counts every workspace you own, running or asleep, because a sleeping workspace keeps its volume and can wake at any time. Only deleting a workspace frees its share.
+
+**Workaround:** call `get_quota` to see what you use, and delete workspaces you no longer need.
+
 ## Only the home directory persists
 
 Everything outside `/home/hatch` comes from the image and resets when the pod restarts: after a sleep, an image or size change, or a node failure. You have no root, so you can't install system packages at run time.

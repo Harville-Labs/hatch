@@ -47,6 +47,10 @@ func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
 		Description: "Show one workspace, with a ~/.ssh/config entry to reach it. The entry sets IdentitiesOnly so the client offers one key, which a suspended workspace needs to wake; point IdentityFile at the key you registered with hatch.",
 	}, tool(caller, s.Get))
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "get_quota", Annotations: readOnly,
+		Description: "Show your quota and what your workspaces count against it now: workspaces, CPU and memory limits, and volume storage. create_workspace, request_workspace and update_workspace refuse a change that raises a total past the quota.",
+	}, tool(caller, s.Quota))
+	mcp.AddTool(server, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
 		Description: "Create a persistent workspace from an allowed image and a size. Counts against your quota. Its home directory survives sleep, restarts and image changes. " + s.Config.SizeGuide(),
 	}, tool(caller, s.Create))

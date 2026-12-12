@@ -64,6 +64,9 @@ prove_mcp() {
   printf "%s\n" "$pod_resources" | jq -e '.requests.cpu == "500m" and .requests.memory == "2Gi" and .limits.cpu == "1" and .limits.memory == "2Gi"' >/dev/null &&
     pass "the small workspace's pod requests and is limited to the small size" || fail "pod resources: $pod_resources"
 
+  quota=$(mcp "$work/client" get_quota 2>&1)
+  printf "%s\n" "$quota" | jq -e '.quota.workspaces == 3 and .used.workspaces == 3 and .quota.cpu == "8"' >/dev/null &&
+    pass "get_quota reports the quota and the three workspaces it counts" || fail "get_quota: $quota"
   expect_mcp_refused "create_workspace refuses a fourth workspace over the quota" 'over quota: 4 workspaces would exceed the quota of 3' \
     "$work/client" create_workspace "{\"name\":\"extra\",\"image\":\"$workspace_image\"}"
   expect_mcp_refused "create_workspace refuses an image outside the allowed list" 'images.allowed' \

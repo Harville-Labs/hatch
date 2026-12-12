@@ -70,7 +70,7 @@ Every tool acts only on your own workspaces: those whose `hatch.harville.dev/own
 
 ## Tools
 
-The server has 10 tools: 8 for workspaces and 2 for images. The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
+The server has 11 tools: 8 for workspaces, 1 for your quota, and 2 for images. The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
 
 | Tool | Does | Annotations |
 |---|---|---|
@@ -82,6 +82,7 @@ The server has 10 tools: 8 for workspaces and 2 for images. The annotations tell
 | `sleep_workspace` | Suspends a workspace. | idempotent |
 | `wake_workspace` | Resumes a workspace. | idempotent |
 | `delete_workspace` | Deletes a workspace and its home volume. | destructive |
+| `get_quota` | Shows your quota and what your workspaces count against it. | read-only |
 | `build_image` | Builds and pushes a workspace image. | open world |
 | `build_status` | Waits for a build and reports it. | read-only |
 
@@ -167,6 +168,19 @@ A new image or size restarts a running workspace's pod, which ends every process
 
 Deletes the workspace and its home volume for good. `confirm` must equal `name`, or the call is refused and nothing is deleted. Returns `{"deleted": "agent"}`.
 
+### `get_quota`
+
+Takes no arguments and returns your quota and what your workspaces count against it now, counted the way the quota check counts them:
+
+```json
+{
+  "quota": {"workspaces": 3, "cpu": "8", "memory": "16Gi", "storage": "100Gi"},
+  "used": {"workspaces": 2, "cpu": "3", "memory": "6Gi", "storage": "20Gi"}
+}
+```
+
+`used` counts every workspace you own, sleeping ones included: their CPU and memory limits, a Docker daemon's included, and their volume sizes. Builds don't count.
+
 ### `build_image` and `build_status`
 
 ```json
@@ -193,4 +207,4 @@ Builds an image and pushes it. See [Build an environment image](build-images.md)
 over quota: 4 workspaces would exceed the quota of 3
 ```
 
-A change is refused only when it raises a total past the quota. Shrinking a workspace always works, even when you're over a quota that was lowered. See [Users and quotas](../operate/users.md#quotas) for how usage is counted.
+Call `get_quota` before a change to see how much room you have. A change is refused only when it raises a total past the quota. Shrinking a workspace always works, even when you're over a quota that was lowered. See [Users and quotas](../operate/users.md#quotas) for how usage is counted.
