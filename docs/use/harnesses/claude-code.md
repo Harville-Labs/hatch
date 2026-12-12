@@ -1,0 +1,75 @@
+# Claude Code
+
+Claude Code is Anthropic's CLI agent. Install it in the workspace and run it there.
+
+| Step | Status |
+|---|---|
+| Connect | Tested: plain `ssh` through the gateway |
+| Install | Tested: the installer ran over `ssh dev`, and `claude --version` printed `2.1.346` |
+| Authenticate | Not tested: no Anthropic credentials |
+| Add the hatch MCP server | Tested: `claude mcp add` wrote the configuration below |
+| Leave it running | Not tested: no Anthropic credentials |
+
+## Connect
+
+Use a `~/.ssh/config` entry for the workspace, as in [Connect your tools](../connect.md), then `ssh dev`. To run Claude Code from the Claude desktop app instead, see [Claude app](claude-app.md).
+
+## Install
+
+```sh
+ssh dev 'curl -fsSL https://claude.ai/install.sh | bash'
+ssh dev 'claude --version'
+```
+
+The installer puts `claude` in `~/.local/bin`, which is on `PATH` in every session. Claude Code updates itself in the background.
+
+## Authenticate
+
+Pick one:
+
+- **An API key.** Set `ANTHROPIC_API_KEY`. Claude Code uses it without asking under `claude -p`.
+- **A subscription token.** On a machine with a browser, run `claude setup-token`. It prints a token that lasts a year. Set it as `CLAUDE_CODE_OAUTH_TOKEN` in the workspace. The token can't start Remote Control.
+- **A browser login.** Run `claude` in the workspace and follow the sign-in link it prints. It saves the login in `~/.claude/.credentials.json`, on the home volume. `claude auth status` shows when it expires.
+
+To keep an API key in a file, see [Provider credentials](index.md#provider-credentials).
+
+## Add the hatch MCP server
+
+```sh
+claude mcp add --scope user hatch -- ssh -T hatch@hatch.example.com
+```
+
+That writes this to `~/.claude.json`:
+
+```json
+{
+  "mcpServers": {
+    "hatch": {
+      "type": "stdio",
+      "command": "ssh",
+      "args": ["-T", "hatch@hatch.example.com"],
+      "env": {}
+    }
+  }
+}
+```
+
+The workspace needs a route to the gateway and a key. See [The hatch MCP server from inside a workspace](index.md#the-hatch-mcp-server-from-inside-a-workspace).
+
+## Leave it running
+
+Run `claude` in `tmux`, give it a task, and detach. See [Leave an agent running](leave-running.md). For one task with no terminal, use print mode:
+
+```sh
+claude -p --permission-mode acceptEdits "fix the failing test" >~/task.log
+claude -p --continue "now update the changelog"
+```
+
+`claude -p` starts in a mode that denies tool calls needing approval. Grant what the task needs with `--permission-mode` or `--allowedTools`.
+
+To drive the session from claude.ai or the Claude mobile app, run `claude remote-control` in `tmux`. It needs a claude.ai subscription login: an API key or a `setup-token` token doesn't work. The first run asks two questions, whether to trust the directory and whether to turn on Remote Control, so start it once interactively. It exits after about 10 minutes without a network connection.
+
+## Limits
+
+- `claude remote-control` keeps the workspace awake while it runs, even when no agent is working. See [What keeps the workspace awake](leave-running.md#what-keeps-the-workspace-awake).
+- A browser login expires. A long unattended job is safer with `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`.

@@ -1,0 +1,64 @@
+# Codex CLI
+
+Codex is OpenAI's CLI agent. Install it in the workspace and run it there.
+
+| Step | Status |
+|---|---|
+| Connect | Tested: plain `ssh` through the gateway |
+| Install | Tested: the installer ran over `ssh dev`, and `codex --version` printed `codex-cli 0.177.3` |
+| Authenticate | Not tested: no OpenAI credentials |
+| Add the hatch MCP server | Tested: `codex mcp add` wrote the configuration below |
+| Leave it running | Not tested: no OpenAI credentials |
+
+## Connect
+
+Use a `~/.ssh/config` entry for the workspace, as in [Connect your tools](../connect.md), then `ssh dev`. To drive Codex from the ChatGPT desktop app instead, see [ChatGPT app (Codex)](codex-app.md).
+
+## Install
+
+```sh
+ssh dev 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
+ssh dev 'codex --version'
+```
+
+## Authenticate
+
+Pick one:
+
+- **An API key.** Run `printenv OPENAI_API_KEY | codex login --with-api-key` once, with the key set. For `codex exec` alone, setting `CODEX_API_KEY` is enough.
+- **A device code.** Run `codex login --device-auth` and enter the code it prints in a browser. Turn on device code login in your ChatGPT security settings first.
+- **A copied login.** Sign in on your own machine, then copy `~/.codex/auth.json` into the workspace's `~/.codex/`.
+
+`codex login status` shows whether you're signed in. To keep a key in a file, see [Provider credentials](index.md#provider-credentials).
+
+## Add the hatch MCP server
+
+```sh
+codex mcp add hatch -- ssh -T hatch@hatch.example.com
+```
+
+That writes this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.hatch]
+command = "ssh"
+args = ["-T", "hatch@hatch.example.com"]
+```
+
+The workspace needs a route to the gateway and a key. See [The hatch MCP server from inside a workspace](index.md#the-hatch-mcp-server-from-inside-a-workspace).
+
+## Leave it running
+
+Run `codex` in `tmux`, give it a task, and detach. See [Leave an agent running](leave-running.md). For one task with no terminal, use `codex exec`:
+
+```sh
+cd ~/project
+codex exec --sandbox workspace-write "fix the failing test" >~/task.log
+codex exec resume --last "now update the changelog"
+```
+
+`codex exec` runs read-only unless you pass `--sandbox workspace-write`. It runs only inside a git repository, unless you pass `--skip-git-repo-check`.
+
+## Limits
+
+- Codex waits 10 seconds for an MCP server to start. Raise `startup_timeout_sec` under `[mcp_servers.hatch]` if the gateway is slow to answer.
