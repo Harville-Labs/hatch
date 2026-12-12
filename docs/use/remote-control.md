@@ -30,7 +30,7 @@ A change restarts a running workspace's pod, as a new image or size does, and ta
 
 ## Install and log in once
 
-Each workspace needs the harness installed and logged in. A login belongs to one workspace for now: [issue #87](https://github.com/Harville-Labs/hatch/issues/87) tracks sharing one across your workspaces.
+Each workspace needs the harness installed and logged in. When your operator turns on [shared logins](logins.md), one Claude Code login serves all your workspaces. A Codex login always belongs to one workspace.
 
 For Claude Code, install it and log in with your claude.ai subscription:
 
