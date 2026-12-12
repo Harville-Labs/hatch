@@ -53,6 +53,10 @@ prove_build() {
     --set images.buildRepository="$registry/hatch-workspaces" --set images.pushSecret=hatch-e2e-push \
     --set images.buildBase="$registry/hatch/workspace" --set builds.insecureRegistry=true >/dev/null
   kubectl -n "$namespace" rollout status deploy/hatch-api --timeout=120s >/dev/null
+  for _ in $(seq 30); do
+    mcp "$work/client" list_workspaces >/dev/null 2>&1 && break
+    sleep 1
+  done
 
   ws=builder
   expect_mcp "create a workspace to rebuild" "\"name\":\"$ws\"" "$work/client" create_workspace \
