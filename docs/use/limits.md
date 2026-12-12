@@ -1,0 +1,49 @@
+# Limits
+
+These are the limits you're most likely to hit. Each one is deliberate or comes from a dependency, and each has a workaround.
+
+## A client with several keys can't wake a workspace
+
+A sleeping workspace wakes only when the client offers the same key twice in a row, which happens only after it signs with that key. A client that offers several keys moves on to the next one and never wakes the workspace. It can still reach a running workspace.
+
+**Workaround:** set `IdentitiesOnly yes` and one `IdentityFile` for the gateway in `~/.ssh/config`, or call `wake_workspace` first. See [Connect your tools](connect.md#why-identitiesonly-yes-matters).
+
+## Detached containers don't keep a workspace awake
+
+The activity reporter sees processes in the workspace container, not containers in the Docker sidecar. A workspace with only detached containers running goes to sleep, and its containers stop.
+
+**Workaround:** keep a process waiting on the container, such as `docker wait` or `docker logs -f`. See [Docker in a workspace](docker.md#keep-the-workspace-awake).
+
+## Any long-lived process keeps a workspace awake
+
+A `tmux` server, a `nohup` job, or VS Code's server keeps the workspace running, and using its CPU and memory quota, until the process ends.
+
+**Workaround:** end what you started when you're done, such as with `tmux kill-server`, or call `sleep_workspace`.
+
+## Only the home directory persists
+
+Everything outside `/home/hatch` comes from the image and resets when the pod restarts: after a sleep, an image or size change, or a node failure. You have no root, so you can't install system packages at run time.
+
+**Workaround:** install into your home directory, or [build an image](build-images.md) with the packages.
+
+## Some things can't change after creation
+
+A workspace's home volume size and whether it runs a Docker daemon are fixed when it's created. A workspace from `request_workspace` can't be updated at all.
+
+**Workaround:** create a new workspace and copy what you need.
+
+## A wake can time out
+
+The gateway waits up to 90 seconds for a sleeping workspace to become ready. A pod that takes longer, for example because its node has to pull a large image first, fails the login.
+
+**Workaround:** connect again. The workspace keeps starting after the first login gives up.
+
+## MCP over HTTPS needs an OpenID Connect provider
+
+Clients that can't start a local command, such as claude.ai, reach the MCP server only over HTTPS. Your administrator must turn that on and connect an OpenID Connect provider. hatch accepts tokens from one issuer.
+
+**Workaround:** use `ssh -T hatch@<gateway>` from a client that can run it. See [Connect claude.ai over HTTPS](mcp-https.md).
+
+## Images are `linux/amd64` only
+
+The published gateway, API, and workspace images are built for `linux/amd64`. Nodes on other architectures can't run them.

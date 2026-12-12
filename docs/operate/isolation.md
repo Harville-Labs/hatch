@@ -1,0 +1,80 @@
+# Isolation
+
+hatch treats every workspace as hostile. This page lists what the chart enforces on workspace pods and how to check it. [Security](../security.md) explains what that protects and what it doesn't.
+
+A workspace pod is one labeled `hatch.harville.dev/workspace: "true"` in its Sandbox's `spec.podTemplate.metadata.labels`. Every rule on this page selects pods by that label, and an image build's pod carries it too. [examples/workspace.yaml](https://github.com/Harville-Labs/hatch/blob/main/examples/workspace.yaml) shows the full set of settings a workspace needs.
+
+## Runtime
+
+Every workspace pod must set `runtimeClassName` to `isolation.runtimeClassName`, `kata` by default. Under Kata, each workspace runs in its own VM with its own kernel, so a kernel exploit in a workspace reaches that VM, not the node.
+
+## Network
+
+The NetworkPolicy `hatch-workspaces` selects every workspace pod.
+
+| Direction | Allowed |
+|---|---|
+| In | The gateway, on port 2222, for SSH. The idler, on port 8222, for the activity report. |
+| Out | DNS on port 53 to the pods matching `isolation.dns.podLabels` in `isolation.dns.namespace`. Any IPv4 address except `isolation.deniedCIDRs` and the metadata address `169.254.169.254`. |
+
+Nothing else gets in, so one workspace can't reach another. IPv6 egress is denied, because the policy allows only `0.0.0.0/0`.
+
+The defaults for `deniedCIDRs.pods` and `deniedCIDRs.services` are kind's and kubeadm's ranges. Set them to your cluster's. The default for `deniedCIDRs.nodes` is every private IPv4 range, which also blocks the nodes' LAN.
+
+This policy does nothing unless your network plugin enforces NetworkPolicy. See [Prerequisites](prerequisites.md#a-network-plugin-that-enforces-networkpolicy).
+
+## Admission
+
+The ValidatingAdmissionPolicy `hatch-workspace-pods.<namespace>` applies to every pod created in the release namespace, and to ephemeral containers added to one. It refuses:
+
+| Pod | Refused when |
+|---|---|
+| A workspace pod | It mounts a ServiceAccount token. Workspaces get no Kubernetes credentials. |
+| A workspace pod | Its `runtimeClassName` isn't `isolation.runtimeClassName`. |
+| A workspace pod | It, or any of its containers, sets an `Unconfined` seccomp or AppArmor profile. The one exception is the `buildkit` init container of a build pod. |
+| A build pod, labeled `hatch.harville.dev/build: "true"` | It runs a privileged container. |
+| Any pod | It uses `hostNetwork`, `hostPID`, or `hostIPC`. |
+| Any pod | It mounts a `hostPath` volume. |
+| Any pod | It runs a privileged container under any RuntimeClass but `isolation.runtimeClassName`. With `isolation.allowRunc`, it runs a privileged container at all. |
+
+The ValidatingAdmissionPolicy `hatch-workspace-sandboxes.<namespace>` refuses a Sandbox labeled as a workspace whose pod template lacks the label. Such a pod would escape both the NetworkPolicy and the workspace rules above.
+
+Both policies bind to the release namespace only.
+
+## Credentials
+
+- Workspace pods mount no ServiceAccount token.
+- The gateway's Role grants `get`, `list`, `watch`, and `patch` on Sandboxes, and `get`, `list`, and `watch` on Users.
+- The hatch API's Role grants Sandbox reads and writes, SandboxClaim `get`, `list`, `create`, and `delete`, warm pool and template `get`, User `get` and `list`, Job `get`, `list`, and `create`, pod `list`, and `pods/log` `get`.
+- The idler's Role grants `list` and `patch` on Sandboxes and `list` on pods.
+
+Every Role is in the release namespace only.
+
+## Image builds
+
+A `build_image` build runs as a Job in the release namespace, so the workspace rules hold it:
+
+- Its pod carries the workspace label, so the NetworkPolicy gives it the internet but not the cluster, and admission requires the VM runtime and no ServiceAccount token.
+- Rootless BuildKit builds in an init container with no credentials. Creating a user namespace needs what RuntimeDefault seccomp and AppArmor forbid, so that container alone runs with `Unconfined` seccomp and AppArmor, privilege escalation allowed, and only the `SETUID` and `SETGID` capabilities. Dockerfile `RUN` steps run in that container.
+- A second container, crane, pushes the result. Only it mounts `images.pushSecret`.
+- The build has a 30-minute deadline. The BuildKit container is limited to 2 CPU, 4Gi of memory, and 20Gi of disk.
+
+## Docker workspaces
+
+A Docker workspace's daemon runs in a privileged `docker` sidecar in the workspace's own pod. It listens only on a socket in an `emptyDir` that only that pod shares. Never mount the node's container runtime socket or a `hostPath` into a workspace. Admission allows the privileged sidecar only under `isolation.runtimeClassName`, whose handler must set `privileged_without_host_devices = true`. See [Prerequisites](prerequisites.md#a-vm-runtime).
+
+## Testing without a VM runtime
+
+`isolation.allowRunc=true` lets the chart render with an empty `isolation.runtimeClassName`. Use it on a test cluster only:
+
+- Workspaces run under runc and share the node's kernel.
+- Admission refuses every privileged container, so Docker workspaces don't start.
+- `build_image` still works, and its BuildKit container runs untrusted `RUN` steps with `Unconfined` seccomp and AppArmor directly on the node's kernel. Leave `images.buildRepository` empty under runc, which turns builds off.
+
+## Check it
+
+`test/e2e/run.sh` proves these rules on a kind cluster. Its `prove_isolation` step starts a second workspace and an unlabeled control pod. It shows the control pod can reach the Kubernetes API Service, the API server on a node, and the metadata address, and that a workspace can't. It shows that neither another workspace nor the control pod can reach a workspace's sshd. It then dry-runs pods against the live admission policies. It needs Docker, kind, kubectl, helm, go, and jq, and it never touches any cluster but its own:
+
+```sh
+test/e2e/run.sh
+```
