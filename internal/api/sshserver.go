@@ -21,7 +21,7 @@ const handshakeTimeout = 30 * time.Second
 var ErrUntrustedKey = errors.New("only the hatch gateway's upstream key may connect")
 
 // SSHServer serves MCP over SSH sessions. It trusts one client key, the
-// gateway's upstream key, and takes the caller's User name from the SSH
+// gateway's upstream key, and takes the caller from the SSH
 // username the gateway sets.
 type SSHServer struct {
 	HostKey ssh.Signer
@@ -37,7 +37,7 @@ func (s *SSHServer) config() *ssh.ServerConfig {
 			if !bytes.Equal(key.Marshal(), s.Gateway.Marshal()) {
 				return nil, ErrUntrustedKey
 			}
-			if _, err := workspace.ParseName(conn.User()); err != nil {
+			if _, err := workspace.ParseCaller(conn.User()); err != nil {
 				return nil, err
 			}
 			return &ssh.Permissions{}, nil
@@ -81,7 +81,10 @@ func (s *SSHServer) handle(ctx context.Context, conn net.Conn, config *ssh.Serve
 	defer sconn.Close()
 	_ = conn.SetDeadline(time.Time{})
 	go ssh.DiscardRequests(requests)
-	caller := workspace.Name(sconn.User())
+	caller, err := workspace.ParseCaller(sconn.User())
+	if err != nil {
+		return
+	}
 	for ch := range channels {
 		if ch.ChannelType() != "session" {
 			_ = ch.Reject(ssh.UnknownChannelType, "the hatch API serves only MCP sessions")
@@ -98,7 +101,7 @@ func (s *SSHServer) handle(ctx context.Context, conn net.Conn, config *ssh.Serve
 // session waits for a shell request, as `ssh -T hatch@<gateway>` sends, and
 // then speaks MCP over the channel. It refuses commands, terminals and
 // subsystems.
-func (s *SSHServer) session(ctx context.Context, caller workspace.Name, channel ssh.Channel, reqs <-chan *ssh.Request) {
+func (s *SSHServer) session(ctx context.Context, caller workspace.Caller, channel ssh.Channel, reqs <-chan *ssh.Request) {
 	defer channel.Close()
 	started := false
 	for req := range reqs {
@@ -127,17 +130,17 @@ func (s *SSHServer) session(ctx context.Context, caller workspace.Name, channel 
 	}
 }
 
-func (s *SSHServer) serveMCP(ctx context.Context, caller workspace.Name, channel ssh.Channel) {
-	if _, err := s.Service.Fleet.User(ctx, caller); err != nil {
+func (s *SSHServer) serveMCP(ctx context.Context, caller workspace.Caller, channel ssh.Channel) {
+	if _, err := s.Service.Fleet.User(ctx, caller.User); err != nil {
 		fmt.Fprintf(channel.Stderr(), "hatch: %v\n", err)
 		exit(channel, 1)
 		return
 	}
-	s.Log.Info("MCP session", "user", caller)
+	s.Log.Info("MCP session", "user", caller.User, "workspace", caller.Workspace)
 	transport := &mcp.IOTransport{Reader: io.NopCloser(channel), Writer: closeWrite{channel}}
 	err := s.Service.NewServer(caller, s.Version).Run(ctx, transport)
 	if err != nil && !errors.Is(err, io.EOF) && ctx.Err() == nil {
-		s.Log.Info("MCP session ended", "user", caller, "err", err)
+		s.Log.Info("MCP session ended", "user", caller.User, "workspace", caller.Workspace, "err", err)
 	}
 	exit(channel, 0)
 }

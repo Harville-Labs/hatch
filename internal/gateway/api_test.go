@@ -42,6 +42,39 @@ func TestConnectRoutesTheReservedUserToTheAPIAsTheKeysOwner(t *testing.T) {
 	}
 }
 
+func TestConnectRoutesAWorkspacesMCPKeyToTheAPIAsItsOwnerFromThatWorkspace(t *testing.T) {
+	k := newKeys(t)
+	g, s := apiGateway(t, k)
+	mcpKey := newPublicKey(t)
+	s.mcpKeys = []workspace.WorkspaceKey{{Workspace: "dev", Owner: "ada", Line: workspace.HostKeyLine(mcpKey)}}
+
+	up, err := g.Connect(context.Background(), conn("hatch", "c1"), mcpKey.Marshal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up.Uri != "tcp://hatch-api.hatch.svc:22" || up.UserName != "ada/dev" {
+		t.Fatalf("upstream = %s as %s, want the API as ada/dev", up.Uri, up.UserName)
+	}
+}
+
+func TestConnectRefusesAWorkspacesMCPKeyForEveryWorkspaceLogin(t *testing.T) {
+	k := newKeys(t)
+	mcpKey := newPublicKey(t)
+	for _, target := range []string{"dev", "other"} {
+		s := &fakeSandboxes{
+			current: k.observation(workspace.Running, true, "10.0.0.7"),
+			mcpKeys: []workspace.WorkspaceKey{{Workspace: "dev", Owner: "ada", Line: workspace.HostKeyLine(mcpKey)}},
+		}
+		_, err := k.gateway(s, time.Second).Connect(context.Background(), conn(target, "c1"), mcpKey.Marshal())
+		if !errors.Is(err, workspace.ErrKeyNotAuthorized) {
+			t.Fatalf("ssh %s@gateway with dev's MCP key: error = %v, want ErrKeyNotAuthorized", target, err)
+		}
+		if len(s.resumed) != 0 || s.awaited != 0 {
+			t.Fatalf("an MCP key touched workspace %s", target)
+		}
+	}
+}
+
 func TestConnectRefusesAnAPILoginWithAKeyNoUserHolds(t *testing.T) {
 	k := newKeys(t)
 	g, _ := apiGateway(t, k)

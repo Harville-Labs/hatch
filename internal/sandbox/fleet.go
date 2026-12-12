@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -39,6 +40,7 @@ var (
 type Fleet struct {
 	*Client
 	pods      corev1client.PodInterface
+	secrets   corev1client.SecretInterface
 	claims    extensionsv1.SandboxClaimInterface
 	pools     extensionsv1.SandboxWarmPoolInterface
 	templates extensionsv1.SandboxTemplateInterface
@@ -49,10 +51,19 @@ func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interfa
 	return &Fleet{
 		Client:    New(clientset, users, namespace),
 		pods:      kube.CoreV1().Pods(namespace),
+		secrets:   kube.CoreV1().Secrets(namespace),
 		claims:    x.SandboxClaims(namespace),
 		pools:     x.SandboxWarmPools(namespace),
 		templates: x.SandboxTemplates(namespace),
 	}
+}
+
+// CreateSecret creates a workspace's MCP key Secret.
+func (f *Fleet) CreateSecret(ctx context.Context, secret *corev1.Secret) error {
+	if _, err := f.secrets.Create(ctx, secret, metav1.CreateOptions{}); err != nil {
+		return fmt.Errorf("create secret %s: %w", secret.Name, err)
+	}
+	return nil
 }
 
 // PodIP returns the IP of the running pod sb controls, read from the pod as

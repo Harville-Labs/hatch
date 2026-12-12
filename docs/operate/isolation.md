@@ -15,7 +15,7 @@ The NetworkPolicy `hatch-workspaces` selects every workspace pod.
 | Direction | Allowed |
 |---|---|
 | In | The gateway, on port 2222, for SSH. The idler, on port 8222, for the activity report. The hatch API, on port 8223, for a desktop's screenshots. |
-| Out | DNS on port 53 to the pods matching `isolation.dns.podLabels` in `isolation.dns.namespace`. Any IPv4 address except `isolation.deniedCIDRs` and the metadata address `169.254.169.254`. |
+| Out | DNS on port 53 to the pods matching `isolation.dns.podLabels` in `isolation.dns.namespace`. The gateway's pods on port 2222, for the [MCP server from inside a workspace](../use/mcp.md#from-inside-a-workspace). Any IPv4 address except `isolation.deniedCIDRs` and the metadata address `169.254.169.254`. |
 
 Nothing else gets in, so one workspace can't reach another. IPv6 egress is denied, because the policy allows only `0.0.0.0/0`.
 
@@ -45,10 +45,24 @@ Both policies bind to the release namespace only.
 
 - Workspace pods mount no ServiceAccount token.
 - The gateway's Role grants `get`, `list`, `watch`, and `patch` on Sandboxes, and `get`, `list`, and `watch` on Users.
-- The hatch API's Role grants Sandbox reads and writes, SandboxClaim `get`, `list`, `create`, and `delete`, warm pool and template `get`, User `get` and `list`, Job `get`, `list`, and `create`, pod `list`, and `pods/log` `get`.
+- The hatch API's Role grants Sandbox reads and writes, SandboxClaim `get`, `list`, `create`, and `delete`, warm pool and template `get`, User `get` and `list`, Job `get`, `list`, and `create`, Secret `create`, pod `list`, and `pods/log` `get`. The ValidatingAdmissionPolicy `hatch-api-secrets.<namespace>` lets it create only workspace MCP keys.
 - The idler's Role grants `list` and `patch` on Sandboxes and `list` on pods.
 
 Every Role is in the release namespace only.
+
+### Workspace MCP keys
+
+`create_workspace` mints an ed25519 key for each workspace. It stores it in Secret `hatch-mcp-<workspace>`, of type `hatch.harville.dev/mcp-key` and owned by the Sandbox, so deleting the workspace deletes it. The Sandbox's `hatch.harville.dev/mcp-key` annotation holds the public half. The gateway accepts that key only for the user `hatch`, and acts as the workspace's owner. The Secret also holds `known_hosts`, pinning the gateway's host key from `hatch-gateway-keys`, and `ssh.conf` with the `hatch-mcp` alias. The API reads only `ssh_host_ed25519_key.pub` from that Secret.
+
+Admission refuses a pod that uses `hatch-mcp-<workspace>` unless Sandbox `<workspace>` owns it, and a warm pool template that uses one.
+
+To rotate a workspace's key:
+
+```sh
+scripts/rotate-mcp-key.sh <namespace> <workspace>
+```
+
+The gateway refuses the old key at once. The workspace sees the new one when kubelet refreshes the Secret, usually within a minute or two. To revoke a key without a new one, delete the annotation: `kubectl -n <namespace> annotate sandbox <workspace> hatch.harville.dev/mcp-key-`.
 
 ## Image builds
 

@@ -24,6 +24,9 @@ rules:
     resources: [pods]
     verbs: [list]
   - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
     resources: [pods/log]
     verbs: [get]
 ---

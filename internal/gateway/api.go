@@ -22,15 +22,16 @@ type API struct {
 }
 
 // connectAPI routes a login as the reserved user to the API, signed in as the
-// one User whose sshKeys hold key.
+// one User whose sshKeys hold key, or as the owner of the one workspace whose
+// MCP key it is.
 func (g *Gateway) connectAPI(ctx context.Context, key ssh.PublicKey) (*libplugin.Upstream, error) {
-	owner, err := g.Sandboxes.KeyOwner(ctx, key)
+	caller, err := g.Sandboxes.KeyCaller(ctx, key)
 	if err != nil {
 		return nil, fmt.Errorf("hatch API login: %w", err)
 	}
 	return &libplugin.Upstream{
 		Uri:      "tcp://" + g.API.Addr,
-		UserName: string(owner),
+		UserName: caller.String(),
 		Auth:     libplugin.CreatePrivateKeyAuth(g.UpstreamKey),
 	}, nil
 }

@@ -38,6 +38,7 @@ func main() {
 			&cli.StringFlag{Name: "listen", Usage: "address the SSH server listens on", EnvVars: []string{"HATCH_API_LISTEN"}, Value: ":2222"},
 			&cli.PathFlag{Name: "host-key", Usage: "the API's SSH host private key", EnvVars: []string{"HATCH_API_HOST_KEY"}, Value: "/etc/hatch/api/ssh_host_ed25519_key"},
 			&cli.PathFlag{Name: "gateway-key", Usage: "the gateway's upstream public key, the only key allowed to connect", EnvVars: []string{"HATCH_API_GATEWAY_KEY"}, Value: "/etc/hatch/api/authorized_keys"},
+			&cli.PathFlag{Name: "gateway-host-key", Usage: "the gateway's SSH host public key, which each workspace's MCP key Secret pins", EnvVars: []string{"HATCH_API_GATEWAY_HOST_KEY"}, Value: "/etc/hatch/gateway/ssh_host_ed25519_key.pub"},
 			&cli.PathFlag{Name: "config", Usage: "settings file rendered by the chart", EnvVars: []string{"HATCH_API_CONFIG"}, Value: "/etc/hatch/config/config.yaml"},
 			&cli.PathFlag{Name: "template", Usage: "workspace Sandbox template rendered by the chart", EnvVars: []string{"HATCH_API_TEMPLATE"}, Value: "/etc/hatch/config/workspace.yaml"},
 			&cli.PathFlag{Name: "build-template", Usage: "image build Job template rendered by the chart", EnvVars: []string{"HATCH_API_BUILD_TEMPLATE"}, Value: "/etc/hatch/config/build.yaml"},
@@ -80,6 +81,14 @@ func run(c *cli.Context) error {
 	if err != nil {
 		return fmt.Errorf("gateway key %s must be one public key in authorized_keys format: %w", c.Path("gateway-key"), err)
 	}
+	gatewayHostText, err := os.ReadFile(c.Path("gateway-host-key"))
+	if err != nil {
+		return fmt.Errorf("read gateway host key: %w", err)
+	}
+	gatewayHostKey, _, _, _, err := ssh.ParseAuthorizedKey(gatewayHostText)
+	if err != nil {
+		return fmt.Errorf("gateway host key %s must be one public key in authorized_keys format, as ssh_host_ed25519_key.pub in hatch-gateway-keys is: %w", c.Path("gateway-host-key"), err)
+	}
 	restConfig, err := kubeconfig.Load()
 	if err != nil {
 		return err
@@ -109,6 +118,7 @@ func run(c *cli.Context) error {
 		Now:            time.Now,
 		RestartTimeout: c.Duration("restart-timeout"),
 		Metrics:        api.NewMetrics(registry),
+		GatewayHostKey: gatewayHostKey,
 	}
 	registry.MustRegister(api.Inventory{Service: service, Log: log})
 	sshServer := &api.SSHServer{HostKey: hostKey, Gateway: gatewayKey, Service: service, Version: version, Log: log}

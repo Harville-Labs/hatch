@@ -32,7 +32,7 @@ type Sandboxes interface {
 	Resume(ctx context.Context, name workspace.Name) error
 	Await(ctx context.Context, name workspace.Name, done func(workspace.Observation) bool) (workspace.Observation, error)
 	PinHostKey(ctx context.Context, name workspace.Name, line string) error
-	KeyOwner(ctx context.Context, key ssh.PublicKey) (workspace.Name, error)
+	KeyCaller(ctx context.Context, key ssh.PublicKey) (workspace.Caller, error)
 }
 
 type Gateway struct {

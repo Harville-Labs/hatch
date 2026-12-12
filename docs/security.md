@@ -36,7 +36,7 @@ Each workspace makes its own host key on first start and keeps it on its home vo
 ### Reaching the cluster from a workspace
 
 - Workspaces get no ServiceAccount token. Admission refuses a workspace pod that mounts one.
-- The NetworkPolicy blocks the Kubernetes API, the nodes, the pod and Service ranges, the metadata address, and other workspaces. Only the gateway and the idler can connect in.
+- The NetworkPolicy blocks the Kubernetes API, the nodes, the pod and Service ranges, the metadata address, other workspaces, and the hatch API. In the cluster, a workspace reaches only DNS and the gateway's SSH port. Only the gateway, the idler, and the hatch API (for desktop screenshots) can connect in.
 - Admission refuses host namespaces and `hostPath` volumes for every pod in the namespace, and a workspace pod without the VM runtime.
 
 Enforced by `prove_isolation` in `test/e2e/isolation.sh`, against an unlabeled control pod that can reach those targets.
@@ -51,7 +51,19 @@ A User's credentials live in Secret `hatch-env-<user>`. A workspace the MCP serv
 
 ### Seeing or changing another User's workspaces through MCP
 
-Every MCP tool acts only on the caller's workspaces. A workspace another User owns is reported as missing, with the same error as one that doesn't exist. The caller is the one User whose `sshKeys` hold the client's key, and a key listed by two Users is refused. Enforced by `TestAnotherUsersWorkspaceIsInvisible`, `TestKeyOwner`, and `test/e2e/mcp.sh`.
+Every MCP tool acts only on the caller's workspaces. A workspace another User owns is reported as missing, with the same error as one that doesn't exist. The caller is the one User whose `sshKeys` hold the client's key, or the owner of the one workspace whose MCP key it is. A key listed twice is refused. Enforced by `TestAnotherUsersWorkspaceIsInvisible`, `TestKeyCaller`, and `test/e2e/mcp.sh`.
+
+### A workspace's MCP key
+
+Each workspace `create_workspace` makes holds a key to the MCP server that acts as its owner. It is a new trust edge: code in the workspace can do anything its owner can through MCP, without the owner's private key.
+
+- The gateway accepts it only for the reserved user `hatch`. It refuses it for every workspace login, the workspace's own included, because a workspace login checks only the owner User's `sshKeys`.
+- Only that workspace's pod mounts it. Admission refuses any other pod that uses the Secret, and any warm pool template.
+- It stops working when the workspace's Sandbox is deleted, because the gateway looks it up on the Sandbox. Rotating replaces it, and deleting the annotation revokes it.
+- A call can't delete the workspace it comes from. Quota caps how many workspaces a chain of agents can start.
+- The API logs each session's workspace. It never logs the key.
+
+Enforced by `TestKeyCaller`, `TestConnectRefusesAWorkspacesMCPKeyForEveryWorkspaceLogin`, `TestAWorkspaceMountsOnlyItsOwnMCPKey`, `TestAWorkspaceKeyActsAsItsOwnerButCantDeleteItsOwnWorkspace`, and `prove_workspace_mcp` in `test/e2e/workspace-mcp.sh`.
 
 The API accepts only the gateway's upstream key and serves only MCP sessions: a shell command is refused. The gateway checks the API's host key against `api_host_key.pub`. Enforced by `TestOnlyTheGatewayKeyMayConnect`, `TestACommandIsRefused`, and `TestVerifyHostKeyPinsTheAPIToItsConfiguredKey`.
 
@@ -111,7 +123,7 @@ hatch never sees your private key, and doesn't need to. If a workspace gets your
 
 ### A compromised gateway or API
 
-The gateway holds the key that signs in to every workspace and to the API, and it can patch any Sandbox in the namespace. The API can create Sandboxes and Jobs in the namespace. Admission still refuses host namespaces, `hostPath`, and privileged containers outside the VM runtime for every pod in the namespace. Anything else either component could do, it could do to every User.
+The gateway holds the key that signs in to every workspace and to the API, and it can patch any Sandbox in the namespace. The API can create Sandboxes, Jobs, and workspace MCP key Secrets in the namespace, and admission refuses any other Secret it creates. Admission still refuses host namespaces, `hostPath`, and privileged containers outside the VM runtime for every pod in the namespace. Anything else either component could do, it could do to every User.
 
 ### Denial of service
 
