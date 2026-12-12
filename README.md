@@ -36,10 +36,27 @@ The chart installs the gateway as Service `hatch-gateway` on port 22 (ClusterIP 
 | `gateway.service.type` | `ClusterIP` | Service type for the gateway. |
 | `gateway.service.port` | `22` | Service port for the gateway. |
 | `gateway.resources` | `{}` | Gateway container resources. |
+| `isolation.runtimeClassName` | `kata` | RuntimeClass every workspace pod must use, and the only one a privileged container may run under. |
+| `isolation.allowRunc` | `false` | Allow an empty `runtimeClassName`, so workspaces run under runc and share the node's kernel. For testing only; privileged containers are then refused outright. |
+| `isolation.deniedCIDRs.pods` | `[10.244.0.0/16]` | Pod address ranges workspaces can't reach. |
+| `isolation.deniedCIDRs.services` | `[10.96.0.0/12]` | Service address ranges workspaces can't reach. |
+| `isolation.deniedCIDRs.nodes` | every private IPv4 range | Node address ranges workspaces can't reach. The default also blocks the LAN the nodes sit on; narrow it if workspaces must reach something there. |
+| `isolation.dns.namespace` | `kube-system` | Namespace of the cluster DNS pods workspaces may query on port 53. |
+| `isolation.dns.podLabels` | `{k8s-app: kube-dns}` | Labels of the cluster DNS pods. |
+
+## Isolation
+
+hatch treats every workspace as hostile. A workspace pod is one labeled `hatch.harville.dev/workspace: "true"` in its Sandbox's `spec.podTemplate.metadata.labels`; [examples/workspace.yaml](examples/workspace.yaml) shows the full set of settings. The chart adds:
+
+- A NetworkPolicy, `hatch-workspaces`. Workspaces accept connections only from the gateway, on port 2222. They may query cluster DNS and reach the IPv4 internet, but not the pod, Service and node ranges above or the metadata address `169.254.169.254`. IPv6 egress is denied. Kubernetes enforces a NetworkPolicy only when the cluster's network plugin supports it.
+- A ValidatingAdmissionPolicy, `hatch-workspace-pods.<namespace>`. In the release namespace it refuses a workspace pod that mounts a ServiceAccount token or doesn't set `runtimeClassName` to `isolation.runtimeClassName`, and any pod that uses `hostNetwork`, `hostPID`, `hostIPC` or a `hostPath` volume, or runs a privileged container outside that RuntimeClass.
+- A ValidatingAdmissionPolicy, `hatch-workspace-sandboxes.<namespace>`. It refuses a Sandbox labeled as a workspace whose pod template lacks the label, since that pod would escape both of the above.
+
+The chart refuses to render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is `true`. Install a VM runtime such as [Kata Containers](https://katacontainers.io) and its RuntimeClass first.
 
 ## Quick start
 
-Copy [examples/workspace.yaml](examples/workspace.yaml), put your public key in its `hatch.harville.dev/authorized-keys` annotation (one key per line), and create it:
+Copy [examples/workspace.yaml](examples/workspace.yaml), set `runtimeClassName` to the chart's `isolation.runtimeClassName` (or delete it if you installed with `isolation.allowRunc=true` and no RuntimeClass), put your public key in its `hatch.harville.dev/authorized-keys` annotation (one key per line), and create it:
 
 ```sh
 kubectl -n hatch apply -f workspace.yaml
@@ -115,7 +132,7 @@ The plugin uses its in-cluster service account, or `KUBECONFIG` outside a cluste
 scripts/check.sh              # everything the check CI job runs
 scripts/generate.sh           # regenerate charts/hatch/crds after changing api/
 scripts/workspace-smoke.sh    # build the workspace image and test SSH against it (needs Docker)
-test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended (needs Docker, kind, kubectl, helm)
+test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended, isolation (needs Docker, kind, kubectl, helm)
 ```
 
 ## License

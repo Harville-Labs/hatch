@@ -7,3 +7,14 @@ gateway:
     type: ClusterIP
     port: 22
   resources: {}
+isolation:
+  runtimeClassName: kata
+  allowRunc: false
+  deniedCIDRs:
+    pods: [10.244.0.0/16]
+    services: [10.96.0.0/12]
+    nodes: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+  dns:
+    namespace: kube-system
+    podLabels:
+      k8s-app: kube-dns

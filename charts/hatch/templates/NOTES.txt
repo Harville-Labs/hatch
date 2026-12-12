@@ -9,3 +9,7 @@ Pin the gateway host key in your known_hosts:
   kubectl -n {{ .Release.Namespace }} get secret hatch-gateway-keys -o jsonpath='{.data.ssh_host_ed25519_key\.pub}' | base64 -d
 
 Create a workspace from examples/workspace.yaml, then connect with `ssh <workspace>@<gateway>`.
+{{- if not .Values.isolation.runtimeClassName }}
+
+WARNING: isolation.runtimeClassName is empty, so workspaces run under runc and share the node's kernel. Use this only for testing.
+{{- end }}

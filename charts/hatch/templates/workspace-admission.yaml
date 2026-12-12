@@ -1,0 +1,104 @@
+{{- $runtimeClass := include "hatch.runtimeClassName" . -}}
+{{- $workspace := "has(object.metadata.labels) && object.metadata.labels.exists(k, k == 'hatch.harville.dev/workspace' && object.metadata.labels[k] == 'true')" -}}
+{{- $privileged := "exists(c, has(c.securityContext) && has(c.securityContext.privileged) && c.securityContext.privileged)" -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: hatch-workspace-pods.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [pods/ephemeralcontainers]
+  variables:
+    - name: workspace
+      expression: {{ $workspace | quote }}
+    - name: runtimeClass
+      expression: "has(object.spec.runtimeClassName) ? object.spec.runtimeClassName : ''"
+    - name: privileged
+      expression: >-
+        object.spec.containers.{{ $privileged }} ||
+        (has(object.spec.initContainers) && object.spec.initContainers.{{ $privileged }}) ||
+        (has(object.spec.ephemeralContainers) && object.spec.ephemeralContainers.{{ $privileged }})
+  validations:
+    - expression: >-
+        !variables.workspace || !has(object.spec.volumes) || object.spec.volumes.all(v,
+        !has(v.projected) || !has(v.projected.sources) || v.projected.sources.all(s, !has(s.serviceAccountToken)))
+      message: "A workspace pod must not mount a ServiceAccount token: set automountServiceAccountToken: false."
+    - expression: >-
+        !(has(object.spec.hostNetwork) && object.spec.hostNetwork) &&
+        !(has(object.spec.hostPID) && object.spec.hostPID) &&
+        !(has(object.spec.hostIPC) && object.spec.hostIPC)
+      message: "Pods in the workspace namespace must not use hostNetwork, hostPID or hostIPC."
+    - expression: "!has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath))"
+      message: "Pods in the workspace namespace must not mount hostPath volumes."
+    {{- if $runtimeClass }}
+    - expression: {{ printf "!variables.privileged || variables.runtimeClass == '%s'" $runtimeClass | quote }}
+      message: {{ printf "A privileged container needs runtimeClassName: %s, so its privilege stops at the VM's kernel." $runtimeClass | quote }}
+    - expression: {{ printf "!variables.workspace || variables.runtimeClass == '%s'" $runtimeClass | quote }}
+      message: {{ printf "A workspace pod must set runtimeClassName: %s." $runtimeClass | quote }}
+    {{- else }}
+    - expression: "!variables.privileged"
+      message: "Privileged containers are refused: isolation.runtimeClassName is empty, so they would be root on the node."
+    {{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: hatch-workspace-pods.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  policyName: hatch-workspace-pods.{{ .Release.Namespace }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: hatch-workspace-sandboxes.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [agents.x-k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [sandboxes]
+  validations:
+    - expression: >-
+        !({{ $workspace }}) ||
+        (has(object.spec.podTemplate.metadata) && has(object.spec.podTemplate.metadata.labels) &&
+        object.spec.podTemplate.metadata.labels.exists(k, k == 'hatch.harville.dev/workspace' &&
+        object.spec.podTemplate.metadata.labels[k] == 'true'))
+      message: >-
+        A Sandbox labeled hatch.harville.dev/workspace=true must carry the same label in
+        spec.podTemplate.metadata.labels, or its pod escapes the workspace NetworkPolicy and admission checks.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: hatch-workspace-sandboxes.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  policyName: hatch-workspace-sandboxes.{{ .Release.Namespace }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
