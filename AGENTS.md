@@ -9,7 +9,9 @@ hatch makes Kubernetes pods usable as SSH hosts for coding agents: an sshpiper g
 ## Commands
 
 ```sh
-scripts/check.sh                      # everything the check CI job runs: file length, cited test names exist, gofmt, CRDs up to date, go vet, go test, helm lint
+scripts/check.sh                      # everything the check CI job runs: file length, cited test names exist, gofmt, CRDs up to date, go vet, go test, helm lint, strict docs build (needs uv)
+uv run --locked --group docs zensical build --strict --clean   # build the docs site into site/; fails on a broken link or anchor
+uv run --group docs zensical serve    # preview the docs at http://localhost:8000
 scripts/generate.sh                   # regenerate charts/hatch/crds from the Go types in api/ (controller-gen, pinned as a go tool)
 go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
@@ -42,6 +44,7 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | `charts/hatch/` | Gateway, hatch API and idler Deployments, Services, RBAC, the API's settings and the one workspace template it builds from (`files/workspace.yaml`) and the image build Job (`files/build.yaml`), both served in ConfigMap `hatch-api`, the `User` CRD (`crds/`, generated from `api/`; never edit by hand), the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`), and workspace isolation: NetworkPolicy and ValidatingAdmissionPolicies | Create key Secrets: Helm can't write OpenSSH public keys. |
 | `scripts/create-keys.sh` | The `hatch-gateway-keys`, `hatch-workspace-keys` and `hatch-api-keys` Secrets, made once per namespace before install | Overwrite existing keys, or make a workspace host key: each workspace makes its own. |
 | `examples/workspace.yaml`, `examples/workspace-docker.yaml`, `examples/user.yaml` | The reference workspace Sandbox, the same with its own Docker daemon, and their owner User; the e2e test applies all three | Drift from what `test/e2e/run.sh` proves. |
+| `docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock` | The user, operator and security docs, published to GitHub Pages by `.github/workflows/docs.yml` on `main`; Zensical pinned by `uv.lock` | Document a behavior, value or command the code, chart or e2e test doesn't have. Say what wasn't run. |
 | `test/e2e/` | The kind end-to-end test (CI `e2e` job); `isolation.sh` holds its isolation checks, `docker.sh` its Docker workspace checks, `mcp.sh` its MCP checks, `idle.sh` its idle checks, `build.sh` its image build checks (with `kind.yaml` and a registry beside the cluster), `http.sh` its MCP-over-HTTP checks against the test issuer in `oidc/`, and `mcp/` the MCP client they use | Touch any cluster but its own kind cluster. |
 
 ## Invariants
