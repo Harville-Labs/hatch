@@ -1,6 +1,6 @@
 [project]
 site_name = "hatch"
-site_description = "Kubernetes pods as SSH hosts for coding agents"
+site_description = "Whole computers for your AI agents: persistent Linux machines on Kubernetes, with a home directory, Docker and a desktop for computer use"
 site_url = "https://harville-labs.github.io/hatch/"
 repo_url = "https://github.com/Harville-Labs/hatch"
 repo_name = "Harville-Labs/hatch"
