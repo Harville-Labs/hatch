@@ -8,11 +8,10 @@ hatch has three components besides the workspaces. They all run in the release n
 | hatch API (`hatch-api`) | The MCP server. Reachable through the gateway over SSH, and over HTTPS with OAuth when `api.http.enabled` is on. |
 | Idler (`hatch-idler`) | Asks each running workspace how long it has been idle, and suspends those past their timeout. |
 
-```text
-client ──ssh dev@gateway──▶ gateway ──ssh hatch@pod:2222──▶ workspace pod (sshd)
-client ──ssh hatch@gateway─▶ gateway ──ssh <user>@api:2222─▶ hatch API (MCP)
-idler ──GET pod:8222─────────────────────────────────────▶ workspace activity report
-```
+<figure markdown="span">
+  [![Your laptop or agent app reaches the gateway over SSH. The gateway wakes workspaces and pipes each session to a workspace pod in its own Kata VM. The hatch API serves MCP, and the idler suspends idle workspaces.](assets/diagrams/architecture.svg)](assets/diagrams/architecture.svg)
+  <figcaption>The components and what each one talks to.</figcaption>
+</figure>
 
 ## Logging in to a workspace
 
@@ -24,6 +23,11 @@ idler ──GET pod:8222──────────────────�
 6. The plugin checks the workspace's host key against the one pinned in the Sandbox's `hatch.harville.dev/host-key` annotation. On the first login, it pins the key the pod presents.
 
 Only public keys are accepted, at the gateway and at the workspace.
+
+<figure markdown="span">
+  [![Sequence: the client offers key K, the gateway reads the Sandbox and its owner User, answers the first offer with partial success, and wakes the workspace only after the client signs and offers K a second time. It then pipes SSH to the pod and checks its pinned host key. Later the idler reads the pod's idle time and suspends it; the home volume stays.](assets/diagrams/ssh-login.svg)](assets/diagrams/ssh-login.svg)
+  <figcaption>A login that wakes a sleeping workspace, and the idler putting it back to sleep.</figcaption>
+</figure>
 
 ### Why the second offer
 
@@ -38,7 +42,17 @@ A client that offers several keys never makes two consecutive offers of one key.
 3. The plugin pipes the session to the hatch API's SSH server as that User, signing in with the upstream key. It checks the API's host key against `api_host_key.pub` in `hatch-gateway-keys`.
 4. The API accepts only the upstream key, refuses commands, terminals, and subsystems, and speaks MCP over the session as the User the gateway named.
 
+<figure markdown="span">
+  [![Sequence: the harness runs ssh -T hatch@gateway, the gateway finds the one User whose sshKeys hold the key, and pipes the session to the hatch API as that User with the upstream key, checking the API's host key.](assets/diagrams/mcp-ssh.svg)](assets/diagrams/mcp-ssh.svg)
+  <figcaption>MCP over SSH.</figcaption>
+</figure>
+
 Over HTTPS, a client sends an OpenID Connect token with each request to `/mcp`. The API checks the token and acts as the one `User` whose `spec.oidc` names its issuer and subject. See [Security](security.md#the-https-endpoints-tokens).
+
+<figure markdown="span">
+  [![Sequence: the client gets a 401 that points at the protected resource metadata, reads it, signs in at the OpenID Connect provider, and sends the token. The API checks it against the provider's keys and maps its issuer and subject to one User.](assets/diagrams/mcp-https.svg)](assets/diagrams/mcp-https.svg)
+  <figcaption>MCP over HTTPS with OAuth. hatch checks tokens and issues none.</figcaption>
+</figure>
 
 The API runs as one replica. It serializes each User's changes in memory, so two concurrent creates can't both pass the quota.
 

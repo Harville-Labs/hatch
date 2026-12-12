@@ -4,7 +4,7 @@ Guide for AI coding agents and the humans reviewing their work in this repositor
 
 ## What this repo is
 
-hatch makes Kubernetes pods usable as SSH hosts for coding agents: an sshpiper gateway plugin that wakes agent-sandbox `Sandbox` pods and pipes SSH to them. Open source (Apache-2.0).
+hatch gives AI agents whole computers on Kubernetes: persistent workspaces that agent apps reach over SSH. At its core is an sshpiper gateway plugin that wakes agent-sandbox `Sandbox` pods and pipes SSH to them. Open source (Apache-2.0).
 
 ## Commands
 
@@ -14,6 +14,7 @@ uv run --locked --group docs zensical build --strict --clean   # build the docs 
 uv run --group docs zensical serve    # preview the docs at http://localhost:8000
 scripts/release.sh chart v0.1.0 dist  # package the chart as the release workflow does: version, appVersion and workspace image set to the tag
 scripts/release.sh notes v0.1.0       # print CHANGELOG.md's section for a release; fails if it's missing
+scripts/diagrams.sh                   # render docs/assets/diagrams/*.excalidraw to the .svg beside each (needs Node 22.18+; Playwright downloads its Chromium); --png <dir> writes 2x previews
 scripts/generate.sh                   # regenerate charts/hatch/crds from the Go types in api/ (controller-gen, pinned as a go tool)
 go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
@@ -53,6 +54,7 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | `scripts/create-keys.sh` | The `hatch-gateway-keys`, `hatch-workspace-keys` and `hatch-api-keys` Secrets, made once per namespace before install | Overwrite existing keys, or make a workspace host key: each workspace makes its own. |
 | `examples/workspace.yaml`, `examples/workspace-docker.yaml`, `examples/workspace-desktop.yaml`, `examples/user.yaml` | The reference workspace Sandbox, the same with its own Docker daemon, the same with a desktop, and their owner User; the e2e test applies all four | Drift from what `test/e2e/run.sh` proves. |
 | `docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock` | The user, operator and security docs, published to GitHub Pages by `.github/workflows/ci.yml` on `main`; Zensical pinned by `uv.lock` | Document a behavior, value or command the code, chart or e2e test doesn't have. Say what wasn't run. |
+| `docs/assets/diagrams/`, `scripts/diagrams.sh`, `scripts/diagrams/` | The docs diagrams: each `.excalidraw` is the source, edited in Excalidraw, and the `.svg` beside it is rendered from it by Excalidraw's own `exportToSvg` in headless Chromium. `scripts/diagrams/` is a TypeScript-only npm project pinned by `package-lock.json` | Hold a hand-edited `.svg`, or a box or arrow the code doesn't have. |
 | `CHANGELOG.md` | User-visible changes in Keep a Changelog form. Each PR with one adds a line under `## [Unreleased]`, under its Keep a Changelog heading (Added, Changed, Removed, Fixed, Security); a change that breaks values, the CRD, or a client starts with **Breaking:**. Releases rename `[Unreleased]` to the version and read that section. | Rewrite a released section. |
 | `test/e2e/` | The kind end-to-end test (CI `e2e` job); `isolation.sh` holds its isolation checks, `workspace-mcp.sh` its MCP-from-a-workspace checks, `docker.sh` its Docker workspace checks, `gpu.sh` its GPU size checks, `desktop.sh` its desktop and computer-use checks, `mcp.sh` its MCP checks, `idle.sh` its idle checks, `build.sh` its image build checks (with `kind.yaml` and a registry beside the cluster), `agents.sh` its agent CLI checks, `models.sh` its model server egress checks, with `openai-standin.py` as the model server, `env.sh` its credentials checks, `http.sh` its MCP-over-HTTP checks against the test issuer in `oidc/`, `metrics.sh` its metrics, probe, log and alert rule checks, and `mcp/` the MCP client they use. `test/prometheus/` holds the promtool tests of the chart's alert rules | Touch any cluster but its own kind cluster. |
 
@@ -108,6 +110,7 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | The dashboard and alert rules in `charts/hatch/files/` use only metrics hatch exports, and the rules pass promtool. | `TestTheChartsDashboardAndAlertsUseOnlyMetricsHatchExports`; `promtool check rules` and `test rules` in `prove_metrics` |
 | With `metrics.networkPolicy.enabled`, a component's metrics port admits only pods in `metrics.networkPolicy.namespace`; its SSH and HTTP ports stay open. | `prove_metrics` in `test/e2e/metrics.sh` |
 | Base images are pinned by tag and digest. Renovate (`renovate.json`) bumps them, Go modules, chart and example image refs, e2e images and workflow actions. | Review |
+| Each diagram's `.svg` was rendered from its current `.excalidraw`: the SVG carries the source's git blob hash. | `scripts/check.sh` |
 | Workflow actions are pinned by full commit SHA with the release as a comment. | `scripts/check.sh` |
 | No known vulnerability reaches hatch's code from the Go standard library or a module. | `go tool govulncheck ./...` in `scripts/check.sh` |
 | Images reach `ghcr.io/harville-labs/hatch/{gateway,api,workspace,desktop}` only from `main` (as `latest` and `sha-<commit>`) or a `v*` tag (as the tag), after check, images and e2e pass. The chart reaches `oci://ghcr.io/harville-labs/charts/hatch`, and a GitHub release is made, only from a `v*` tag whose `CHANGELOG.md` section exists. | CI `publish` and `release` jobs; `scripts/release.sh` |

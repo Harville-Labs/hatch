@@ -2,6 +2,11 @@
 
 hatch treats every workspace as hostile. This page lists what the chart enforces on workspace pods and how to check it. [Security](../security.md) explains what that protects and what it doesn't.
 
+<figure markdown="span">
+  [![Trust zones: workspaces each in a Kata VM, reachable only from the gateway on 2222, the idler on 8222 and the API on 8223, blocked from each other and from the Kubernetes API, nodes and metadata address, with internet egress and opt-in model servers. Red boxes name the control behind each line.](../assets/diagrams/security.svg)](../assets/diagrams/security.svg)
+  <figcaption>The trust zones, and what enforces each boundary.</figcaption>
+</figure>
+
 A workspace pod is one labeled `hatch.harville.dev/workspace: "true"` in its Sandbox's `spec.podTemplate.metadata.labels`. Every rule on this page selects pods by that label, and an image build's pod carries it too. [examples/workspace.yaml](https://github.com/Harville-Labs/hatch/blob/main/examples/workspace.yaml) shows the full set of settings a workspace needs.
 
 ## Runtime

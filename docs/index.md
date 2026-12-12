@@ -1,6 +1,13 @@
 # hatch
 
-hatch turns Kubernetes pods into SSH hosts for coding agents. Point the Claude app, Codex, or your editor at `ssh <workspace>@<gateway>`, and the agent runs in a pod in your cluster instead of on your laptop. A workspace can stay up all the time, or sleep and wake when you connect. Its home directory survives either way.
+**Whole computers for your AI agents, on your Kubernetes cluster.**
+
+Each hatch workspace is a persistent Linux machine with its own home directory, an optional Docker daemon, and an optional desktop for computer use. The Claude app, Codex, T3 Code, Grok Build (formerly Cursor), and other agent apps connect to it over SSH, so it shows up as one more remote machine next to your laptop. An exec-style sandbox gives an agent an API that runs one command at a time; a hatch workspace is a computer the agent logs in to, installs tools on, leaves programs running on, and comes back to. It can stay up all the time, or sleep and wake when you connect. Its home directory survives either way.
+
+<figure markdown="span">
+  [![Your laptop or agent app reaches the gateway over SSH. The gateway wakes workspaces and pipes each session to a workspace pod in its own Kata VM. The hatch API serves MCP, and the idler suspends idle workspaces.](assets/diagrams/architecture.svg)](assets/diagrams/architecture.svg)
+  <figcaption>How hatch fits together. Select the diagram to open it full size.</figcaption>
+</figure>
 
 hatch builds on [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) for the pods and [sshpiper](https://github.com/tg123/sshpiper) for the SSH proxy.
 
@@ -9,11 +16,11 @@ hatch builds on [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox
 
 ## What you get
 
-- **An SSH host per workspace.** Each workspace is an agent-sandbox `Sandbox` with a Debian image that has sshd, Node.js, Python with uv, tmux, build tools, and the `docker` CLI, so [coding-agent CLIs](use/agents.md) install into the home directory and run there. Its home directory, `/home/hatch`, lives on a persistent volume.
+- **A computer per workspace.** Each workspace is an agent-sandbox `Sandbox` with a Debian image that has sshd, Node.js, Python with uv, tmux, build tools, and the `docker` CLI, so [coding-agent CLIs](use/agents.md) install into the home directory and run there. Its home directory, `/home/hatch`, lives on a persistent volume.
 - **One gateway.** Every workspace is reached through one SSH address. The gateway checks your key against the workspace owner's `User` object, wakes the workspace if it sleeps, and pipes the connection to the pod.
 - **Sleep when idle.** A workspace suspends itself after 30 minutes with nothing running, and the next `ssh` wakes it.
 - **An MCP server.** Agents create, resize, sleep, wake, and delete their own workspaces, and build their own images, through 12 MCP tools. The MCP server runs over the same SSH gateway with the same key, or over HTTPS with OAuth for clients such as claude.ai.
-- **A desktop when you want one.** A workspace can run a virtual screen for GUI apps. An agent drives it with computer use, `screenshot_workspace` shows it to any MCP client, and you can watch or take over over VNC. See [Desktop in a workspace](use/desktop.md).
+- **Computer use.** A workspace can run a desktop for GUI apps. An agent sees the screen and clicks, types, drags, and takes screenshots. `screenshot_workspace` shows the screen to any MCP client, and you can watch or take over over VNC. See [Desktop in a workspace](use/desktop.md).
 - **Isolation by default.** Workspaces run under a VM runtime such as Kata Containers, get no Kubernetes credentials, and reach only DNS and the internet.
 
 ## Pick your page
