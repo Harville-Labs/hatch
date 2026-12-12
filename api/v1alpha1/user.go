@@ -5,7 +5,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// User is a person who may open workspaces. An administrator manages Users;
+// User is a person who may open workspaces. An administrator manages Users,
+// and the person may change only their own sshKeys through the hatch API;
 // a workspace belongs to the User named in its hatch.harville.dev/owner label.
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced

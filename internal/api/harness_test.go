@@ -76,7 +76,7 @@ func newSigner(t *testing.T) ssh.Signer {
 func newUser(name string, workspaces int32, cpu string) *unstructured.Unstructured {
 	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&hatchv1alpha1.User{
 		TypeMeta:   metav1.TypeMeta{APIVersion: hatchv1alpha1.GroupVersion.String(), Kind: "User"},
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, ResourceVersion: "1"},
 		Spec: hatchv1alpha1.UserSpec{
 			SSHKeys: []string{"ssh-ed25519 AAAA"},
 			Quota: hatchv1alpha1.Quota{

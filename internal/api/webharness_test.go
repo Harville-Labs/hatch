@@ -1,0 +1,179 @@
+package api_test
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	kubefake "k8s.io/client-go/kubernetes/fake"
+
+	"github.com/Harville-Labs/hatch/internal/api"
+	"github.com/Harville-Labs/hatch/internal/oidctest"
+)
+
+const (
+	webSecret = "a-test-client-secret-of-at-least-32-bytes"
+	indexHTML = "<!doctype html><title>hatch</title>"
+)
+
+type fakeClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fakeClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// webHarness serves the API with the web app on, signing in through a test
+// issuer that maps ada-sub to ada and bob-sub to bob. carol has no spec.oidc.
+type webHarness struct {
+	url    string
+	issuer *oidctest.Issuer
+	clock  *fakeClock
+	kube   *kubefake.Clientset
+}
+
+func newWebHarness(t *testing.T, secret string) *webHarness {
+	t.Helper()
+	clock := &fakeClock{now: time.Now()}
+	var issuer *oidctest.Issuer
+	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { issuer.Handler().ServeHTTP(w, r) }))
+	t.Cleanup(idp.Close)
+	issuer, err := oidctest.New(idp.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issuer.Clients[audience] = secret
+	issuer.Now = clock.Now
+
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "_app", "immutable"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{"index.html": indexHTML, "_app/immutable/app.js": "console.log(1)"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	service, _, kube := newService(t,
+		withOIDC(newUser("ada", 2, "4"), idp.URL, "ada-sub"),
+		withOIDC(newUser("bob", 3, "8"), idp.URL, "bob-sub"),
+		newUser("carol", 1, "1"))
+	var handler http.Handler
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
+	t.Cleanup(srv.Close)
+	provider := &api.OIDCVerifier{Client: idp.Client(), Issuer: idp.URL, Audience: audience, Now: clock.Now}
+	server := &api.HTTPServer{
+		Resource: srv.URL + "/mcp",
+		Issuer:   idp.URL,
+		Verifier: provider,
+		Service:  service,
+		Version:  "test",
+		Log:      slog.New(slog.DiscardHandler),
+		Web:      &api.Web{Dir: dir, ClientID: audience, ClientSecret: []byte(secret), Provider: provider, Client: idp.Client()},
+	}
+	if handler, err = server.Handler(); err != nil {
+		t.Fatal(err)
+	}
+	return &webHarness{url: srv.URL, issuer: issuer, clock: clock, kube: kube}
+}
+
+// browser keeps cookies and stops at every redirect, so each step of the
+// sign-in is visible.
+type browser struct {
+	t      *testing.T
+	base   string
+	client *http.Client
+}
+
+func (h *webHarness) browser(t *testing.T) *browser {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &browser{t: t, base: h.url, client: &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+
+// signIn signs in as subject at the test issuer and returns where the app
+// sent the browser afterwards.
+func (b *browser) signIn(subject string) string {
+	b.t.Helper()
+	authorize := b.redirect(b.base + "/auth/login")
+	callback := b.redirect(authorize + "&subject=" + url.QueryEscape(subject))
+	return b.redirect(callback)
+}
+
+func (b *browser) redirect(u string) string {
+	b.t.Helper()
+	resp, err := b.client.Get(u)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		b.t.Fatalf("GET %s: status %d, want a redirect", u, resp.StatusCode)
+	}
+	return resp.Header.Get("Location")
+}
+
+// do sends a request with the browser's cookies and returns the status, the
+// body and the answer's headers.
+func (b *browser) do(method, path, body string, header ...string) (int, string, http.Header) {
+	b.t.Helper()
+	req, err := http.NewRequest(method, b.base+path, strings.NewReader(body))
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	resp, err := b.client.Do(req)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return resp.StatusCode, string(data), resp.Header
+}
+
+func (b *browser) cookie(name string) string {
+	b.t.Helper()
+	u, _ := url.Parse(b.base)
+	for _, c := range b.client.Jar.Cookies(u) {
+		if c.Name == name {
+			return c.Value
+		}
+	}
+	return ""
+}
+
+func (b *browser) setCookie(name, value string) {
+	u, _ := url.Parse(b.base)
+	b.client.Jar.SetCookies(u, []*http.Cookie{{Name: name, Value: value, Path: "/"}})
+}

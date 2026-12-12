@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -46,6 +48,9 @@ func main() {
 			&cli.StringFlag{Name: "mcp-url", Usage: "public URL of the MCP endpoint, such as https://hatch.example.com/mcp; the OAuth resource clients ask tokens for", EnvVars: []string{"HATCH_API_MCP_URL"}},
 			&cli.StringFlag{Name: "oidc-issuer", Usage: "OpenID Connect issuer URL whose tokens the HTTP server accepts", EnvVars: []string{"HATCH_API_OIDC_ISSUER"}},
 			&cli.StringFlag{Name: "oidc-audience", Usage: "audience (aud claim) every accepted token must carry", EnvVars: []string{"HATCH_API_OIDC_AUDIENCE"}},
+			&cli.PathFlag{Name: "web-dir", Usage: "directory holding the built web app, served on the HTTP server with its sign-in; empty turns the web app off", EnvVars: []string{"HATCH_API_WEB_DIR"}},
+			&cli.StringFlag{Name: "oidc-client-id", Usage: "OAuth client ID the web app signs in as; empty means --oidc-audience", EnvVars: []string{"HATCH_API_OIDC_CLIENT_ID"}},
+			&cli.PathFlag{Name: "oidc-client-secret-file", Usage: "file holding the web app's OAuth client secret, which also seals its session cookies", EnvVars: []string{"HATCH_API_OIDC_CLIENT_SECRET_FILE"}},
 			&cli.DurationFlag{Name: "restart-timeout", Usage: "how long update_workspace waits for a pod to stop before restarting it", EnvVars: []string{"HATCH_API_RESTART_TIMEOUT"}, Value: api.DefaultRestartTimeout},
 		}, flags.Telemetry()...),
 		Action: run,
@@ -141,7 +146,7 @@ func run(c *cli.Context) error {
 		if err != nil {
 			return fmt.Errorf("listen on %s: %w", c.String("http-listen"), err)
 		}
-		log.Info("serving MCP over Streamable HTTP", "addr", httpListener.Addr().String(), "url", httpServer.Resource)
+		log.Info("serving MCP over Streamable HTTP", "addr", httpListener.Addr().String(), "url", httpServer.Resource, "web", httpServer.Web != nil)
 		group.Go(func() error { return httpServer.Serve(ctx, httpListener) })
 	}
 	metricsListener, err := net.Listen("tcp", c.String("metrics-listen"))
@@ -153,10 +158,13 @@ func run(c *cli.Context) error {
 	return group.Wait()
 }
 
-// newHTTPServer returns the MCP Streamable HTTP server, or nil when
-// --http-listen is empty.
+// newHTTPServer returns the MCP Streamable HTTP server, with the web app
+// when --web-dir is set, or nil when --http-listen is empty.
 func newHTTPServer(c *cli.Context, service *api.Service, log *slog.Logger) (*api.HTTPServer, error) {
 	if c.String("http-listen") == "" {
+		if c.Path("web-dir") != "" {
+			return nil, errors.New("--web-dir needs --http-listen: the web app is served by the MCP HTTP server; in the chart, api.web.enabled needs api.http.enabled")
+		}
 		return nil, nil
 	}
 	for _, name := range []string{"mcp-url", "oidc-issuer", "oidc-audience"} {
@@ -164,17 +172,44 @@ func newHTTPServer(c *cli.Context, service *api.Service, log *slog.Logger) (*api
 			return nil, fmt.Errorf("--http-listen needs --%s too; the chart sets it from api.http", name)
 		}
 	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	web, err := newWeb(c, client)
+	if err != nil {
+		return nil, err
+	}
 	return &api.HTTPServer{
 		Resource: c.String("mcp-url"),
 		Issuer:   c.String("oidc-issuer"),
-		Verifier: &api.OIDCVerifier{
-			Client:   &http.Client{Timeout: 10 * time.Second},
-			Issuer:   c.String("oidc-issuer"),
-			Audience: c.String("oidc-audience"),
-		},
-		Service: service,
-		Version: version,
-		Log:     log,
+		Verifier: &api.OIDCVerifier{Client: client, Issuer: c.String("oidc-issuer"), Audience: c.String("oidc-audience")},
+		Service:  service,
+		Version:  version,
+		Log:      log,
+		Web:      web,
+	}, nil
+}
+
+// newWeb returns the web app, or nil when --web-dir is empty.
+func newWeb(c *cli.Context, client *http.Client) (*api.Web, error) {
+	if c.Path("web-dir") == "" {
+		return nil, nil
+	}
+	if c.Path("oidc-client-secret-file") == "" {
+		return nil, errors.New("--web-dir needs --oidc-client-secret-file, the OAuth client's secret; in the chart, set api.web.clientSecret.name to the Secret holding it")
+	}
+	secret, err := os.ReadFile(c.Path("oidc-client-secret-file"))
+	if err != nil {
+		return nil, fmt.Errorf("read the OAuth client secret: %w", err)
+	}
+	clientID := c.String("oidc-client-id")
+	if clientID == "" {
+		clientID = c.String("oidc-audience")
+	}
+	return &api.Web{
+		Dir:          c.Path("web-dir"),
+		ClientID:     clientID,
+		ClientSecret: bytes.TrimSpace(secret),
+		Provider:     &api.OIDCVerifier{Client: client, Issuer: c.String("oidc-issuer"), Audience: clientID},
+		Client:       client,
 	}, nil
 }
 
