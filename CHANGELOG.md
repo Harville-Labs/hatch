@@ -49,7 +49,7 @@ hatch has no release yet. The first release, 0.1.0, will hold everything below. 
 
 ### Fixed
 
-- SSH logins through the gateway no longer print `client_global_hostkeys_prove_confirm: server gave bad signature`. sshpiperd passed the workspace sshd's `hostkeys-00@openssh.com` announcement through to the client, whose `UpdateHostKeys` then asked the workspace to prove its key over a different session. The gateway image now sets `SSHPIPERD_DROP_HOSTKEYS_MESSAGE=true`. (PRLINK)
+- SSH logins through the gateway no longer print `client_global_hostkeys_prove_confirm: server gave bad signature`. sshpiperd passed the workspace sshd's `hostkeys-00@openssh.com` announcement through to the client, whose `UpdateHostKeys` then asked the workspace to prove its key over a different session. The gateway image now sets `SSHPIPERD_DROP_HOSTKEYS_MESSAGE=true`. ([#80](https://github.com/Harville-Labs/hatch/pull/80))
 
 ### Security
 
