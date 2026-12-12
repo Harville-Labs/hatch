@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	kubefake "k8s.io/client-go/kubernetes/fake"
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/fake"
 	extensionsfake "sigs.k8s.io/agent-sandbox/clients/k8s/extensions/clientset/versioned/fake"
 
@@ -33,7 +34,12 @@ import (
 const namespace = "hatch"
 
 const settings = `
-images: {allowed: [ghcr.io/harville-labs/hatch/workspace]}
+images:
+  allowed: [ghcr.io/harville-labs/hatch/workspace]
+  buildBase: ghcr.io/harville-labs/hatch/workspace
+  buildRepository: registry.example.com/built
+  pushSecret: hatch-push
+builds: {wait: 200ms, insecureRegistry: false}
 sizes:
   small: {cpu: "1", memory: 2Gi}
   large: {cpu: "4", memory: 8Gi}
@@ -84,6 +90,7 @@ type harness struct {
 	gateway ssh.Signer
 	hostKey ssh.PublicKey
 	sandbox *fake.Clientset
+	kube    *kubefake.Clientset
 	cfg     control.Config
 }
 
@@ -93,7 +100,11 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := control.ParseConfig([]byte(settings), template)
+	build, err := os.ReadFile("../../charts/hatch/files/build.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := control.ParseConfig([]byte(settings), template, build)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +113,8 @@ func newHarness(t *testing.T) *harness {
 		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList"},
 		newUser("ada", 2, "4"), newUser("bob", 3, "8"))
 	fleet := sandbox.NewFleet(cs, extensionsfake.NewSimpleClientset(), users, namespace)
-	service := &api.Service{Config: cfg, Fleet: fleet, Now: time.Now, RestartTimeout: time.Second}
+	kube := kubefake.NewClientset()
+	service := &api.Service{Config: cfg, Fleet: fleet, Builds: sandbox.NewBuilds(kube, namespace), Now: time.Now, RestartTimeout: time.Second}
 
 	gateway, host := newSigner(t), newSigner(t)
 	server := &api.SSHServer{HostKey: host, Gateway: gateway.PublicKey(), Service: service, Version: "test", Log: slog.New(slog.DiscardHandler)}
@@ -113,7 +125,7 @@ func newHarness(t *testing.T) *harness {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = server.Serve(ctx, l) }()
-	return &harness{addr: l.Addr().String(), gateway: gateway, hostKey: host.PublicKey(), sandbox: cs, cfg: cfg}
+	return &harness{addr: l.Addr().String(), gateway: gateway, hostKey: host.PublicKey(), sandbox: cs, kube: kube, cfg: cfg}
 }
 
 func (h *harness) dial(t *testing.T, user string, key ssh.Signer) (*ssh.Client, error) {

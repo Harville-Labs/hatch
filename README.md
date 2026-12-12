@@ -42,6 +42,11 @@ The chart installs the gateway as Service `hatch-gateway` on port 22 (ClusterIP 
 | `api.resources` | `{}` | hatch API container resources. |
 | `api.sshHost`, `api.sshPort` | the gateway Service's in-cluster name and port | Host and port in the `ssh` commands and `~/.ssh/config` entries the MCP server reports. Set them to how clients reach the gateway. |
 | `images.allowed` | `[ghcr.io/harville-labs/hatch/workspace]` | Images `create_workspace` and `update_workspace` accept. An entry with a tag or digest allows exactly that image; one without allows any tag or digest of that repository. |
+| `images.buildRepository` | `""` | Repository `build_image` pushes to, such as `ghcr.io/example/hatch-workspaces`. Workspaces may also run any tag or digest under it. Empty turns `build_image` off. |
+| `images.pushSecret` | `""` | A `kubernetes.io/dockerconfigjson` Secret that can push to `images.buildRepository`. Required with it. Workspaces on a built image pull with it too. |
+| `images.buildBase` | `ghcr.io/harville-labs/hatch/workspace` | The repository every `build_image` Dockerfile builds on. |
+| `builds.wait` | `50s` | How long `build_image` and `build_status` wait before reporting a build as still running. Keep it under your MCP clients' tool call timeout. |
+| `builds.insecureRegistry` | `false` | Reach the build registry over plain HTTP. For test registries only. |
 | `workspaces.sizes` | `small` 1 CPU 2Gi, `medium` 2 CPU 4Gi, `large` 4 CPU 8Gi | Sizes an agent picks from. Each sets the workspace container's CPU and memory limits. |
 | `workspaces.defaultSize` | `small` | Size when an agent names none. |
 | `workspaces.disk` | `10Gi` | Home volume size when an agent names none. |
@@ -64,6 +69,7 @@ hatch treats every workspace as hostile. A workspace pod is one labeled `hatch.h
 
 - A NetworkPolicy, `hatch-workspaces`. Workspaces accept connections only from the gateway, on port 2222, and from the idler, on port 8222. They may query cluster DNS and reach the IPv4 internet, but not the pod, Service and node ranges above or the metadata address `169.254.169.254`. IPv6 egress is denied. Kubernetes enforces a NetworkPolicy only when the cluster's network plugin supports it.
 - A ValidatingAdmissionPolicy, `hatch-workspace-pods.<namespace>`. In the release namespace it refuses a workspace pod that mounts a ServiceAccount token or doesn't set `runtimeClassName` to `isolation.runtimeClassName`, and any pod that uses `hostNetwork`, `hostPID`, `hostIPC` or a `hostPath` volume, or runs a privileged container outside that RuntimeClass.
+- In the same policy, a workspace pod may not set an `Unconfined` seccomp or AppArmor profile, except the `buildkit` init container of a pod also labeled `hatch.harville.dev/build: "true"`, and such a build pod may not run a privileged container. See [Building workspace images](#building-workspace-images).
 - A ValidatingAdmissionPolicy, `hatch-workspace-sandboxes.<namespace>`. It refuses a Sandbox labeled as a workspace whose pod template lacks the label, since that pod would escape both of the above.
 
 The chart refuses to render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is `true`. Install a VM runtime such as [Kata Containers](https://katacontainers.io) and its RuntimeClass first.
@@ -185,10 +191,22 @@ Every tool works only on the caller's own workspaces. Another User's workspace i
 | `update_workspace` | Changes the image, size or ttl. A new image or size restarts a running workspace's pod; the home volume stays. A requested workspace can't be changed. | destructive |
 | `sleep_workspace`, `wake_workspace` | Suspends or resumes the pod. | |
 | `delete_workspace` | Deletes the workspace and its home volume. Requires `confirm` equal to the name. | destructive |
+| `build_image` | Builds an image from a `dockerfile` and an optional Git `context` (`url`, `ref`, `path`) and pushes it. See [Building workspace images](#building-workspace-images). | open world |
+| `build_status` | Waits for a build and reports its state, image and log. | read-only |
 
 `create_workspace`, `request_workspace` and `update_workspace` check the caller's `User.spec.quota`: workspace count, and total CPU, memory and storage. CPU and memory count each container's limit, or its request when it has no limit; storage counts the volume claims. A change is refused only when it raises a total past the quota, so lowering a quota never blocks shrinking a workspace.
 
 Workspaces are built from one template the chart owns, [charts/hatch/files/workspace.yaml](charts/hatch/files/workspace.yaml), with the chart's `isolation.runtimeClassName`. It is the Docker workspace; a workspace created without `docker` drops the daemon container, its socket volume and its data volume. The daemon's limits and volume count against the quota. A warm pool is the administrator's: its `SandboxTemplate` must label its pod `hatch.harville.dev/workspace: "true"`, and should set `networkPolicyManagement: Unmanaged` so the chart's NetworkPolicy alone applies. Agents can't change Users or keys: the API may only `get` Users.
+
+## Building workspace images
+
+A workspace's root filesystem comes from its image and resets when its pod restarts; only `/home/hatch` persists. For system packages, an agent builds its own image with `build_image` and moves a workspace to it with `update_workspace`, which keeps the home volume.
+
+- The stage the Dockerfile builds must start `FROM` a tag or digest of `images.buildBase`, directly or through earlier stages. Other stages may use any image; only what they copy into the last stage ships. The API parses the Dockerfile with BuildKit's own parser and refuses anything else, a `FROM` with a variable, or a `# syntax=` directive, before it builds.
+- The build runs as a Job in the release namespace. Its pod carries the workspace label, so the workspace NetworkPolicy (internet yes, cluster ranges no) and admission policy hold it: `isolation.runtimeClassName`, no ServiceAccount token, never privileged. It has a 30 minute deadline and CPU, memory and disk limits ([charts/hatch/files/build.yaml](charts/hatch/files/build.yaml)).
+- Rootless BuildKit builds in an init container with no credentials. It creates a user namespace, which RuntimeDefault seccomp and AppArmor forbid, and maps IDs with the setuid-capable `newuidmap`, so that container alone runs with `Unconfined` seccomp and AppArmor, privilege escalation allowed, and only the `SETUID` and `SETGID` capabilities. A second container, crane, then pushes the result with `images.pushSecret`. Dockerfile `RUN` steps never see the push credentials.
+- The image is tagged `<user>-<hash of the Dockerfile and context>` and reported pinned by digest. A build still running after `builds.wait` is reported as `running`; `build_status` with its name waits again. A finished build stays readable for an hour.
+- Each User runs one build at a time. Builds don't count against the quota.
 
 ## Images
 
@@ -220,9 +238,10 @@ The plugin uses its in-cluster service account, or `KUBECONFIG` outside a cluste
 | `HATCH_API_GATEWAY_KEY` | `/etc/hatch/api/authorized_keys` | The gateway's upstream public key, the only key that may connect. |
 | `HATCH_API_CONFIG` | `/etc/hatch/config/config.yaml` | Settings the chart renders from `images` and `workspaces`. |
 | `HATCH_API_TEMPLATE` | `/etc/hatch/config/workspace.yaml` | The workspace Sandbox template. |
+| `HATCH_API_BUILD_TEMPLATE` | `/etc/hatch/config/build.yaml` | The image build Job template. |
 | `HATCH_API_RESTART_TIMEOUT` | `2m` | How long `update_workspace` waits for a pod to stop before restarting it. |
 
-The API needs `get`, `list`, `watch`, `create`, `update`, `patch` and `delete` on `sandboxes`, `get`, `list`, `create` and `delete` on `sandboxclaims`, `get` on `sandboxwarmpools` and `sandboxtemplates`, and `get` on `users`, all in its namespace. It runs as one replica: it serializes each User's changes in memory so concurrent creates can't both pass the quota.
+The API needs `get`, `list`, `watch`, `create`, `update`, `patch` and `delete` on `sandboxes`, `get`, `list`, `create` and `delete` on `sandboxclaims`, `get` on `sandboxwarmpools` and `sandboxtemplates`, `get` on `users`, `get`, `list` and `create` on `jobs`, `list` on `pods` and `get` on `pods/log`, all in its namespace. It runs as one replica: it serializes each User's changes in memory so concurrent creates can't both pass the quota.
 
 ## Development
 
@@ -230,7 +249,7 @@ The API needs `get`, `list`, `watch`, `create`, `update`, `patch` and `delete` o
 scripts/check.sh              # everything the check CI job runs
 scripts/generate.sh           # regenerate charts/hatch/crds after changing api/
 scripts/workspace-smoke.sh    # build the workspace image and test SSH against it (needs Docker)
-test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended, isolation, Docker, MCP tools, idle suspension (needs Docker, kind, kubectl, helm, go, jq)
+test/e2e/run.sh               # kind cluster end to end: ssh, sftp, wake from Suspended, isolation, Docker, MCP tools, idle suspension, image builds (needs Docker, kind, kubectl, helm, go, jq)
 ```
 
 ## License

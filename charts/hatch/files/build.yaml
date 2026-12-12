@@ -1,0 +1,98 @@
+apiVersion: batch/v1
+kind: Job
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: buildkit
+          image: moby/buildkit:v0.35.2-rootless@sha256:0d706fe3ed5604c894881c3c2b15a15f786f90520c3e40d3954b93c03db52585
+          command: [sh, -c]
+          args:
+            - |
+              set -eu
+              flags=--oci-worker-no-process-sandbox
+              if [ -n "${HATCH_INSECURE_REGISTRY:-}" ]; then
+                printf '[registry."%s"]\n  http = true\n  insecure = true\n' "$HATCH_INSECURE_REGISTRY" >/tmp/buildkitd.toml
+                flags="$flags --config=/tmp/buildkitd.toml"
+              fi
+              mkdir -p /tmp/dockerfile /tmp/context
+              printf '%s' "$HATCH_DOCKERFILE" >/tmp/dockerfile/Dockerfile
+              set -- --local dockerfile=/tmp/dockerfile --local context=/tmp/context
+              if [ -n "$HATCH_CONTEXT" ]; then set -- --local dockerfile=/tmp/dockerfile --opt "context=$HATCH_CONTEXT"; fi
+              BUILDKITD_FLAGS=$flags buildctl-daemonless.sh build --progress=plain --frontend dockerfile.v0 "$@" \
+                --output type=oci,dest=/out,tar=false
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+              ephemeral-storage: 2Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+              ephemeral-storage: 20Gi
+          # Rootless BuildKit creates a user namespace, which RuntimeDefault seccomp and AppArmor forbid, and maps
+          # its IDs with newuidmap and newgidmap, which need privilege escalation into their SETUID and SETGID file
+          # capabilities. The admission policy allows this container alone to loosen these. It holds no credentials.
+          securityContext:
+            seccompProfile:
+              type: Unconfined
+            appArmorProfile:
+              type: Unconfined
+            allowPrivilegeEscalation: true
+            capabilities:
+              drop: [ALL]
+              add: [SETUID, SETGID]
+          volumeMounts:
+            - name: out
+              mountPath: /out
+            - name: buildkit
+              mountPath: /home/user/.local/share/buildkit
+      containers:
+        - name: push
+          image: gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1
+          args: [push, /out, $(HATCH_IMAGE), --image-refs, /dev/termination-log]
+          env:
+            - name: DOCKER_CONFIG
+              value: /etc/hatch/push
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: out
+              mountPath: /out
+              readOnly: true
+            - name: push-secret
+              mountPath: /etc/hatch/push
+              readOnly: true
+      volumes:
+        - name: out
+          emptyDir: {}
+        - name: buildkit
+          emptyDir: {}
+        - name: push-secret
+          secret:
+            secretName: hatch-push
+            items:
+              - key: .dockerconfigjson
+                path: config.json

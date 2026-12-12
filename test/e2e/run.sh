@@ -29,7 +29,10 @@ cleanup() {
     kubectl -n "$namespace" logs deploy/hatch-idler --tail=50 >&2 || true
     kubectl -n "$namespace" logs "$workspace" --tail=50 >&2 || true
   fi
-  [ "${HATCH_E2E_KEEP:-}" = 1 ] || "$kind" delete cluster --name "$cluster" >/dev/null 2>&1 || true
+  if [ "${HATCH_E2E_KEEP:-}" != 1 ]; then
+    "$kind" delete cluster --name "$cluster" >/dev/null 2>&1 || true
+    stop_registry
+  fi
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -39,6 +42,7 @@ step() { echo "--- $1"; }
 . test/e2e/docker.sh
 . test/e2e/mcp.sh
 . test/e2e/idle.sh
+. test/e2e/build.sh
 
 step "build images"
 docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
@@ -48,7 +52,7 @@ docker tag "$workspace_image" "${workspace_image%:*}:$tag-next"
 go build -o "$work/mcp" ./test/e2e/mcp
 
 step "create kind cluster $cluster"
-"$kind" get clusters 2>/dev/null | grep -qx "$cluster" || "$kind" create cluster --name "$cluster" --wait 120s
+"$kind" get clusters 2>/dev/null | grep -qx "$cluster" || "$kind" create cluster --name "$cluster" --config test/e2e/kind.yaml --wait 120s
 kubectl config use-context "kind-$cluster" >/dev/null
 "$kind" load docker-image --name "$cluster" "$gateway_image" "$api_image" "$workspace_image" "${workspace_image%:*}:$tag-next"
 
@@ -155,6 +159,7 @@ expect_ok "deleting the annotation accepts the new host key" client "$work/clien
   fail "pinned host key '$(pinned)' is not the workspace's new '$(presented)'"
 
 prove_mcp
+prove_build
 
 prove_idle
 prove_vm_runtime_policy

@@ -9,3 +9,5 @@ data:
     {{- include "hatch.apiSettings" . | nindent 4 }}
   workspace.yaml: |
     {{- .Files.Get "files/workspace.yaml" | nindent 4 }}
+  build.yaml: |
+    {{- .Files.Get "files/build.yaml" | nindent 4 }}

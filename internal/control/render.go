@@ -2,6 +2,7 @@ package control
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -53,7 +54,7 @@ func (c Config) Render(owner workspace.Name, in Create, now time.Time) *agentsv1
 			v.Spec.Resources.Requests = withQuantity(v.Spec.Resources.Requests, corev1.ResourceStorage, in.Disk)
 		}
 	}
-	apply(sb, Update{Image: in.Image, Size: &in.Size, TTL: in.TTL, SetTTL: true}, now)
+	apply(sb, Update{Image: in.Image, PullSecret: in.PullSecret, Size: &in.Size, TTL: in.TTL, SetTTL: true}, now)
 	return sb
 }
 
@@ -80,6 +81,10 @@ func apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
 	}
 	if u.SetTTL {
 		sb.Spec.Lifecycle = lifecycle(u.TTL, now)
+	}
+	pod := &sb.Spec.PodTemplate.Spec
+	if u.PullSecret != "" && !slices.Contains(pod.ImagePullSecrets, corev1.LocalObjectReference{Name: u.PullSecret}) {
+		pod.ImagePullSecrets = append(pod.ImagePullSecrets, corev1.LocalObjectReference{Name: u.PullSecret})
 	}
 }
 

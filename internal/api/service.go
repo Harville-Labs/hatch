@@ -39,6 +39,7 @@ type Fleet interface {
 type Service struct {
 	Config         control.Config
 	Fleet          Fleet
+	Builds         Builds
 	Now            func() time.Time
 	RestartTimeout time.Duration
 

@@ -32,6 +32,12 @@ app.kubernetes.io/component: api
 {{- define "hatch.apiSettings" -}}
 images:
   allowed: {{ required "images.allowed must list at least one image" .Values.images.allowed | toJson }}
+  buildBase: {{ .Values.images.buildBase | quote }}
+  buildRepository: {{ .Values.images.buildRepository | quote }}
+  pushSecret: {{ (and .Values.images.buildRepository (required "images.pushSecret must name a Secret that can push to images.buildRepository" .Values.images.pushSecret)) | default "" | quote }}
+builds:
+  wait: {{ .Values.builds.wait | quote }}
+  insecureRegistry: {{ .Values.builds.insecureRegistry }}
 sizes: {{ .Values.workspaces.sizes | toJson }}
 defaultSize: {{ .Values.workspaces.defaultSize | quote }}
 disk: {{ .Values.workspaces.disk | quote }}

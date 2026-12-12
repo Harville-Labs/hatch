@@ -3,6 +3,7 @@ package control
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 
 var (
 	ErrReserved        = errors.New("the name " + string(workspace.Reserved) + " is reserved for the hatch MCP server")
-	ErrImageNotAllowed = errors.New("image is not in the chart's images.allowed list")
+	ErrImageNotAllowed = errors.New("image is not in the chart's images.allowed list or under its images.buildRepository")
 	ErrUnknownSize     = errors.New("unknown size")
 	ErrInvalidTTL      = errors.New("ttl must be a Go duration such as 30m or 8h")
 	ErrInvalidDisk     = errors.New("disk must be a positive quantity such as 20Gi")
@@ -51,21 +52,24 @@ type DeleteInput struct {
 }
 
 type Create struct {
-	Docker bool
-	Name   workspace.Name
-	Image  string
-	Size   Size
-	Disk   resource.Quantity
-	TTL    time.Duration
+	Docker     bool
+	Name       workspace.Name
+	Image      string
+	PullSecret string
+	Size       Size
+	Disk       resource.Quantity
+	TTL        time.Duration
 }
 
-// Update holds only the fields to change.
+// Update holds only the fields to change. PullSecret, when set, is added to
+// the pod's imagePullSecrets.
 type Update struct {
-	Name   workspace.Name
-	Image  string
-	Size   *Size
-	TTL    time.Duration
-	SetTTL bool
+	Name       workspace.Name
+	Image      string
+	PullSecret string
+	Size       *Size
+	TTL        time.Duration
+	SetTTL     bool
 }
 
 type Request struct {
@@ -95,7 +99,7 @@ func (c Config) ParseCreate(in CreateInput) (Create, error) {
 	if err != nil {
 		return Create{}, err
 	}
-	return Create{Name: name, Image: in.Image, Size: size, Disk: disk, TTL: ttl, Docker: in.Docker}, nil
+	return Create{Name: name, Image: in.Image, PullSecret: c.pullSecret(in.Image), Size: size, Disk: disk, TTL: ttl, Docker: in.Docker}, nil
 }
 
 func (c Config) ParseUpdate(in UpdateInput) (Update, error) {
@@ -103,7 +107,7 @@ func (c Config) ParseUpdate(in UpdateInput) (Update, error) {
 	if err != nil {
 		return Update{}, err
 	}
-	u := Update{Name: name, Image: in.Image}
+	u := Update{Name: name, Image: in.Image, PullSecret: c.pullSecret(in.Image)}
 	if in.Image != "" {
 		if err := c.allowImage(in.Image); err != nil {
 			return Update{}, err
@@ -164,21 +168,39 @@ func parseWorkspaceName(s string) (workspace.Name, error) {
 	return name, nil
 }
 
-// allowImage accepts an image listed exactly, or any tag or digest of a
-// repository listed without one.
+// allowImage accepts an image listed exactly, any tag or digest of a
+// repository listed without one, and any image build_image pushed.
 func (c Config) allowImage(image string) error {
+	if c.built(image) {
+		return nil
+	}
 	for _, allowed := range c.Images.Allowed {
-		if image == allowed {
-			return nil
-		}
-		if hasTagOrDigest(allowed) {
-			continue
-		}
-		if rest, ok := strings.CutPrefix(image, allowed); ok && len(rest) > 1 && (rest[0] == ':' || rest[0] == '@') && !strings.ContainsAny(rest[1:], "/") {
+		if image == allowed || !hasTagOrDigest(allowed) && inRepository(image, allowed) {
 			return nil
 		}
 	}
-	return fmt.Errorf("%q: %w (allowed: %s)", image, ErrImageNotAllowed, strings.Join(c.Images.Allowed, ", "))
+	allowed := slices.Clone(c.Images.Allowed)
+	if c.Images.BuildRepository != "" {
+		allowed = append(allowed, c.Images.BuildRepository)
+	}
+	return fmt.Errorf("%q: %w (allowed: %s)", image, ErrImageNotAllowed, strings.Join(allowed, ", "))
+}
+
+func (c Config) built(image string) bool {
+	return c.Images.BuildRepository != "" && inRepository(image, c.Images.BuildRepository)
+}
+
+func (c Config) pullSecret(image string) string {
+	if c.built(image) {
+		return c.Images.PushSecret
+	}
+	return ""
+}
+
+// inRepository reports whether image is a tag or digest of repository.
+func inRepository(image, repository string) bool {
+	rest, ok := strings.CutPrefix(image, repository)
+	return ok && len(rest) > 1 && (rest[0] == ':' || rest[0] == '@') && !strings.ContainsAny(rest[1:], "/")
 }
 
 func hasTagOrDigest(ref string) bool {
