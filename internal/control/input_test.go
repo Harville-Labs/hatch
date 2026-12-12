@@ -1,0 +1,128 @@
+package control_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/workspace"
+)
+
+func TestParseCreate(t *testing.T) {
+	c := newConfig(t)
+	valid := control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:main"}
+	with := func(edit func(*control.CreateInput)) control.CreateInput {
+		in := valid
+		edit(&in)
+		return in
+	}
+	tests := []struct {
+		name string
+		in   control.CreateInput
+		want error
+	}{
+		{"defaults fill size and disk", valid, nil},
+		{"any tag of an allowed repository", with(func(in *control.CreateInput) { in.Image = "ghcr.io/harville-labs/hatch/workspace:sha-abc" }), nil},
+		{"a digest of an allowed repository", with(func(in *control.CreateInput) {
+			in.Image = "ghcr.io/harville-labs/hatch/workspace@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+		}), nil},
+		{"an exactly listed image", with(func(in *control.CreateInput) { in.Image = "docker.io/library/debian:13" }), nil},
+		{"another tag of an exactly listed image", with(func(in *control.CreateInput) { in.Image = "docker.io/library/debian:12" }), control.ErrImageNotAllowed},
+		{"a repository that only shares a prefix", with(func(in *control.CreateInput) { in.Image = "ghcr.io/harville-labs/hatch/workspace-evil:main" }), control.ErrImageNotAllowed},
+		{"a path below an allowed repository", with(func(in *control.CreateInput) { in.Image = "ghcr.io/harville-labs/hatch/workspace:x/y" }), control.ErrImageNotAllowed},
+		{"an allowed repository without a tag", with(func(in *control.CreateInput) { in.Image = "ghcr.io/harville-labs/hatch/workspace" }), nil},
+		{"the reserved name", with(func(in *control.CreateInput) { in.Name = "hatch" }), control.ErrReserved},
+		{"a name that is no DNS label", with(func(in *control.CreateInput) { in.Name = "Dev" }), workspace.ErrInvalidName},
+		{"an unknown size", with(func(in *control.CreateInput) { in.Size = "huge" }), control.ErrUnknownSize},
+		{"a malformed ttl", with(func(in *control.CreateInput) { in.TTL = "tomorrow" }), control.ErrInvalidTTL},
+		{"a negative ttl", with(func(in *control.CreateInput) { in.TTL = "-1h" }), control.ErrInvalidTTL},
+		{"a zero disk", with(func(in *control.CreateInput) { in.Disk = "0" }), control.ErrInvalidDisk},
+		{"a malformed disk", with(func(in *control.CreateInput) { in.Disk = "lots" }), control.ErrInvalidDisk},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := c.ParseCreate(tt.in)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("ParseCreate error = %v, want %v", err, tt.want)
+			}
+		})
+	}
+
+	got, err := c.ParseCreate(with(func(in *control.CreateInput) { in.Size = "large"; in.Disk = "20Gi"; in.TTL = "8h" }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Size.CPU.String() != "4" || got.Disk.String() != "20Gi" || got.TTL != 8*time.Hour {
+		t.Fatalf("ParseCreate = %+v, want size large, disk 20Gi, ttl 8h", got)
+	}
+	got, err = c.ParseCreate(valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Size.CPU.String() != "1" || got.Disk.String() != "10Gi" || got.TTL != 0 {
+		t.Fatalf("ParseCreate defaults = %+v, want size small, disk 10Gi and no ttl", got)
+	}
+}
+
+func TestParseUpdateChangesOnlyTheGivenFields(t *testing.T) {
+	c := newConfig(t)
+	tests := []struct {
+		name string
+		in   control.UpdateInput
+		want control.Update
+		err  error
+	}{
+		{"nothing", control.UpdateInput{Name: "dev"}, control.Update{Name: "dev"}, nil},
+		{"ttl 0 removes the expiry", control.UpdateInput{Name: "dev", TTL: "0"}, control.Update{Name: "dev", SetTTL: true}, nil},
+		{"ttl", control.UpdateInput{Name: "dev", TTL: "2h"}, control.Update{Name: "dev", TTL: 2 * time.Hour, SetTTL: true}, nil},
+		{"image outside the list", control.UpdateInput{Name: "dev", Image: "evil:latest"}, control.Update{}, control.ErrImageNotAllowed},
+		{"unknown size", control.UpdateInput{Name: "dev", Size: "huge"}, control.Update{}, control.ErrUnknownSize},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := c.ParseUpdate(tt.in)
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("ParseUpdate error = %v, want %v", err, tt.err)
+			}
+			if err == nil && got != tt.want {
+				t.Fatalf("ParseUpdate = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+	got, err := c.ParseUpdate(control.UpdateInput{Name: "dev", Size: "large"})
+	if err != nil || got.Size == nil || got.Size.Memory.String() != "8Gi" {
+		t.Fatalf("ParseUpdate size = %+v, %v; want the large size", got, err)
+	}
+}
+
+func TestParseRequestDefaultsTheTTL(t *testing.T) {
+	c := newConfig(t)
+	got, err := c.ParseRequest(control.RequestInput{Pool: "fast"})
+	if err != nil || got.TTL != time.Hour || got.Pool != "fast" {
+		t.Fatalf("ParseRequest = %+v, %v; want pool fast with the 1h default", got, err)
+	}
+	if _, err := c.ParseRequest(control.RequestInput{Pool: "fast", TTL: "0"}); !errors.Is(err, control.ErrInvalidTTL) {
+		t.Fatalf("ParseRequest with ttl 0 error = %v, want ErrInvalidTTL", err)
+	}
+	if _, err := c.ParseRequest(control.RequestInput{Pool: "Fast"}); !errors.Is(err, workspace.ErrInvalidName) {
+		t.Fatalf("ParseRequest with an invalid pool error = %v, want ErrInvalidName", err)
+	}
+}
+
+func TestParseDeleteNeedsTheNameAsConfirmation(t *testing.T) {
+	tests := []struct {
+		in   control.DeleteInput
+		want error
+	}{
+		{control.DeleteInput{Name: "dev", Confirm: "dev"}, nil},
+		{control.DeleteInput{Name: "dev"}, control.ErrNotConfirmed},
+		{control.DeleteInput{Name: "dev", Confirm: "yes"}, control.ErrNotConfirmed},
+		{control.DeleteInput{Name: "dev", Confirm: "DEV"}, control.ErrNotConfirmed},
+	}
+	for _, tt := range tests {
+		if _, err := control.ParseDelete(tt.in); !errors.Is(err, tt.want) {
+			t.Errorf("ParseDelete(%+v) error = %v, want %v", tt.in, err, tt.want)
+		}
+	}
+}

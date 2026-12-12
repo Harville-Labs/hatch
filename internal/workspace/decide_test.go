@@ -139,3 +139,20 @@ func TestParseName(t *testing.T) {
 		}
 	}
 }
+
+func TestKeyOwner(t *testing.T) {
+	ada, bob, shared := newKey(t), newKey(t), newKey(t)
+	users := []workspace.Owner{
+		{Name: "ada", Exists: true, Keys: []ssh.PublicKey{ada, shared}},
+		{Name: "bob", Exists: true, Keys: []ssh.PublicKey{bob, shared}},
+	}
+	if got, err := workspace.KeyOwner(users, bob); err != nil || got != "bob" {
+		t.Fatalf("KeyOwner(bob's key) = %q, %v; want bob", got, err)
+	}
+	if _, err := workspace.KeyOwner(users, newKey(t)); !errors.Is(err, workspace.ErrKeyNotAuthorized) {
+		t.Fatalf("KeyOwner(unknown key) error = %v, want ErrKeyNotAuthorized", err)
+	}
+	if _, err := workspace.KeyOwner(users, shared); !errors.Is(err, workspace.ErrKeyShared) {
+		t.Fatalf("KeyOwner(shared key) error = %v, want ErrKeyShared", err)
+	}
+}
