@@ -15,7 +15,7 @@ go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
 scripts/workspace-smoke.sh            # build the workspace image and prove key-only SSH, sftp and forwarding (needs Docker)
 docker build -f images/gateway/Dockerfile .   # build the gateway image; runs go vet and go test too
-test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; proves ssh, sftp, wake from Suspended, key refusal, network and admission isolation (needs Docker, kind, kubectl, helm)
+test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; proves ssh, sftp, wake from Suspended, key refusal, network and admission isolation, Docker workspaces (needs Docker, kind, kubectl, helm)
 HATCH_E2E_KEEP=1 test/e2e/run.sh      # same, and keep the kind cluster for debugging
 ```
 
@@ -34,8 +34,8 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API 
 | `images/workspace/` | Workspace image | Bake in an sshd config, host key or authorized keys. |
 | `charts/hatch/` | Gateway Deployment, Service, RBAC, the `User` CRD (`crds/`, generated from `api/`; never edit by hand), the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`), and workspace isolation: NetworkPolicy and ValidatingAdmissionPolicies | Create key Secrets: Helm can't write OpenSSH public keys. |
 | `scripts/create-keys.sh` | The `hatch-gateway-keys` and `hatch-workspace-keys` Secrets, made once per namespace before install | Overwrite existing keys, or make a workspace host key: each workspace makes its own. |
-| `examples/workspace.yaml`, `examples/user.yaml` | The reference workspace Sandbox and its owner User; the e2e test applies both | Drift from what `test/e2e/run.sh` proves. |
-| `test/e2e/` | The kind end-to-end test (CI `e2e` job); `isolation.sh` holds its isolation checks | Touch any cluster but its own kind cluster. |
+| `examples/workspace.yaml`, `examples/workspace-docker.yaml`, `examples/user.yaml` | The reference workspace Sandbox, the same with its own Docker daemon, and their owner User; the e2e test applies all three | Drift from what `test/e2e/run.sh` proves. |
+| `test/e2e/` | The kind end-to-end test (CI `e2e` job); `isolation.sh` holds its isolation checks, `docker.sh` its Docker workspace checks | Touch any cluster but its own kind cluster. |
 
 ## Invariants
 
@@ -56,6 +56,7 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API 
 | The workspace mounts `authorized_keys` by `subPath`. A whole Secret volume's directory is group-writable under `fsGroup`, and sshd's StrictModes then refuses every key. | `test/e2e/run.sh` (CI `e2e` job) |
 | Workspace pods reach only DNS and the internet, and accept only the gateway on 2222. The Kubernetes API, nodes, the metadata address and other workspaces are unreachable. | `prove_isolation` in `test/e2e/isolation.sh`, against an unlabeled control pod that can reach them |
 | In the release namespace, admission refuses ServiceAccount tokens and a missing VM runtime on workspace pods, host namespaces and `hostPath` on any pod, and privileged containers outside `isolation.runtimeClassName`. | `test/e2e/isolation.sh` (dry-run creates against the live policies) |
+| A Docker workspace's daemon runs in a privileged sidecar of its own pod, listens only on a socket in a pod-local emptyDir, and is admitted only under `isolation.runtimeClassName`. Never mount the node's container runtime socket or a hostPath into a workspace. | `prove_docker` in `test/e2e/docker.sh`, with a runc-handled RuntimeClass standing in for the VM runtime |
 | The chart won't render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is true. | `hatch.runtimeClassName` in `_helpers.tpl`; `scripts/check.sh` |
 | Base images are pinned by tag and digest. | Review |
 | Images reach `ghcr.io/harville-labs/hatch/{gateway,workspace}` only from `main`, after check, images and e2e pass. | CI `publish` job |
