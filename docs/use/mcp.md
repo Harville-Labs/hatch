@@ -45,6 +45,29 @@ The server is the command `ssh -T hatch@<gateway>`. The username `hatch` is rese
     args = ["-T", "hatch@hatch.example.com"]
     ```
 
+=== "OpenCode"
+
+    ```sh
+    opencode mcp add hatch --global -- ssh -T hatch@hatch.example.com
+    ```
+
+    That writes this to `~/.config/opencode/opencode.json`:
+
+    ```json
+    {
+      "mcp": {
+        "servers": {
+          "hatch": {
+            "type": "local",
+            "command": ["ssh", "-T", "hatch@hatch.example.com"]
+          }
+        }
+      }
+    }
+    ```
+
+    OpenCode can also use the [HTTPS endpoint with OAuth](harnesses/opencode.md#from-your-machine-over-https).
+
 === "Other clients"
 
     Any MCP client that starts a stdio server works. Give it `ssh` as the command and `-T hatch@hatch.example.com` as the arguments.
@@ -77,6 +100,7 @@ So the server is the command `ssh hatch-mcp`:
 ```sh
 claude mcp add --scope user hatch -- ssh hatch-mcp
 codex mcp add hatch -- ssh hatch-mcp
+opencode mcp add hatch --global -- ssh hatch-mcp
 ```
 
 For other harnesses, take the page in [Agent harnesses](harnesses/index.md) and use `ssh` with the argument `hatch-mcp`.

@@ -2,7 +2,7 @@
 
 Clients that can't run `ssh`, such as claude.ai on the web and phone and cloud agent sessions, reach the same MCP tools over HTTPS. They sign in with your organization's OpenID Connect provider, such as Authentik, instead of an SSH key. The tools, ownership rules, quotas, and image allow-list are the same as over SSH. See [The MCP server](mcp.md) for the tools.
 
-The endpoint is off unless your administrator turns it on. See [MCP over HTTPS](../operate/mcp-https.md).
+The endpoint is off unless your administrator turns it on. See [MCP over HTTPS](../operate/mcp-https.md). This page covers claude.ai. For OpenCode, see [OpenCode over HTTPS](harnesses/opencode.md#from-your-machine-over-https).
 
 ## What you need from your administrator
 

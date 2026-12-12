@@ -101,10 +101,11 @@ The MCP server builds every workspace from one template, [charts/hatch/files/wor
 | `isolation.deniedCIDRs.pods` | `[10.244.0.0/16]` | Pod address ranges workspaces can't reach. Set it to your cluster's. |
 | `isolation.deniedCIDRs.services` | `[10.96.0.0/12]` | Service address ranges workspaces can't reach. Set it to your cluster's. |
 | `isolation.deniedCIDRs.nodes` | `[10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]` | Node address ranges workspaces can't reach. The default also blocks the LAN the nodes sit on. Narrow it if workspaces must reach something there. |
+| `isolation.modelEndpoints` | `[]` | Model servers that workspaces may reach in the cluster or on the LAN despite `deniedCIDRs`. Each entry has `ports` and either `cidr`, or `namespace` with `podLabels`. Every workspace and build can reach them. See [Reach self-hosted model servers](isolation.md#reach-self-hosted-model-servers). |
 | `isolation.dns.namespace` | `kube-system` | Namespace of the cluster DNS pods that workspaces may query on port 53. |
 | `isolation.dns.podLabels` | `{k8s-app: kube-dns}` | Labels of the cluster DNS pods. |
 
-The chart refuses to render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is `true`, with any `isolation.runcGPURuntimeClassNames` unless `isolation.allowRuncGPU` is `true`, and with a GPU RuntimeClass that is also `isolation.runtimeClassName`.
+The chart refuses to render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is `true`, with any `isolation.runcGPURuntimeClassNames` unless `isolation.allowRuncGPU` is `true`, with a GPU RuntimeClass that is also `isolation.runtimeClassName`, and with an `isolation.modelEndpoints` entry that has no ports, both or neither of `cidr` and `namespace`, or `namespace` without `podLabels`.
 
 ## Idler
 

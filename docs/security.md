@@ -99,6 +99,10 @@ A workspace reports its own idleness, and the idler asks each workspace at the I
 
 hatch doesn't limit what runs inside a workspace. Workspaces reach the internet, so an agent can send anything in its workspace anywhere. If you put a secret in a workspace, its owner's credentials Secret included, assume the agent and its tools can read it and send it out.
 
+### Model servers you open to workspaces
+
+`isolation.modelEndpoints` lets every workspace and build reach the listed model servers on the listed ports. The NetworkPolicy can't tell users apart, so one user's workspace can call a server another user's key was meant for, and can send it anything its API accepts. Protect the server with its own API key and limits. See [Reach self-hosted model servers](operate/isolation.md#reach-self-hosted-model-servers).
+
 ### The workspace's own sshd
 
 sshd runs as the `hatch` user, so a workspace's own processes can replace it. A built image can replace it too: the base check follows the `FROM` chain only. Neither matters across Users, because the boundary is the gateway, which authenticates the owner's key, and the NetworkPolicy, which lets only the gateway reach port 2222. It means the stock sshd config is not a security control.

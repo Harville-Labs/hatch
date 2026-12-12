@@ -47,17 +47,8 @@ ssh dev 'tmux new-session -d -s task "cd ~/project && codex exec --sandbox works
 | Claude Code | `claude -p "<task>"` | `claude -p --continue "<task>"` | `--permission-mode acceptEdits`, or `--allowedTools` |
 | Codex CLI | `codex exec "<task>"` | `codex exec resume --last "<task>"` | `--sandbox workspace-write` |
 | Antigravity CLI | `agy -p "<task>"` | `agy -p -c "<task>"` | `permissions.allow` rules in its settings |
-| Gemini CLI | `gemini -p "<task>"` | `gemini -p -r latest "<task>"` | `--approval-mode=yolo` |
 | Grok Build | `grok -p "<task>"` | `grok -p -c "<task>"` | `--always-approve`, or `--permission-mode dontAsk` with `--allow` |
-| Copilot CLI | `copilot -p "<task>"` | `copilot -p --continue "<task>"` | `--allow-all-tools --no-ask-user` |
-| Cline CLI | `cline "<task>"` with output redirected | `cline --id <session>` | On by default |
 | OpenCode | `opencode run "<task>"` | `opencode run --continue "<task>"` | `--auto` |
-| Amp | `amp -x "<task>"` | `amp threads continue <thread> -x "<task>"` | Exits 1 when a tool needs approval |
-| Kiro CLI | `kiro-cli chat --no-interactive "<task>"` | `--resume` | `--trust-all-tools` |
-| Junie | `junie "<task>"` | `junie --resume` | `--act-as-interactive` |
-| Goose | `goose run -n <name> -t "<task>"` | `goose run -n <name> -r` | `GOOSE_MODE=auto`, the default |
-| Factory Droid | `droid exec "<task>"` | `droid exec --session-id <id> "<task>"` | `--auto low`, `medium`, or `high` |
-| Aider | `aider --message "<task>"` | `--restore-chat-history` | `--yes-always` |
 | Pi | `pi -p "<task>"` | `pi -c` | No approval prompts |
 
 A harness that hits a tool call it may not run denies the call and carries on, or exits. Grant what the task needs before you leave.
@@ -69,7 +60,6 @@ Some harnesses run a server that a remote client drives. Run the server in `tmux
 - `claude remote-control` lets claude.ai and the Claude mobile app drive Claude Code in the workspace. It needs a claude.ai subscription login, not an API key. See [Claude Code](claude-code.md#leave-it-running).
 - `t3 serve` serves T3 Code's web UI. See [T3 Code](t3-code.md).
 - `opencode serve` serves OpenCode's API for its clients. See [OpenCode](opencode.md).
-- `amp --no-tui --runner-id <name>` runs an Amp runner that takes threads from ampcode.com. See [Amp](amp.md).
 
 ## What keeps the workspace awake
 
@@ -79,6 +69,6 @@ The workspace is busy while any process besides its own services runs. See [Slee
 ssh dev tmux kill-server
 ```
 
-The servers in the previous section are processes too. `t3 serve`, an Amp runner, `opencode serve`, `claude remote-control`, and Codex's app server keep a workspace awake for as long as they run, even when no agent is working. [Issue #59](https://github.com/Harville-Labs/hatch/issues/59) tracks letting a workspace sleep under an idle server. Until then, stop the server when you're done, or let a workspace `ttl` stop it.
+The servers in the previous section are processes too. `t3 serve`, `opencode serve`, `claude remote-control`, and Codex's app server keep a workspace awake for as long as they run, even when no agent is working. [Issue #59](https://github.com/Harville-Labs/hatch/issues/59) tracks letting a workspace sleep under an idle server. Until then, stop the server when you're done, or let a workspace `ttl` stop it.
 
 An administrator can set a longer idle timeout, or none, on one workspace. See [Change the idle timeout](../sleep-and-wake.md#change-the-idle-timeout).

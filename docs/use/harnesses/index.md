@@ -12,20 +12,10 @@ Every coding-agent harness reaches a workspace one of two ways. A CLI harness is
 | [Codex CLI](codex.md) | Workspace | `chatgpt.com/codex/install.sh` | `codex exec` | `codex mcp add` |
 | [ChatGPT app (Codex)](codex-app.md) | Workspace, started by the app | Codex CLI | The app's session | `codex mcp add` in the workspace |
 | [Antigravity CLI](antigravity.md) | Workspace | `antigravity.google/cli/install.sh` | `agy -p` | `agy mcp add` |
-| [Gemini CLI](gemini-cli.md) | Workspace | `npm install -g` | `gemini -p` | `gemini mcp add` |
-| [Grok Build](grok-build.md) | Workspace | `x.ai/cli/unified/install.sh` | `grok -p` | `grok mcp add` |
-| [GitHub Copilot CLI](copilot-cli.md) | Workspace | `gh.io/copilot-install` | `copilot -p` | `copilot mcp add` |
-| [VS Code with Cline or Roo Code](vscode.md) | Workspace, through VS Code's server | VS Code installs its server. The Cline CLI: `npm install -g cline` | `cline` headless | `cline mcp add`, or the extension's settings |
+| [Grok Build (formerly Cursor)](grok-build.md) | Workspace | `x.ai/cli/unified/install.sh` | `grok -p` | `grok mcp add` |
 | [T3 Code](t3-code.md) | Workspace | `t3.codes/install.sh` | `t3 serve` | Through each provider CLI |
-| [OpenCode](opencode.md) | Workspace | `opencode.ai/v2/install` | `opencode run`, `opencode serve` | `opencode mcp add` |
-| [Amp](amp.md) | Workspace | `ampcode.com/install.sh` | `amp -x`, runners | `amp mcp add` |
-| [Kiro](kiro.md) | Workspace | `cli.kiro.dev/install` | `kiro-cli chat --no-interactive` | `kiro-cli mcp add` |
-| [Junie](junie.md) | Workspace | `junie.jetbrains.com/install.sh` | `junie` with a task | Edit `~/.junie/mcp/mcp.json` |
-| [Goose](goose.md) | Workspace | `download_cli.sh` from GitHub | `goose run` | Edit `~/.config/goose/config.yaml` |
-| [Factory Droid](droid.md) | Workspace | `app.factory.ai/cli` | `droid exec` | `droid mcp add` |
-| [Aider](aider.md) | Workspace | `aider.chat/install.sh` | `aider --message` | None |
+| [OpenCode](opencode.md) | Workspace, or your machine | `opencode.ai/v2/install` | `opencode run`, `opencode serve` | `opencode mcp add`, over SSH or HTTPS |
 | [Pi](pi.md) | Workspace | `pi.dev/install.sh` | `pi -p` | `pi mcp add` |
-| [Zed](zed.md) | Your machine, with tools in the workspace | Zed copies its server | None | Zed settings |
 
 [Leave an agent running](leave-running.md) covers `tmux`, each harness's unattended mode, and what keeps a workspace awake.
 
@@ -34,9 +24,9 @@ Every coding-agent harness reaches a workspace one of two ways. A CLI harness is
 Each page has a table that marks every step tested or not tested. A tested step was run on a kind cluster with hatch installed from `main`, in a workspace reached over the gateway:
 
 - **Install**: the official installer ran over a non-interactive `ssh dev '<installer>'`, and the version command printed a version. The page gives the version seen.
-- **MCP server**: the harness's own `mcp add` command wrote the configuration shown on the page. No harness called the hatch MCP server from inside the workspace. See [the next section](#the-hatch-mcp-server-from-inside-a-workspace) for why.
+- **MCP server**: the harness's own `mcp add` command wrote the configuration shown on the page. Only OpenCode was run against the hatch MCP server from inside a workspace, with `ssh hatch-mcp`. See [the next section](#the-hatch-mcp-server-from-inside-a-workspace).
 
-The cluster ran on arm64, so every CLI installed its `linux-arm64` build. No step that needs a model provider account was run: no login, no API key, and no agent turn. Credentials from the `hatch-env-<user>` Secret were not tried on this cluster. The end-to-end test checks that they reach every kind of session. Desktop apps and editors weren't driven.
+The cluster ran on arm64, so every CLI installed its `linux-arm64` build. No step that needs a model provider account was run: no login, no API key, and no agent turn. The one exception is OpenCode, which the end-to-end test points at a stand-in OpenAI-compatible model server in the cluster. Credentials from the `hatch-env-<user>` Secret were not tried on this cluster. The end-to-end test checks that they reach every kind of session. Desktop apps and editors weren't driven.
 
 ## Provider credentials
 

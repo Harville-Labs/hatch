@@ -15,13 +15,39 @@ The NetworkPolicy `hatch-workspaces` selects every workspace pod.
 | Direction | Allowed |
 |---|---|
 | In | The gateway, on port 2222, for SSH. The idler, on port 8222, for the activity report. The hatch API, on port 8223, for a desktop's screenshots. |
-| Out | DNS on port 53 to the pods matching `isolation.dns.podLabels` in `isolation.dns.namespace`. The gateway's pods on port 2222, for the [MCP server from inside a workspace](../use/mcp.md#from-inside-a-workspace). Any IPv4 address except `isolation.deniedCIDRs` and the metadata address `169.254.169.254`. |
+| Out | DNS on port 53 to the pods matching `isolation.dns.podLabels` in `isolation.dns.namespace`. The gateway's pods on port 2222, for the [MCP server from inside a workspace](../use/mcp.md#from-inside-a-workspace). Any IPv4 address except `isolation.deniedCIDRs` and the metadata address `169.254.169.254`. The model servers in `isolation.modelEndpoints`, on their listed ports only. |
 
 Nothing else gets in, so one workspace can't reach another. IPv6 egress is denied, because the policy allows only `0.0.0.0/0`.
 
 The defaults for `deniedCIDRs.pods` and `deniedCIDRs.services` are kind's and kubeadm's ranges. Set them to your cluster's. The default for `deniedCIDRs.nodes` is every private IPv4 range, which also blocks the nodes' LAN.
 
 This policy does nothing unless your network plugin enforces NetworkPolicy. See [Prerequisites](prerequisites.md#a-network-plugin-that-enforces-networkpolicy).
+
+### Reach self-hosted model servers
+
+Agents such as [OpenCode](../use/harnesses/opencode.md) can use a model you serve with vLLM, llama.cpp, Ollama, or another OpenAI-compatible server. A server in the cluster or on a private LAN is blocked by the rules above. List it in `isolation.modelEndpoints` to let workspaces reach it:
+
+```yaml
+isolation:
+  modelEndpoints:
+    - namespace: inference
+      podLabels: {app.kubernetes.io/name: vllm}
+      ports: [8000]
+    - cidr: 10.1.10.50/32
+      ports: [11434]
+```
+
+- An entry with `namespace` and `podLabels` reaches those pods in the cluster. Workspaces call the server by its Service name, such as `http://vllm.inference.svc.cluster.local:8000/v1`, and the policy matches the pods behind it. List the pods' port, not the Service's.
+- An entry with `cidr` reaches an address outside the cluster, such as a GPU box on the LAN. Use a `/32` for one host.
+- `ports` is required and is TCP only. Workspaces reach nothing else on those pods or addresses.
+
+The chart refuses an entry without ports, with both or neither of `cidr` and `namespace`, or with `namespace` but no `podLabels`.
+
+What it costs:
+
+- Every workspace and every image build in the release can reach a listed server, not one user's. The policy can't tell users apart. Give the server an API key and hand it out through each user's `hatch-env-<user>` Secret. See [Give a user credentials](users.md#give-a-user-credentials).
+- A workspace runs whatever its user, or an agent, wants. It can send the server any request the API allows, including large ones that tie up its GPU. Use the server's own limits.
+- A listed CIDR wider than one host, or a pod label that other pods share, opens those too. Keep entries as narrow as you can.
 
 ## Admission
 
@@ -92,7 +118,7 @@ A desktop workspace's display runs in an unprivileged `desktop` sidecar that dro
 
 ## Check it
 
-`test/e2e/run.sh` proves these rules on a kind cluster. Its `prove_isolation` step starts a second workspace and an unlabeled control pod. It shows the control pod can reach the Kubernetes API Service, the API server on a node, and the metadata address, and that a workspace can't. It shows that neither another workspace nor the control pod can reach a workspace's sshd. It then dry-runs pods against the live admission policies. Its `prove_desktop` step shows the same for a desktop's VNC, noVNC, and screenshot ports. It needs Docker, kind, kubectl, helm, go, and jq, and it never touches any cluster but its own:
+`test/e2e/run.sh` proves these rules on a kind cluster. Its `prove_isolation` step starts a second workspace and an unlabeled control pod. It shows the control pod can reach the Kubernetes API Service, the API server on a node, and the metadata address, and that a workspace can't. It shows that neither another workspace nor the control pod can reach a workspace's sshd. It then dry-runs pods against the live admission policies. Its `prove_model_endpoints` step lists a stand-in model server by pod labels and another by CIDR, and shows that a workspace reaches each on its listed port but not on another port, and can't reach an unlisted server that the control pod reaches. Its `prove_desktop` step shows the same for a desktop's VNC, noVNC, and screenshot ports. It needs Docker, kind, kubectl, helm, go, and jq, and it never touches any cluster but its own:
 
 ```sh
 test/e2e/run.sh

@@ -35,12 +35,6 @@ A client with several keys, from an agent or from `~/.ssh/id_*`, moves on to its
 
 hatch doesn't relax this rule for convenience. An attacker who knows only your public key could interleave keys the same way to wake your workspace.
 
-## VS Code
-
-Install the **Remote - SSH** extension. Run **Remote-SSH: Connect to Host...** from the command palette and pick `dev`. The extension uses your `ssh` and reads `~/.ssh/config`, so the entry above is all it needs.
-
-VS Code installs its server in `/home/hatch/.vscode-server` on the first connection. The workspace downloads it from the internet, and it stays on the home volume across sleeps. While VS Code is connected, its server processes keep the workspace awake.
-
 ## The Claude app and Codex
 
 Both apps can run their agent on a remote machine over SSH. [Claude app](harnesses/claude-app.md) and [ChatGPT app (Codex)](harnesses/codex-app.md) have the steps for each. Add a remote host in the app's SSH settings and give it the `dev` alias, or the gateway address, the workspace name as the user, and your key file. Then pick `/home/hatch` or a directory under it as the project folder, so your work survives a sleep.

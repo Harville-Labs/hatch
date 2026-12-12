@@ -51,6 +51,7 @@ step() { echo "--- $1"; }
 . test/e2e/idle.sh
 . test/e2e/build.sh
 . test/e2e/agents.sh
+. test/e2e/models.sh
 . test/e2e/env.sh
 . test/e2e/metrics.sh
 . test/e2e/workspace-mcp.sh
@@ -140,6 +141,7 @@ expect_refused "another User's key is refused" "$work/other"
 
 prove_isolation
 prove_agents
+prove_model_endpoints
 
 start_scraper
 
