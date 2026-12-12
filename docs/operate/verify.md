@@ -1,0 +1,31 @@
+# Verify images
+
+CI signs every image it publishes to `ghcr.io/harville-labs/hatch/{gateway,api,workspace}` with [cosign](https://docs.sigstore.dev/cosign/) keyless signing. There is no key to download: the signature's certificate names the GitHub Actions workflow and the Git ref that built the image, and Sigstore's public transparency log records it. Each image also carries an SBOM and a SLSA provenance attestation from BuildKit.
+
+## Check the signature
+
+With cosign v3 or later, check that an image built from `main` was signed by hatch's CI workflow:
+
+```sh
+cosign verify ghcr.io/harville-labs/hatch/api:main \
+  --certificate-identity https://github.com/Harville-Labs/hatch/.github/workflows/ci.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Swap `api` for `gateway` or `workspace`, and `main` for `sha-<commit>`. cosign prints the verified signatures as JSON, with the commit in `githubWorkflowSha`, and exits non-zero if no signature matches. A signature from any other repository, workflow, or branch doesn't match.
+
+To run exactly what you checked, verify and deploy the digest rather than the tag, as in `ghcr.io/harville-labs/hatch/api@sha256:<digest>`. A tag can move; a digest can't.
+
+## Read the SBOM and provenance
+
+The SBOM lists the packages in the image. The provenance records the build: the Dockerfile, its build arguments, the base images by digest, and the commit.
+
+```sh
+docker buildx imagetools inspect ghcr.io/harville-labs/hatch/api:main --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/harville-labs/hatch/api:main --format '{{ json .Provenance }}'
+```
+
+These attestations are stored beside the image and aren't signed by cosign. Their digests are in the signed image index, so a verified digest pins them too.
+
+!!! note "What ran"
+    The signing and attestations run in CI's `publish` job on `main`. The commands on this page weren't run against a published image before this page was written.

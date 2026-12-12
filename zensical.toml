@@ -29,6 +29,7 @@ nav = [
     "operate/values.md",
     "operate/isolation.md",
     "operate/upgrading.md",
+    "operate/verify.md",
     "operate/troubleshooting.md",
   ] },
   { "Security" = "security.md" },
