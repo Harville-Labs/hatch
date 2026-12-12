@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Remote Control: `create_workspace` and `update_workspace` take `remoteControl`, a list of harnesses (`claude`, `codex`). The workspace runs each one's remote-control command in a `tmux` session and starts it again when it exits, so claude.ai/code, the Claude apps, or ChatGPT can drive the workspace from anywhere. Such a workspace is never suspended for idleness. ([#86](https://github.com/Harville-Labs/hatch/issues/86))
+
 ### Changed
 
 - **Breaking:** a Docker workspace's `docker` volume claim has `volumeMode: Block`, so the cluster's default StorageClass must provision block volumes (Longhorn and Ceph RBD do; local-path and NFS don't). The `docker` sidecar runs the new `ghcr.io/harville-labs/hatch/docker` image, which formats the volume as ext4 on first start and mounts it at `/var/lib/docker`. Docker workspaces created before this keep their old spec and their old error; delete and recreate them to get the fix.

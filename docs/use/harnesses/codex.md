@@ -59,6 +59,8 @@ codex exec resume --last "now update the changelog"
 
 `codex exec` runs read-only unless you pass `--sandbox workspace-write`. It runs only inside a git repository, unless you pass `--skip-git-repo-check`.
 
+To drive Codex from ChatGPT, create the workspace with `remoteControl` and it runs `codex remote-control`, which is experimental upstream. See [Remote Control](../remote-control.md).
+
 ## Limits
 
 - Codex waits 10 seconds for an MCP server to start. Raise `startup_timeout_sec` under `[mcp_servers.hatch]` if the gateway is slow to answer.

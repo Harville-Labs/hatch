@@ -6,7 +6,7 @@ A sleeping workspace has no pod. Its home directory, `/home/hatch`, stays on its
 
 A workspace sleeps when one of these happens:
 
-- Nothing has run in it for its idle timeout. The chart's default is 30 minutes.
+- Nothing has run in it for its idle timeout. The chart's default is 30 minutes. A workspace with [Remote Control](remote-control.md) is never suspended for idleness.
 - You or an agent call `sleep_workspace`.
 - An administrator sets the Sandbox's `spec.operatingMode` to `Suspended`.
 
