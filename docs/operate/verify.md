@@ -4,7 +4,15 @@ CI signs every image it publishes to `ghcr.io/harville-labs/hatch/{gateway,api,w
 
 ## Check the signature
 
-With cosign v3 or later, check that an image built from `main` was signed by hatch's CI workflow:
+With cosign v3 or later, check that a release's image was signed by hatch's CI workflow for that release's tag:
+
+```sh
+cosign verify ghcr.io/harville-labs/hatch/api:v0.1.0 \
+  --certificate-identity https://github.com/Harville-Labs/hatch/.github/workflows/ci.yml@refs/tags/v0.1.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+For an image built from `main`, the identity names the branch instead:
 
 ```sh
 cosign verify ghcr.io/harville-labs/hatch/api:main \
@@ -12,7 +20,7 @@ cosign verify ghcr.io/harville-labs/hatch/api:main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Swap `api` for `gateway` or `workspace`, and `main` for `sha-<commit>`. cosign prints the verified signatures as JSON, with the commit in `githubWorkflowSha`, and exits non-zero if no signature matches. A signature from any other repository, workflow, or branch doesn't match.
+Swap `api` for `gateway` or `workspace`. For a `main` build, swap the tag `main` for `sha-<commit>` to check one commit's image. cosign prints the verified signatures as JSON, with the commit in `githubWorkflowSha`, and exits non-zero if no signature matches. A signature from any other repository, workflow, branch, or tag doesn't match.
 
 To run exactly what you checked, verify and deploy the digest rather than the tag, as in `ghcr.io/harville-labs/hatch/api@sha256:<digest>`. A tag can move; a digest can't.
 
@@ -28,4 +36,4 @@ docker buildx imagetools inspect ghcr.io/harville-labs/hatch/api:main --format '
 These attestations are stored beside the image and aren't signed by cosign. Their digests are in the signed image index, so a verified digest pins them too.
 
 !!! note "What ran"
-    The signing and attestations run in CI's `publish` job on `main`. The commands on this page weren't run against a published image before this page was written.
+    The signing and attestations run in CI's `publish` job on `main` and on `v*` tags. The commands on this page weren't run against a published image before this page was written.
