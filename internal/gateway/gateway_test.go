@@ -22,6 +22,11 @@ type fakeSandboxes struct {
 	resumed []workspace.Name
 	awaited int
 	pinned  []string
+	users   []workspace.Owner
+}
+
+func (f *fakeSandboxes) KeyOwner(_ context.Context, key ssh.PublicKey) (workspace.Name, error) {
+	return workspace.KeyOwner(f.users, key)
 }
 
 func (f *fakeSandboxes) PinHostKey(_ context.Context, _ workspace.Name, line string) error {

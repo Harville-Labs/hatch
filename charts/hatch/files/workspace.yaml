@@ -45,9 +45,6 @@ spec:
             - name: sshd-config
               mountPath: /etc/hatch/sshd
               readOnly: true
-            - name: host-key
-              mountPath: /etc/hatch/host
-              readOnly: true
             - name: upstream-key
               mountPath: /etc/hatch/upstream/authorized_keys
               subPath: authorized_keys
@@ -56,13 +53,6 @@ spec:
         - name: sshd-config
           configMap:
             name: hatch-workspace-sshd
-        - name: host-key
-          secret:
-            secretName: hatch-workspace-keys
-            items:
-              - key: ssh_host_ed25519_key
-                path: ssh_host_ed25519_key
-            defaultMode: 0440
         - name: upstream-key
           secret:
             secretName: hatch-workspace-keys

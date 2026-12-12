@@ -32,12 +32,14 @@ type Sandboxes interface {
 	Resume(ctx context.Context, name workspace.Name) error
 	Await(ctx context.Context, name workspace.Name, done func(workspace.Observation) bool) (workspace.Observation, error)
 	PinHostKey(ctx context.Context, name workspace.Name, line string) error
+	KeyOwner(ctx context.Context, key ssh.PublicKey) (workspace.Name, error)
 }
 
 type Gateway struct {
 	Sandboxes   Sandboxes
 	WakeTimeout time.Duration
 	UpstreamKey []byte
+	API         API
 
 	offers offers
 }
@@ -55,13 +57,16 @@ func (g *Gateway) PluginConfig() *libplugin.SshPiperPluginConfig {
 
 func (g *Gateway) Connect(ctx context.Context, conn libplugin.ConnMetadata, wireKey []byte) (*libplugin.Upstream, error) {
 	proven := g.offers.repeated(conn, wireKey)
-	name, err := workspace.ParseName(conn.User())
-	if err != nil {
-		return nil, err
-	}
 	key, err := ssh.ParsePublicKey(wireKey)
 	if err != nil {
 		return nil, fmt.Errorf("parse client public key: %w", err)
+	}
+	if isAPI(conn) {
+		return g.connectAPI(ctx, key)
+	}
+	name, err := workspace.ParseName(conn.User())
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, g.WakeTimeout)
 	defer cancel()

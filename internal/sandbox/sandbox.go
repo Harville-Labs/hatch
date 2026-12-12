@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 
+	"golang.org/x/crypto/ssh"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -163,16 +164,58 @@ func (c *Client) owner(ctx context.Context, label string) (workspace.Owner, erro
 	if err != nil {
 		return workspace.Owner{}, nil
 	}
-	obj, err := c.users.Get(ctx, string(name), metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
+	user, err := c.User(ctx, name)
+	if errors.Is(err, ErrNoUser) {
 		return workspace.Owner{Name: name}, nil
 	}
 	if err != nil {
-		return workspace.Owner{}, fmt.Errorf("get user %s: %w", name, err)
+		return workspace.Owner{}, err
 	}
+	return ownerOf(user), nil
+}
+
+var ErrNoUser = errors.New("no User with that name")
+
+func (c *Client) User(ctx context.Context, name workspace.Name) (*hatchv1alpha1.User, error) {
+	obj, err := c.users.Get(ctx, string(name), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, fmt.Errorf("user %s: %w", name, ErrNoUser)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get user %s: %w", name, err)
+	}
+	return decodeUser(obj.UnstructuredContent())
+}
+
+// KeyOwner names the one User whose sshKeys hold key.
+func (c *Client) KeyOwner(ctx context.Context, key ssh.PublicKey) (workspace.Name, error) {
+	list, err := c.users.List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return "", fmt.Errorf("list users: %w", err)
+	}
+	owners := make([]workspace.Owner, 0, len(list.Items))
+	for _, item := range list.Items {
+		user, err := decodeUser(item.UnstructuredContent())
+		if err != nil {
+			return "", err
+		}
+		if name, err := workspace.ParseName(user.Name); err == nil {
+			o := ownerOf(user)
+			o.Name = name
+			owners = append(owners, o)
+		}
+	}
+	return workspace.KeyOwner(owners, key)
+}
+
+func decodeUser(content map[string]any) (*hatchv1alpha1.User, error) {
 	var user hatchv1alpha1.User
-	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(obj.UnstructuredContent(), &user); err != nil {
-		return workspace.Owner{}, fmt.Errorf("decode user %s: %w", name, err)
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(content, &user); err != nil {
+		return nil, fmt.Errorf("decode user: %w", err)
 	}
-	return workspace.Owner{Name: name, Exists: true, Keys: workspace.ParseKeys(user.Spec.SSHKeys)}, nil
+	return &user, nil
+}
+
+func ownerOf(user *hatchv1alpha1.User) workspace.Owner {
+	return workspace.Owner{Name: workspace.Name(user.Name), Exists: true, Keys: workspace.ParseKeys(user.Spec.SSHKeys)}
 }

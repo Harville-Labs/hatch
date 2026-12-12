@@ -282,3 +282,26 @@ func TestAwaitStopsAtDeadline(t *testing.T) {
 		t.Fatalf("error = %v, want context.DeadlineExceeded", err)
 	}
 }
+
+func TestKeyOwnerFindsTheUserByKeyIgnoringLinesWithOptions(t *testing.T) {
+	c, _ := newClient()
+	if got, err := c.KeyOwner(context.Background(), adaKey); err != nil || got != "ada" {
+		t.Fatalf("KeyOwner(ada's key) = %q, %v; want ada, not eve whose copy carries options", got, err)
+	}
+	if _, err := c.KeyOwner(context.Background(), stranger(t)); !errors.Is(err, workspace.ErrKeyNotAuthorized) {
+		t.Fatalf("KeyOwner(unknown key) error = %v, want ErrKeyNotAuthorized", err)
+	}
+}
+
+func stranger(t *testing.T) ssh.PublicKey {
+	t.Helper()
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
