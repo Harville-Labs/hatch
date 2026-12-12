@@ -34,5 +34,6 @@ hatch has no release yet. The first release, 0.1.0, will hold everything below. 
 - A suspended workspace wakes only after the client proves it holds the key: the gateway waits for the second consecutive offer of one key, which sshpiperd makes only after it verifies the signature. ([#16](https://github.com/Harville-Labs/hatch/pull/16))
 - A User can run only their own builds, pinned by digest. Before, any User could run any image under `images.buildRepository`, including another User's build. ([#28](https://github.com/Harville-Labs/hatch/pull/28))
 - A `request_workspace` whose label patch fails now deletes its SandboxClaim. Before, it left a workspace that no quota counted. The new `ttl` cap stops a caller from holding a claimed workspace indefinitely. ([#27](https://github.com/Harville-Labs/hatch/pull/27))
+- Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 
 [Unreleased]: https://github.com/Harville-Labs/hatch/commits/main

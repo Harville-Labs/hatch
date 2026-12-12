@@ -1,0 +1,74 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigestsToSemver",
+    ":semanticCommits"
+  ],
+  "ignorePaths": [
+    "internal/**"
+  ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^charts/hatch/files/.+\\.yaml$/",
+      "/^examples/.+\\.yaml$/"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "kind, which the e2e job installs with go install",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.yml$/"
+      ],
+      "matchStrings": [
+        "go install (?<depName>sigs\\.k8s\\.io/kind)@(?<currentValue>v[0-9.]+)"
+      ],
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "description": "images the e2e test runs beside the cluster",
+      "managerFilePatterns": [
+        "/^test/e2e/.+\\.sh$/"
+      ],
+      "matchStrings": [
+        "(?<depName>[a-z0-9.-]+\\.[a-z]+/[a-z0-9./_-]+):(?<currentValue>[a-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "the agent-sandbox release the e2e test installs",
+      "managerFilePatterns": [
+        "/^test/e2e/run\\.sh$/"
+      ],
+      "matchStrings": [
+        "github\\.com/(?<depName>kubernetes-sigs/agent-sandbox)/releases/download/(?<currentValue>v[0-9.]+)"
+      ],
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "hatch's own images follow main; the release workflow pins them",
+      "matchPackageNames": [
+        "ghcr.io/harville-labs/hatch/**"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "sshpiperd: the wake rule rests on its key-cache behavior",
+      "matchPackageNames": [
+        "farmer1992/sshpiperd"
+      ],
+      "prBodyNotes": [
+        "Recheck the sshpiperd behavior the wake rule rests on (one-entry key cache, plugin errors become partial success) before merging; see AGENTS.md."
+      ]
+    }
+  ]
+}

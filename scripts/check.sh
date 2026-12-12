@@ -17,6 +17,13 @@ if [ -n "$missing" ]; then
   exit 1
 fi
 
+unpinned=$(grep -nE '^[[:space:]-]*uses:' .github/workflows/*.yml | grep -vE 'uses: [^@[:space:]]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+if [ -n "$unpinned" ]; then
+  echo "error: pin each action by its full commit SHA with the release as a comment, like \`uses: actions/checkout@<40-hex sha> # v4.4.0\`:" >&2
+  echo "$unpinned" >&2
+  exit 1
+fi
+
 unformatted=$(gofmt -l .)
 if [ -n "$unformatted" ]; then
   echo "error: gofmt would change these files; run \`gofmt -w .\`:" >&2
@@ -33,6 +40,7 @@ if ! diff -r charts/hatch/crds "$generated" >&2; then
 fi
 
 go vet ./...
+go tool govulncheck ./...
 go test ./...
 helm lint --strict charts/hatch
 if helm template hatch charts/hatch --set isolation.runtimeClassName= >/dev/null 2>&1; then

@@ -9,7 +9,7 @@ hatch makes Kubernetes pods usable as SSH hosts for coding agents: an sshpiper g
 ## Commands
 
 ```sh
-scripts/check.sh                      # everything the check CI job runs: file length, cited test names exist, gofmt, CRDs up to date, go vet, go test, helm lint, strict docs build (needs uv)
+scripts/check.sh                      # everything the check CI job runs: file length, cited test names exist, actions pinned by SHA, gofmt, CRDs up to date, go vet, govulncheck, go test, helm lint, strict docs build (needs uv)
 uv run --locked --group docs zensical build --strict --clean   # build the docs site into site/; fails on a broken link or anchor
 uv run --group docs zensical serve    # preview the docs at http://localhost:8000
 scripts/generate.sh                   # regenerate charts/hatch/crds from the Go types in api/ (controller-gen, pinned as a go tool)
@@ -85,7 +85,9 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | A workspace that doesn't answer, answers badly, or sets `hatch.harville.dev/idle-timeout` to `0` or `never` is never suspended for idleness. | `TestRound`, `TestLimit` |
 | The idler treats reports as hostile: 3s timeout, 1 KiB body, no redirects, no proxy, non-negative `idleSeconds` that fits a duration. | `TestHTTPProbeRefusesHostileAnswers` |
 | The idler's Role grants only `list` and `patch` on `sandboxes` and `list` on `pods`, in its own namespace. Workspaces get no Kubernetes credentials. | Review of `charts/hatch/templates/idler.yaml` |
-| Base images are pinned by tag and digest. | Review |
+| Base images are pinned by tag and digest. Renovate (`renovate.json`) bumps them, Go modules, chart and example image refs, e2e images and workflow actions. | Review |
+| Workflow actions are pinned by full commit SHA with the release as a comment. | `scripts/check.sh` |
+| No known vulnerability reaches hatch's code from the Go standard library or a module. | `go tool govulncheck ./...` in `scripts/check.sh` |
 | Images reach `ghcr.io/harville-labs/hatch/{gateway,api,workspace}` only from `main`, after check, images and e2e pass. | CI `publish` job |
 
 ## Things not to do
