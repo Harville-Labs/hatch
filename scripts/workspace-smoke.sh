@@ -23,6 +23,8 @@ ssh-keygen -q -t ed25519 -N '' -C stranger -f "$work/stranger_key"
 cp "$work/upstream_key.pub" "$work/upstream/authorized_keys"
 printf '[127.0.0.1]:%s %s\n' "$port" "$(cat "$work/host/ssh_host_ed25519_key.pub")" >"$work/known_hosts"
 rm "$work/host/ssh_host_ed25519_key.pub"
+docker run --rm -u 0 -v "$work:/w" --entrypoint sh "$image" -c \
+  'chown -R 0:0 /w/sshd /w/upstream && chown 1000:1000 /w/host/ssh_host_ed25519_key'
 
 docker run -d --name "$container" -p "127.0.0.1:$port:2222" \
   -v "$work/sshd:/etc/hatch/sshd:ro" \
@@ -73,4 +75,5 @@ expect_publickey_refusal "keyboard-interactive login is refused" client -o Prefe
 expect_publickey_refusal "an unlisted key is refused" client -i "$work/stranger_key" hatch@127.0.0.1 true
 expect_publickey_refusal "root is refused even with the listed key" client -i "$work/upstream_key" root@127.0.0.1 true
 
+if [ "$failed" != 0 ]; then docker logs "$container" >&2; fi
 exit "$failed"
