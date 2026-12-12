@@ -26,9 +26,7 @@ describe("remote control choices", () => {
 		expect(remoteControlHint(["claude"])).not.toContain("ChatGPT");
 		expect(remoteControlHint(["claude", "codex"])).toContain("the Claude app or the ChatGPT app.");
 		expect(harnessLabel("t3")).toBe("T3 Code");
-		expect(remoteControlHint(["t3", "opencode"])).toContain(
-			"the T3 Code app or the OpenCode app.",
-		);
+		expect(remoteControlHint(["t3", "opencode"])).toContain("the T3 Code app or the OpenCode app.");
 	});
 
 	test("an unknown harness keeps its own name and a generic hint", () => {
