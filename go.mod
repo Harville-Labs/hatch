@@ -3,11 +3,14 @@ module github.com/Harville-Labs/hatch
 go 1.27.0
 
 require (
+	github.com/coreos/go-oidc/v3 v3.22.0
+	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/moby/buildkit v0.35.2
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/tg123/sshpiper v1.6.3
 	github.com/urfave/cli/v2 v2.27.7
 	golang.org/x/crypto v0.61.0
+	golang.org/x/sync v0.25.0
 	google.golang.org/grpc v1.85.1
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3
@@ -66,7 +69,6 @@ require (
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
-	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/text v0.45.0 // indirect

@@ -38,16 +38,16 @@ func setMode(ctx context.Context, sandboxes sandboxclient.SandboxInterface, name
 }
 
 type Client struct {
-	clientset versioned.Interface
-	sandboxes sandboxclient.SandboxInterface
-	users     dynamic.ResourceInterface
+	clientset  versioned.Interface
+	sandboxes  sandboxclient.SandboxInterface
+	userClient dynamic.ResourceInterface
 }
 
 func New(clientset versioned.Interface, users dynamic.Interface, namespace string) *Client {
 	return &Client{
-		clientset: clientset,
-		sandboxes: clientset.AgentsV1beta1().Sandboxes(namespace),
-		users:     users.Resource(hatchv1alpha1.UserResource).Namespace(namespace),
+		clientset:  clientset,
+		sandboxes:  clientset.AgentsV1beta1().Sandboxes(namespace),
+		userClient: users.Resource(hatchv1alpha1.UserResource).Namespace(namespace),
 	}
 }
 
@@ -194,7 +194,7 @@ func (c *Client) owner(ctx context.Context, label string) (workspace.Owner, erro
 var ErrNoUser = errors.New("no User with that name")
 
 func (c *Client) User(ctx context.Context, name workspace.Name) (*hatchv1alpha1.User, error) {
-	obj, err := c.users.Get(ctx, string(name), metav1.GetOptions{})
+	obj, err := c.userClient.Get(ctx, string(name), metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return nil, fmt.Errorf("user %s: %w", name, ErrNoUser)
 	}
@@ -206,23 +206,49 @@ func (c *Client) User(ctx context.Context, name workspace.Name) (*hatchv1alpha1.
 
 // KeyOwner names the one User whose sshKeys hold key.
 func (c *Client) KeyOwner(ctx context.Context, key ssh.PublicKey) (workspace.Name, error) {
-	list, err := c.users.List(ctx, metav1.ListOptions{})
+	users, err := c.users(ctx)
 	if err != nil {
-		return "", fmt.Errorf("list users: %w", err)
+		return "", err
 	}
-	owners := make([]workspace.Owner, 0, len(list.Items))
+	owners := make([]workspace.Owner, 0, len(users))
+	for _, u := range users {
+		owners = append(owners, ownerOf(u))
+	}
+	return workspace.KeyOwner(owners, key)
+}
+
+// IdentityOwner names the one User whose spec.oidc is id.
+func (c *Client) IdentityOwner(ctx context.Context, id workspace.Identity) (workspace.Name, error) {
+	users, err := c.users(ctx)
+	if err != nil {
+		return "", err
+	}
+	var mappings []workspace.Mapping
+	for _, u := range users {
+		if o := u.Spec.OIDC; o != nil {
+			mappings = append(mappings, workspace.Mapping{Name: workspace.Name(u.Name), Identity: workspace.Identity{Issuer: o.Issuer, Subject: o.Subject}})
+		}
+	}
+	return workspace.IdentityOwner(mappings, id)
+}
+
+// users lists the Users whose names are valid workspace user names.
+func (c *Client) users(ctx context.Context) ([]*hatchv1alpha1.User, error) {
+	list, err := c.userClient.List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	users := make([]*hatchv1alpha1.User, 0, len(list.Items))
 	for _, item := range list.Items {
 		user, err := decodeUser(item.UnstructuredContent())
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		if name, err := workspace.ParseName(user.Name); err == nil {
-			o := ownerOf(user)
-			o.Name = name
-			owners = append(owners, o)
+		if _, err := workspace.ParseName(user.Name); err == nil {
+			users = append(users, user)
 		}
 	}
-	return workspace.KeyOwner(owners, key)
+	return users, nil
 }
 
 func decodeUser(content map[string]any) (*hatchv1alpha1.User, error) {

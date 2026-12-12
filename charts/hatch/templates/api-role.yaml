@@ -16,7 +16,7 @@ rules:
     verbs: [get]
   - apiGroups: [hatch.harville.dev]
     resources: [users]
-    verbs: [get]
+    verbs: [get, list]
   - apiGroups: [batch]
     resources: [jobs]
     verbs: [get, list, create]

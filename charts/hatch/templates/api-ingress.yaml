@@ -1,0 +1,43 @@
+{{- with .Values.api.http }}
+{{- if and .enabled .ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hatch-api
+  labels:
+    {{- include "hatch.labels" $ | nindent 4 }}
+  {{- with .ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ .ingress.host | quote }}]
+      {{- with .ingress.tls.secretName }}
+      secretName: {{ . }}
+      {{- end }}
+  {{- end }}
+  rules:
+    - host: {{ required "api.http.ingress.host must be the public host name of the MCP endpoint" .ingress.host | quote }}
+      http:
+        paths:
+          - path: /mcp
+            pathType: Exact
+            backend:
+              service:
+                name: hatch-api
+                port:
+                  name: http
+          - path: /.well-known/oauth-protected-resource
+            pathType: Prefix
+            backend:
+              service:
+                name: hatch-api
+                port:
+                  name: http
+{{- end }}
+{{- end }}

@@ -34,6 +34,29 @@ type UserSpec struct {
 	// server enforces it when it creates or changes a workspace.
 	// +required
 	Quota Quota `json:"quota"`
+
+	// OIDC is the OpenID Connect identity whose tokens act as this user on
+	// the hatch API's HTTPS endpoint. Without it, the user reaches the API
+	// over SSH only.
+	// +optional
+	OIDC *OIDCIdentity `json:"oidc,omitempty"`
+}
+
+// OIDCIdentity names one account at one OpenID Connect provider by its
+// issuer and subject, the pair the provider guarantees never to reassign.
+type OIDCIdentity struct {
+	// Issuer is the provider's issuer URL, exactly as tokens carry it in
+	// their iss claim.
+	// +required
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:Pattern=`^https?://[^\s]+$`
+	Issuer string `json:"issuer"`
+
+	// Subject is the account's sub claim at that issuer.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=255
+	Subject string `json:"subject"`
 }
 
 type Quota struct {

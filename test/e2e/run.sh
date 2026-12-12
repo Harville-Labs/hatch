@@ -21,7 +21,8 @@ forward=
 
 cleanup() {
   status=$?
-  if [ -n "$forward" ]; then kill "$forward" 2>/dev/null; wait "$forward" 2>/dev/null || true; fi
+  # shellcheck disable=SC2086
+  if [ -n "$forward" ]; then kill $forward 2>/dev/null; wait $forward 2>/dev/null || true; fi
   if [ "$status" != 0 ]; then
     kubectl -n "$namespace" get sandbox,pod,pvc -o wide >&2 || true
     kubectl -n "$namespace" logs deploy/hatch-gateway --tail=50 >&2 || true
@@ -41,6 +42,7 @@ step() { echo "--- $1"; }
 . test/e2e/isolation.sh
 . test/e2e/docker.sh
 . test/e2e/mcp.sh
+. test/e2e/http.sh
 . test/e2e/idle.sh
 . test/e2e/build.sh
 
@@ -159,6 +161,7 @@ expect_ok "deleting the annotation accepts the new host key" client "$work/clien
   fail "pinned host key '$(pinned)' is not the workspace's new '$(presented)'"
 
 prove_mcp
+prove_http
 prove_build
 
 prove_idle

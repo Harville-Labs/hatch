@@ -33,7 +33,7 @@ var (
 func (s *Service) NewServer(caller workspace.Name, version string) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "hatch", Version: version}, &mcp.ServerOptions{
 		Instructions: "Manage your hatch workspaces: Kubernetes pods you reach over SSH through the hatch gateway. " +
-			"Every tool sees only the workspaces of the User your SSH key belongs to.",
+			"Every tool sees only the workspaces of the User you connected as.",
 	})
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "list_workspaces", Annotations: readOnly,

@@ -12,3 +12,8 @@ spec:
     - name: ssh
       port: 22
       targetPort: ssh
+    {{- if .Values.api.http.enabled }}
+    - name: http
+      port: 80
+      targetPort: http
+    {{- end }}

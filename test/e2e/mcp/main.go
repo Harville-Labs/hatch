@@ -1,15 +1,19 @@
 // Command mcp is the end-to-end test's MCP client: it starts the given ssh
-// command as a stdio MCP server, calls one tool, and prints its structured
-// result as JSON. A tool error goes to stderr with exit status 1. The tool
-// name "tools" prints each tool's annotations instead.
+// command as a stdio MCP server, or connects to a Streamable HTTP endpoint
+// with the bearer token in $HATCH_MCP_TOKEN, calls one tool, and prints its
+// structured result as JSON. A tool error goes to stderr with exit status 1.
+// The tool name "tools" prints each tool's annotations instead.
 //
 // Usage: mcp <tool> <json-arguments> -- ssh -T ... hatch@<gateway>
+//
+//	mcp <tool> <json-arguments> --url http://127.0.0.1:<port>/mcp
 package main
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"time"
@@ -18,21 +22,42 @@ import (
 )
 
 func main() {
-	if len(os.Args) < 5 || os.Args[3] != "--" {
-		fmt.Fprintln(os.Stderr, "usage: mcp <tool> <json-arguments> -- <ssh command...>")
+	var transport func(context.Context) mcp.Transport
+	switch {
+	case len(os.Args) >= 5 && os.Args[3] == "--":
+		transport = func(ctx context.Context) mcp.Transport {
+			return &mcp.CommandTransport{Command: exec.CommandContext(ctx, os.Args[4], os.Args[5:]...)}
+		}
+	case len(os.Args) == 5 && os.Args[3] == "--url":
+		transport = func(context.Context) mcp.Transport {
+			client := &http.Client{Transport: bearer(os.Getenv("HATCH_MCP_TOKEN"))}
+			return &mcp.StreamableClientTransport{Endpoint: os.Args[4], HTTPClient: client}
+		}
+	default:
+		fmt.Fprintln(os.Stderr, "usage: mcp <tool> <json-arguments> -- <ssh command...>\n       mcp <tool> <json-arguments> --url <endpoint>")
 		os.Exit(2)
 	}
-	if err := run(os.Args[1], os.Args[2], os.Args[4:]); err != nil {
+	if err := run(os.Args[1], os.Args[2], transport); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(tool, rawArgs string, command []string) error {
+type bearer string
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	if b != "" {
+		r.Header.Set("Authorization", "Bearer "+string(b))
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func run(tool, rawArgs string, transport func(context.Context) mcp.Transport) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	client := mcp.NewClient(&mcp.Implementation{Name: "hatch-e2e", Version: "e2e"}, nil)
-	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: exec.CommandContext(ctx, command[0], command[1:]...)}, nil)
+	session, err := client.Connect(ctx, transport(ctx), nil)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
