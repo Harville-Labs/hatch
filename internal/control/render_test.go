@@ -1,6 +1,7 @@
 package control_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -250,5 +251,34 @@ func TestSocketVolumesAreMemoryBackedSoTheyWorkInsideAVM(t *testing.T) {
 	}
 	if found != 2 {
 		t.Fatalf("found %d of the docker-socket and x11 volumes, want 2", found)
+	}
+}
+
+func TestDockerKeepsItsImagesOnABlockVolumeSoOverlayfsWorksInsideAVM(t *testing.T) {
+	c := newConfig(t)
+	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true})
+	claims := 0
+	for _, v := range sb.Spec.VolumeClaimTemplates {
+		if v.Name != "docker" {
+			continue
+		}
+		claims++
+		if v.Spec.VolumeMode == nil || *v.Spec.VolumeMode != corev1.PersistentVolumeBlock {
+			t.Error("the docker claim must have volumeMode: Block; a Kata VM sees a filesystem volume over virtiofs, which overlayfs can't use as its upper layer")
+		}
+	}
+	if claims != 1 {
+		t.Fatalf("found %d docker claims, want 1", claims)
+	}
+	for _, ct := range sb.Spec.PodTemplate.Spec.Containers {
+		if slices.ContainsFunc(ct.VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == "docker" }) {
+			t.Errorf("container %s mounts the docker volume as a filesystem", ct.Name)
+		}
+		devices := slices.ContainsFunc(ct.VolumeDevices, func(d corev1.VolumeDevice) bool {
+			return d.Name == "docker" && d.DevicePath == "/dev/hatch-docker"
+		})
+		if devices != (ct.Name == control.Docker.Container) {
+			t.Errorf("container %s: has the docker device at /dev/hatch-docker = %v; only the daemon, whose start script formats and mounts it, may", ct.Name, devices)
+		}
 	}
 }
