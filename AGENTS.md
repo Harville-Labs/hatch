@@ -9,7 +9,7 @@ hatch makes Kubernetes pods usable as SSH hosts for coding agents: an sshpiper g
 ## Commands
 
 ```sh
-scripts/check.sh                      # everything the check CI job runs: file length, gofmt, CRDs up to date, go vet, go test, helm lint
+scripts/check.sh                      # everything the check CI job runs: file length, cited test names exist, gofmt, CRDs up to date, go vet, go test, helm lint
 scripts/generate.sh                   # regenerate charts/hatch/crds from the Go types in api/ (controller-gen, pinned as a go tool)
 go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
