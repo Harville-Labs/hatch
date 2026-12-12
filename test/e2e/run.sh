@@ -58,6 +58,7 @@ step() { echo "--- $1"; }
 . test/e2e/env.sh
 . test/e2e/metrics.sh
 . test/e2e/workspace-mcp.sh
+. test/e2e/logins.sh
 
 step "build images"
 docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
@@ -202,5 +203,6 @@ prove_idle
 prove_vm_runtime_policy
 prove_docker
 prove_gpu
+prove_logins
 
 exit "$failed"
