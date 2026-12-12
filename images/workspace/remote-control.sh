@@ -3,7 +3,7 @@
 # for a harness with a known login file, logged in. The CLIs ask first-run questions or print pairing codes on a
 # terminal, so the owner attaches to the session to answer or read them. Writes its state to
 # ~/.local/state/hatch/remote-control-<harness>.state for hatch-activity to report: waiting-install, waiting-login,
-# starting, or connected once the session shows the harness's connected marker. Codex and T3 Code have no marker yet.
+# starting, or connected once the session shows the harness's connected marker. Codex has no marker yet.
 set -u
 
 harness=${1:-}
@@ -24,12 +24,12 @@ case $harness in
     connected=""
     ;;
   t3)
-    # T3 Connect keeps its account link where the docs don't say, so the owner runs `t3 connect` once and restarts this.
+    # `t3 up` signs in and then installs a systemd user service, which a workspace lacks; `t3 serve` is its foreground form.
     cli=t3
-    login=""
+    login=.t3/userdata/secrets/cloud-relay-environment-credential.bin
     run=""
-    args="serve"
-    connected=""
+    args="serve --no-lan"
+    connected="tunnel connection registered"
     ;;
   antigravity)
     # `agy remote-control start` registers a systemd user service, which a workspace lacks; this is the foreground form.
