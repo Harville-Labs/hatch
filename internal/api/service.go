@@ -86,7 +86,7 @@ func (s *Service) Get(ctx context.Context, caller workspace.Name, in control.Nam
 }
 
 func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.CreateInput) (control.Workspace, error) {
-	c, err := s.Config.ParseCreate(in)
+	c, err := s.Config.ParseCreate(caller, in)
 	if err != nil {
 		return control.Workspace{}, err
 	}
@@ -129,7 +129,7 @@ func (s *Service) Request(ctx context.Context, caller workspace.Name, in control
 // workspace, restarts the pod by suspending and resuming it. The home volume
 // stays.
 func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.UpdateInput) (control.Workspace, error) {
-	u, err := s.Config.ParseUpdate(in)
+	u, err := s.Config.ParseUpdate(caller, in)
 	if err != nil {
 		return control.Workspace{}, err
 	}

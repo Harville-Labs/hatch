@@ -29,7 +29,7 @@ func workspaceContainer(t *testing.T, sb *agentsv1beta1.Sandbox) corev1.Containe
 
 func create(t *testing.T, c control.Config, in control.CreateInput) *agentsv1beta1.Sandbox {
 	t.Helper()
-	parsed, err := c.ParseCreate(in)
+	parsed, err := c.ParseCreate("ada", in)
 	if err != nil {
 		t.Fatal(err)
 	}

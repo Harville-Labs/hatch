@@ -33,8 +33,9 @@ images:
   # or a repository without a tag, which allows any tag or digest of it.
   allowed:
     - ghcr.io/harville-labs/hatch/workspace
-  # Repository build_image pushes workspace images to, such as ghcr.io/example/hatch-workspaces. Workspaces may run
-  # any image under it. Empty turns build_image off.
+  # Repository build_image pushes workspace images to, such as ghcr.io/example/hatch-workspaces. Each User's builds
+  # go to <buildRepository>/<user>, and a workspace may run only its owner's, pinned by digest. Empty turns
+  # build_image off.
   buildRepository: ""
   # A kubernetes.io/dockerconfigjson Secret that can push to buildRepository. Workspaces pull built images with it.
   pushSecret: ""

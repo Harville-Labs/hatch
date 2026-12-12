@@ -14,7 +14,7 @@ import (
 
 var (
 	ErrReserved        = errors.New("the name " + string(workspace.Reserved) + " is reserved for the hatch MCP server")
-	ErrImageNotAllowed = errors.New("image is not in the chart's images.allowed list or under its images.buildRepository")
+	ErrImageNotAllowed = errors.New("image is not in the chart's images.allowed list or one of your own builds pinned by digest")
 	ErrUnknownSize     = errors.New("unknown size")
 	ErrInvalidTTL      = errors.New("ttl must be a Go duration such as 30m or 8h")
 	ErrInvalidDisk     = errors.New("disk must be a positive quantity such as 20Gi")
@@ -77,12 +77,12 @@ type Request struct {
 	TTL  time.Duration
 }
 
-func (c Config) ParseCreate(in CreateInput) (Create, error) {
+func (c Config) ParseCreate(caller workspace.Name, in CreateInput) (Create, error) {
 	name, err := parseWorkspaceName(in.Name)
 	if err != nil {
 		return Create{}, err
 	}
-	if err := c.allowImage(in.Image); err != nil {
+	if err := c.allowImage(caller, in.Image); err != nil {
 		return Create{}, err
 	}
 	size, err := c.size(defaultTo(in.Size, c.DefaultSize))
@@ -99,17 +99,17 @@ func (c Config) ParseCreate(in CreateInput) (Create, error) {
 	if err != nil {
 		return Create{}, err
 	}
-	return Create{Name: name, Image: in.Image, PullSecret: c.pullSecret(in.Image), Size: size, Disk: disk, TTL: ttl, Docker: in.Docker}, nil
+	return Create{Name: name, Image: in.Image, PullSecret: c.pullSecret(caller, in.Image), Size: size, Disk: disk, TTL: ttl, Docker: in.Docker}, nil
 }
 
-func (c Config) ParseUpdate(in UpdateInput) (Update, error) {
+func (c Config) ParseUpdate(caller workspace.Name, in UpdateInput) (Update, error) {
 	name, err := workspace.ParseName(in.Name)
 	if err != nil {
 		return Update{}, err
 	}
-	u := Update{Name: name, Image: in.Image, PullSecret: c.pullSecret(in.Image)}
+	u := Update{Name: name, Image: in.Image, PullSecret: c.pullSecret(caller, in.Image)}
 	if in.Image != "" {
-		if err := c.allowImage(in.Image); err != nil {
+		if err := c.allowImage(caller, in.Image); err != nil {
 			return Update{}, err
 		}
 	}
@@ -169,9 +169,9 @@ func parseWorkspaceName(s string) (workspace.Name, error) {
 }
 
 // allowImage accepts an image listed exactly, any tag or digest of a
-// repository listed without one, and any image build_image pushed.
-func (c Config) allowImage(image string) error {
-	if c.built(image) {
+// repository listed without one, and the caller's own builds pinned by digest.
+func (c Config) allowImage(caller workspace.Name, image string) error {
+	if c.builtBy(caller, image) {
 		return nil
 	}
 	for _, allowed := range c.Images.Allowed {
@@ -181,17 +181,28 @@ func (c Config) allowImage(image string) error {
 	}
 	allowed := slices.Clone(c.Images.Allowed)
 	if c.Images.BuildRepository != "" {
-		allowed = append(allowed, c.Images.BuildRepository)
+		allowed = append(allowed, c.BuildRepositoryOf(caller)+"@sha256:...")
 	}
 	return fmt.Errorf("%q: %w (allowed: %s)", image, ErrImageNotAllowed, strings.Join(allowed, ", "))
 }
 
-func (c Config) built(image string) bool {
-	return c.Images.BuildRepository != "" && inRepository(image, c.Images.BuildRepository)
+// BuildRepositoryOf is where owner's builds are pushed. A registry resolves a
+// digest only within the repository it was pushed to, so a digest pinned
+// under the caller's own repository is one of the caller's builds.
+func (c Config) BuildRepositoryOf(owner workspace.Name) string {
+	return c.Images.BuildRepository + "/" + string(owner)
 }
 
-func (c Config) pullSecret(image string) string {
-	if c.built(image) {
+func (c Config) builtBy(caller workspace.Name, image string) bool {
+	if c.Images.BuildRepository == "" {
+		return false
+	}
+	d, ok := strings.CutPrefix(image, c.BuildRepositoryOf(caller)+"@")
+	return ok && digest.MatchString(d)
+}
+
+func (c Config) pullSecret(caller workspace.Name, image string) string {
+	if c.builtBy(caller, image) {
 		return c.Images.PushSecret
 	}
 	return ""

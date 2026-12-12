@@ -53,7 +53,7 @@ func TestParseBuildRefusesADockerfileNotBuiltOnTheBase(t *testing.T) {
 	}
 }
 
-func TestParseBuildTagsByOwnerAndContent(t *testing.T) {
+func TestParseBuildPushesToTheOwnersRepositoryTaggedByContent(t *testing.T) {
 	c := newConfig(t)
 	in := control.BuildInput{Dockerfile: "FROM " + base + ":main"}
 	a, err := c.ParseBuild("ada", in)
@@ -62,8 +62,12 @@ func TestParseBuildTagsByOwnerAndContent(t *testing.T) {
 	}
 	again, _ := c.ParseBuild("ada", in)
 	other, _ := c.ParseBuild("ada", control.BuildInput{Dockerfile: in.Dockerfile + "\nRUN true"})
-	if !strings.HasPrefix(a.Image, "registry.example.com/hatch/built:ada-") || len(a.Image) != len("registry.example.com/hatch/built:ada-")+12 {
-		t.Fatalf("image = %q, want the build repository tagged ada-<12 hex>", a.Image)
+	if !strings.HasPrefix(a.Image, "registry.example.com/hatch/built/ada:") || len(a.Image) != len("registry.example.com/hatch/built/ada:")+12 {
+		t.Fatalf("image = %q, want the build repository's ada path tagged <12 hex>", a.Image)
+	}
+	bob, _ := c.ParseBuild("bob", in)
+	if !strings.HasPrefix(bob.Image, "registry.example.com/hatch/built/bob:") {
+		t.Fatalf("bob's image = %q, want it under bob's own path", bob.Image)
 	}
 	if a.Image != again.Image || a.Image == other.Image {
 		t.Fatalf("tags %q, %q, %q: the same Dockerfile must get the same tag and another one a new tag", a.Image, again.Image, other.Image)
@@ -212,8 +216,8 @@ func TestViewBuild(t *testing.T) {
 
 func TestABuiltImageIsAllowedAndPulledWithThePushSecret(t *testing.T) {
 	c := newConfig(t)
-	built := "registry.example.com/hatch/built@" + digest
-	in, err := c.ParseCreate(control.CreateInput{Name: "dev", Image: built})
+	built := "registry.example.com/hatch/built/ada@" + digest
+	in, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: built})
 	if err != nil {
 		t.Fatalf("a built image is refused: %v", err)
 	}
@@ -222,7 +226,7 @@ func TestABuiltImageIsAllowedAndPulledWithThePushSecret(t *testing.T) {
 		t.Fatalf("imagePullSecrets = %v, want hatch-push", got)
 	}
 
-	plain, err := c.ParseCreate(control.CreateInput{Name: "dev", Image: base + ":main"})
+	plain, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: base + ":main"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +234,7 @@ func TestABuiltImageIsAllowedAndPulledWithThePushSecret(t *testing.T) {
 	if len(sb.Spec.PodTemplate.Spec.ImagePullSecrets) != 0 {
 		t.Fatal("a workspace on an allowed image got the push secret")
 	}
-	u, err := c.ParseUpdate(control.UpdateInput{Name: "dev", Image: "registry.example.com/hatch/built:ada-0123456789ab"})
+	u, err := c.ParseUpdate("ada", control.UpdateInput{Name: "dev", Image: built})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,10 +242,33 @@ func TestABuiltImageIsAllowedAndPulledWithThePushSecret(t *testing.T) {
 	if got := twice.Spec.PodTemplate.Spec.ImagePullSecrets; len(got) != 1 || got[0].Name != "hatch-push" {
 		t.Fatalf("after updating to a built image twice, imagePullSecrets = %v, want hatch-push once", got)
 	}
+}
 
-	for _, image := range []string{"registry.example.com/hatch/built-evil:x", "registry.example.com/hatch/built/x:y"} {
-		if _, err := c.ParseCreate(control.CreateInput{Name: "dev", Image: image}); !errors.Is(err, control.ErrImageNotAllowed) {
-			t.Errorf("ParseCreate(%s) error = %v, want ErrImageNotAllowed", image, err)
-		}
+func TestOnlyTheCallersOwnBuildsPinnedByDigestAreAllowed(t *testing.T) {
+	c := newConfig(t)
+	bob, err := c.ParseBuild("bob", control.BuildInput{Dockerfile: "FROM " + base + ":main\nRUN apt-get install -y jq"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := []struct{ name, image string }{
+		{"another User's build by tag", bob.Image},
+		{"another User's build by digest", "registry.example.com/hatch/built/bob@" + digest},
+		{"the caller's own build by tag", "registry.example.com/hatch/built/ada:0123456789ab"},
+		{"the build repository itself", "registry.example.com/hatch/built@" + digest},
+		{"the build repository by a legacy tag", "registry.example.com/hatch/built:bob-0123456789ab"},
+		{"a path that only starts with the caller's name", "registry.example.com/hatch/built/ada-evil@" + digest},
+		{"a path below the caller's", "registry.example.com/hatch/built/ada/x@" + digest},
+		{"a repository that only starts with the build repository", "registry.example.com/hatch/built-evil/ada@" + digest},
+		{"a malformed digest", "registry.example.com/hatch/built/ada@sha256:abc"},
+	}
+	for _, tt := range refused {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: tt.image}); !errors.Is(err, control.ErrImageNotAllowed) {
+				t.Errorf("ParseCreate(%s) error = %v, want ErrImageNotAllowed", tt.image, err)
+			}
+			if _, err := c.ParseUpdate("ada", control.UpdateInput{Name: "dev", Image: tt.image}); !errors.Is(err, control.ErrImageNotAllowed) {
+				t.Errorf("ParseUpdate(%s) error = %v, want ErrImageNotAllowed", tt.image, err)
+			}
+		})
 	}
 }
