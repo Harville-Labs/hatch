@@ -29,7 +29,7 @@ Pick one:
 
 - **An API key.** Set `ANTHROPIC_API_KEY`. Claude Code uses it without asking under `claude -p`.
 - **A subscription token.** On a machine with a browser, run `claude setup-token`. It prints a token that lasts a year. Set it as `CLAUDE_CODE_OAUTH_TOKEN` in the workspace. The token can't start Remote Control.
-- **A browser login.** Run `claude` in the workspace and follow the sign-in link it prints. It saves the login in `~/.claude/.credentials.json`, on the home volume. `claude auth status` shows when it expires.
+- **A browser login.** Run `claude auth login` in the workspace and follow the sign-in link it prints. It saves the login in `~/.claude/.credentials.json`, on the home volume. `claude auth status` shows when it expires. When your operator turns on [shared logins](../logins.md), that file is shared by all your workspaces, so you log in once.
 
 To set the key for every session, see [Provider credentials](index.md#provider-credentials).
 

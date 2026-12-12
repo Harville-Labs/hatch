@@ -41,7 +41,7 @@ A workspace the MCP server creates, and the examples, also carry the owner label
 
 The end-to-end test doesn't move a workspace; it checks that admission refuses changing only the Sandbox's label. The workspace's pinned host key stays, so the new owner connects without a re-pin.
 
-To take away a person's access, delete the key from their User, or delete the User. A User's workspaces stay until you delete them.
+To take away a person's access, delete the key from their User, or delete the User. A User's workspaces stay until you delete them. With [`logins.enabled`](values.md#logins), their login volume `hatch-login-<user>` is owned by the User, so Kubernetes deletes it with the User.
 
 ## Give a user credentials
 

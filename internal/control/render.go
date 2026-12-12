@@ -125,6 +125,7 @@ func (c Config) apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
 	if u.PullSecret != "" && !slices.Contains(pod.ImagePullSecrets, corev1.LocalObjectReference{Name: u.PullSecret}) {
 		pod.ImagePullSecrets = append(pod.ImagePullSecrets, corev1.LocalObjectReference{Name: u.PullSecret})
 	}
+	c.withLogins(sb)
 }
 
 // sized sets the cpu, memory and GPU requests and limits to the size's, and

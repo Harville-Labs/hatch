@@ -15,6 +15,7 @@ nav = [
     "use/connect.md",
     "use/agents.md",
     "use/remote-control.md",
+    "use/logins.md",
     { "Agent harnesses" = [
       "use/harnesses/index.md",
       "use/harnesses/leave-running.md",

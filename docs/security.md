@@ -61,6 +61,14 @@ A User sets and removes their own variables through the web app's `/api/env` rou
   <figcaption>How a User's credentials reach their sessions, and only theirs.</figcaption>
 </figure>
 
+### Reading another User's agent login
+
+With `logins.enabled`, a User's Claude Code login lives on their own volume, PersistentVolumeClaim `hatch-login-<user>`, owned by their User and deleted with it. A workspace the MCP server creates or updates mounts only its owner's claim, and no tool input can name one. Admission refuses any pod that uses a `hatch-login-<user>` claim without the label `hatch.harville.dev/owner=<user>`, and a warm pool template that uses one. It lets the hatch API create only claims named `hatch-login-<user>`, labeled with and owned by User `<user>`, that name no existing volume and copy no data. Enforced by `TestAWorkspaceBindsEachSharedLoginFromItsOwnersVolume`. `prove_logins` in `test/e2e/logins.sh` checks the admission rules against live policies but hasn't passed yet.
+
+A ReadWriteMany volume such as Longhorn's is served over NFS on the cluster network, and the node, not the pod, mounts it. The workspace NetworkPolicy keeps workspaces out of the pod, Service and node ranges in `isolation.deniedCIDRs`, which hold every in-cluster NFS export, so a workspace can't mount another User's volume itself. Like the rest of hatch's network isolation, that depends on a CNI that enforces NetworkPolicy.
+
+Every program in a User's workspaces can read and replace that User's login, as it can their credentials.
+
 ### Seeing or changing another User's workspaces through MCP
 
 Every MCP tool acts only on the caller's workspaces. A workspace another User owns is reported as missing, with the same error as one that doesn't exist. The caller is the one User whose `sshKeys` hold the client's key, or the owner of the one workspace whose MCP key it is. A key listed twice is refused. Enforced by `TestAnotherUsersWorkspaceIsInvisible`, `TestKeyCaller`, and `test/e2e/mcp.sh`.

@@ -117,6 +117,13 @@ workspaces:
   requestTTL: 1h
   # Longest ttl a request_workspace caller may ask for. A claimed workspace lives until its ttl ends.
   maxRequestTTL: 24h
+logins:
+  # Share each User's Claude Code login across their workspaces through a ReadWriteMany volume per User,
+  # hatch-login-<user>. A workspace takes it when it is created, or at its next start after update_workspace.
+  enabled: false
+  # A StorageClass that provisions ReadWriteMany volumes, such as Longhorn's with NFS. Required when enabled.
+  storageClassName: ""
+  size: 64Mi
 idler:
   enabled: true
   timeout: 30m

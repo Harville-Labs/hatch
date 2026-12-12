@@ -1,0 +1,108 @@
+# shellcheck shell=sh
+# Sourced by run.sh, which runs it last because it turns logins on. Proves two of ada's workspaces share one
+# ~/.claude/.credentials.json through hatch-login-ada, that update_workspace gives an existing workspace the shared
+# login and moves its own login there, and that admission keeps the claim to ada's pods and the API to login claims.
+# It first sets isolation.runtimeClassName back to empty, as docker.sh leaves it, so dev, which has none, can start.
+# A hostPath PersistentVolume stands in for a ReadWriteMany volume on kind's one node; admission refuses hostPath on
+# pods, not on volumes.
+
+login_pod() {
+  cat <<POD
+apiVersion: v1
+kind: Pod
+metadata: {name: login-probe, labels: {hatch.harville.dev/owner: $1}}
+spec:
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
+  containers: [{name: c, image: $workspace_image, securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}}]
+  volumes: [{name: login, persistentVolumeClaim: {claimName: hatch-login-ada}}]
+POD
+}
+
+api_claim() {
+  cat <<PVC
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hatch-login-$1
+  labels: {hatch.harville.dev/owner: $2}
+  ownerReferences: [{apiVersion: hatch.harville.dev/v1alpha1, kind: User, name: $2, uid: 00000000-0000-0000-0000-000000000000}]
+spec: {accessModes: [ReadWriteMany], storageClassName: hatch-e2e-rwx, resources: {requests: {storage: 64Mi}}}
+PVC
+}
+
+prove_logins() {
+  step "prove a User's workspaces share one Claude Code login"
+  set_runtime_class ''
+  docker exec "$cluster-control-plane" sh -c 'mkdir -p /var/lib/hatch-e2e-login/ada && chown 1000:1000 /var/lib/hatch-e2e-login/ada'
+  kubectl apply -f - >/dev/null <<PV
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: hatch-e2e-login-ada}
+spec:
+  capacity: {storage: 64Mi}
+  accessModes: [ReadWriteMany]
+  storageClassName: hatch-e2e-rwx
+  persistentVolumeReclaimPolicy: Retain
+  claimRef: {namespace: $namespace, name: hatch-login-ada}
+  hostPath: {path: /var/lib/hatch-e2e-login/ada, type: Directory}
+PV
+  kubectl -n "$namespace" patch user ada --type=merge \
+    -p '{"spec":{"quota":{"workspaces":10,"cpu":"64","memory":"256Gi","storage":"1Ti"}}}' >/dev/null
+  helm upgrade hatch charts/hatch -n "$namespace" --reuse-values --wait --timeout 180s \
+    --set logins.enabled=true --set logins.storageClassName=hatch-e2e-rwx >/dev/null
+  kubectl -n "$namespace" rollout status deploy/hatch-api --timeout=120s >/dev/null
+
+  client "$work/client" 'mkdir -p ~/.claude && printf ada-own-login >~/.claude/.credentials.json'
+  expect_mcp "update_workspace gives an existing workspace the shared login" '"name":"dev"' "$work/client" update_workspace \
+    "{\"name\":\"$workspace\",\"ttl\":\"8h\"}"
+  kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null
+  kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
+  kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Running"}}' >/dev/null
+  kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$workspace" --timeout=180s >/dev/null
+  claim=$(kubectl -n "$namespace" get pvc hatch-login-ada -o jsonpath='{.status.phase} {.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}')
+  [ "$claim" = "Bound User/ada" ] && pass "the API made hatch-login-ada, owned by User ada" || fail "hatch-login-ada is '$claim'"
+
+  expect_mcp "a second workspace of ada's is created" '"name":"login-b"' "$work/client" create_workspace \
+    "{\"name\":\"login-b\",\"image\":\"$workspace_image\",\"size\":\"small\"}"
+  kubectl -n "$namespace" wait --for=condition=Ready sandbox/login-b --timeout=180s >/dev/null
+  got=$(ssh_as "$work/client" login-b 'cat ~/.claude/.credentials.json' 2>&1 || true)
+  [ "$got" = ada-own-login ] && pass "the existing workspace's login moved to the shared volume and reaches a new workspace" ||
+    fail "the new workspace reads '$got', want the existing workspace's login"
+  got=$(ssh_as "$work/client" login-b 'stat -c %u ~/.claude ~/.claude/.credentials.json' 2>&1 | tr '\n' ' ' || true)
+  [ "$got" = "1000 1000 " ] && pass ".claude and the login belong to the workspace user" || fail "owners are '$got', want 1000 1000"
+  ssh_as "$work/client" login-b 'printf refreshed-in-b >~/.claude/.credentials.json'
+  got=$(client "$work/client" 'cat ~/.claude/.credentials.json' 2>&1 || true)
+  [ "$got" = refreshed-in-b ] && pass "a login written in one workspace is read in the other" ||
+    fail "the other workspace reads '$got', want refreshed-in-b"
+  client "$work/client" 'printf refreshed-in-dev >~/.claude/.credentials.json'
+  got=$(ssh_as "$work/client" login-b 'cat ~/.claude/.credentials.json' 2>&1 || true)
+  [ "$got" = refreshed-in-dev ] && pass "and back" || fail "login-b reads '$got', want refreshed-in-dev"
+
+  login_pod ada | expect_admission_admits "a pod of ada's that mounts hatch-login-ada"
+  login_pod other | expect_admission_refuses "another user's pod that mounts hatch-login-ada" 'hatch-login-<user>'
+  {
+    echo 'apiVersion: extensions.agents.x-k8s.io/v1beta1'
+    echo 'kind: SandboxTemplate'
+    echo 'metadata: {name: leaky-login}'
+    echo 'spec:'
+    kubectl -n "$namespace" get sandbox login-b -o jsonpath='{.spec}' |
+      jq '{podTemplate: {spec: {containers: .podTemplate.spec.containers, volumes: [.podTemplate.spec.volumes[] | select(.name == "login")]}}}' |
+      sed 's/^/  /'
+  } | expect_admission_refuses "a warm pool template that mounts a login volume" 'must not use a hatch-login-<user>'
+  api=system:serviceaccount:$namespace:hatch-api
+  if out=$(api_claim zed zed | kubectl -n "$namespace" create --as="$api" --dry-run=server -f - 2>&1); then
+    pass "admission lets the API create a User's login claim"
+  else
+    fail "admission lets the API create a User's login claim: $out"
+  fi
+  if out=$(api_claim ada other | kubectl -n "$namespace" create --as="$api" --dry-run=server -f - 2>&1); then
+    fail "admission refuses the API a login claim named for another user: it was admitted"
+  elif echo "$out" | grep -q 'only a user.s login volume'; then
+    pass "admission refuses the API a login claim named for another user"
+  else
+    fail "admission refuses the API a login claim named for another user: $out"
+  fi
+
+  mcp "$work/client" delete_workspace '{"name":"login-b","confirm":"login-b"}' >/dev/null
+}

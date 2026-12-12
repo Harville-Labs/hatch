@@ -10,6 +10,7 @@
 {{- $confined := printf "!has(c.securityContext) || !%s" ($unconfined | replace "S." "c.securityContext.") -}}
 {{- $envOK := "((!__N__.startsWith('hatch-env-') || __N__ == __ALLOWED__) && (!__N__.startsWith('hatch-mcp-') || __N__ == __MCP__))" -}}
 {{- $containerEnvOK := printf "all(c, (!has(c.envFrom) || c.envFrom.all(e, !has(e.secretRef) || %s)) && (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef) || %s)))" ($envOK | replace "__N__" "e.secretRef.name") ($envOK | replace "__N__" "e.valueFrom.secretKeyRef.name") -}}
+{{- $loginClaimsOK := "(!has(__S__.volumes) || __S__.volumes.all(v, !has(v.persistentVolumeClaim) || !v.persistentVolumeClaim.claimName.startsWith('hatch-login-') || v.persistentVolumeClaim.claimName == __ALLOWED__))" -}}
 {{- $envRefsOK := printf "(!has(__S__.volumes) || __S__.volumes.all(v, (!has(v.secret) || !has(v.secret.secretName) || %s) && (!has(v.projected) || !has(v.projected.sources) || v.projected.sources.all(p, !has(p.secret) || !has(p.secret.name) || %s)))) && __S__.containers.%s && (!has(__S__.initContainers) || __S__.initContainers.%s) && (!has(__S__.ephemeralContainers) || __S__.ephemeralContainers.%s)" ($envOK | replace "__N__" "v.secret.secretName") ($envOK | replace "__N__" "p.secret.name") $containerEnvOK $containerEnvOK $containerEnvOK -}}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -40,6 +41,10 @@ spec:
       expression: >-
         has(object.metadata.labels) && 'hatch.harville.dev/owner' in object.metadata.labels ?
         'hatch-env-' + object.metadata.labels['hatch.harville.dev/owner'] : ''
+    - name: loginClaim
+      expression: >-
+        has(object.metadata.labels) && 'hatch.harville.dev/owner' in object.metadata.labels ?
+        'hatch-login-' + object.metadata.labels['hatch.harville.dev/owner'] : ''
     - name: mcpSecret
       expression: >-
         has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(r, r.kind == 'Sandbox' && r.apiVersion.startsWith('agents.x-k8s.io/')) ?
@@ -72,6 +77,10 @@ spec:
         A pod may use Secret hatch-env-<user> only when it is labeled hatch.harville.dev/owner=<user>, and Secret
         hatch-mcp-<workspace> only when Sandbox <workspace> owns it: they hold the user's credentials and the
         workspace's key to the hatch MCP server.
+    - expression: {{ $loginClaimsOK | replace "__S__" "object.spec" | replace "__ALLOWED__" "variables.loginClaim" | quote }}
+      message: >-
+        A pod may use PersistentVolumeClaim hatch-login-<user> only when it is labeled hatch.harville.dev/owner=<user>:
+        it holds the user's agent logins.
     - expression: "!variables.build || !variables.privileged"
       message: "A build pod must not run privileged containers."
     - expression: >-
@@ -183,6 +192,10 @@ spec:
         A SandboxTemplate must not use a hatch-env-<user> or hatch-mcp-<workspace> Secret: whoever claims a
         workspace from its pool would get that user's credentials or that workspace's MCP key. Leave both out of
         warm pool templates.
+    - expression: {{ $loginClaimsOK | replace "__S__" "object.spec.podTemplate.spec" | replace "__ALLOWED__" "''" | quote }}
+      message: >-
+        A SandboxTemplate must not use a hatch-login-<user> PersistentVolumeClaim: whoever claims a workspace from
+        its pool would get that user's agent logins.
     - expression: >-
         !has(object.spec.podTemplate.metadata) || !has(object.spec.podTemplate.metadata.labels) ||
         !('hatch.harville.dev/owner' in object.spec.podTemplate.metadata.labels)
@@ -295,6 +308,48 @@ metadata:
     {{- include "hatch.labels" . | nindent 4 }}
 spec:
   policyName: hatch-api-users.{{ .Release.Namespace }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: hatch-api-claims.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [persistentvolumeclaims]
+  matchConditions:
+    - name: hatch-api
+      expression: {{ printf "request.userInfo.username == 'system:serviceaccount:%s:hatch-api'" .Release.Namespace | quote }}
+  validations:
+    - expression: >-
+        has(object.metadata.labels) && 'hatch.harville.dev/owner' in object.metadata.labels &&
+        object.metadata.name == 'hatch-login-' + object.metadata.labels['hatch.harville.dev/owner'] &&
+        has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(r, r.kind == 'User' &&
+        r.apiVersion.startsWith('hatch.harville.dev/') && r.name == object.metadata.labels['hatch.harville.dev/owner']) &&
+        !has(object.spec.volumeName) && !has(object.spec.dataSource) && !has(object.spec.dataSourceRef)
+      message: >-
+        The hatch API may create only a user's login volume: PersistentVolumeClaim hatch-login-<user>, labeled
+        hatch.harville.dev/owner=<user> and owned by User <user>, bound to no named volume and copied from none.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: hatch-api-claims.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  policyName: hatch-api-claims.{{ .Release.Namespace }}
   validationActions: [Deny]
   matchResources:
     namespaceSelector:
