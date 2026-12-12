@@ -15,7 +15,7 @@ go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
 scripts/workspace-smoke.sh            # build the workspace image and prove key-only SSH, sftp and forwarding (needs Docker)
 docker build -f images/gateway/Dockerfile .   # build the gateway image; runs go vet and go test too
-test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; proves ssh, sftp, wake from Suspended, key refusal (needs Docker, kind, kubectl, helm)
+test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; proves ssh, sftp, wake from Suspended, key refusal, network and admission isolation (needs Docker, kind, kubectl, helm)
 HATCH_E2E_KEEP=1 test/e2e/run.sh      # same, and keep the kind cluster for debugging
 ```
 
@@ -32,10 +32,10 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API 
 | `internal/gateway/` | The login flow, the sshpiper plugin config, and which key each connection offered last | Talk to Kubernetes except through its `Sandboxes` interface. |
 | `images/gateway/` | sshpiperd plus the hatch plugin | Ship other sshpiper plugins. |
 | `images/workspace/` | Workspace image | Bake in an sshd config, host key or authorized keys. |
-| `charts/hatch/` | Gateway Deployment, Service, RBAC, the `User` CRD (`crds/`, generated from `api/`; never edit by hand), and the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`) | Create key Secrets: Helm can't write OpenSSH public keys. |
+| `charts/hatch/` | Gateway Deployment, Service, RBAC, the `User` CRD (`crds/`, generated from `api/`; never edit by hand), the workspace `sshd_config` (`files/sshd_config`, served as ConfigMap `hatch-workspace-sshd`), and workspace isolation: NetworkPolicy and ValidatingAdmissionPolicies | Create key Secrets: Helm can't write OpenSSH public keys. |
 | `scripts/create-keys.sh` | The `hatch-gateway-keys` and `hatch-workspace-keys` Secrets, made once per namespace before install | Overwrite existing keys. |
 | `examples/workspace.yaml`, `examples/user.yaml` | The reference workspace Sandbox and its owner User; the e2e test applies both | Drift from what `test/e2e/run.sh` proves. |
-| `test/e2e/` | The kind end-to-end test (CI `e2e` job) | Touch any cluster but its own kind cluster. |
+| `test/e2e/` | The kind end-to-end test (CI `e2e` job); `isolation.sh` holds its isolation checks | Touch any cluster but its own kind cluster. |
 
 ## Invariants
 
@@ -54,6 +54,9 @@ The gateway can't run without a cluster: the plugin needs the agent-sandbox API 
 | `SSHPIPERD_LOGIN_GRACE_TIME` stays above `HATCH_WAKE_TIMEOUT`, or sshpiperd drops logins that are still waking. | Not checked: the image sets 120s against a 90s default. Keep them in step by hand. |
 | The gateway's Role grants only `get`, `list`, `watch` and `patch` on `sandboxes`, in its own namespace. | Review of `charts/hatch/templates/role.yaml` |
 | The workspace mounts `authorized_keys` by `subPath`. A whole Secret volume's directory is group-writable under `fsGroup`, and sshd's StrictModes then refuses every key. | `test/e2e/run.sh` (CI `e2e` job) |
+| Workspace pods reach only DNS and the internet, and accept only the gateway on 2222. The Kubernetes API, nodes, the metadata address and other workspaces are unreachable. | `prove_isolation` in `test/e2e/isolation.sh`, against an unlabeled control pod that can reach them |
+| In the release namespace, admission refuses ServiceAccount tokens and a missing VM runtime on workspace pods, host namespaces and `hostPath` on any pod, and privileged containers outside `isolation.runtimeClassName`. | `test/e2e/isolation.sh` (dry-run creates against the live policies) |
+| The chart won't render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is true. | `hatch.runtimeClassName` in `_helpers.tpl`; `scripts/check.sh` |
 | Base images are pinned by tag and digest. | Review |
 | Images reach `ghcr.io/harville-labs/hatch/{gateway,workspace}` only from `main`, after check, images and e2e pass. | CI `publish` job |
 

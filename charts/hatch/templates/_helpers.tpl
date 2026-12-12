@@ -11,3 +11,14 @@ app.kubernetes.io/name: hatch
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: gateway
 {{- end }}
+
+{{- define "hatch.runtimeClassName" -}}
+{{- $name := .Values.isolation.runtimeClassName | default "" -}}
+{{- if and (not $name) (not .Values.isolation.allowRunc) -}}
+{{- fail "isolation.runtimeClassName is empty, so workspaces would share the node's kernel under runc. Set it to a VM RuntimeClass such as kata, or set isolation.allowRunc=true to accept runc." -}}
+{{- end -}}
+{{- if and $name (not (regexMatch "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" $name)) -}}
+{{- fail (printf "isolation.runtimeClassName %q is not a RuntimeClass name: use lowercase letters, digits, '-' and '.'." $name) -}}
+{{- end -}}
+{{- $name -}}
+{{- end }}

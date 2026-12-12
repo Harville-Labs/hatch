@@ -22,3 +22,8 @@ fi
 go vet ./...
 go test ./...
 helm lint --strict charts/hatch
+if helm template hatch charts/hatch --set isolation.runtimeClassName= >/dev/null 2>&1; then
+  echo "error: the chart rendered with an empty isolation.runtimeClassName and allowRunc false; it must refuse" >&2
+  exit 1
+fi
+helm template hatch charts/hatch --set isolation.runtimeClassName= --set isolation.allowRunc=true >/dev/null

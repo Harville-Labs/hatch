@@ -30,6 +30,7 @@ cleanup() {
 trap cleanup EXIT
 
 step() { echo "--- $1"; }
+. test/e2e/isolation.sh
 
 step "build images"
 docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
@@ -48,7 +49,8 @@ step "install the chart"
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n "$namespace" get secret hatch-gateway-keys >/dev/null 2>&1 || scripts/create-keys.sh "$namespace" >/dev/null
 helm upgrade --install hatch charts/hatch -n "$namespace" --wait --timeout 180s \
-  --set gateway.image.tag=e2e --set gateway.image.pullPolicy=Never >/dev/null
+  --set gateway.image.tag=e2e --set gateway.image.pullPolicy=Never \
+  --set isolation.runtimeClassName= --set isolation.allowRunc=true >/dev/null
 
 step "create workspace $workspace"
 ssh-keygen -q -t ed25519 -N '' -C e2e -f "$work/client"
@@ -59,7 +61,7 @@ user() {
 }
 user ada "$work/client.pub"
 user other "$work/other.pub"
-sed "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" examples/workspace.yaml | kubectl -n "$namespace" apply -f - >/dev/null
+sed -e "s#ghcr.io/harville-labs/hatch/workspace:main#$workspace_image#" -e '/runtimeClassName: kata/d' examples/workspace.yaml | kubectl -n "$namespace" apply -f - >/dev/null
 kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$workspace" --timeout=180s >/dev/null
 
 printf '[127.0.0.1]:%s %s\n' "$port" "$(kubectl -n "$namespace" get secret hatch-gateway-keys \
@@ -106,6 +108,8 @@ expect_refused() {
 expect_refused "an unlisted key is refused" "$work/stranger"
 expect_refused "another User's key is refused" "$work/other"
 
+prove_isolation
+
 step "suspend and wake"
 kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null
 kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
@@ -118,5 +122,7 @@ expect_ok "ssh wakes the suspended workspace and keeps its home" sh -c \
   "$(command -v ssh) $ssh_opts -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
 mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')
 [ "$mode" = Running ] && pass "the workspace is Running after the wake" || fail "the workspace is $mode after the wake"
+
+prove_vm_runtime_policy
 
 exit "$failed"
