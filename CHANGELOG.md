@@ -8,7 +8,7 @@ hatch has no release yet. The first release, 0.1.0, will hold everything below. 
 
 ### Added
 
-- Diagrams in the docs of how hatch fits together, a login and wake, MCP over SSH and over HTTPS, the security boundaries, MCP from inside a workspace, and how credentials reach a workspace. `scripts/diagrams.sh` renders them from their Excalidraw sources, and `scripts/check.sh` fails when an SVG is out of date.
+- Diagrams in the docs of how hatch fits together, a login and wake, MCP over SSH and over HTTPS, the security boundaries, MCP from inside a workspace, and how credentials reach a workspace. `scripts/diagrams.sh` renders them from their Excalidraw sources, and `scripts/check.sh` fails when an SVG is out of date. ([#81](https://github.com/Harville-Labs/hatch/pull/81))
 - An sshpiper gateway plugin that authorizes SSH logins to agent-sandbox `Sandbox` workspaces, wakes a suspended workspace, waits until it is ready, and pipes the connection to its sshd. It accepts public keys only. ([#13](https://github.com/Harville-Labs/hatch/pull/13))
 - A key-only workspace image that runs sshd as `hatch` on port 2222, with sftp and TCP forwarding. ([#13](https://github.com/Harville-Labs/hatch/pull/13))
 - The Helm chart, `scripts/create-keys.sh` for the key Secrets, the reference workspace in `examples/workspace.yaml`, and a kind end-to-end test. Images publish to `ghcr.io/harville-labs/hatch` from `main`. ([#15](https://github.com/Harville-Labs/hatch/pull/15))
