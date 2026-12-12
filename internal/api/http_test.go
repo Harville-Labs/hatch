@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/Harville-Labs/hatch/internal/api"
@@ -34,8 +35,9 @@ func withOIDC(u *unstructured.Unstructured, issuer, subject string) *unstructure
 // httpHarness serves the API over HTTP with tokens from a test issuer that
 // maps ada-sub to ada and bob-sub to bob.
 type httpHarness struct {
-	url    string
-	issuer *oidctest.Issuer
+	url     string
+	issuer  *oidctest.Issuer
+	metrics *prometheus.Registry
 }
 
 func newHTTPHarness(t *testing.T) *httpHarness {
@@ -51,6 +53,8 @@ func newHTTPHarness(t *testing.T) *httpHarness {
 		withOIDC(newUser("ada", 2, "4"), idp.URL, "ada-sub"),
 		withOIDC(newUser("bob", 3, "8"), idp.URL, "bob-sub"),
 		newUser("carol", 1, "1"))
+	metrics := prometheus.NewRegistry()
+	service.Metrics = api.NewMetrics(metrics)
 	server := &api.HTTPServer{
 		Resource: mcpURL,
 		Issuer:   idp.URL,
@@ -65,7 +69,7 @@ func newHTTPHarness(t *testing.T) *httpHarness {
 	}
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	return &httpHarness{url: srv.URL, issuer: issuer}
+	return &httpHarness{url: srv.URL, issuer: issuer, metrics: metrics}
 }
 
 func (h *httpHarness) token(t *testing.T, subject string) string {

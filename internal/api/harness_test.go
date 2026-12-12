@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/prometheus/client_golang/prometheus"
 	"golang.org/x/crypto/ssh"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -109,7 +110,8 @@ func newService(t *testing.T, users ...runtime.Object) (*api.Service, *fake.Clie
 		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList"}, users...)
 	kube := kubefake.NewClientset()
 	fleet := sandbox.NewFleet(cs, extensionsfake.NewSimpleClientset(), dynamic, kube, namespace)
-	return &api.Service{Config: cfg, Fleet: fleet, Builds: sandbox.NewBuilds(kube, namespace), Now: time.Now, RestartTimeout: time.Second}, cs, kube
+	return &api.Service{Config: cfg, Fleet: fleet, Builds: sandbox.NewBuilds(kube, namespace), Now: time.Now, RestartTimeout: time.Second,
+		Metrics: api.NewMetrics(prometheus.NewRegistry())}, cs, kube
 }
 
 // harness runs the API's SSH server on a loopback port against fake
@@ -122,6 +124,8 @@ type harness struct {
 	kube    *kubefake.Clientset
 	cfg     control.Config
 	screens *fakeScreens
+	service *api.Service
+	metrics *prometheus.Registry
 }
 
 // fakeScreens answers every screenshot with a 1x1 PNG and records where it was asked.
@@ -148,6 +152,8 @@ func newHarness(t *testing.T) *harness {
 	service, cs, kube := newService(t, newUser("ada", 2, "4"), newUser("bob", 3, "8"))
 	screens := &fakeScreens{}
 	service.Screens = screens
+	metrics := prometheus.NewRegistry()
+	service.Metrics = api.NewMetrics(metrics)
 	gateway, host := newSigner(t), newSigner(t)
 	server := &api.SSHServer{HostKey: host, Gateway: gateway.PublicKey(), Service: service, Version: "test", Log: slog.New(slog.DiscardHandler)}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -157,7 +163,7 @@ func newHarness(t *testing.T) *harness {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = server.Serve(ctx, l) }()
-	return &harness{addr: l.Addr().String(), gateway: gateway, hostKey: host.PublicKey(), sandbox: cs, kube: kube, cfg: service.Config, screens: screens}
+	return &harness{addr: l.Addr().String(), gateway: gateway, hostKey: host.PublicKey(), sandbox: cs, kube: kube, cfg: service.Config, screens: screens, service: service, metrics: metrics}
 }
 
 func (h *harness) dial(t *testing.T, user string, key ssh.Signer) (*ssh.Client, error) {

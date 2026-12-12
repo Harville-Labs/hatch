@@ -92,6 +92,7 @@ func (s *HTTPServer) verify(ctx context.Context, raw string, _ *http.Request) (*
 			return &auth.TokenInfo{UserID: string(name), Expiration: token.Expiry}, nil
 		}
 	}
+	s.Service.Metrics.refusedToken(err)
 	if errors.Is(err, auth.ErrInvalidToken) {
 		s.Log.Debug("refused bearer token", "err", err)
 		return nil, auth.ErrInvalidToken

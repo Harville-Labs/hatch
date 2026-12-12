@@ -19,6 +19,7 @@ var (
 
 type Builds interface {
 	Owned(ctx context.Context, owner workspace.Name) ([]batchv1.Job, error)
+	All(ctx context.Context) ([]batchv1.Job, error)
 	Get(ctx context.Context, name string) (*batchv1.Job, error)
 	Create(ctx context.Context, job *batchv1.Job) (*batchv1.Job, error)
 	Await(ctx context.Context, name string, done func(*batchv1.Job) bool) error

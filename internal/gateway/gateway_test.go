@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/tg123/sshpiper/libplugin"
 	"golang.org/x/crypto/ssh"
 
@@ -82,7 +83,7 @@ func newKeys(t *testing.T) keys {
 }
 
 func (k keys) gateway(s *fakeSandboxes, timeout time.Duration) *gateway.Gateway {
-	return &gateway.Gateway{Sandboxes: s, WakeTimeout: timeout, UpstreamKey: k.upstream}
+	return &gateway.Gateway{Sandboxes: s, WakeTimeout: timeout, UpstreamKey: k.upstream, Metrics: gateway.NewMetrics(prometheus.NewRegistry())}
 }
 
 func (k keys) observation(mode workspace.Mode, ready bool, ip string) workspace.Observation {

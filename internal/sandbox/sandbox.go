@@ -206,7 +206,7 @@ func (c *Client) User(ctx context.Context, name workspace.Name) (*hatchv1alpha1.
 
 // KeyOwner names the one User whose sshKeys hold key.
 func (c *Client) KeyOwner(ctx context.Context, key ssh.PublicKey) (workspace.Name, error) {
-	users, err := c.users(ctx)
+	users, err := c.Users(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -219,7 +219,7 @@ func (c *Client) KeyOwner(ctx context.Context, key ssh.PublicKey) (workspace.Nam
 
 // IdentityOwner names the one User whose spec.oidc is id.
 func (c *Client) IdentityOwner(ctx context.Context, id workspace.Identity) (workspace.Name, error) {
-	users, err := c.users(ctx)
+	users, err := c.Users(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -232,8 +232,8 @@ func (c *Client) IdentityOwner(ctx context.Context, id workspace.Identity) (work
 	return workspace.IdentityOwner(mappings, id)
 }
 
-// users lists the Users whose names are valid workspace user names.
-func (c *Client) users(ctx context.Context) ([]*hatchv1alpha1.User, error) {
+// Users lists the Users whose names are valid workspace user names.
+func (c *Client) Users(ctx context.Context) ([]*hatchv1alpha1.User, error) {
 	list, err := c.userClient.List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)

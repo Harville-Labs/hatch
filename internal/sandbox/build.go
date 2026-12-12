@@ -39,10 +39,26 @@ func NewBuilds(clientset kubernetes.Interface, namespace string) *Builds {
 }
 
 func (b *Builds) Owned(ctx context.Context, owner workspace.Name) ([]batchv1.Job, error) {
-	selector := labels.SelectorFromSet(labels.Set{workspace.BuildLabel: "true", workspace.OwnerLabel: string(owner)}).String()
-	list, err := b.jobs.List(ctx, metav1.ListOptions{LabelSelector: selector})
+	jobs, err := b.list(ctx, labels.Set{workspace.BuildLabel: "true", workspace.OwnerLabel: string(owner)})
 	if err != nil {
 		return nil, fmt.Errorf("list builds of %s: %w", owner, err)
+	}
+	return jobs, nil
+}
+
+// All lists every User's builds that Kubernetes still keeps.
+func (b *Builds) All(ctx context.Context) ([]batchv1.Job, error) {
+	jobs, err := b.list(ctx, labels.Set{workspace.BuildLabel: "true"})
+	if err != nil {
+		return nil, fmt.Errorf("list builds: %w", err)
+	}
+	return jobs, nil
+}
+
+func (b *Builds) list(ctx context.Context, set labels.Set) ([]batchv1.Job, error) {
+	list, err := b.jobs.List(ctx, metav1.ListOptions{LabelSelector: labels.SelectorFromSet(set).String()})
+	if err != nil {
+		return nil, err
 	}
 	return list.Items, nil
 }
