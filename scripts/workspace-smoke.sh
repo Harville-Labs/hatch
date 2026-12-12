@@ -21,12 +21,13 @@ mkdir -p "$work/sshd" "$work/home" "$work/upstream" "$work/env"
 printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
 printf x >"$work/env/not-a-name"
 printf sk-api >"$work/env/ANTHROPIC_API_KEY"
-mkdir -p "$work/home/.local/bin" "$work/home/.claude"
+mkdir -p "$work/home/.local/bin" "$work/home/.claude" "$work/home/.codex"
 for harness in claude codex; do
   printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\nsleep 5\n' "$harness" >"$work/home/.local/bin/$harness"
   chmod +x "$work/home/.local/bin/$harness"
 done
 echo '{}' >"$work/home/.claude/.credentials.json"
+: >"$work/home/.codex/auth.json"
 cp charts/hatch/files/sshd_config "$work/sshd/sshd_config"
 ssh-keygen -q -t ed25519 -N '' -C gateway-upstream -f "$work/upstream_key"
 ssh-keygen -q -t ed25519 -N '' -C stranger -f "$work/stranger_key"
@@ -138,10 +139,10 @@ expect_ok "claude runs remote-control in ~/work without the owner's API key" cli
 eventually "the supervisor starts claude again after it exits" 30 'test "$(wc -l <~/claude-runs)" -ge 2'
 expect_ok "the supervisor logs each start" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -q "started .*/claude remote-control" ~/.local/state/hatch/remote-control-claude.log'
-expect_ok "codex without a login file isn't started" client -i "$work/upstream_key" hatch@127.0.0.1 \
+expect_ok "codex with an empty login file isn't started" client -i "$work/upstream_key" hatch@127.0.0.1 \
   '! tmux has-session -t =remote-control-codex 2>/dev/null && ! test -e ~/codex-runs &&
    grep -q "waiting: codex is not logged in" ~/.local/state/hatch/remote-control-codex.log'
-client -i "$work/upstream_key" hatch@127.0.0.1 'mkdir -p ~/.codex && echo {} >~/.codex/auth.json'
+client -i "$work/upstream_key" hatch@127.0.0.1 'echo {} >~/.codex/auth.json'
 eventually "codex starts once it is logged in" 45 'grep -qx "/home/hatch/work sk-api remote-control --no-daemon" ~/codex-runs'
 if docker logs "$container" 2>&1 | grep -q "unknown harness 'bogus'"; then pass "an unknown harness is logged and ignored"; else fail "an unknown harness is logged and ignored"; fi
 

@@ -36,8 +36,8 @@ while :; do
   cli=$(command -v "$harness" || true)
   if [ -z "$cli" ]; then
     reason="$harness is not installed"
-  elif [ ! -f "$HOME/$login" ]; then
-    reason="$harness is not logged in: ~/$login is missing"
+  elif [ ! -s "$HOME/$login" ]; then
+    reason="$harness is not logged in: ~/$login is missing or empty"
   else
     reason=""
   fi

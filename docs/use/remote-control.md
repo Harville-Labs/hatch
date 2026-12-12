@@ -9,7 +9,8 @@ hatch runs the remote-control command of each harness you name, in a `tmux` sess
 | `remoteControl` on `create_workspace` and `update_workspace` sets the annotation and the environment variable, and an empty list removes both | Tested by unit tests (`TestRenderRecordsRemoteControlInTheAnnotationAndTheWorkspaceEnvironment`, `TestRemoteControlIsSetShownAndTurnedOffThroughTheTools`) |
 | The idler never suspends a Remote Control workspace for idleness | Tested by unit tests (`TestLimit`, `TestIdleFleetWorkspaces`) |
 | The supervisor waits for the CLI and its login file, starts the command in `~/work` in `tmux` session `remote-control-<harness>`, and starts it again after it exits | Tested by `scripts/workspace-smoke.sh` with stand-in `claude` and `codex` scripts |
-| `claude remote-control` and `codex remote-control` reach claude.ai and ChatGPT from a workspace | Not tested: no subscription login |
+| `claude remote-control --spawn=same-dir` connects from a Kata workspace pod, asks its two questions once per folder, and two pods on one login connect at once | Tried by hand on a cluster with a claude.ai login, not in CI |
+| `codex remote-control --no-daemon` reaches ChatGPT from a workspace | Not tested: no ChatGPT login |
 
 ## Turn it on
 
@@ -36,10 +37,10 @@ For Claude Code, install it and log in with your claude.ai subscription:
 ```sh
 ssh dev
 curl -fsSL https://claude.ai/install.sh | bash
-claude /login
+claude auth login
 ```
 
-`/login` prints a sign-in link to open in a browser on your own machine and saves the login in `~/.claude/.credentials.json`. Remote Control needs this browser login. An API key and a `claude setup-token` token can't start it, and the supervisor unsets `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `CLAUDE_CODE_OAUTH_TOKEN` for it, since they would take precedence over the login. Other sessions keep them.
+`claude auth login` prints a sign-in link to open in a browser on your own machine and saves the login in `~/.claude/.credentials.json`. Remote Control needs this browser login. An API key and a `claude setup-token` token can't start it, and the supervisor unsets `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `CLAUDE_CODE_OAUTH_TOKEN` for it, since they would take precedence over the login. Other sessions keep them.
 
 For Codex, install it and sign in with a device code or a copied login, so `~/.codex/auth.json` exists. See [Codex](harnesses/codex.md#authenticate).
 
@@ -47,7 +48,7 @@ The supervisor checks every 30 seconds for the CLI on `PATH` and its login file:
 
 ## Answer the first-run questions
 
-Both CLIs ask questions on a terminal the first time: Claude Code asks whether to trust the directory and whether to turn on Remote Control. Attach to the session and answer them:
+Both CLIs ask questions on a terminal the first time: Claude Code asks `Trust /home/hatch/work? [y/N]`, then `Enable Remote Control? (y/n)`. It remembers both answers for that folder. Attach to the session and answer them:
 
 ```sh
 ssh -t dev tmux attach -t remote-control-claude
