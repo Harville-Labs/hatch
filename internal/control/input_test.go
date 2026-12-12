@@ -2,6 +2,8 @@ package control_test
 
 import (
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +41,7 @@ func TestParseCreate(t *testing.T) {
 		{"a negative ttl", with(func(in *control.CreateInput) { in.TTL = "-1h" }), control.ErrInvalidTTL},
 		{"a zero disk", with(func(in *control.CreateInput) { in.Disk = "0" }), control.ErrInvalidDisk},
 		{"a malformed disk", with(func(in *control.CreateInput) { in.Disk = "lots" }), control.ErrInvalidDisk},
+		{"an unknown remote control harness", with(func(in *control.CreateInput) { in.RemoteControl = []string{"claude", "Claude"} }), control.ErrUnknownHarness},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -65,6 +68,21 @@ func TestParseCreate(t *testing.T) {
 	}
 }
 
+func TestParseCreateListsEachRemoteControlHarnessOnceInAStableOrder(t *testing.T) {
+	c := newConfig(t)
+	got, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"codex", "claude", "codex"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []control.Harness{control.Claude, control.Codex}; !reflect.DeepEqual(got.RemoteControl, want) {
+		t.Fatalf("RemoteControl = %v, want %v", got.RemoteControl, want)
+	}
+	_, err = c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"gemini"}})
+	if !errors.Is(err, control.ErrUnknownHarness) || !strings.Contains(err.Error(), "claude, codex") {
+		t.Fatalf("ParseCreate with gemini error = %v, want ErrUnknownHarness naming claude and codex", err)
+	}
+}
+
 func TestParseUpdateChangesOnlyTheGivenFields(t *testing.T) {
 	c := newConfig(t)
 	tests := []struct {
@@ -78,6 +96,11 @@ func TestParseUpdateChangesOnlyTheGivenFields(t *testing.T) {
 		{"ttl", control.UpdateInput{Name: "dev", TTL: "2h"}, control.Update{Name: "dev", TTL: 2 * time.Hour, SetTTL: true}, nil},
 		{"image outside the list", control.UpdateInput{Name: "dev", Image: "evil:latest"}, control.Update{}, control.ErrImageNotAllowed},
 		{"unknown size", control.UpdateInput{Name: "dev", Size: "huge"}, control.Update{}, control.ErrUnknownSize},
+		{"remote control", control.UpdateInput{Name: "dev", RemoteControl: &[]string{"codex", "claude", "codex"}},
+			control.Update{Name: "dev", RemoteControl: []control.Harness{control.Claude, control.Codex}, SetRemoteControl: true}, nil},
+		{"an empty remote control list turns it off", control.UpdateInput{Name: "dev", RemoteControl: &[]string{}},
+			control.Update{Name: "dev", SetRemoteControl: true}, nil},
+		{"an unknown remote control harness", control.UpdateInput{Name: "dev", RemoteControl: &[]string{"gemini"}}, control.Update{}, control.ErrUnknownHarness},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -85,7 +108,7 @@ func TestParseUpdateChangesOnlyTheGivenFields(t *testing.T) {
 			if !errors.Is(err, tt.err) {
 				t.Fatalf("ParseUpdate error = %v, want %v", err, tt.err)
 			}
-			if err == nil && got != tt.want {
+			if err == nil && !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("ParseUpdate = %+v, want %+v", got, tt.want)
 			}
 		})

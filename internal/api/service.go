@@ -172,7 +172,8 @@ func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.
 	if err := s.admit(ctx, caller, u.Name, &next.Spec.SandboxBlueprint); err != nil {
 		return control.Workspace{}, err
 	}
-	restart := (u.Image != "" || u.Size != nil) && sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended
+	remoteControlChanged := !slices.Equal(control.RemoteControlOf(sb), control.RemoteControlOf(next))
+	restart := (u.Image != "" || u.Size != nil || remoteControlChanged) && sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended
 	if restart {
 		next.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeSuspended
 	}
