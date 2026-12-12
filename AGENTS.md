@@ -4,7 +4,7 @@ Guide for AI coding agents and the humans reviewing their work in this repositor
 
 ## What this repo is
 
-hatch makes Kubernetes pods usable as SSH hosts for coding agents: an sshpiper gateway plugin that wakes agent-sandbox `Sandbox` pods and pipes SSH to them. Open source (AGPL-3.0). [docs/architecture.md](docs/architecture.md) is the design.
+hatch makes Kubernetes pods usable as SSH hosts for coding agents: an sshpiper gateway plugin that wakes agent-sandbox `Sandbox` pods and pipes SSH to them. Open source (Apache-2.0). [docs/architecture.md](docs/architecture.md) is the design.
 
 ## Commands
 
