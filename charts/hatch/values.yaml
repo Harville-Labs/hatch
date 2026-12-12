@@ -88,7 +88,7 @@ idler:
   timeout: 30m
   interval: 1m
   resources:
-    requests: {cpu: 10m, memory: 32Mi}
+    requests: {cpu: 10m, memory: 64Mi}
     limits: {memory: 128Mi}
 logging:
   # text or json, for the gateway (sshpiperd and the hatch plugin), the API and the idler.

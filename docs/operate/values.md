@@ -107,7 +107,7 @@ The chart refuses to render with an empty `isolation.runtimeClassName` unless `i
 | `idler.enabled` | `true` | Run the idler, which suspends idle workspaces. |
 | `idler.timeout` | `30m` | Idle timeout for workspaces without a `hatch.harville.dev/idle-timeout` annotation. `0` or `never` turns it off. |
 | `idler.interval` | `1m` | How often the idler checks every workspace. |
-| `idler.resources` | requests 10m CPU and 32Mi, limit 128Mi | Idler container resources. |
+| `idler.resources` | requests 10m CPU and 64Mi, limit 128Mi | Idler container resources. |
 
 ## Logging
 
