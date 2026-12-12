@@ -113,3 +113,43 @@ readinessProbe:
     port: metrics
   periodSeconds: 10
 {{- end }}
+
+{{- define "hatch.modelEndpointEgress" -}}
+{{- range $i, $e := .Values.isolation.modelEndpoints | default list }}
+{{- $at := printf "isolation.modelEndpoints[%d]" $i }}
+{{- if not $e.ports }}
+{{- fail (printf "%s has no ports. List the model server's TCP ports, such as [8000], so workspaces reach only those." $at) }}
+{{- end }}
+{{- range $e.ports }}
+{{- if not (and (regexMatch "^[0-9]+$" (toString .)) (ge (int .) 1) (le (int .) 65535)) }}
+{{- fail (printf "%s.ports holds %v, which is not a TCP port from 1 to 65535." $at .) }}
+{{- end }}
+{{- end }}
+{{- if eq (and $e.cidr true) (and $e.namespace true) }}
+{{- fail (printf "%s needs exactly one of cidr (a model server outside the cluster) or namespace with podLabels (one inside it)." $at) }}
+{{- end }}
+{{- if and $e.cidr (not (regexMatch "^([0-9]{1,3}\\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])$" $e.cidr)) }}
+{{- fail (printf "%s.cidr %q is not an IPv4 CIDR such as 10.1.10.50/32." $at $e.cidr) }}
+{{- end }}
+{{- if and $e.namespace (not $e.podLabels) }}
+{{- fail (printf "%s names namespace %q without podLabels. Give the model server pods' labels, so workspaces reach those pods and not the whole namespace." $at $e.namespace) }}
+{{- end }}
+- to:
+    {{- if $e.cidr }}
+    - ipBlock:
+        cidr: {{ $e.cidr }}
+    {{- else }}
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ $e.namespace }}
+      podSelector:
+        matchLabels:
+          {{- toYaml $e.podLabels | nindent 10 }}
+    {{- end }}
+  ports:
+    {{- range $e.ports }}
+    - protocol: TCP
+      port: {{ int . }}
+    {{- end }}
+{{- end }}
+{{- end }}

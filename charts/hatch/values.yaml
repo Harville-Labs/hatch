@@ -24,6 +24,15 @@ isolation:
     pods: [10.244.0.0/16]
     services: [10.96.0.0/12]
     nodes: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+  # Model servers workspaces may reach despite deniedCIDRs, such as vLLM, llama.cpp or Ollama on the LAN or in the
+  # cluster. Each entry needs ports, and either cidr, or namespace with podLabels. Every entry opens those ports to
+  # every workspace and image build. Empty by default.
+  #   - cidr: 10.1.10.50/32
+  #     ports: [8000]
+  #   - namespace: inference
+  #     podLabels: {app.kubernetes.io/name: vllm}
+  #     ports: [8000]
+  modelEndpoints: []
   dns:
     namespace: kube-system
     podLabels:
