@@ -2,6 +2,7 @@ package control
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -14,7 +15,10 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-var ErrRequested = errors.New("a workspace requested from a warm pool can't be changed; request a new one instead")
+var (
+	ErrRequested  = errors.New("a workspace requested from a warm pool can't be changed; request a new one instead")
+	ErrPrivileged = errors.New("a Docker daemon runs privileged, which admission allows only in a VM")
+)
 
 // Owns reports whether sb is a workspace owned by owner. Every tool treats a
 // Sandbox it doesn't own as missing, so other users' workspaces stay invisible.
@@ -52,28 +56,47 @@ func (c Config) Render(owner workspace.Name, in Create, now time.Time) *agentsv1
 			s.removeFrom(sb)
 		}
 	}
-	if c.RuntimeClassName != "" {
-		sb.Spec.PodTemplate.Spec.RuntimeClassName = &c.RuntimeClassName
-	}
 	for i := range sb.Spec.VolumeClaimTemplates {
 		v := &sb.Spec.VolumeClaimTemplates[i]
 		if v.Name == HomeVolume {
 			v.Spec.Resources.Requests = withQuantity(v.Spec.Resources.Requests, corev1.ResourceStorage, in.Disk)
 		}
 	}
-	apply(sb, Update{Image: in.Image, PullSecret: in.PullSecret, Size: &in.Size, TTL: in.TTL, SetTTL: true}, now)
+	c.apply(sb, Update{Image: in.Image, PullSecret: in.PullSecret, Size: &in.Size, TTL: in.TTL, SetTTL: true}, now)
 	return sb
+}
+
+// Runnable refuses a workspace whose pod admission would refuse for a
+// privileged container outside a VM runtime class, such as Docker on a GPU
+// size that runs under runc.
+func (c Config) Runnable(sb *agentsv1beta1.Sandbox) error {
+	pod := sb.Spec.PodTemplate.Spec
+	name := ""
+	if pod.RuntimeClassName != nil {
+		name = *pod.RuntimeClassName
+	}
+	if c.VM(name) || !slices.ContainsFunc(pod.Containers, privileged) {
+		return nil
+	}
+	if name == "" {
+		return fmt.Errorf("%w, and this cluster runs workspaces under runc; ask without docker", ErrPrivileged)
+	}
+	return fmt.Errorf("%w, and RuntimeClass %s runs on the node's kernel; pick a size without a GPU or ask without docker", ErrPrivileged, name)
+}
+
+func privileged(ct corev1.Container) bool {
+	return ct.SecurityContext != nil && ct.SecurityContext.Privileged != nil && *ct.SecurityContext.Privileged
 }
 
 // Apply returns sb with the update's fields changed. It changes the pod
 // template only; the pod picks it up the next time it starts.
-func Apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) *agentsv1beta1.Sandbox {
+func (c Config) Apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) *agentsv1beta1.Sandbox {
 	sb = sb.DeepCopy()
-	apply(sb, u, now)
+	c.apply(sb, u, now)
 	return sb
 }
 
-func apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
+func (c Config) apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
 	for i := range sb.Spec.PodTemplate.Spec.Containers {
 		ct := &sb.Spec.PodTemplate.Spec.Containers[i]
 		if ct.Name != Container {
@@ -83,26 +106,40 @@ func apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
 			ct.Image = u.Image
 		}
 		if u.Size != nil {
-			ct.Resources = sized(ct.Resources, *u.Size)
+			ct.Resources = c.sized(ct.Resources, *u.Size)
 		}
 	}
 	if u.SetTTL {
 		sb.Spec.Lifecycle = lifecycle(u.TTL, now)
 	}
 	pod := &sb.Spec.PodTemplate.Spec
+	if u.Size != nil {
+		pod.RuntimeClassName = nil
+		if name := c.runtimeClassOf(*u.Size); name != "" {
+			pod.RuntimeClassName = &name
+		}
+	}
 	if u.PullSecret != "" && !slices.Contains(pod.ImagePullSecrets, corev1.LocalObjectReference{Name: u.PullSecret}) {
 		pod.ImagePullSecrets = append(pod.ImagePullSecrets, corev1.LocalObjectReference{Name: u.PullSecret})
 	}
 }
 
-// sized sets the cpu and memory requests and limits to the size's, and keeps
-// the template's other resources.
-func sized(r corev1.ResourceRequirements, s Size) corev1.ResourceRequirements {
+// sized sets the cpu, memory and GPU requests and limits to the size's, and
+// keeps the template's other resources.
+func (c Config) sized(r corev1.ResourceRequirements, s Size) corev1.ResourceRequirements {
 	r = *r.DeepCopy()
 	r.Requests = withQuantity(r.Requests, corev1.ResourceCPU, s.Requests.CPU)
 	r.Requests = withQuantity(r.Requests, corev1.ResourceMemory, s.Requests.Memory)
 	r.Limits = withQuantity(r.Limits, corev1.ResourceCPU, s.Limits.CPU)
 	r.Limits = withQuantity(r.Limits, corev1.ResourceMemory, s.Limits.Memory)
+	if gpu := c.GPU.Resource; gpu != "" {
+		delete(r.Requests, gpu)
+		delete(r.Limits, gpu)
+		if s.GPU > 0 {
+			r.Requests = withQuantity(r.Requests, gpu, *resource.NewQuantity(s.GPU, resource.DecimalSI))
+			r.Limits = withQuantity(r.Limits, gpu, *resource.NewQuantity(s.GPU, resource.DecimalSI))
+		}
+	}
 	return r
 }
 

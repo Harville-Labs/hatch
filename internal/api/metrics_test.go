@@ -91,6 +91,8 @@ func TestInventoryReportsEveryUsersWorkspacesQuotaAndBuilds(t *testing.T) {
 		{"hatch_quota_used", map[string]string{"owner": "ada", "resource": "cpu"}, 1},
 		{"hatch_quota_used", map[string]string{"owner": "bob", "resource": "workspaces"}, 0},
 		{"hatch_quota_limit", map[string]string{"owner": "bob", "resource": "cpu"}, 8},
+		{"hatch_quota_limit", map[string]string{"owner": "bob", "resource": "gpu"}, 1},
+		{"hatch_quota_used", map[string]string{"owner": "ada", "resource": "gpu"}, 0},
 		{"hatch_builds", map[string]string{"owner": "bob", "state": "failed"}, 1},
 	} {
 		if got := telemetrytest.Value(t, reg, c.name, c.labels); got != c.want {

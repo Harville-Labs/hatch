@@ -1,4 +1,9 @@
 {{- $runtimeClass := include "hatch.runtimeClassName" . -}}
+{{- $gpu := include "hatch.gpu" . | fromJson -}}
+{{- $gpuClasses := concat $gpu.runtimeClassNames $gpu.runcRuntimeClassNames -}}
+{{- $vmClasses := $gpu.runtimeClassNames -}}
+{{- if $runtimeClass }}{{ $vmClasses = prepend $vmClasses $runtimeClass }}{{ end -}}
+{{- $requestsGPU := printf "exists(c, has(c.resources) && has(c.resources.limits) && '%s' in c.resources.limits && c.resources.limits['%s'] != '0')" $gpu.resource $gpu.resource -}}
 {{- $workspace := "has(object.metadata.labels) && object.metadata.labels.exists(k, k == 'hatch.harville.dev/workspace' && object.metadata.labels[k] == 'true')" -}}
 {{- $privileged := "exists(c, has(c.securityContext) && has(c.securityContext.privileged) && c.securityContext.privileged)" -}}
 {{- $unconfined := "((has(S.seccompProfile) && S.seccompProfile.type == 'Unconfined') || (has(S.appArmorProfile) && S.appArmorProfile.type == 'Unconfined'))" -}}
@@ -39,6 +44,10 @@ spec:
       expression: >-
         has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(r, r.kind == 'Sandbox' && r.apiVersion.startsWith('agents.x-k8s.io/')) ?
         'hatch-mcp-' + object.metadata.ownerReferences.filter(r, r.kind == 'Sandbox' && r.apiVersion.startsWith('agents.x-k8s.io/'))[0].name : ''
+    - name: gpu
+      expression: >-
+        {{ if $gpu.resource }}object.spec.containers.{{ $requestsGPU }} ||
+        (has(object.spec.initContainers) && object.spec.initContainers.{{ $requestsGPU }}){{ else }}false{{ end }}
     - name: privileged
       expression: >-
         object.spec.containers.{{ $privileged }} ||
@@ -72,14 +81,25 @@ spec:
       message: "Pods in the workspace namespace must not use hostNetwork, hostPID or hostIPC."
     - expression: "!has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath))"
       message: "Pods in the workspace namespace must not mount hostPath volumes."
-    {{- if $runtimeClass }}
-    - expression: {{ printf "!variables.privileged || variables.runtimeClass == '%s'" $runtimeClass | quote }}
-      message: {{ printf "A privileged container needs runtimeClassName: %s. Its handler must set privileged_without_host_devices = true (kata-deploy does) for its privilege to stop at the VM's kernel." $runtimeClass | quote }}
-    - expression: {{ printf "!variables.workspace || variables.runtimeClass == '%s'" $runtimeClass | quote }}
-      message: {{ printf "A workspace pod must set runtimeClassName: %s." $runtimeClass | quote }}
+    {{- if $vmClasses }}
+    - expression: {{ printf "!variables.privileged || variables.runtimeClass in %s" ($vmClasses | toJson) | quote }}
+      message: {{ printf "A privileged container needs runtimeClassName %s. Its handler must set privileged_without_host_devices = true (kata-deploy does) for its privilege to stop at the VM's kernel." (join " or " $vmClasses) | quote }}
     {{- else }}
     - expression: "!variables.privileged"
       message: "Privileged containers are refused: isolation.runtimeClassName is empty, so they would be root on the node."
+    {{- end }}
+    {{- if $runtimeClass }}
+    {{- if $gpuClasses }}
+    - expression: {{ printf "!variables.workspace || variables.runtimeClass == '%s' || variables.runtimeClass in %s" $runtimeClass ($gpuClasses | toJson) | quote }}
+      message: {{ printf "A workspace pod must set runtimeClassName: %s, or %s when it requests a GPU." $runtimeClass (join " or " $gpuClasses) | quote }}
+    {{- else }}
+    - expression: {{ printf "!variables.workspace || variables.runtimeClass == '%s'" $runtimeClass | quote }}
+      message: {{ printf "A workspace pod must set runtimeClassName: %s." $runtimeClass | quote }}
+    {{- end }}
+    {{- end }}
+    {{- if $gpuClasses }}
+    - expression: {{ printf "!(variables.runtimeClass in %s) || variables.gpu" ($gpuClasses | toJson) | quote }}
+      message: {{ printf "GPU RuntimeClass %s admits only pods that set a %s limit." (join " and " $gpuClasses) $gpu.resource | quote }}
     {{- end }}
 ---
 apiVersion: admissionregistration.k8s.io/v1

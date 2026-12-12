@@ -26,6 +26,12 @@ A workspace is guaranteed only its requests: the CPU and memory the scheduler re
 
 **Workaround:** pick a smaller size, or ask your administrator for more nodes or a lower request. `get_workspace` reports a workspace's `requests` and `limits`.
 
+## A GPU needs a GPU size and a GPU quota
+
+Only a size with a GPU gets one, and only if your administrator gave you a `gpu` quota. `get_quota` shows it, and `create_workspace` lists each size's GPUs. A GPU size may run on the node's kernel instead of in a VM, as its description says; such a workspace can't run Docker. A desktop on a GPU workspace still draws OpenGL on the CPU ([#75](https://github.com/Harville-Labs/hatch/issues/75)).
+
+**Workaround:** ask your administrator for a GPU size and quota. See [GPU workspaces](../operate/gpu.md).
+
 ## A sleeping workspace still counts against your quota
 
 Your quota counts every workspace you own, running or asleep, because a sleeping workspace keeps its volume and can wake at any time. Only deleting a workspace frees its share.

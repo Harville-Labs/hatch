@@ -126,6 +126,7 @@ Every workspace tool except `delete_workspace` returns workspaces in this shape:
 | `requests` | `{"cpu", "memory"}`: what the scheduler reserves for the workspace's containers, the Docker daemon and desktop included. |
 | `limits` | `{"cpu", "memory"}`: the most the workspace's containers may use, the Docker daemon and desktop included. Your quota counts these. |
 | `disk` | The total size of the workspace's volumes. Your quota counts it. |
+| `gpu` | GPUs the workspace has, when its size has any. Your quota counts them. |
 | `expiresAt` | When the ttl ends, if it has one. |
 | `docker` | Whether it runs a Docker daemon of its own. |
 | `desktop` | Whether it runs a desktop. |
@@ -158,7 +159,7 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | `size` | no | A size name. The tool's description lists each configured size with its CPU and memory requests and limits. The chart's defaults are `small` (limits 1 CPU, 2Gi; requests 500m CPU, 2Gi), `medium` (2 CPU, 4Gi; 1 CPU, 4Gi), and `large` (4 CPU, 8Gi; 2 CPU, 8Gi). Empty means the default, `small`. |
 | `disk` | no | The home volume size, such as `20Gi`. Empty means the chart's default, `10Gi`. It can't change later. |
 | `ttl` | no | A Go duration such as `8h`. At the ttl, the pod stops and the home volume stays. Empty means never. |
-| `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. |
+| `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. Refused on a size that runs outside a VM, such as a GPU size under runc. |
 | `desktop` | no | `true` gives the workspace a desktop for GUI apps and computer use. See [Desktop in a workspace](desktop.md). It can't change later. |
 
 The workspace counts against your quota. A name that is taken is refused.
@@ -211,12 +212,12 @@ Takes no arguments and returns your quota and what your workspaces count against
 
 ```json
 {
-  "quota": {"workspaces": 3, "cpu": "8", "memory": "16Gi", "storage": "100Gi"},
-  "used": {"workspaces": 2, "cpu": "3", "memory": "6Gi", "storage": "20Gi"}
+  "quota": {"workspaces": 3, "cpu": "8", "memory": "16Gi", "storage": "100Gi", "gpu": 0},
+  "used": {"workspaces": 2, "cpu": "3", "memory": "6Gi", "storage": "20Gi", "gpu": 0}
 }
 ```
 
-`used` counts every workspace you own, sleeping ones included: their CPU and memory limits, a Docker daemon's and a desktop's included, and their volume sizes. Builds don't count.
+`used` counts every workspace you own, sleeping ones included: their CPU and memory limits, a Docker daemon's and a desktop's included, their GPUs, and their volume sizes. Builds don't count. `gpu` in `quota` is 0 unless your administrator gave you GPUs.
 
 ### `build_image` and `build_status`
 

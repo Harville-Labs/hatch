@@ -27,8 +27,9 @@ spec:
 | `spec.quota.workspaces` | How many workspaces the User may own. |
 | `spec.quota.cpu`, `spec.quota.memory` | The total CPU and memory limits across the User's workspaces. |
 | `spec.quota.storage` | The total size of the User's workspace volumes. |
+| `spec.quota.gpu` | Optional. How many GPUs the User's workspaces may have in total. Without it, none. See [GPU workspaces](gpu.md). |
 
-All four quota fields are required. The CRD is [charts/hatch/crds/hatch.harville.dev_users.yaml](https://github.com/Harville-Labs/hatch/blob/main/charts/hatch/crds/hatch.harville.dev_users.yaml).
+The first four quota fields are required. The CRD is [charts/hatch/crds/hatch.harville.dev_users.yaml](https://github.com/Harville-Labs/hatch/blob/main/charts/hatch/crds/hatch.harville.dev_users.yaml).
 
 Give each key to one User only. The MCP server refuses a key that two Users list, because it can't tell who is calling. The gateway still lets the key into workspaces whose owner lists it.
 
@@ -69,6 +70,7 @@ The MCP server checks the quota in `create_workspace`, `request_workspace`, and 
 - **Workspaces:** every Sandbox the User owns.
 - **CPU and memory:** each container's limit, or its request when it has no limit, across every workspace. A Docker workspace's daemon counts. Quota counts limits, not the requests the scheduler reserves, so it caps what a User may use, not what fits on the nodes. See [Sizes](values.md#sizes).
 - **Storage:** the volume claims of every workspace. A Docker workspace's image volume counts.
+- **GPUs:** each container's `workspaces.gpuResource` limit, across every workspace.
 
 A change is refused only when it raises a total past the quota. Lowering a quota never blocks shrinking a workspace, and a User over a lowered quota keeps what they have. Agents see their quota and these totals with the read-only `get_quota` tool.
 

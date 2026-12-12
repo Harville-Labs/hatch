@@ -56,7 +56,7 @@ Every name starts with `hatch_`. Labels hold a User's name, a workspace's name, 
 | `hatch_api_http_token_refusals_total` | counter | `reason` | API | Bearer tokens the HTTP endpoint refused. `reason` is `invalid` (signature, issuer, audience or expiry), `unmapped` (no User or several map the identity) or `error` (the API couldn't check it). |
 | `hatch_inventory_up` | gauge | | API | 1 when the API listed Users, workspaces and builds for this scrape. |
 | `hatch_workspace_info` | gauge | `workspace`, `owner`, `state`, `size` | API | One series per workspace. `owner` is empty when no User owns it. `state` is `running`, `starting`, `suspended` or `expired`. |
-| `hatch_quota_limit` | gauge | `owner`, `resource` | API | Each User's quota. `resource` is `workspaces`, `cpu` (cores), `memory` or `storage` (bytes). |
+| `hatch_quota_limit` | gauge | `owner`, `resource` | API | Each User's quota. `resource` is `workspaces`, `cpu` (cores), `memory` or `storage` (bytes), or `gpu`. |
 | `hatch_quota_used` | gauge | `owner`, `resource` | API | What the User's workspaces count against it, summed the way the MCP tools enforce quota. |
 | `hatch_builds` | gauge | `owner`, `state` | API | Build Jobs Kubernetes keeps, for an hour after they finish. `state` is `running`, `succeeded` or `failed`. |
 | `hatch_idler_rounds_total` | counter | `result` | idler | Rounds over every workspace. `error` means the idler couldn't list them. |

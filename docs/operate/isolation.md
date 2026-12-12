@@ -6,7 +6,7 @@ A workspace pod is one labeled `hatch.harville.dev/workspace: "true"` in its San
 
 ## Runtime
 
-Every workspace pod must set `runtimeClassName` to `isolation.runtimeClassName`, `kata` by default. Under Kata, each workspace runs in its own VM with its own kernel, so a kernel exploit in a workspace reaches that VM, not the node.
+Every workspace pod must set `runtimeClassName` to `isolation.runtimeClassName`, `kata` by default. Under Kata, each workspace runs in its own VM with its own kernel, so a kernel exploit in a workspace reaches that VM, not the node. A workspace that requests a GPU may instead use a GPU RuntimeClass. One under runc runs on the node's kernel. See [GPU workspaces](gpu.md).
 
 ## Network
 
@@ -30,12 +30,13 @@ The ValidatingAdmissionPolicy `hatch-workspace-pods.<namespace>` applies to ever
 | Pod | Refused when |
 |---|---|
 | A workspace pod | It mounts a ServiceAccount token. Workspaces get no Kubernetes credentials. |
-| A workspace pod | Its `runtimeClassName` isn't `isolation.runtimeClassName`. |
+| A workspace pod | Its `runtimeClassName` isn't `isolation.runtimeClassName` or a GPU RuntimeClass. |
+| Any pod | It runs under a GPU RuntimeClass without a `workspaces.gpuResource` limit. |
 | A workspace pod | It, or any of its containers, sets an `Unconfined` seccomp or AppArmor profile. The one exception is the `buildkit` init container of a build pod. |
 | A build pod, labeled `hatch.harville.dev/build: "true"` | It runs a privileged container. |
 | Any pod | It uses `hostNetwork`, `hostPID`, or `hostIPC`. |
 | Any pod | It mounts a `hostPath` volume. |
-| Any pod | It runs a privileged container under any RuntimeClass but `isolation.runtimeClassName`. With `isolation.allowRunc`, it runs a privileged container at all. |
+| Any pod | It runs a privileged container under any RuntimeClass but `isolation.runtimeClassName` and `isolation.gpuRuntimeClassNames`. With `isolation.allowRunc` and no GPU VM RuntimeClass, it runs a privileged container at all. |
 
 The ValidatingAdmissionPolicy `hatch-workspace-sandboxes.<namespace>` refuses a Sandbox labeled as a workspace whose pod template lacks the label. Such a pod would escape both the NetworkPolicy and the workspace rules above.
 

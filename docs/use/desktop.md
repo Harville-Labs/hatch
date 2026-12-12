@@ -6,7 +6,7 @@ A desktop workspace has a screen. GUI apps you start in the workspace open on it
 
 - **A display in a sidecar.** The `desktop` container runs TigerVNC's `Xvnc`, which is an X server and a VNC server in one process, with the Openbox window manager. The screen is 1280x800 at 24-bit color.
 - **Apps run in the workspace.** The X socket sits in a volume that the workspace container and the sidecar share at `/tmp/.X11-unix`. Every SSH session has `DISPLAY=:0` set, so `xterm &`, a browser, or your game opens on the desktop.
-- **Software rendering.** There is no GPU. Graphics are drawn on the CPU, and OpenGL apps use Mesa's llvmpipe software renderer, which the workspace image includes. That is enough for 2D apps, editors, browsers, and light 3D. GPU passthrough is [#47](https://github.com/Harville-Labs/hatch/issues/47).
+- **Software rendering.** Graphics are drawn on the CPU, and OpenGL apps use Mesa's llvmpipe software renderer, which the workspace image includes. That is enough for 2D apps, editors, browsers, and light 3D. A [GPU size](../operate/gpu.md) gives the workspace a GPU for CUDA and compute, but the desktop doesn't use it for OpenGL yet: [#75](https://github.com/Harville-Labs/hatch/issues/75).
 - **The same limits.** The sidecar requests 100m CPU and 256Mi of memory and is limited to 1 CPU and 1Gi. Its limits count against your quota.
 
 The workspace image has `xdotool`, `xterm`, and the X utilities (`xev`, `xwininfo`, `xprop`). Install anything else your apps need in an image you [build](build-images.md).

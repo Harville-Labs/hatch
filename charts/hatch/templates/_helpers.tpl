@@ -23,6 +23,27 @@ app.kubernetes.io/component: gateway
 {{- $name -}}
 {{- end }}
 
+{{- define "hatch.gpu" -}}
+{{- $default := include "hatch.runtimeClassName" . -}}
+{{- $vm := .Values.isolation.gpuRuntimeClassNames | default list -}}
+{{- $runc := .Values.isolation.runcGPURuntimeClassNames | default list -}}
+{{- if and $runc (not .Values.isolation.allowRuncGPU) -}}
+{{- fail (printf "isolation.runcGPURuntimeClassNames lists %s, so GPU workspaces would share the node's kernel and NVIDIA driver under runc. Move VM classes such as kata-qemu-nvidia-gpu to isolation.gpuRuntimeClassNames, or set isolation.allowRuncGPU=true to accept runc for GPU sizes." (join ", " $runc)) -}}
+{{- end -}}
+{{- range concat $vm $runc -}}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" .) -}}
+{{- fail (printf "GPU RuntimeClass %q is not a RuntimeClass name: use lowercase letters, digits, '-' and '.'." .) -}}
+{{- end -}}
+{{- if eq . $default -}}
+{{- fail (printf "GPU RuntimeClass %q is isolation.runtimeClassName too. Admission allows a GPU RuntimeClass only for pods that request a GPU, so give GPU sizes a RuntimeClass of their own." .) -}}
+{{- end -}}
+{{- end -}}
+{{- if and (concat $vm $runc) (not .Values.workspaces.gpuResource) -}}
+{{- fail "workspaces.gpuResource is empty: name the GPU's extended resource, such as nvidia.com/gpu, for the GPU RuntimeClasses to check." -}}
+{{- end -}}
+{{- dict "resource" (.Values.workspaces.gpuResource | default "") "runtimeClassNames" $vm "runcRuntimeClassNames" $runc | toJson -}}
+{{- end }}
+
 {{- define "hatch.apiSelector" -}}
 app.kubernetes.io/name: hatch
 app.kubernetes.io/instance: {{ .Release.Name }}
@@ -50,6 +71,7 @@ workspaceGateway:
   host: {{ printf "hatch-gateway.%s.svc.cluster.local" .Release.Namespace | quote }}
   port: {{ .Values.gateway.service.port }}
 runtimeClassName: {{ include "hatch.runtimeClassName" . | quote }}
+gpu: {{ include "hatch.gpu" . }}
 {{- end }}
 
 {{- define "hatch.idlerSelector" -}}

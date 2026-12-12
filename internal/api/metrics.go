@@ -86,7 +86,7 @@ type Inventory struct {
 var (
 	inventoryUp   = prometheus.NewDesc("hatch_inventory_up", "1 when the API listed Users, workspaces and builds for this scrape, 0 when it couldn't.", nil, nil)
 	workspaceInfo = prometheus.NewDesc("hatch_workspace_info", "One series per workspace, with its owner (empty when no User owns it), state and size.", []string{"workspace", "owner", "state", "size"}, nil)
-	quotaLimit    = prometheus.NewDesc("hatch_quota_limit", "Each User's quota, by resource: workspaces, cpu (cores), memory and storage (bytes).", []string{"owner", "resource"}, nil)
+	quotaLimit    = prometheus.NewDesc("hatch_quota_limit", "Each User's quota, by resource: workspaces, cpu (cores), memory and storage (bytes), and gpu.", []string{"owner", "resource"}, nil)
 	quotaUsed     = prometheus.NewDesc("hatch_quota_used", "What each User's workspaces count against the quota, summed as quota enforcement sums them, by resource.", []string{"owner", "resource"}, nil)
 	builds        = prometheus.NewDesc("hatch_builds", "Image builds Kubernetes still keeps (an hour after they finish), by owner and state: running, succeeded or failed.", []string{"owner", "state"}, nil)
 )
@@ -118,6 +118,7 @@ func (i Inventory) Collect(ch chan<- prometheus.Metric) {
 			{"cpu", q.CPU.AsApproximateFloat64(), u.Used.CPU.AsApproximateFloat64()},
 			{"memory", q.Memory.AsApproximateFloat64(), u.Used.Memory.AsApproximateFloat64()},
 			{"storage", q.Storage.AsApproximateFloat64(), u.Used.Storage.AsApproximateFloat64()},
+			{"gpu", float64(q.GPU), float64(u.Used.GPU)},
 		} {
 			ch <- prometheus.MustNewConstMetric(quotaLimit, prometheus.GaugeValue, r.limit, u.Name, r.name)
 			ch <- prometheus.MustNewConstMetric(quotaUsed, prometheus.GaugeValue, r.used, u.Name, r.name)

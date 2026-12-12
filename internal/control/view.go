@@ -28,6 +28,7 @@ type Workspace struct {
 	Requests  Amounts    `json:"requests" jsonschema:"CPU and memory the scheduler reserves for the workspace's containers"`
 	Limits    Amounts    `json:"limits" jsonschema:"most CPU and memory the workspace's containers may use; your quota counts these"`
 	Disk      string     `json:"disk" jsonschema:"total size of the workspace's volumes; your quota counts this"`
+	GPU       int64      `json:"gpu,omitempty" jsonschema:"GPUs the workspace has; your quota counts these"`
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	Docker    bool       `json:"docker" jsonschema:"runs a Docker daemon of its own"`
 	Desktop   bool       `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
@@ -46,13 +47,14 @@ func amounts(c Compute) Amounts {
 }
 
 func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
-	r := ResourcesOf(sb.Spec.SandboxBlueprint)
+	r := c.ResourcesOf(sb.Spec.SandboxBlueprint)
 	w := Workspace{
 		Name:      sb.Name,
 		State:     State(sb),
 		Requests:  amounts(containerTotal(sb.Spec.SandboxBlueprint, request)),
 		Limits:    Amounts{CPU: r.CPU.String(), Memory: r.Memory.String()},
 		Disk:      r.Storage.String(),
+		GPU:       r.GPU,
 		Requested: Requested(sb),
 		Docker:    Docker.In(sb),
 		Desktop:   Desktop.In(sb),
@@ -109,11 +111,19 @@ func Stopped(sb *agentsv1beta1.Sandbox) bool {
 func (c Config) sizeOf(r corev1.ResourceRequirements) string {
 	for _, name := range c.SizeNames() {
 		s := c.Sizes[name]
-		if r.Limits.Cpu().Cmp(s.Limits.CPU) == 0 && r.Limits.Memory().Cmp(s.Limits.Memory) == 0 {
+		if r.Limits.Cpu().Cmp(s.Limits.CPU) == 0 && r.Limits.Memory().Cmp(s.Limits.Memory) == 0 && c.gpuOf(r) == s.GPU {
 			return name
 		}
 	}
 	return ""
+}
+
+func (c Config) gpuOf(r corev1.ResourceRequirements) int64 {
+	if c.GPU.Resource == "" {
+		return 0
+	}
+	gpu := limitOrRequest(r, c.GPU.Resource)
+	return gpu.Value()
 }
 
 // SizeGuide lists each size's requests and limits, for the tools that take a size.
@@ -121,10 +131,24 @@ func (c Config) SizeGuide() string {
 	parts := make([]string, 0, len(c.Sizes))
 	for _, name := range c.SizeNames() {
 		s := c.Sizes[name]
-		parts = append(parts, fmt.Sprintf("%s requests %s CPU and %s memory, limited to %s CPU and %s memory",
-			name, s.Requests.CPU.String(), s.Requests.Memory.String(), s.Limits.CPU.String(), s.Limits.Memory.String()))
+		part := fmt.Sprintf("%s requests %s CPU and %s memory, limited to %s CPU and %s memory",
+			name, s.Requests.CPU.String(), s.Requests.Memory.String(), s.Limits.CPU.String(), s.Limits.Memory.String())
+		switch {
+		case s.GPU > 0 && c.VM(s.RuntimeClassName):
+			part += fmt.Sprintf(", with %s passed through to its VM", gpus(s.GPU))
+		case s.GPU > 0:
+			part += fmt.Sprintf(", with %s; it runs on the node's kernel, not in a VM, and can't run Docker", gpus(s.GPU))
+		}
+		parts = append(parts, part)
 	}
-	return fmt.Sprintf("Sizes: %s. The default is %s. Quota counts the limits.", strings.Join(parts, "; "), c.DefaultSize)
+	return fmt.Sprintf("Sizes: %s. The default is %s. Quota counts the limits and GPUs.", strings.Join(parts, "; "), c.DefaultSize)
+}
+
+func gpus(n int64) string {
+	if n == 1 {
+		return "1 GPU"
+	}
+	return fmt.Sprintf("%d GPUs", n)
 }
 
 func (c Config) SizeNames() []string {

@@ -50,7 +50,7 @@ func TestCensusCountsUsageAsAdmitDoesAndOwnersOnlyByUser(t *testing.T) {
 	for _, u := range census.Users {
 		usage[u.Name] = u.Used
 	}
-	admitted := control.UsageOf([]control.Resources{control.ResourcesOf(large.Spec.SandboxBlueprint)})
+	admitted := control.UsageOf([]control.Resources{c.ResourcesOf(large.Spec.SandboxBlueprint)})
 	if got := usage["ada"]; got.Workspaces != 1 || got.CPU.Cmp(admitted.CPU) != 0 || got.Memory.Cmp(admitted.Memory) != 0 || got.Storage.Cmp(admitted.Storage) != 0 {
 		t.Fatalf("ada uses %+v, want what UsageOf counts: %+v", got, admitted)
 	}

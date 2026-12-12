@@ -113,6 +113,9 @@ func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.
 		return control.Workspace{}, err
 	}
 	sb := control.WithMCPKey(s.Config.Render(caller, c, s.Now()), key.Public)
+	if err := s.Config.Runnable(sb); err != nil {
+		return control.Workspace{}, err
+	}
 	if err := s.admit(ctx, caller, "", &sb.Spec.SandboxBlueprint); err != nil {
 		return control.Workspace{}, err
 	}
@@ -162,7 +165,10 @@ func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.
 	if control.Requested(sb) {
 		return control.Workspace{}, fmt.Errorf("workspace %s: %w", u.Name, control.ErrRequested)
 	}
-	next := control.Apply(sb, u, s.Now())
+	next := s.Config.Apply(sb, u, s.Now())
+	if err := s.Config.Runnable(next); err != nil {
+		return control.Workspace{}, err
+	}
 	if err := s.admit(ctx, caller, u.Name, &next.Spec.SandboxBlueprint); err != nil {
 		return control.Workspace{}, err
 	}
@@ -247,7 +253,7 @@ func (s *Service) Quota(ctx context.Context, caller workspace.Name, _ struct{}) 
 	}
 	used := make([]control.Resources, 0, len(owned))
 	for i := range owned {
-		used = append(used, control.ResourcesOf(owned[i].Spec.SandboxBlueprint))
+		used = append(used, s.Config.ResourcesOf(owned[i].Spec.SandboxBlueprint))
 	}
 	return control.Report(user.Spec.Quota, control.UsageOf(used)), nil
 }
@@ -273,13 +279,13 @@ func (s *Service) admit(ctx context.Context, caller, replaces workspace.Name, ne
 	}
 	var before, after []control.Resources
 	for i := range owned {
-		r := control.ResourcesOf(owned[i].Spec.SandboxBlueprint)
+		r := s.Config.ResourcesOf(owned[i].Spec.SandboxBlueprint)
 		before = append(before, r)
 		if workspace.Name(owned[i].Name) != replaces {
 			after = append(after, r)
 		}
 	}
-	after = append(after, control.ResourcesOf(*next))
+	after = append(after, s.Config.ResourcesOf(*next))
 	return control.Admit(user.Spec.Quota, before, after)
 }
 
