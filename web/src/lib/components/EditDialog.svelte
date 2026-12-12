@@ -1,0 +1,149 @@
+<script lang="ts">
+import * as Alert from "@sivir-ui/svelte/components/alert";
+import { Button } from "@sivir-ui/svelte/components/button";
+import * as Modal from "@sivir-ui/svelte/components/modal";
+import { type Session, updateWorkspace, type Workspace } from "../api.ts";
+import { editForm, restartsPod, updateBody } from "../edit.ts";
+import { describeExpiry, imageSuggestion } from "../format.ts";
+import { remoteControlChoices } from "../harnesses.ts";
+import type { Logins } from "../logins.svelte.ts";
+import ErrorNotice from "./ErrorNotice.svelte";
+import RemoteControlFields from "./RemoteControlFields.svelte";
+import SizeSelect from "./SizeSelect.svelte";
+import TextField from "./TextField.svelte";
+
+let {
+	workspace,
+	options,
+	logins,
+	now,
+	onClose,
+	onSaved,
+}: {
+	workspace: Workspace | null;
+	options: Session["options"];
+	logins: Logins;
+	now: Date;
+	onClose: () => void;
+	onSaved: () => void;
+} = $props();
+
+let shown = $state<Workspace | null>(null);
+let image = $state("");
+let size = $state("");
+let ttl = $state("");
+let remoteControl = $state<Record<string, boolean>>({});
+let pending = $state(false);
+let error = $state("");
+
+const choices = $derived(remoteControlChoices(options.remoteControl));
+const suggestions = $derived(options.images.map(imageSuggestion));
+const body = $derived(shown ? updateBody(shown, { image, size, ttl, remoteControl }, choices) : {});
+const changed = $derived(Object.keys(body).length > 0);
+const warnRestart = $derived(shown !== null && shown.state !== "suspended" && restartsPod(body));
+
+$effect(() => {
+	if (workspace === null) return;
+	const form = editForm(workspace);
+	shown = workspace;
+	image = form.image;
+	size = form.size;
+	ttl = form.ttl;
+	remoteControl = form.remoteControl;
+	error = "";
+});
+
+function openChange(open: boolean) {
+	if (!open) onClose();
+}
+
+async function submit(event: SubmitEvent) {
+	event.preventDefault();
+	if (shown === null || !changed) return;
+	pending = true;
+	error = "";
+	try {
+		await updateWorkspace(shown.name, body);
+		onSaved();
+	} catch (err) {
+		error = err instanceof Error ? err.message : String(err);
+	} finally {
+		pending = false;
+	}
+}
+</script>
+
+<Modal.Root open={workspace !== null} onOpenChange={openChange} orientation="vertical">
+	<Modal.Content size="xl" allowClickOutside={!pending} allowEscape={!pending}>
+		<form onsubmit={submit} novalidate class="flex flex-col gap-5">
+			<Modal.Header>
+				<Modal.Title>Edit <span class="font-mono">{shown?.name}</span></Modal.Title>
+				<Modal.Description>
+					A new image, size{choices.length > 0 ? " or Remote Control setting" : ""} restarts the workspace's pod
+					if it is running. Its home directory stays.
+				</Modal.Description>
+			</Modal.Header>
+
+			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+				<div class="sm:col-span-2">
+					<SizeSelect id="edit-size" sizes={options.sizes} bind:value={size} />
+				</div>
+
+				<div class="sm:col-span-2">
+					<TextField id="edit-image" bind:value={image} list="edit-images">
+						{#snippet label()}Image{/snippet}
+						{#snippet hint()}One of the images your administrator allows.{/snippet}
+					</TextField>
+					<datalist id="edit-images">
+						{#each suggestions as suggestion (suggestion)}
+							<option value={suggestion}></option>
+						{/each}
+					</datalist>
+				</div>
+
+				<div class="sm:col-span-2">
+					<TextField id="edit-ttl" bind:value={ttl} placeholder="8h">
+						{#snippet label()}Stop after <span class="font-normal text-foreground-muted">(optional)</span>{/snippet}
+						{#snippet hint()}
+							From now. Empty keeps the current setting ({shown
+								? describeExpiry(shown.expiresAt, now).toLowerCase()
+								: ""}); <code class="font-mono text-foreground">0</code> removes the expiry.
+						{/snippet}
+					</TextField>
+				</div>
+
+				{#if choices.length > 0 && shown}
+					<RemoteControlFields
+						id="edit-remote"
+						class="sm:col-span-2"
+						{choices}
+						bind:checked={remoteControl}
+						{logins}
+						alias={shown.name}
+					/>
+				{/if}
+			</div>
+
+			<div aria-live="polite" class="flex flex-col gap-3 empty:hidden">
+				{#if warnRestart}
+					<Alert.Root variant="warning">
+						<Alert.Description class="text-sm text-foreground">
+							Saving restarts <span class="font-mono">{shown?.name}</span>. Open SSH sessions and running agents
+							stop; the home directory stays.
+						</Alert.Description>
+					</Alert.Root>
+				{/if}
+				{#if error}
+					<ErrorNotice message={error} />
+				{/if}
+			</div>
+
+			<div class="flex justify-end gap-2">
+				<Button type="button" variant="ghost" onclick={onClose}>Cancel</Button>
+				<Button type="submit" disabled={!changed} loading={pending} loadingLabel="Saving">
+					Save changes
+				</Button>
+			</div>
+		</form>
+	</Modal.Content>
+</Modal.Root>

@@ -47,13 +47,13 @@ Put other install directories on `PATH` with a symlink in `~/.local/bin`, since 
 
 ## Use your provider credentials
 
-Your administrator can give you API keys and tokens, such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, as environment variables in every SSH session in your workspaces, including a non-interactive `ssh dev cmd`. Check what you have:
+API keys and tokens, such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, can be environment variables in every SSH session in your workspaces, including a non-interactive `ssh dev cmd`. Set them yourself under **Credentials** in the [web app](web.md#your-provider-credentials), or ask your administrator. Check what you have:
 
 ```sh
 ssh dev 'env | cut -d= -f1 | sort'
 ```
 
-They come from a Kubernetes Secret only your workspaces can mount, not from your home directory, so they aren't in your files or in your workspace's settings, and no MCP tool shows them. A change your administrator makes reaches new sessions within about a minute. An agent already running keeps the values it started with, so restart it. A workspace requested from a warm pool doesn't get them. [Users and quotas](../operate/users.md#give-a-user-credentials) has the administrator's side.
+They come from a Kubernetes Secret only your workspaces can mount, not from your home directory, so they aren't in your files or in your workspace's settings, and no MCP tool shows them. A change reaches new sessions within about a minute. An agent already running keeps the values it started with, so restart it. A workspace requested from a warm pool doesn't get them. [Users and quotas](../operate/users.md#give-a-user-credentials) has the administrator's side.
 
 An agent can read and send anything in your workspace, these variables included. Give it keys you can rotate.
 

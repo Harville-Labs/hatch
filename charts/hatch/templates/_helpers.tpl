@@ -153,3 +153,17 @@ readinessProbe:
     {{- end }}
 {{- end }}
 {{- end }}
+
+{{- /* "true" when the web app is on, after refusing settings it can't run with; empty when it is off. */}}
+{{- define "hatch.web" -}}
+{{- $web := .Values.api.web -}}
+{{- if $web.enabled -}}
+{{- if not .Values.api.http.enabled -}}
+{{- fail "api.web.enabled needs api.http.enabled: the web app signs in with api.http's issuer and is served on its port and host" -}}
+{{- end -}}
+{{- if not $web.clientSecret.name -}}
+{{- fail "api.web.enabled needs api.web.clientSecret.name: a Secret in the release namespace holding the OAuth client's secret under api.web.clientSecret.key" -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end }}

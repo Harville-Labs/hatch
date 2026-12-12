@@ -43,6 +43,10 @@ type Fleet interface {
 	Claim(ctx context.Context, claim *extensionsv1beta1.SandboxClaim) (*agentsv1beta1.Sandbox, error)
 	PodIP(ctx context.Context, sb *agentsv1beta1.Sandbox) (netip.Addr, error)
 	CreateSecret(ctx context.Context, secret *corev1.Secret) error
+	SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys []string) (*hatchv1alpha1.User, error)
+	EnvNames(ctx context.Context, owner workspace.Name) ([]string, error)
+	SetEnv(ctx context.Context, owner workspace.Name, name, value string) ([]string, error)
+	UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error)
 }
 
 type Service struct {

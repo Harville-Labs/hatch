@@ -7,6 +7,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 ### Added
 
 - Remote Control: `create_workspace` and `update_workspace` take `remoteControl`, a list of harnesses (`claude`, `codex`). The workspace runs each one's remote-control command in a `tmux` session and starts it again when it exits, so claude.ai/code, the Claude apps, or ChatGPT can drive the workspace from anywhere. Such a workspace is never suspended for idleness. ([#86](https://github.com/Harville-Labs/hatch/issues/86))
+- A web app for creating, waking, sleeping, and deleting workspaces in a browser, without an MCP client. The hatch API serves it on the HTTPS endpoint's host when `api.web.enabled` is set with `api.web.clientSecret.name`. People sign in with the endpoint's OpenID Connect provider and act as the User their identity maps to. They add and remove their own SSH keys and set their own provider credentials there, and every `/api/` route also takes a bearer token from the HTTPS endpoint's issuer, so scripts can do the same. The API's Role gains `patch` on Users and Secrets, still with no `get`, `list`, or `watch` on Secrets; admission keeps it to a User's `spec.sshKeys` and to `hatch-env-<user>` Secrets. ([#83](https://github.com/Harville-Labs/hatch/issues/83))
 
 ### Changed
 

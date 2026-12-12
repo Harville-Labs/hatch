@@ -39,5 +39,14 @@ spec:
                 name: hatch-api
                 port:
                   name: http
+          {{- if include "hatch.web" $ }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: hatch-api
+                port:
+                  name: http
+          {{- end }}
 {{- end }}
 {{- end }}

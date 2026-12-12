@@ -46,6 +46,8 @@ type HTTPServer struct {
 	Service  *Service
 	Version  string
 	Log      *slog.Logger
+	// Web, when set, serves the browser app on every other path.
+	Web *Web
 }
 
 // Handler serves the MCP endpoint at Resource's path and its protected
@@ -71,26 +73,41 @@ func (s *HTTPServer) Handler() (http.Handler, error) {
 	mux.Handle(metadataPath, metadata)
 	mux.Handle(metadataPath+resource.Path, metadata)
 	mux.Handle(resource.Path, bearer(mcpHandler))
+	if s.Web != nil {
+		web, err := s.Web.handler(resource, s.Service, s.Verifier, s.Log)
+		if err != nil {
+			return nil, err
+		}
+		mux.Handle("/", web)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, MaxRequestBody)
 		mux.ServeHTTP(w, r)
 	}), nil
 }
 
-// verify maps a token to its User. Every refusal gives the client the same
-// answer, so it can't tell a bad signature from an unmapped identity; the
-// reason goes to the debug log, without the token.
+// identify verifies raw and maps its identity to the one User it names. It
+// wraps auth.ErrInvalidToken for a token it refuses, and errUnmapped as well
+// when no User or several map the identity.
+func identify(ctx context.Context, v Verifier, fleet Fleet, raw string) (workspace.Name, Token, error) {
+	token, err := v.Verify(ctx, raw)
+	if err != nil {
+		return "", Token{}, err
+	}
+	name, err := fleet.IdentityOwner(ctx, token.Identity)
+	if errors.Is(err, workspace.ErrIdentityNotMapped) || errors.Is(err, workspace.ErrIdentityShared) {
+		return "", Token{}, fmt.Errorf("%w: %w", errUnmapped, err)
+	}
+	return name, token, err
+}
+
+// verify maps a bearer token to its User. Every refusal gives the client the
+// same answer, so it can't tell a bad signature from an unmapped identity;
+// the reason goes to the debug log, without the token.
 func (s *HTTPServer) verify(ctx context.Context, raw string, _ *http.Request) (*auth.TokenInfo, error) {
-	token, err := s.Verifier.Verify(ctx, raw)
+	name, token, err := identify(ctx, s.Verifier, s.Service.Fleet, raw)
 	if err == nil {
-		var name workspace.Name
-		name, err = s.Service.Fleet.IdentityOwner(ctx, token.Identity)
-		if errors.Is(err, workspace.ErrIdentityNotMapped) || errors.Is(err, workspace.ErrIdentityShared) {
-			err = fmt.Errorf("%w: %w", errUnmapped, err)
-		}
-		if err == nil {
-			return &auth.TokenInfo{UserID: string(name), Expiration: token.Expiry}, nil
-		}
+		return &auth.TokenInfo{UserID: string(name), Expiration: token.Expiry}, nil
 	}
 	s.Service.Metrics.refusedToken(err)
 	if errors.Is(err, auth.ErrInvalidToken) {

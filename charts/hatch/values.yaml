@@ -69,6 +69,18 @@ api:
         enabled: true
         # Secret holding the certificate for host. Empty uses the ingress controller's default certificate.
         secretName: ""
+  # The web app: people sign in with api.http's issuer and create and manage their workspaces in a browser. It is
+  # served on api.http's port and host, so it needs api.http.enabled. Register https://<host>/auth/callback as a
+  # redirect URI on the OAuth client.
+  web:
+    enabled: false
+    # OAuth client ID the web app signs in as. It must be a confidential client. Empty means api.http.audience.
+    clientID: ""
+    # Secret in the release namespace holding the client's secret, which also seals the session cookies (at least
+    # 32 bytes). Required when enabled.
+    clientSecret:
+      name: ""
+      key: client-secret
 images:
   # Images create_workspace and update_workspace accept: an exact reference,
   # or a repository without a tag, which allows any tag or digest of it.

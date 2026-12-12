@@ -1,6 +1,6 @@
 # Users and quotas
 
-A `User` is a person who may own workspaces. You create one per person in the release namespace. Only administrators should be able to write Users: a key in a User is lasting access to every workspace it owns, and a quota is the only cap on what it can create. Nothing in hatch writes Users. The gateway and the API may only read them.
+A `User` is a person who may own workspaces. You create one per person in the release namespace. Only administrators should be able to write Users with `kubectl`: a key in a User is lasting access to every workspace it owns, and a quota is the only cap on what it can create. When the [web app](web.md) is on, each person may add and remove their own `spec.sshKeys` there; quota, `spec.oidc`, labels, and annotations stay yours. The gateway only reads Users. The API patches only a caller's `spec.sshKeys`, and admission refuses any other change it tries.
 
 ## The User object
 
@@ -45,7 +45,7 @@ To take away a person's access, delete the key from their User, or delete the Us
 
 ## Give a user credentials
 
-Agents need provider credentials such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GEMINI_API_KEY`, and often a git token. Put them in a Secret named `hatch-env-<user>` in the release namespace. Each key becomes an environment variable in every SSH session in that user's workspaces:
+Agents need provider credentials such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GEMINI_API_KEY`, and often a git token. When the [web app](web.md) is on, people set their own under **Credentials**. Otherwise put them in a Secret named `hatch-env-<user>` in the release namespace. Each key becomes an environment variable in every SSH session in that user's workspaces:
 
 ```sh
 kubectl -n hatch create secret generic hatch-env-ada \
@@ -61,7 +61,8 @@ kubectl -n hatch create secret generic hatch-env-ada \
 - **Who gets it.** A workspace mounts its owner's Secret only, read-only at `/etc/hatch/env`, one file per key. The MCP server picks the Secret from the caller, and no tool input can name another. Admission refuses any pod that uses a `hatch-env-<user>` Secret unless the pod is labeled `hatch.harville.dev/owner=<user>`.
 - **Where it shows.** The Sandbox names the Secret, never its values, and no MCP tool reports it. Values reach the workspace through the volume, not the pod's environment.
 - **Changes.** The Secret is optional: a User without one gets no variables. Changes reach new SSH sessions within about a minute, with no restart. A process already running keeps the values it started with. To revoke a credential, delete the key or the Secret, then rotate the credential at its provider, because the workspace may have kept a copy.
-- **Key names.** A key must be a shell variable name: letters, digits, and `_`, not starting with a digit. Other keys are skipped. A key such as `PATH` replaces the session's value.
+- **Key names.** A key must be a shell variable name: letters, digits, and `_`, not starting with a digit. Other keys are skipped. A key such as `PATH` replaces the session's value; the web app refuses to set it.
+- **Set from the web app.** The API creates the Secret as type `Opaque` with the label `hatch.harville.dev/owner=<user>`, and adds that label to a Secret you made. Admission refuses the API writing a `hatch-env-<user>` Secret of another type or without that label, so give yours type `Opaque` (`kubectl create secret generic` does).
 - **Several users, one credential.** Each user needs their own Secret. Copy a shared value into each, or keep it in one place with a tool such as reflector or External Secrets.
 
 A workspace you write by hand needs the volume and the pod label too. Copy them from [examples/workspace.yaml](https://github.com/Harville-Labs/hatch/blob/main/examples/workspace.yaml) and change `ada`. A workspace requested from a warm pool gets no credentials, because its pod starts before anyone owns it.

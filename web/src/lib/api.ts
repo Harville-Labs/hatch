@@ -1,0 +1,243 @@
+import { z } from "zod/mini";
+
+const amounts = z.object({ cpu: z.string(), memory: z.string() });
+
+export const states = ["running", "starting", "suspended", "expired"] as const;
+
+const workspace = z.object({
+	name: z.string(),
+	state: z.enum(states),
+	image: z.string(),
+	size: z.optional(z.string()),
+	requests: amounts,
+	limits: amounts,
+	disk: z.string(),
+	gpu: z.optional(z.number()),
+	expiresAt: z.optional(z.string()),
+	docker: z.boolean(),
+	desktop: z.boolean(),
+	requested: z.boolean(),
+	ssh: z.string(),
+	sshConfig: z.optional(z.string()),
+	remoteControl: z.optional(z.array(z.string())),
+	remoteControlStatus: z.optional(z.record(z.string(), z.string())),
+});
+
+const totals = z.object({
+	workspaces: z.number(),
+	cpu: z.string(),
+	memory: z.string(),
+	storage: z.string(),
+	gpu: z.number(),
+});
+
+const quotaReport = z.object({ quota: totals, used: totals });
+
+const size = z.object({
+	name: z.string(),
+	cpu: z.string(),
+	memory: z.string(),
+	requests: amounts,
+	gpu: z.number(),
+});
+
+const session = z.object({
+	user: z.string(),
+	quota: quotaReport,
+	options: z.object({
+		images: z.array(z.string()),
+		sizes: z.array(size),
+		defaultSize: z.string(),
+		disk: z.string(),
+		remoteControl: z.optional(z.array(z.string())),
+	}),
+});
+
+const sshKey = z.object({
+	fingerprint: z.string(),
+	type: z.string(),
+	comment: z.string(),
+	line: z.string(),
+});
+
+export const loginStates = ["none", "pending", "loggedIn", "failed"] as const;
+
+const login = z.object({
+	harness: z.string(),
+	state: z.enum(loginStates),
+	url: z.optional(z.string()),
+	updatedAt: z.optional(z.string()),
+});
+
+const workspaceList = z.object({ workspaces: z.array(workspace) });
+const keyList = z.object({ keys: z.array(sshKey) });
+const envNames = z.object({ names: z.array(z.string()) });
+const loginList = z.object({ logins: z.array(login) });
+const deleted = z.object({ deleted: z.string() });
+const errorBody = z.object({ error: z.string() });
+
+export type Workspace = z.infer<typeof workspace>;
+export type WorkspaceState = Workspace["state"];
+export type QuotaReport = z.infer<typeof quotaReport>;
+export type Totals = z.infer<typeof totals>;
+export type Size = z.infer<typeof size>;
+export type Session = z.infer<typeof session>;
+export type SshKey = z.infer<typeof sshKey>;
+export type Login = z.infer<typeof login>;
+export type LoginState = Login["state"];
+
+export type CreateInput = {
+	name: string;
+	image: string;
+	size?: string;
+	disk?: string;
+	ttl?: string;
+	docker?: boolean;
+	desktop?: boolean;
+	remoteControl?: string[];
+};
+
+export type UpdateInput = {
+	image?: string;
+	size?: string;
+	ttl?: string;
+	remoteControl?: string[];
+};
+
+export class ApiError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+	) {
+		super(message);
+		this.name = "ApiError";
+	}
+}
+
+async function errorMessage(response: Response): Promise<string> {
+	const parsed = errorBody.safeParse(await response.json().catch(() => undefined));
+	if (parsed.success) return parsed.data.error;
+	return `hatch answered ${response.status} ${response.statusText}. Try again, or ask your administrator to check the hatch-api logs.`;
+}
+
+async function call<T>(schema: z.ZodMiniType<T>, path: string, init?: RequestInit): Promise<T> {
+	const response = await fetch(path, {
+		...init,
+		credentials: "same-origin",
+		headers: { Accept: "application/json", ...init?.headers },
+	});
+	if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
+	return schema.parse(await response.json());
+}
+
+function jsonBody(method: string, body: unknown): RequestInit {
+	return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+function signInAgain(err: unknown): never {
+	if (err instanceof ApiError && err.status === 401) window.location.assign("/auth/login");
+	throw err;
+}
+
+function workspacePath(name: string, action = ""): string {
+	return `/api/workspaces/${encodeURIComponent(name)}${action}`;
+}
+
+export async function getSession(): Promise<Session | null> {
+	try {
+		return await call(session, "/api/session");
+	} catch (err) {
+		if (err instanceof ApiError && err.status === 401) return null;
+		throw err;
+	}
+}
+
+export async function signOut(): Promise<void> {
+	const response = await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
+	if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
+}
+
+export async function listWorkspaces(): Promise<Workspace[]> {
+	const list = await call(workspaceList, "/api/workspaces").catch(signInAgain);
+	return list.workspaces;
+}
+
+export function getWorkspace(name: string): Promise<Workspace> {
+	return call(workspace, workspacePath(name)).catch(signInAgain);
+}
+
+export function createWorkspace(input: CreateInput): Promise<Workspace> {
+	return call(workspace, "/api/workspaces", jsonBody("POST", input)).catch(signInAgain);
+}
+
+export function updateWorkspace(name: string, input: UpdateInput): Promise<Workspace> {
+	return call(workspace, workspacePath(name), jsonBody("PATCH", input)).catch(signInAgain);
+}
+
+export function wakeWorkspace(name: string): Promise<Workspace> {
+	return call(workspace, workspacePath(name, "/wake"), { method: "POST" }).catch(signInAgain);
+}
+
+export function sleepWorkspace(name: string): Promise<Workspace> {
+	return call(workspace, workspacePath(name, "/sleep"), { method: "POST" }).catch(signInAgain);
+}
+
+export async function deleteWorkspace(name: string): Promise<void> {
+	const query = new URLSearchParams({ confirm: name });
+	await call(deleted, `${workspacePath(name)}?${query}`, { method: "DELETE" }).catch(signInAgain);
+}
+
+export async function listKeys(): Promise<SshKey[]> {
+	return (await call(keyList, "/api/keys").catch(signInAgain)).keys;
+}
+
+export async function addKey(line: string): Promise<SshKey[]> {
+	return (await call(keyList, "/api/keys", jsonBody("POST", { key: line })).catch(signInAgain))
+		.keys;
+}
+
+export async function removeKey(fingerprint: string): Promise<SshKey[]> {
+	const path = `/api/keys/${encodeURIComponent(fingerprint)}`;
+	return (await call(keyList, path, { method: "DELETE" }).catch(signInAgain)).keys;
+}
+
+function envPath(name: string): string {
+	return `/api/env/${encodeURIComponent(name)}`;
+}
+
+export async function listEnv(): Promise<string[]> {
+	return (await call(envNames, "/api/env").catch(signInAgain)).names;
+}
+
+export async function setEnv(name: string, value: string): Promise<string[]> {
+	return (await call(envNames, envPath(name), jsonBody("PUT", { value })).catch(signInAgain)).names;
+}
+
+export async function clearEnv(name: string): Promise<string[]> {
+	return (await call(envNames, envPath(name), { method: "DELETE" }).catch(signInAgain)).names;
+}
+
+function loginPath(harness: string, action = ""): string {
+	return `/api/logins/${encodeURIComponent(harness)}${action}`;
+}
+
+export async function listLogins(): Promise<Login[] | null> {
+	try {
+		return (await call(loginList, "/api/logins")).logins;
+	} catch (err) {
+		if (err instanceof ApiError && err.status === 401) signInAgain(err);
+		return null;
+	}
+}
+
+export function startLogin(harness: string): Promise<Login> {
+	return call(login, loginPath(harness), { method: "POST" }).catch(signInAgain);
+}
+
+export function sendLoginCode(harness: string, code: string): Promise<Login> {
+	return call(login, loginPath(harness, "/code"), jsonBody("POST", { code })).catch(signInAgain);
+}
+
+export function endLogin(harness: string): Promise<Login> {
+	return call(login, loginPath(harness), { method: "DELETE" }).catch(signInAgain);
+}

@@ -1,0 +1,216 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"path"
+	"strings"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+
+	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/workspace"
+)
+
+// Session is what the web app learns about the signed-in User.
+type Session struct {
+	User    string              `json:"user"`
+	Quota   control.QuotaReport `json:"quota"`
+	Options control.FormOptions `json:"options"`
+}
+
+type webHandler func(w http.ResponseWriter, r *http.Request, user workspace.Name)
+
+func (s *webServer) routes(mux *http.ServeMux) {
+	mux.Handle("GET /api/session", s.authed(s.session))
+	mux.Handle("GET /api/workspaces", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		views, err := s.service.List(r.Context(), user)
+		s.respond(w, http.StatusOK, WorkspaceList{Workspaces: views}, err)
+	}))
+	mux.Handle("GET /api/workspaces/{name}", s.authed(s.byName(s.service.Get)))
+	mux.Handle("POST /api/workspaces", s.authed(s.create))
+	mux.Handle("PATCH /api/workspaces/{name}", s.authed(s.update))
+	mux.Handle("POST /api/workspaces/{name}/wake", s.authed(s.byName(s.service.Wake)))
+	mux.Handle("POST /api/workspaces/{name}/sleep", s.authed(s.byName(s.service.Sleep)))
+	mux.Handle("DELETE /api/workspaces/{name}", s.authed(s.delete))
+	mux.Handle("GET /api/keys", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		keys, err := s.service.Keys(r.Context(), user)
+		s.respond(w, http.StatusOK, keys, err)
+	}))
+	mux.Handle("POST /api/keys", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		var in KeyInput
+		if err := decode(r, &in); err != nil {
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf(`the body must be {"key": "<one authorized_keys line>"}: %v`, err))
+			return
+		}
+		keys, err := s.service.AddKey(r.Context(), user, in)
+		s.respond(w, http.StatusCreated, keys, err)
+	}))
+	mux.Handle("DELETE /api/keys/{fingerprint}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		keys, err := s.service.RemoveKey(r.Context(), user, r.PathValue("fingerprint"))
+		s.respond(w, http.StatusOK, keys, err)
+	}))
+	mux.Handle("GET /api/env", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		names, err := s.service.EnvNames(r.Context(), user)
+		s.respond(w, http.StatusOK, names, err)
+	}))
+	mux.Handle("PUT /api/env/{name}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		var in EnvValueInput
+		if err := decode(r, &in); err != nil {
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf(`the body must be {"value": "<the variable's value>"}: %v`, err))
+			return
+		}
+		names, err := s.service.SetEnv(r.Context(), user, r.PathValue("name"), in)
+		s.respond(w, http.StatusOK, names, err)
+	}))
+	mux.Handle("DELETE /api/env/{name}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		names, err := s.service.UnsetEnv(r.Context(), user, r.PathValue("name"))
+		s.respond(w, http.StatusOK, names, err)
+	}))
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeJSONError(w, http.StatusNotFound, fmt.Sprintf("no route %s %s", r.Method, r.URL.Path))
+	})
+}
+
+// authed runs h as the caller a bearer token names, or else the session
+// cookie's User. A request with a token is never judged by its cookie.
+func (s *webServer) authed(h webHandler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, err := s.caller(w, r)
+		switch {
+		case errors.Is(err, errNoSession):
+			s.log.Debug("refused a web session", "err", err)
+			writeJSONError(w, http.StatusUnauthorized, "sign in at /auth/login, or send a bearer token from the issuer /mcp trusts")
+		case err != nil:
+			s.log.Error("couldn't check a web session", "err", err)
+			writeJSONError(w, http.StatusInternalServerError, "the hatch API couldn't check your session; try again later")
+		default:
+			h(w, r, user)
+		}
+	})
+}
+
+func (s *webServer) caller(w http.ResponseWriter, r *http.Request) (workspace.Name, error) {
+	header := r.Header.Get("Authorization")
+	if header == "" {
+		return s.user(w, r)
+	}
+	scheme, raw, ok := strings.Cut(header, " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return "", fmt.Errorf("%w: the Authorization header isn't Bearer <token>", errNoSession)
+	}
+	user, _, err := identify(r.Context(), s.bearer, s.service.Fleet, strings.TrimSpace(raw))
+	if err != nil {
+		s.service.Metrics.refusedToken(err)
+	}
+	return user, sessionError(err)
+}
+
+func (s *webServer) session(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+	quota, err := s.service.Quota(r.Context(), user, struct{}{})
+	s.respond(w, http.StatusOK, Session{User: string(user), Quota: quota, Options: s.service.Config.FormOptions()}, err)
+}
+
+func (s *webServer) byName(op func(context.Context, workspace.Name, control.NameInput) (control.Workspace, error)) webHandler {
+	return func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		view, err := op(r.Context(), user, control.NameInput{Name: r.PathValue("name")})
+		s.respond(w, http.StatusOK, view, err)
+	}
+}
+
+func (s *webServer) create(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+	var in control.CreateInput
+	if err := decode(r, &in); err != nil {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with name, image and optionally size, disk, ttl, docker and desktop: %v", err))
+		return
+	}
+	view, err := s.service.Create(r.Context(), user, in)
+	s.respond(w, http.StatusCreated, view, err)
+}
+
+func (s *webServer) delete(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+	in := control.DeleteInput{Name: r.PathValue("name"), Confirm: r.URL.Query().Get("confirm")}
+	err := s.service.Delete(r.Context(), workspace.Caller{User: user}, in)
+	s.respond(w, http.StatusOK, Deleted{Deleted: in.Name}, err)
+}
+
+func (s *webServer) update(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+	var in control.UpdateInput
+	if err := decode(r, &in); err != nil {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with any of image, size and ttl: %v", err))
+		return
+	}
+	in.Name = r.PathValue("name")
+	view, err := s.service.Update(r.Context(), user, in)
+	s.respond(w, http.StatusOK, view, err)
+}
+
+func decode(r *http.Request, v any) error {
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	return d.Decode(v)
+}
+
+// respond writes v, or the error a Service method returned: 404 for a
+// workspace or key the caller doesn't have, 500 for a failure to reach Kubernetes,
+// and 400 with the message as the MCP tools show it for the rest.
+func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error) {
+	var kube apierrors.APIStatus
+	switch {
+	case err == nil:
+		writeJSON(w, status, v)
+	case errors.Is(err, workspace.ErrNotFound), errors.Is(err, workspace.ErrKeyNotFound):
+		writeJSONError(w, http.StatusNotFound, err.Error())
+	case errors.As(err, &kube) && !apierrors.IsAlreadyExists(err), errors.Is(err, context.DeadlineExceeded):
+		s.log.Error("a web request failed", "err", err)
+		writeJSONError(w, http.StatusInternalServerError, "the hatch API couldn't reach Kubernetes; try again later")
+	default:
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeJSONError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
+
+// static serves the app's files, and index.html for any path that names no
+// file, so the app's own router handles it. SvelteKit's hashed files under
+// _app/immutable never change; everything else is revalidated.
+func (s *webServer) static() http.Handler {
+	root := os.DirFS(s.web.Dir)
+	files := http.FileServerFS(root)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if strings.HasPrefix(name, "_app/immutable/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		if info, err := fs.Stat(root, name); name != "" && err == nil && !info.IsDir() {
+			files.ServeHTTP(w, r)
+			return
+		}
+		http.ServeFileFS(w, r, root, "index.html")
+	})
+}
+
+func withSecurityHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("Referrer-Policy", "same-origin")
+		header.Set("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'")
+		h.ServeHTTP(w, r)
+	})
+}

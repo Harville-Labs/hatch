@@ -1,0 +1,95 @@
+# The web app
+
+The web app lets you create and manage your workspaces in a browser, without an MCP client. You sign in with your organization's OpenID Connect provider, the same one the [HTTPS endpoint](mcp-https.md) uses. The web app calls the same code as the MCP tools, so ownership, quotas, and the image allow-list work the same.
+
+The web app is off unless your administrator turns it on. See [Web app](../operate/web.md).
+
+## What you need from your administrator
+
+- The web app's address, such as `https://hatch.example.com/`. It is the host of the HTTPS endpoint.
+- Your account at the provider mapped to your `User`. Until it is, sign-in sends you back with a message that no User maps your account.
+
+## Sign in
+
+Open the address and choose **Sign in**. The app sends you to the provider's sign-in page, then back. You stay signed in for up to 30 days while the provider keeps renewing your session. **Sign out** ends the session in this browser only. It doesn't sign you out of the provider.
+
+## What you can do
+
+| Action | Same as the MCP tool |
+|---|---|
+| See your workspaces, their state, size, and the `ssh` command for each | `list_workspaces` |
+| See one workspace with its `~/.ssh/config` entry | `get_workspace` |
+| See your quota and what your workspaces count against it | `get_quota` |
+| Create a workspace from an allowed image and a size | `create_workspace` |
+| Change a workspace's image, size, or ttl | `update_workspace` |
+| Put a workspace to sleep, or wake it | `sleep_workspace`, `wake_workspace` |
+| Delete a workspace and its home volume, after typing its name | `delete_workspace` |
+| Add and remove your SSH keys | None |
+| Set and remove your provider credentials | None |
+
+The create form offers the images and sizes your administrator allows. An image listed without a tag accepts any tag or digest of it. A create past your quota is refused with the same message `create_workspace` gives. You see only your own workspaces. Another User's workspace is reported as missing, as over MCP.
+
+Requesting a workspace from a warm pool, screenshots, and image builds are MCP only. See [The MCP server](mcp.md).
+
+## Your SSH keys
+
+**Keys** lists the public keys in your `User`, each with its type, comment, and SHA256 fingerprint, the one `ssh-keygen -lf ~/.ssh/id_ed25519.pub` prints. To add one, paste the contents of your `.pub` file, one key at a time. The app refuses:
+
+- a line that isn't a public key of type `ssh-ed25519`, `ecdsa-sha2-nistp256`, `-nistp384`, `-nistp521`, `ssh-rsa`, or their `sk-` security key forms;
+- a line with `authorized_keys` options such as `from=` or `command=`, which hatch never honors;
+- a key you already have, under any comment;
+- a 33rd key: you may have 32.
+
+A key you add logs in to every workspace you own within about a minute. Removing a key stops its next login, but a session already open stays open. You can't remove your last key: add another first. Your quota and your provider identity stay with your administrator.
+
+## Your provider credentials
+
+**Credentials** holds the environment variables your agents need, such as `ANTHROPIC_API_KEY` or `GH_TOKEN`. Each one becomes an environment variable in every new SSH session in your workspaces, including `ssh dev cmd` and the shell inside `tmux`, within about a minute. A process already running keeps the values it started with.
+
+The app shows names only. After you save a value, nothing in hatch shows it to you again: to change one, set it again. A name must start with a letter or `_` and hold only letters, digits, and `_`. Names that hatch, sshd, or the shell set in every session are refused: `PATH`, `LANG`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `PWD`, `OLDPWD`, `TERM`, `MAIL`, `DISPLAY`, `DOCKER_HOST`, `IFS`, `ENV`, `BASH_ENV`, `SHLVL`, `_`, and names starting `SSH_`, `HATCH_`, or `hatch_`. You can still remove one an administrator set. A value is at most 64 KiB, and all of them together at most about 1 MiB.
+
+To revoke a credential, remove it here, then rotate it at its provider: a workspace may have kept a copy. See [Use your provider credentials](agents.md#use-your-provider-credentials).
+
+## Automate it
+
+Every `/api/` route also takes a bearer token instead of the browser's cookie, so a script can do what the app does. The API accepts the same tokens as the [HTTPS endpoint](mcp-https.md): from the same provider, for the same audience, with an identity your `User` maps. hatch issues no tokens, so get one from your provider in whatever way your administrator allows. Then:
+
+```sh
+hatch=https://hatch.example.com
+token=...   # a token the HTTPS endpoint would accept for you
+auth="Authorization: Bearer $token"
+
+curl -sf -H "$auth" "$hatch/api/workspaces"
+curl -sf -H "$auth" -H 'Content-Type: application/json' \
+  --data "$(jq -cn --arg key "$(cat ~/.ssh/id_ed25519.pub)" '{key: $key}')" "$hatch/api/keys"
+curl -sf -H "$auth" -H 'Content-Type: application/json' -X PUT \
+  --data "$(jq -cn --arg v "$ANTHROPIC_API_KEY" '{value: $v}')" "$hatch/api/env/ANTHROPIC_API_KEY"
+curl -sf -H "$auth" "$hatch/api/env"
+```
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `GET /api/session` | | Your User, quota, and the create form's options |
+| `GET /api/workspaces` | | `{"workspaces": [...]}` |
+| `GET /api/workspaces/<name>` | | One workspace, with its `sshConfig` |
+| `POST /api/workspaces` | `{"name", "image", "size", "disk", "ttl", "docker", "desktop"}`, as `create_workspace` takes | `201` and the workspace |
+| `PATCH /api/workspaces/<name>` | Any of `{"image", "size", "ttl"}`, as `update_workspace` takes; `"ttl": "0"` removes the expiry | The workspace. A new image or size restarts a running workspace's pod. |
+| `POST /api/workspaces/<name>/wake`, `/sleep` | | The workspace |
+| `DELETE /api/workspaces/<name>?confirm=<name>` | | `{"deleted": "<name>"}` |
+| `GET /api/keys` | | `{"keys": [{"fingerprint", "type", "comment", "line"}]}` |
+| `POST /api/keys` | `{"key": "<one authorized_keys line>"}` | `201` and the new list |
+| `DELETE /api/keys/<fingerprint>` | | The new list. URL-encode the fingerprint: `SHA256:ab/c+d` is `SHA256%3Aab%2Fc%2Bd`. |
+| `GET /api/env` | | `{"names": [...]}` |
+| `PUT /api/env/<NAME>` | `{"value": "..."}` | The new names |
+| `DELETE /api/env/<NAME>` | | The new names |
+
+Errors are `{"error": "<message>"}`: `401` for a missing or refused token or session, `404` for a workspace or key you don't have, `400` for a refused input, and `500` when the API can't reach Kubernetes. A token whose identity no User maps gets `401`, as on the HTTPS endpoint.
+
+A token is as good as your password for these routes, and so is a signed-in browser: whoever holds either can add a key and then log in to your workspaces. Keep tokens out of shell history and logs, and check **Keys** for a key you don't know.
+
+## Open a shell
+
+The web app doesn't give you a shell. Workspaces you create in the browser are the same workspaces you reach over SSH, so you need an SSH key in your `User`: add one under **Keys**. Open **Connect** on a workspace to copy its `~/.ssh/config` entry and see short steps for Claude, Codex, and Cursor. [Connect your tools](connect.md) has the details.
+
+!!! note "What was tested"
+    `test/e2e/web.sh` signs in through a test issuer with curl and a cookie jar, then lists, creates, sleeps, wakes, and deletes a workspace, and checks that another User can't see it. It adds a key with the cookie, logs in to a workspace with it, removes it, and sees the next login refused. With a bearer token from the test issuer and no cookie, it lists workspaces, sets a credential, reads it with `printenv` in a new SSH session, and removes it. It doesn't drive a real browser or Authentik, and no token was obtained from Authentik.
