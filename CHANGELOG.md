@@ -4,8 +4,13 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** a Docker workspace's `docker` volume claim has `volumeMode: Block`, so the cluster's default StorageClass must provision block volumes (Longhorn and Ceph RBD do; local-path and NFS don't). The `docker` sidecar runs the new `ghcr.io/harville-labs/hatch/docker` image, which formats the volume as ext4 on first start and mounts it at `/var/lib/docker`. Docker workspaces created before this keep their old spec and their old error; delete and recreate them to get the fix.
+
 ### Fixed
 
+- `docker run` and `docker build` work in a Docker workspace under Kata. Docker's data was on a filesystem volume, which reaches the VM over virtiofs, and overlayfs can't use virtiofs as its upper layer, so every container failed with `failed to mount ... overlay ... invalid argument`.
 - The Docker socket and the desktop's X11 socket use memory-backed `emptyDir` volumes. Under a VM runtime such as Kata, a disk-backed `emptyDir` reaches the VM over virtiofs, which refuses connections to a Unix socket another container created, so `docker` and the desktop couldn't reach their daemons.
 
 ## [0.1.0-rc.1] - 2026-12-12

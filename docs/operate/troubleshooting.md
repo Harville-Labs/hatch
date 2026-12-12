@@ -91,6 +91,8 @@ kubectl -n hatch get events --field-selector involvedObject.name=dev
 
 A Pod Security admission error instead means the namespace enforces `baseline` or `restricted`. See [Prerequisites](prerequisites.md#pod-security-admission).
 
+A Docker workspace whose pod stays `Pending` may be waiting on its `docker-<name>` claim. If `kubectl -n hatch describe pvc docker-dev` reports `does not support block volume provisioning`, the default StorageClass can't make the block volume the daemon needs. See [Prerequisites](prerequisites.md#a-vm-runtime).
+
 ## sshd refuses every key in a workspace you wrote yourself
 
 The workspace must mount `authorized_keys` by `subPath`, as the examples do. Under `fsGroup`, a whole Secret volume's directory is group-writable, and sshd's `StrictModes` then refuses every key.

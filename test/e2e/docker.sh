@@ -5,11 +5,40 @@
 #
 # kind can't run Kata. The "VM runtime" here is RuntimeClass e2e-vm with handler runc, a stand-in that
 # lets the privileged sidecar start so the rest can be tested. It isolates nothing; never use it outside
-# this test. The daemon image comes from Docker Hub's mirror.gcr.io copy, by the same digest, to stay
-# clear of Docker Hub's pull limits.
+# this test. The daemon image is the one run.sh builds and loads.
+
+# kind's local-path StorageClass can't provision the block volume a Docker workspace's daemon needs, so
+# attach_docker_disk binds the claim of workspace $1 to a loop device on the node instead.
+docker_disk=
+docker_disk_node=
+
+attach_docker_disk() {
+  docker_disk_node=$(kubectl get nodes -o name | head -n 1 | cut -d/ -f2)
+  docker_disk=$(docker exec "$docker_disk_node" sh -c "truncate -s 20G /var/$1-docker.img && d=\$(losetup -f) && { [ -b \$d ] || mknod \$d b 7 \${d#/dev/loop}; } && losetup \$d /var/$1-docker.img && echo \$d")
+  kubectl apply -f - >/dev/null <<PV
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: e2e-docker-$1}
+spec:
+  capacity: {storage: 20Gi}
+  volumeMode: Block
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  claimRef: {namespace: $namespace, name: docker-$1}
+  local: {path: $docker_disk}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions: [{key: kubernetes.io/hostname, operator: In, values: [$docker_disk_node]}]
+PV
+}
+
+detach_docker_disk() {
+  if [ -n "$docker_disk" ]; then docker exec "$docker_disk_node" losetup -d "$docker_disk" 2>/dev/null || true; fi
+}
 
 docker_sandbox() {
-  sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e 's#image: docker:#image: mirror.gcr.io/library/docker:#' -e "s/^  name: dev-docker\$/  name: $1/" \
+  sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e "s#ghcr.io/harville-labs/hatch/docker:latest#$docker_image#" -e "s/^  name: dev-docker\$/  name: $1/" \
     -e "s/runtimeClassName: kata/runtimeClassName: $2/" -e '/runtimeClassName: $/d' examples/workspace-docker.yaml
 }
 
@@ -60,6 +89,7 @@ metadata: {name: e2e-vm}
 handler: runc
 RC
   set_runtime_class e2e-vm
+  attach_docker_disk dev-docker
   docker_sandbox dev-docker e2e-vm | kubectl -n "$namespace" apply -f - >/dev/null
   if ! kubectl -n "$namespace" wait --for=condition=Ready sandbox/dev-docker --timeout=240s >/dev/null; then
     fail "the Docker workspace becomes ready"
@@ -70,6 +100,9 @@ RC
     'docker run --rm mirror.gcr.io/library/hello-world | grep -q "Hello from Docker"'
   expect_ok "the Docker workspace builds an image" docker_client dev-docker \
     'printf "FROM mirror.gcr.io/library/hello-world\n" | docker build -q -t e2e-build - && docker image inspect e2e-build >/dev/null'
+  source=$(kubectl -n "$namespace" exec dev-docker -c docker -- awk '$2 == "/var/lib/docker" { print $1 }' /proc/mounts | tail -1)
+  [ "$source" = /dev/hatch-docker ] && pass "the daemon keeps its images on the workspace's block volume" ||
+    fail "the daemon keeps its images on the workspace's block volume: /var/lib/docker is mounted from '$source'"
   daemon=$(docker_client dev-docker "docker info --format '{{.Name}}'" 2>&1 || true)
   [ "$daemon" = dev-docker ] && pass "the workspace's daemon runs in its own pod" ||
     fail "the workspace's daemon runs in its own pod: docker info names $daemon"

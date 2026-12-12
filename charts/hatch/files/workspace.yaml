@@ -15,7 +15,6 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
-        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -58,14 +57,11 @@ spec:
               subPath: authorized_keys
               readOnly: true
         - name: docker
-          image: docker:29.10.2-dind@sha256:ea4198646b458d9ba65d6d44df09d10552b16f0daf72d19444efbaa0f1c5728e
-          # The data root is a subdirectory so dockerd's chmod of it leaves the volume root as kubelet set it,
-          # and fsGroupChangePolicy OnRootMismatch skips the recursive chown of image layers on every mount.
+          image: ghcr.io/harville-labs/hatch/docker:latest
           args:
             - dockerd
             - --host=unix:///run/docker/docker.sock
             - --group=1000
-            - --data-root=/var/lib/docker/data
           env:
             - name: DOCKER_HOST
               value: unix:///run/docker/docker.sock
@@ -86,9 +82,10 @@ spec:
             runAsNonRoot: false
             runAsUser: 0
             runAsGroup: 0
-          volumeMounts:
+          volumeDevices:
             - name: docker
-              mountPath: /var/lib/docker
+              devicePath: /dev/hatch-docker
+          volumeMounts:
             - name: docker-socket
               mountPath: /run/docker
         - name: desktop
@@ -146,6 +143,7 @@ spec:
         name: docker
       spec:
         accessModes: [ReadWriteOnce]
+        volumeMode: Block
         resources:
           requests:
             storage: 20Gi
