@@ -8,6 +8,7 @@ hatch runs the remote-control command of each harness you name, in a `tmux` sess
 |---|---|
 | `remoteControl` on `create_workspace` and `update_workspace` sets the annotation and the environment variable, and an empty list removes both | Tested by unit tests (`TestRenderRecordsRemoteControlInTheAnnotationAndTheWorkspaceEnvironment`, `TestRemoteControlIsSetShownAndTurnedOffThroughTheTools`) |
 | The idler never suspends a Remote Control workspace for idleness | Tested by unit tests (`TestLimit`, `TestIdleFleetWorkspaces`) |
+| The supervisor reports each harness's state, and `get_workspace`, `list_workspaces` and the web app show it as `remoteControlStatus` | Tested by `scripts/workspace-smoke.sh` (the state files and the activity report) and unit tests (`TestRoundRecordsRemoteControlStatus`, `TestViewShowsTheRemoteControlStatusOfTheWorkspacesOwnHarnesses`). Not run on a cluster |
 | The supervisor waits for the CLI and its login file, starts the command in `~/work` in `tmux` session `remote-control-<harness>`, and starts it again after it exits | Tested by `scripts/workspace-smoke.sh` with stand-in `claude` and `codex` scripts |
 | `claude remote-control --spawn=same-dir` connects from a Kata workspace pod, asks its two questions once per folder, and two pods on one login connect at once | Tried by hand on a cluster with a claude.ai login, not in CI |
 | `codex remote-control --no-daemon` reaches ChatGPT from a workspace | Not tested: no ChatGPT login |
@@ -30,7 +31,7 @@ A change restarts a running workspace's pod, as a new image or size does, and ta
 
 ## Install and log in once
 
-Each workspace needs the harness installed and logged in. When your operator turns on [shared logins](logins.md), one Claude Code login serves all your workspaces. A Codex login always belongs to one workspace.
+Each workspace needs the harness installed and logged in. When your operator turns on [shared logins](logins.md), one Claude Code login serves all your workspaces, and you can sign in from the web app's Logins section or the API with no `ssh`. A Codex login always belongs to one workspace.
 
 For Claude Code, install it and log in with your claude.ai subscription:
 
@@ -57,6 +58,17 @@ ssh -t dev tmux attach -t remote-control-claude
 Detach with `Ctrl-b d`. The command runs in `~/work`, because Claude Code never saves trust for the home directory. Put your projects there, or under it.
 
 ## Check on it
+
+While the workspace runs, `get_workspace`, `list_workspaces` and the web app show each harness's state in `remoteControlStatus`, such as `{"claude": "connected"}`:
+
+| State | Meaning |
+|---|---|
+| `waiting-install` | The CLI isn't on `PATH` yet. |
+| `waiting-login` | Its login file is missing or empty. |
+| `starting` | Its `tmux` session runs, but hasn't shown that it connected. Codex stays here: hatch doesn't know its connected marker yet. |
+| `connected` | Claude Code's session shows `Connected`. |
+
+The supervisor writes the state to `~/.local/state/hatch/remote-control-<harness>.state`, the workspace's activity report passes it on, and the idler records it on the Sandbox about once a minute. It can lag by that much, and a stopped workspace shows none.
 
 Each start is logged with a timestamp, as is a wait for the CLI or its login:
 
