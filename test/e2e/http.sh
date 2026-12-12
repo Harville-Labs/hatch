@@ -154,8 +154,8 @@ prove_http() {
   expect_401 "no token gets 401 with a challenge naming the resource metadata"
   expect_401 "an unmapped identity gets the same 401" -H "Authorization: Bearer $(mint eve-sub "$oidc_audience" 1h)"
 
-  [ "$(kubectl auth can-i patch users.hatch.harville.dev -n "$namespace" --as "system:serviceaccount:$namespace:hatch-api")" = no ] &&
-    pass "the hatch API still can't change Users" || fail "the hatch API may patch Users"
+  [ "$(kubectl auth can-i get secrets -n "$namespace" --as "system:serviceaccount:$namespace:hatch-api")" = no ] &&
+    pass "the hatch API still can't read Secrets" || fail "the hatch API may get Secrets"
 
   expect_http "the owner's token deletes the workspace" '"deleted":"web"' "$ada" delete_workspace '{"name":"web","confirm":"web"}'
   kubectl -n "$namespace" wait --for=delete sandbox/web --timeout=60s >/dev/null &&
