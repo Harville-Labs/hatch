@@ -97,8 +97,9 @@ func run(c *cli.Context) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	service := &api.Service{
 		Config:         cfg,
-		Fleet:          sandbox.NewFleet(clientset, extensions, users, c.String("namespace")),
+		Fleet:          sandbox.NewFleet(clientset, extensions, users, kube, c.String("namespace")),
 		Builds:         sandbox.NewBuilds(kube, c.String("namespace")),
+		Screens:        api.HTTPScreens(10 * time.Second),
 		Now:            time.Now,
 		RestartTimeout: c.Duration("restart-timeout"),
 	}

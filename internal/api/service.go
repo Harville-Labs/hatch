@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -35,12 +36,14 @@ type Fleet interface {
 	Delete(ctx context.Context, sb *agentsv1beta1.Sandbox) error
 	Pool(ctx context.Context, name workspace.Name) (agentsv1beta1.SandboxBlueprint, error)
 	Claim(ctx context.Context, claim *extensionsv1beta1.SandboxClaim) (*agentsv1beta1.Sandbox, error)
+	PodIP(ctx context.Context, sb *agentsv1beta1.Sandbox) (netip.Addr, error)
 }
 
 type Service struct {
 	Config         control.Config
 	Fleet          Fleet
 	Builds         Builds
+	Screens        Screens
 	Now            func() time.Time
 	RestartTimeout time.Duration
 

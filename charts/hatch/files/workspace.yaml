@@ -48,6 +48,8 @@ spec:
             - name: docker-socket
               mountPath: /run/docker
               readOnly: true
+            - name: x11
+              mountPath: /tmp/.X11-unix
             - name: sshd-config
               mountPath: /etc/hatch/sshd
               readOnly: true
@@ -89,8 +91,34 @@ spec:
               mountPath: /var/lib/docker
             - name: docker-socket
               mountPath: /run/docker
+        - name: desktop
+          image: ghcr.io/harville-labs/hatch/desktop:main
+          ports:
+            - name: screenshot
+              containerPort: 8223
+          readinessProbe:
+            exec:
+              command: [test, -S, /tmp/.X11-unix/X0]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              ephemeral-storage: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+              ephemeral-storage: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: x11
+              mountPath: /tmp/.X11-unix
       volumes:
         - name: docker-socket
+          emptyDir: {}
+        - name: x11
           emptyDir: {}
         - name: sshd-config
           configMap:

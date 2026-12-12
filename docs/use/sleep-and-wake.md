@@ -30,6 +30,7 @@ These don't count:
 - Zombie processes.
 - Processes shorter than one sample, such as the readiness probe's connection.
 - Containers in a Docker workspace that run detached. See [Docker in a workspace](docker.md#keep-the-workspace-awake).
+- A desktop workspace's display, window manager, and VNC server. GUI apps you start on the desktop do count. See [Desktop in a workspace](desktop.md#sleep).
 
 A forgotten `tmux` server keeps a workspace awake until someone ends it. Run `tmux kill-server` when you're done, or set a timeout that suits you.
 

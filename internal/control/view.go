@@ -30,6 +30,7 @@ type Workspace struct {
 	Disk      string     `json:"disk" jsonschema:"total size of the workspace's volumes; your quota counts this"`
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	Docker    bool       `json:"docker" jsonschema:"runs a Docker daemon of its own"`
+	Desktop   bool       `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
 	Requested bool       `json:"requested" jsonschema:"claimed from a warm pool and deleted when its ttl ends"`
 	SSH       string     `json:"ssh" jsonschema:"command that opens a shell in the workspace"`
 	SSHConfig string     `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
@@ -53,7 +54,8 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 		Limits:    Amounts{CPU: r.CPU.String(), Memory: r.Memory.String()},
 		Disk:      r.Storage.String(),
 		Requested: Requested(sb),
-		Docker:    HasDocker(sb),
+		Docker:    Docker.In(sb),
+		Desktop:   Desktop.In(sb),
 		SSH:       fmt.Sprintf("ssh -p %d %s@%s", c.Gateway.Port, sb.Name, c.Gateway.Host),
 	}
 	if t := sb.Spec.ShutdownTime; t != nil {

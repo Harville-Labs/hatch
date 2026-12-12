@@ -5,8 +5,11 @@ RUN go mod download
 COPY cmd/hatch-activity ./cmd/hatch-activity
 COPY internal/activity ./internal/activity
 COPY internal/idle ./internal/idle
+COPY cmd/hatch-computer ./cmd/hatch-computer
+COPY internal/computer ./internal/computer
+COPY internal/screen ./internal/screen
 ARG TARGETOS TARGETARCH
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch-activity ./cmd/hatch-activity
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/hatch-activity ./cmd/hatch-computer
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.opencontainers.image.source=https://github.com/Harville-Labs/hatch \
@@ -14,6 +17,7 @@ LABEL org.opencontainers.image.source=https://github.com/Harville-Labs/hatch \
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssh-server git curl ca-certificates bash tar procps tini \
       python3 tmux ripgrep fd-find jq unzip build-essential less nano xdg-utils \
+      xdotool x11-utils xterm \
  && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
  && ln -s /usr/bin/fdfind /usr/local/bin/fd \
  && sed -i '1i . /etc/profile.d/hatch.sh' /etc/bash.bashrc \
@@ -29,7 +33,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && echo 'prefix=${HOME}/.local' >/usr/local/lib/node_modules/npm/npmrc
 COPY --from=ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 /uv /uvx /usr/local/bin/
 COPY --chmod=0644 images/workspace/profile.sh /etc/profile.d/hatch.sh
-COPY --from=build /out/hatch-activity /usr/local/bin/hatch-activity
+COPY --from=build /out/hatch-activity /out/hatch-computer /usr/local/bin/
 COPY --chmod=0755 images/workspace/start.sh /usr/local/bin/hatch-workspace-start
 USER 1000:1000
 WORKDIR /home/hatch

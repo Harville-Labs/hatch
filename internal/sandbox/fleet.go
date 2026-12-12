@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -13,6 +14,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
+	corev1client "k8s.io/client-go/kubernetes/typed/core/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned"
 	extensionsclient "sigs.k8s.io/agent-sandbox/clients/k8s/extensions/clientset/versioned"
@@ -25,6 +28,7 @@ import (
 var (
 	ErrExists      = errors.New("a Sandbox with that name already exists")
 	ErrNoPool      = errors.New("no SandboxWarmPool with that name")
+	ErrNoPod       = errors.New("its pod isn't running; wake_workspace starts it")
 	ErrUnclaimed   = errors.New("the warm pool gave no workspace in time; it may be empty")
 	claimPollEvery = 500 * time.Millisecond
 )
@@ -34,19 +38,35 @@ var (
 // decisions; the caller does.
 type Fleet struct {
 	*Client
+	pods      corev1client.PodInterface
 	claims    extensionsv1.SandboxClaimInterface
 	pools     extensionsv1.SandboxWarmPoolInterface
 	templates extensionsv1.SandboxTemplateInterface
 }
 
-func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interface, users dynamic.Interface, namespace string) *Fleet {
+func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interface, users dynamic.Interface, kube kubernetes.Interface, namespace string) *Fleet {
 	x := extensions.ExtensionsV1beta1()
 	return &Fleet{
 		Client:    New(clientset, users, namespace),
+		pods:      kube.CoreV1().Pods(namespace),
 		claims:    x.SandboxClaims(namespace),
 		pools:     x.SandboxWarmPools(namespace),
 		templates: x.SandboxTemplates(namespace),
 	}
+}
+
+// PodIP returns the IP of the running pod sb controls, read from the pod as
+// the idler reads it, and ErrNoPod when none runs.
+func (f *Fleet) PodIP(ctx context.Context, sb *agentsv1beta1.Sandbox) (netip.Addr, error) {
+	pods, err := f.pods.List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return netip.Addr{}, fmt.Errorf("list pods: %w", err)
+	}
+	ip, ok := runningPodIPs(pods.Items)[sb.UID]
+	if !ok {
+		return netip.Addr{}, fmt.Errorf("workspace %s: %w", sb.Name, ErrNoPod)
+	}
+	return ip, nil
 }
 
 func (f *Fleet) Owned(ctx context.Context, owner workspace.Name) ([]agentsv1beta1.Sandbox, error) {

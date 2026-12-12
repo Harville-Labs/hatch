@@ -14,7 +14,7 @@ The NetworkPolicy `hatch-workspaces` selects every workspace pod.
 
 | Direction | Allowed |
 |---|---|
-| In | The gateway, on port 2222, for SSH. The idler, on port 8222, for the activity report. |
+| In | The gateway, on port 2222, for SSH. The idler, on port 8222, for the activity report. The hatch API, on port 8223, for a desktop's screenshots. |
 | Out | DNS on port 53 to the pods matching `isolation.dns.podLabels` in `isolation.dns.namespace`. Any IPv4 address except `isolation.deniedCIDRs` and the metadata address `169.254.169.254`. |
 
 Nothing else gets in, so one workspace can't reach another. IPv6 egress is denied, because the policy allows only `0.0.0.0/0`.
@@ -63,6 +63,10 @@ A `build_image` build runs as a Job in the release namespace, so the workspace r
 
 A Docker workspace's daemon runs in a privileged `docker` sidecar in the workspace's own pod. It listens only on a socket in an `emptyDir` that only that pod shares. Never mount the node's container runtime socket or a `hostPath` into a workspace. Admission allows the privileged sidecar only under `isolation.runtimeClassName`, whose handler must set `privileged_without_host_devices = true`. See [Prerequisites](prerequisites.md#a-vm-runtime).
 
+## Desktop workspaces
+
+A desktop workspace's display runs in an unprivileged `desktop` sidecar that drops every capability, so it needs no VM runtime. The X server listens only on a socket in an `emptyDir` that the workspace container and the sidecar share. VNC and noVNC listen only on the pod's loopback, so they are reached through an SSH port forward and through nothing else. The sidecar serves screenshots on port 8223, which the NetworkPolicy opens to the hatch API alone. A workspace can serve anything on that port, so the API takes at most 16 MiB, waits at most 10 seconds, follows no redirect, and accepts only a PNG no larger than 4096 pixels on a side.
+
 ## Testing without a VM runtime
 
 `isolation.allowRunc=true` lets the chart render with an empty `isolation.runtimeClassName`. Use it on a test cluster only:
@@ -73,7 +77,7 @@ A Docker workspace's daemon runs in a privileged `docker` sidecar in the workspa
 
 ## Check it
 
-`test/e2e/run.sh` proves these rules on a kind cluster. Its `prove_isolation` step starts a second workspace and an unlabeled control pod. It shows the control pod can reach the Kubernetes API Service, the API server on a node, and the metadata address, and that a workspace can't. It shows that neither another workspace nor the control pod can reach a workspace's sshd. It then dry-runs pods against the live admission policies. It needs Docker, kind, kubectl, helm, go, and jq, and it never touches any cluster but its own:
+`test/e2e/run.sh` proves these rules on a kind cluster. Its `prove_isolation` step starts a second workspace and an unlabeled control pod. It shows the control pod can reach the Kubernetes API Service, the API server on a node, and the metadata address, and that a workspace can't. It shows that neither another workspace nor the control pod can reach a workspace's sshd. It then dry-runs pods against the live admission policies. Its `prove_desktop` step shows the same for a desktop's VNC, noVNC, and screenshot ports. It needs Docker, kind, kubectl, helm, go, and jq, and it never touches any cluster but its own:
 
 ```sh
 test/e2e/run.sh

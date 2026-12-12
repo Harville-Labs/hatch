@@ -3,3 +3,4 @@ images
 *.md
 !images/workspace/start.sh
 !images/workspace/profile.sh
+!images/desktop/start.sh

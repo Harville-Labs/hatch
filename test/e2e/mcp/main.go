@@ -2,7 +2,9 @@
 // command as a stdio MCP server, or connects to a Streamable HTTP endpoint
 // with the bearer token in $HATCH_MCP_TOKEN, calls one tool, and prints its
 // structured result as JSON. A tool error goes to stderr with exit status 1.
-// The tool name "tools" prints each tool's annotations instead.
+// The tool name "tools" prints each tool's annotations instead. A result with
+// no structured content prints its text instead, and an image in it is written
+// to the file $HATCH_MCP_IMAGE names.
 //
 // Usage: mcp <tool> <json-arguments> -- ssh -T ... hatch@<gateway>
 //
@@ -88,6 +90,23 @@ func run(tool, rawArgs string, transport func(context.Context) mcp.Transport) er
 			}
 		}
 		os.Exit(1)
+	}
+	for _, c := range res.Content {
+		switch c := c.(type) {
+		case *mcp.ImageContent:
+			if path := os.Getenv("HATCH_MCP_IMAGE"); path != "" {
+				if err := os.WriteFile(path, c.Data, 0o644); err != nil {
+					return err
+				}
+			}
+		case *mcp.TextContent:
+			if res.StructuredContent == nil {
+				fmt.Println(c.Text)
+			}
+		}
+	}
+	if res.StructuredContent == nil {
+		return nil
 	}
 	return json.NewEncoder(os.Stdout).Encode(res.StructuredContent)
 }

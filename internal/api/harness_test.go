@@ -1,15 +1,20 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	goimage "image"
+	"image/png"
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -102,8 +107,8 @@ func newService(t *testing.T, users ...runtime.Object) (*api.Service, *fake.Clie
 	cs := fake.NewSimpleClientset()
 	dynamic := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
 		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList"}, users...)
-	fleet := sandbox.NewFleet(cs, extensionsfake.NewSimpleClientset(), dynamic, namespace)
 	kube := kubefake.NewClientset()
+	fleet := sandbox.NewFleet(cs, extensionsfake.NewSimpleClientset(), dynamic, kube, namespace)
 	return &api.Service{Config: cfg, Fleet: fleet, Builds: sandbox.NewBuilds(kube, namespace), Now: time.Now, RestartTimeout: time.Second}, cs, kube
 }
 
@@ -116,11 +121,33 @@ type harness struct {
 	sandbox *fake.Clientset
 	kube    *kubefake.Clientset
 	cfg     control.Config
+	screens *fakeScreens
+}
+
+// fakeScreens answers every screenshot with a 1x1 PNG and records where it was asked.
+type fakeScreens struct {
+	mu    sync.Mutex
+	asked []netip.AddrPort
+}
+
+var onePixelPNG = func() []byte {
+	var b bytes.Buffer
+	_ = png.Encode(&b, goimage.NewRGBA(goimage.Rect(0, 0, 1, 1)))
+	return b.Bytes()
+}()
+
+func (f *fakeScreens) Screenshot(_ context.Context, addr netip.AddrPort) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, addr)
+	return onePixelPNG, nil
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	service, cs, kube := newService(t, newUser("ada", 2, "4"), newUser("bob", 3, "8"))
+	screens := &fakeScreens{}
+	service.Screens = screens
 	gateway, host := newSigner(t), newSigner(t)
 	server := &api.SSHServer{HostKey: host, Gateway: gateway.PublicKey(), Service: service, Version: "test", Log: slog.New(slog.DiscardHandler)}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -130,7 +157,7 @@ func newHarness(t *testing.T) *harness {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = server.Serve(ctx, l) }()
-	return &harness{addr: l.Addr().String(), gateway: gateway, hostKey: host.PublicKey(), sandbox: cs, kube: kube, cfg: service.Config}
+	return &harness{addr: l.Addr().String(), gateway: gateway, hostKey: host.PublicKey(), sandbox: cs, kube: kube, cfg: service.Config, screens: screens}
 }
 
 func (h *harness) dial(t *testing.T, user string, key ssh.Signer) (*ssh.Client, error) {

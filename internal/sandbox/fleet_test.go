@@ -3,13 +3,16 @@ package sandbox_test
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	kubefake "k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/fake"
@@ -53,7 +56,33 @@ func newClaimFleet(t *testing.T, bound string, patch func() error) (*sandbox.Fle
 	})
 	users := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
 		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList"})
-	return sandbox.NewFleet(sandboxes, extensions, users, namespace), extensions
+	return sandbox.NewFleet(sandboxes, extensions, users, kubefake.NewClientset(), namespace), extensions
+}
+
+func TestPodIPReadsTheRunningPodTheSandboxControls(t *testing.T) {
+	kube := kubefake.NewClientset()
+	for _, p := range []*corev1.Pod{
+		pod("dev", "uid-dev", corev1.PodRunning, "10.0.0.7"),
+		pod("old", "uid-old", corev1.PodPending, "10.0.0.8"),
+		pod("stray", "", corev1.PodRunning, "10.0.0.9"),
+	} {
+		if err := kube.Tracker().Add(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	users := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList"})
+	fleet := sandbox.NewFleet(fake.NewSimpleClientset(), extensionsfake.NewSimpleClientset(), users, kube, namespace)
+	running := &agentsv1beta1.Sandbox{}
+	running.Name, running.UID = "dev", "uid-dev"
+	if ip, err := fleet.PodIP(context.Background(), running); err != nil || ip != netip.MustParseAddr("10.0.0.7") {
+		t.Fatalf("PodIP = %v, %v; want 10.0.0.7", ip, err)
+	}
+	pending := &agentsv1beta1.Sandbox{}
+	pending.Name, pending.UID = "old", "uid-old"
+	if _, err := fleet.PodIP(context.Background(), pending); !errors.Is(err, sandbox.ErrNoPod) {
+		t.Fatalf("PodIP of a workspace whose pod isn't running = %v, want ErrNoPod", err)
+	}
 }
 
 func claimsLeft(t *testing.T, extensions *extensionsfake.Clientset) int {
