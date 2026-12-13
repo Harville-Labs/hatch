@@ -50,6 +50,9 @@ const session = z.object({
 		defaultSize: z.string(),
 		disk: z.string(),
 		remoteControl: z.optional(z.array(z.string())),
+		remoteControlHarnesses: z.optional(
+			z.array(z.object({ name: z.string(), shareable: z.boolean() })),
+		),
 	}),
 });
 
@@ -58,6 +61,11 @@ const sshKey = z.object({
 	type: z.string(),
 	comment: z.string(),
 	line: z.string(),
+	computer: z.optional(z.string()),
+	origin: z.optional(z.string()),
+	connectedAt: z.optional(z.string()),
+	expiresAt: z.optional(z.string()),
+	expired: z.optional(z.boolean()),
 });
 
 export const loginStates = ["none", "pending", "loggedIn", "failed"] as const;
@@ -71,10 +79,15 @@ const login = z.object({
 
 export const signedInStates = ["yes", "no", "unknown"] as const;
 
+export const remoteControlStates = ["waiting-login", "starting", "connected", "failed"] as const;
+
 const signIn = z.object({
 	harness: z.string(),
 	signedIn: z.enum(signedInStates),
 	remoteControl: z.optional(z.string()),
+	remoteControlUrl: z.optional(z.string()),
+	remoteControlName: z.optional(z.string()),
+	app: z.optional(z.string()),
 	login: z.optional(
 		z.object({
 			state: z.enum(["pending", "loggedIn", "failed"]),
@@ -113,8 +126,8 @@ export type WorkspaceLogs = z.infer<typeof workspaceLogs>;
 export type SignIn = z.infer<typeof signIn>;
 
 export type CreateInput = {
-	name: string;
-	image: string;
+	name?: string;
+	image?: string;
 	size?: string;
 	disk?: string;
 	ttl?: string;

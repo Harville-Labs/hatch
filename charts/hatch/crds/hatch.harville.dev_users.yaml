@@ -48,6 +48,52 @@ spec:
             type: object
           spec:
             properties:
+              computers:
+                description: |-
+                  Computers records the keys connect_computer added, one per named
+                  computer: where each came from and when it stops working. A key in
+                  sshKeys with no entry here never expires.
+                items:
+                  description: Computer is one computer the user connected with its
+                    own key.
+                  properties:
+                    connectedAt:
+                      description: ConnectedAt is when the key was added or last renewed.
+                      format: date-time
+                      type: string
+                    expiresAt:
+                      description: ExpiresAt is when the gateway stops accepting the
+                        key.
+                      format: date-time
+                      type: string
+                    fingerprint:
+                      description: Fingerprint is the SHA256 fingerprint of its key
+                        in sshKeys.
+                      pattern: ^SHA256:[A-Za-z0-9+/]{43}$
+                      type: string
+                    name:
+                      description: Name is the computer's name, as the agent that
+                        connected it gave it.
+                      pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$
+                      type: string
+                    origin:
+                      description: |-
+                        Origin is what connected it: the MCP client's name and version, and
+                        the workspace it called from, if any.
+                      maxLength: 256
+                      type: string
+                  required:
+                  - connectedAt
+                  - expiresAt
+                  - fingerprint
+                  - name
+                  - origin
+                  type: object
+                maxItems: 32
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               oidc:
                 description: |-
                   OIDC is the OpenID Connect identity whose tokens act as this user on

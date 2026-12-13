@@ -120,7 +120,6 @@ async function submit(event: SubmitEvent) {
 						{choices}
 						bind:checked={remoteControl}
 						{logins}
-						alias={shown.name}
 					/>
 				{/if}
 			</div>

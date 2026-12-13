@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SignIn } from "./api.ts";
 import { sshSignIn } from "./harnesses.ts";
-import { remoteControlStatus, signInPending, signInStatus } from "./signins.ts";
+import { signInPending, signInStatus } from "./signins.ts";
 
 const base: SignIn = { harness: "codex", signedIn: "no", shared: false, web: true };
 
@@ -42,22 +42,16 @@ describe("OpenCode", () => {
 });
 
 describe("signInPending", () => {
-	it("keeps polling until Remote Control picks up a new login", () => {
+	it("keeps polling quickly until Remote Control connects after a login", () => {
 		expect(signInPending([{ ...base, signedIn: "yes", remoteControl: "waiting-login" }])).toBe(
 			true,
 		);
 		expect(signInPending([{ ...base, signedIn: "yes", remoteControl: "connected" }])).toBe(false);
-		expect(signInPending([{ ...base, signedIn: "yes", remoteControl: "starting" }])).toBe(false);
+		expect(signInPending([{ ...base, signedIn: "yes", remoteControl: "starting" }])).toBe(true);
+		expect(signInPending([{ ...base, signedIn: "yes", remoteControl: "failed" }])).toBe(false);
 		expect(signInPending([{ ...base, signedIn: "no", remoteControl: "waiting-login" }])).toBe(
 			false,
 		);
-	});
-});
-
-describe("remoteControlStatus", () => {
-	it("names states the supervisor reports, and an absent report", () => {
-		expect(remoteControlStatus("waiting-login").label).toBe("waiting for sign-in");
-		expect(remoteControlStatus(undefined).label).toBe("no report yet");
 	});
 });
 

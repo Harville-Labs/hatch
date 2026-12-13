@@ -16,6 +16,8 @@ Use a `~/.ssh/config` entry for the workspace, as in [Connect your tools](../con
 
 ## Install
 
+hatch's own workspace image ships `claude`, so skip this there. A workspace from your own image needs the install. `claude update` installs the new version in your home directory, and a `claude` you install yourself comes first on `PATH`.
+
 ```sh
 ssh dev 'curl -fsSL https://claude.ai/install.sh | bash'
 ssh dev 'claude --version'
@@ -67,7 +69,7 @@ claude -p --continue "now update the changelog"
 
 `claude -p` starts in a mode that denies tool calls needing approval. Grant what the task needs with `--permission-mode` or `--allowedTools`.
 
-To drive the session from claude.ai or the Claude mobile app, run `claude remote-control` in `tmux`. It needs a claude.ai subscription login: an API key or a `setup-token` token doesn't work. The first run asks two questions, whether to trust the directory and whether to turn on Remote Control, so start it once interactively. It exits after about 10 minutes without a network connection. To have the workspace run it and start it again whenever it exits, create the workspace with `remoteControl`. See [Remote Control](../remote-control.md).
+To drive the session from claude.ai or the Claude mobile app, run `claude remote-control` in `tmux`. It needs a claude.ai subscription login: an API key or a `setup-token` token doesn't work. Run by hand, the first run asks two questions, whether to trust the directory and whether to turn on Remote Control; the workspace's supervisor answers both for `~/work`. It exits after about 10 minutes without a network connection. To have the workspace run it and start it again whenever it exits, create the workspace with `remoteControl`. See [Remote Control](../remote-control.md).
 
 ## Remote Control
 
@@ -75,8 +77,9 @@ Claude Code has Remote Control: `claude remote-control` ([Claude Code docs](http
 
 ```sh
 ssh -t dev claude auth login
-ssh -t dev tmux attach -t remote-control-claude   # answer the trust and Remote Control questions, then Ctrl-b d
 ```
+
+The image ships Claude Code, and the supervisor answers its first-run questions. Once it connects, the web app and `wait_workspace` give the link to the workspace's environment on claude.ai/code.
 
 Claude Code's Remote Control was tried by hand on a cluster. See [Remote Control](../remote-control.md).
 

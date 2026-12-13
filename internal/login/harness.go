@@ -18,7 +18,9 @@ import (
 // empty; a harness without one is checked with its CLI. Login is the sign-in
 // command hatch runs, or nil when it can't run one; UserCode finds the
 // one-time code a device sign-in prints. Logout is the sign-out command, or
-// nil to empty File.
+// nil to empty File. Link is where the links its Remote Control prints to its
+// environment must start, or "" when hatch reads none. App is where its owner
+// opens the app that drives it.
 type Harness struct {
 	Name     string
 	CLI      string
@@ -26,6 +28,8 @@ type Harness struct {
 	Login    []string
 	UserCode *regexp.Regexp
 	Logout   []string
+	Link     string
+	App      string
 }
 
 var deviceCode = regexp.MustCompile(`(?:^|\s)([A-Z0-9]{4}-[A-Z0-9]{4,5})$`)
@@ -33,9 +37,9 @@ var deviceCode = regexp.MustCompile(`(?:^|\s)([A-Z0-9]{4}-[A-Z0-9]{4,5})$`)
 // Harnesses are the harnesses a workspace signs in to, in the order the API
 // accepts them for Remote Control.
 var Harnesses = []Harness{
-	{Name: "claude", CLI: "claude", File: ".claude/.credentials.json", Login: []string{"claude", "auth", "login"}},
-	{Name: "codex", CLI: "codex", File: ".codex/auth.json", Login: []string{"codex", "login", "--device-auth"}, UserCode: deviceCode, Logout: []string{"codex", "logout"}},
-	{Name: "t3", CLI: "t3", File: ".t3/userdata/secrets/cloud-relay-environment-credential.bin", Login: []string{"t3", "up", "--connect", "--yes", "--headless"}, UserCode: deviceCode},
+	{Name: "claude", CLI: "claude", File: ".claude/.credentials.json", Login: []string{"claude", "auth", "login"}, Link: "https://claude.ai/code", App: "https://claude.ai/code"},
+	{Name: "codex", CLI: "codex", File: ".codex/auth.json", Login: []string{"codex", "login", "--device-auth"}, UserCode: deviceCode, Logout: []string{"codex", "logout"}, App: "https://chatgpt.com/codex"},
+	{Name: "t3", CLI: "t3", File: ".t3/userdata/secrets/cloud-relay-environment-credential.bin", Login: []string{"t3", "up", "--connect", "--yes", "--headless"}, UserCode: deviceCode, App: "https://app.t3.codes"},
 	{Name: "opencode", CLI: "opencode"},
 }
 

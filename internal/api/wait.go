@@ -1,0 +1,124 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/workspace"
+)
+
+const (
+	defaultWait = 5 * time.Minute
+	maxWait     = 15 * time.Minute
+	waitPoll    = 3 * time.Second
+)
+
+var ErrWaitTimeout = fmt.Errorf("timeout must be a Go duration up to %s, such as 5m", maxWait)
+
+type WaitInput struct {
+	Name    string `json:"name" jsonschema:"workspace name"`
+	Timeout string `json:"timeout,omitempty" jsonschema:"how long to wait, up to 15m; empty means 5m"`
+}
+
+// Waited is what wait_workspace answers: the workspace, each Remote Control
+// harness as its workspace reports it, and what the caller does next.
+type Waited struct {
+	Workspace     control.Workspace `json:"workspace"`
+	Ready         bool              `json:"ready" jsonschema:"the workspace runs and every Remote Control harness is connected"`
+	RemoteControl []SignIn          `json:"remoteControl,omitempty" jsonschema:"each harness: signedIn, remoteControl (waiting-login, starting, connected or failed), remoteControlUrl, the link to its environment, remoteControlName, the name its app shows, and app, where to open it"`
+	Next          string            `json:"next" jsonschema:"what to do now"`
+}
+
+// Wait waits until a workspace runs and each of its Remote Control harnesses
+// is connected, or one needs its owner, or timeout passes.
+func (s *Service) Wait(ctx context.Context, caller workspace.Name, in WaitInput) (Waited, error) {
+	timeout := defaultWait
+	if in.Timeout != "" {
+		d, err := time.ParseDuration(in.Timeout)
+		if err != nil || d <= 0 || d > maxWait {
+			return Waited{}, ErrWaitTimeout
+		}
+		timeout = d
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		w, err := s.Get(ctx, caller, control.NameInput{Name: in.Name})
+		if err != nil {
+			return Waited{}, err
+		}
+		out := Waited{Workspace: w}
+		if done := s.waited(ctx, caller, &out); done {
+			return out, nil
+		}
+		if time.Until(deadline) < waitPoll {
+			out.Next = strings.TrimSuffix(fmt.Sprintf("still not ready after %s: call wait_workspace again. %s", timeout, out.Next), " ")
+			return out, nil
+		}
+		select {
+		case <-ctx.Done():
+			return Waited{}, ctx.Err()
+		case <-time.After(waitPoll):
+		}
+	}
+}
+
+// waited fills in out and reports whether waiting is over.
+func (s *Service) waited(ctx context.Context, caller workspace.Name, out *Waited) bool {
+	w := out.Workspace
+	switch w.State {
+	case control.StateSuspended:
+		out.Next = "it is asleep: wake_workspace starts it, then wait again"
+		return true
+	case control.StateExpired:
+		out.Next = "its ttl ended: update_workspace with a new ttl, then wait again"
+		return true
+	case control.StateStarting:
+		out.Next = "it is starting"
+		return false
+	}
+	if len(w.RemoteControl) == 0 {
+		out.Ready = true
+		out.Next = fmt.Sprintf("connect over SSH: %s, or add its sshConfig entry; connect_computer gives this computer a key if it has none", w.SSH)
+		return true
+	}
+	signIns, err := s.SignIns(ctx, caller, control.NameInput{Name: w.Name})
+	if errors.Is(err, ErrSignInStarting) || errors.Is(err, ErrSignInPeer) {
+		out.Next = "its Remote Control is starting"
+		return false
+	}
+	if err != nil {
+		out.Next = "hatch can't read its Remote Control yet: " + err.Error()
+		return false
+	}
+	out.RemoteControl = signIns.SignIns
+	ready, next := remoteControlNext(signIns.SignIns)
+	out.Ready, out.Next = ready, next
+	return ready || next != ""
+}
+
+// remoteControlNext reports whether every harness is connected, and what its
+// owner must do when one can't go on without them.
+func remoteControlNext(signIns []SignIn) (bool, string) {
+	connected := 0
+	for _, s := range signIns {
+		switch s.RemoteControl {
+		case "connected":
+			connected++
+		case "failed":
+			return false, fmt.Sprintf("%s Remote Control keeps stopping before it connects: its log is ~/.local/state/hatch/remote-control-%s.log, and `tmux attach -t remote-control-%s` over SSH shows why", s.Harness, s.Harness, s.Harness)
+		case "waiting-login":
+			if s.Shared {
+				return false, fmt.Sprintf("%s isn't signed in: sign in once on the Account page of the hatch web app, and every workspace of yours uses that login", s.Harness)
+			}
+			return false, fmt.Sprintf("%s isn't signed in in this workspace: sign in from the workspace's page in the hatch web app", s.Harness)
+		}
+	}
+	if len(signIns) > 0 && connected == len(signIns) {
+		return true, "connected: open each harness's remoteControlUrl, or its app, and pick this workspace by its remoteControlName or its name"
+	}
+	return false, ""
+}

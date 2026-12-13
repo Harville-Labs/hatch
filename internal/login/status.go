@@ -45,7 +45,10 @@ type CodeInput struct {
 	Code string `json:"code"`
 }
 
-var userCode = regexp.MustCompile(`^[A-Za-z0-9-]{4,32}$`)
+var (
+	userCode    = regexp.MustCompile(`^[A-Za-z0-9-]{4,32}$`)
+	machineName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+)
 
 var (
 	ErrCode   = fmt.Errorf("the code must be the one line the sign-in page showed, at most %d KiB", MaxCode>>10)
@@ -70,11 +73,8 @@ func ParseStatus(s Status) (Status, error) {
 	default:
 		return Status{}, fmt.Errorf("%w: state %q", ErrStatus, s.State)
 	}
-	if s.URL != "" {
-		u, err := url.Parse(s.URL)
-		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(s.URL) > maxURL || strings.IndexFunc(s.URL, unicode.IsControl) >= 0 {
-			return Status{}, fmt.Errorf("%w: the URL isn't an https URL", ErrStatus)
-		}
+	if s.URL != "" && !httpsURL(s.URL) {
+		return Status{}, fmt.Errorf("%w: the URL isn't an https URL", ErrStatus)
 	}
 	if s.UserCode != "" && !userCode.MatchString(s.UserCode) {
 		return Status{}, fmt.Errorf("%w: the user code isn't a short code", ErrStatus)
@@ -83,6 +83,11 @@ func ParseStatus(s Status) (Status, error) {
 		return Status{}, fmt.Errorf("%w: the message isn't one short line", ErrStatus)
 	}
 	return s, nil
+}
+
+func httpsURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && len(s) <= maxURL && strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
 // Redact removes each code from line, so a CLI that echoes what it was given
@@ -98,10 +103,13 @@ func Redact(line string, codes ...string) string {
 
 // ParseHarnessStatus checks one harness's sign-in from a workspace, which the
 // API treats as hostile: a harness hatch knows, a sign-in state from the
-// table, a Remote Control state from idle.RemoteControlStates or none, and a
-// login that passes ParseStatus.
+// table and a login that passes ParseStatus. It drops a Remote Control state
+// not in idle.RemoteControlStates, such as an older image's waiting-install, a
+// link that doesn't start with the harness's Link, and a name that isn't
+// short, so one odd field doesn't hide the rest of the workspace's sign-ins.
 func ParseHarnessStatus(s HarnessStatus) (HarnessStatus, error) {
-	if _, ok := HarnessNamed(s.Harness); !ok {
+	h, ok := HarnessNamed(s.Harness)
+	if !ok {
 		return HarnessStatus{}, fmt.Errorf("%w: harness %q", ErrStatus, s.Harness)
 	}
 	switch s.SignedIn {
@@ -109,8 +117,14 @@ func ParseHarnessStatus(s HarnessStatus) (HarnessStatus, error) {
 	default:
 		return HarnessStatus{}, fmt.Errorf("%w: signedIn %q", ErrStatus, s.SignedIn)
 	}
-	if s.RemoteControl != "" && !slices.Contains(idle.RemoteControlStates, s.RemoteControl) {
-		return HarnessStatus{}, fmt.Errorf("%w: remoteControl %q", ErrStatus, s.RemoteControl)
+	if !slices.Contains(idle.RemoteControlStates, s.RemoteControl) {
+		s.RemoteControl = ""
+	}
+	if h.Link == "" || !httpsURL(s.RemoteControlURL) || !underLink(s.RemoteControlURL, h.Link) {
+		s.RemoteControlURL = ""
+	}
+	if !machineName.MatchString(s.RemoteControlName) {
+		s.RemoteControlName = ""
 	}
 	if s.Login != nil {
 		l, err := ParseStatus(*s.Login)
@@ -120,6 +134,13 @@ func ParseHarnessStatus(s HarnessStatus) (HarnessStatus, error) {
 		s.Login = &l
 	}
 	return s, nil
+}
+
+var linkRest = regexp.MustCompile(`^([/?#][A-Za-z0-9._~:/?#=&%-]*)?$`)
+
+func underLink(s, link string) bool {
+	rest, ok := strings.CutPrefix(s, link)
+	return ok && linkRest.MatchString(rest)
 }
 
 // ParseWorkspaceStatus checks each harness with ParseHarnessStatus.

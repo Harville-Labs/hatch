@@ -92,6 +92,17 @@ Enforced by `TestKeyCaller`, `TestConnectRefusesAWorkspacesMCPKeyForEveryWorkspa
 
 The API accepts only the gateway's upstream key and serves only MCP sessions: a shell command is refused. The gateway checks the API's host key against `api_host_key.pub`. Enforced by `TestOnlyTheGatewayKeyMayConnect`, `TestACommandIsRefused`, and `TestVerifyHostKeyPinsTheAPIToItsConfiguredKey`.
 
+### Keys an agent adds for a computer
+
+`connect_computer` adds a key to your User from an MCP session, so an agent can connect the computer it runs on. The computer makes the key itself and sends only its public half; the private key never reaches hatch.
+
+- Each such key belongs to one named computer and expires, after 30 days by default and at most 90. The gateway refuses a new login with it from its expiry on, without anyone removing it. Connecting the same computer again replaces its key. A session opened before the expiry, or before the computer was disconnected, stays open until it ends.
+- A key already in your User without a computer, such as one you pasted into the web app, can't be claimed by a computer, so `connect_computer` can't put an expiry on it or remove it.
+- A session from inside a workspace, which uses that workspace's MCP key, can't connect or disconnect computers. Otherwise code in one workspace could give itself, or anyone, a key to all of them. An administrator can allow it with `api.computersFromWorkspaces`. A computer connected that way records the workspace in its origin.
+- Each computer records the MCP client that connected it, as the client named itself, and when. A client can name itself anything, so the origin is a hint, not proof.
+
+Enforced by `TestConnectingAComputerAddsItsKeyWithAnExpiry`, `TestReconnectingAComputerReplacesItsKeyInsteadOfAddingOne`, `TestConnectRefusesAKeyAddedWithoutAnExpiryAndABadName`, `TestAnExpiredComputersKeyOpensNoWorkspace`, `TestAWorkspaceSessionConnectsComputersOnlyWhenTheChartAllowsIt`, and `prove_computers` in `test/e2e/computers.sh`.
+
 ### The HTTPS endpoint's tokens
 
 When `api.http.enabled` is on, the API serves MCP over Streamable HTTP and acts as an OAuth resource server. It issues no tokens. On every request it checks the token's signature against the issuer's published keys (JWKS, found through the issuer's discovery document), the issuer, the audience, and the expiry. It then acts as the one User whose `spec.oidc` names the token's issuer and subject.
@@ -171,7 +182,7 @@ A workspace can claim to be busy and stay awake, using its owner's quota. It can
 
 ### An agent you gave MCP access to
 
-An agent with the MCP server can do anything you can: create workspaces up to your quota, change their images, and delete them with their home volumes. `delete_workspace`'s `confirm` field guards against mistakes, not against an agent that means it. The tools carry `destructiveHint` so a client can ask you first. Whether it asks is the client's choice.
+An agent with the MCP server can do anything you can: create workspaces up to your quota, change their images, delete them with their home volumes, and connect a computer whose key then logs in to all your workspaces until it expires. `delete_workspace`'s `confirm` field guards against mistakes, not against an agent that means it. The tools carry `destructiveHint` so a client can ask you first. Whether it asks is the client's choice.
 
 ### A stolen token
 
@@ -181,11 +192,15 @@ Failures look the same in content, not strictly in time: a validly signed token 
 
 ### A stolen session cookie or token adds a key
 
-A session or token can add an SSH key to its User. Whoever steals one can add their own key and keep logging in to that User's workspaces after the session or token ends, until the key is removed. They can also replace the User's credentials, read nothing back, and delete workspaces. hatch doesn't ask for anything more before adding a key. After a suspected theft, end the session or disable the account at the provider, then check the User's `spec.sshKeys` for keys the person doesn't know (`kubectl -n hatch get user ada -o jsonpath='{.spec.sshKeys}'`), and rotate their credentials.
+A session or token can add an SSH key to its User. Whoever steals one can add their own key and keep logging in to that User's workspaces after the session or token ends, until the key is removed. They can also replace the User's credentials, read nothing back, and delete workspaces. hatch doesn't ask for anything more before adding a key. After a suspected theft, end the session or disable the account at the provider, then check the User's `spec.sshKeys` and `spec.computers` for keys the person doesn't know (`kubectl -n hatch get user ada -o jsonpath='{.spec.sshKeys}'`), and rotate their credentials.
 
 ### A stolen session cookie
 
 The `hatch_session` cookie carries a refresh token, so anyone who copies it from a browser can act as its User until the provider refuses that refresh token. Signing out clears the cookie in that browser only: hatch keeps no list of sessions and doesn't revoke the provider's tokens. To cut off a person at once, delete `spec.oidc` from their User, and end their sessions at the provider. Rotating the client secret ends everyone's sessions.
+
+### Claude Code trusts `~/work`
+
+A Remote Control workspace's supervisor answers Claude Code's folder trust question for `~/work` before it starts claude, so nothing waits on a terminal. Claude Code then runs the hooks and settings in a `.claude/` folder at `~/work` and loads its MCP servers without asking. Treat what you put in `~/work` as trusted by Claude Code, and keep a repository you don't trust outside it.
 
 ### Your private key
 
@@ -210,6 +225,8 @@ Every protection on this page assumes the [prerequisites](operate/prerequisites.
 ### Things hatch doesn't do
 
 - It doesn't record sessions or commands.
+- It doesn't issue SSH certificates. A computer's key is a plain key with an expiry hatch enforces at the gateway.
+- It doesn't record when a key was last used.
 - It doesn't rotate the gateway, upstream, or API keys. To rotate them, delete the three Secrets and rerun `scripts/create-keys.sh`. Clients must then pin the new gateway host key.
 - It has no audit log of MCP calls beyond the Kubernetes API server's own audit log of the changes they make.
 - It has no setting to print the API's debug log, which holds why a token, a sign-in, or a session was refused.

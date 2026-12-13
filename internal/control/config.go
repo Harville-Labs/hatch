@@ -88,6 +88,9 @@ type Settings struct {
 	GPU              GPU    `json:"gpu"`
 	Builds           Builds `json:"builds"`
 	Logins           Logins `json:"logins"`
+	// ComputersFromWorkspaces lets an MCP session from inside a workspace
+	// connect and disconnect computers, which adds and removes the User's keys.
+	ComputersFromWorkspaces bool `json:"computersFromWorkspaces"`
 }
 
 // GPU is how GPU sizes reach a GPU: the extended resource that counts them,
@@ -268,4 +271,15 @@ func (c Config) validateBuilds() []error {
 		errs = append(errs, errors.New("images.pushSecret must name a kubernetes.io/dockerconfigjson Secret that can push to images.buildRepository"))
 	}
 	return errs
+}
+
+// TemplateImage is the workspace container's image in the chart's template:
+// hatch's own workspace image, pinned to the release.
+func (c Config) TemplateImage() string {
+	for _, ct := range c.Template.Spec.PodTemplate.Spec.Containers {
+		if ct.Name == Container {
+			return ct.Image
+		}
+	}
+	return ""
 }

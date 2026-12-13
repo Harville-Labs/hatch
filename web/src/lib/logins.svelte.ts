@@ -10,12 +10,15 @@ const api: LoginApi = {
 
 export class Logins {
 	flows = $state<LoginFlow[] | null>(null);
+	settled = $state(false);
 	#controllers = new Map<string, LoginController>();
 	#disposed = false;
 
 	async load(): Promise<void> {
 		const logins = await listLogins().catch(() => null);
-		if (logins === null || this.#disposed) return;
+		if (this.#disposed) return;
+		this.settled = true;
+		if (logins === null) return;
 		this.flows = logins.map((login) => {
 			const controller = new LoginController(login, api, (flow) => this.#update(flow));
 			this.#controllers.set(login.harness, controller);
@@ -28,7 +31,7 @@ export class Logins {
 	}
 
 	controller(harness: string): LoginController | undefined {
-		return this.#controllers.get(harness);
+		return this.flows === null ? undefined : this.#controllers.get(harness);
 	}
 
 	dispose(): void {

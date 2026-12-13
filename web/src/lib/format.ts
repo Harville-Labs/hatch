@@ -119,7 +119,7 @@ export function describeLimits(workspace: Workspace): string {
 	return `${formatCPU(workspace.limits.cpu)} CPU, ${formatBytes(workspace.limits.memory)} memory${gpuSuffix(workspace.gpu)}`;
 }
 
-function span(ms: number): string {
+export function span(ms: number): string {
 	const minutes = Math.round(ms / 60_000);
 	if (minutes < 1) return "less than a minute";
 	if (minutes < 60) return `${minutes}m`;

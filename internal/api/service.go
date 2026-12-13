@@ -43,7 +43,7 @@ type Fleet interface {
 	Claim(ctx context.Context, claim *extensionsv1beta1.SandboxClaim) (*agentsv1beta1.Sandbox, error)
 	PodIP(ctx context.Context, sb *agentsv1beta1.Sandbox) (netip.Addr, error)
 	CreateSecret(ctx context.Context, secret *corev1.Secret) error
-	SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys []string) (*hatchv1alpha1.User, error)
+	SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys workspace.Keys) (*hatchv1alpha1.User, error)
 	EnvNames(ctx context.Context, owner workspace.Name) ([]string, error)
 	SetEnv(ctx context.Context, owner workspace.Name, name, value string) ([]string, error)
 	UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error)
@@ -109,6 +109,9 @@ func (s *Service) Get(ctx context.Context, caller workspace.Name, in control.Nam
 }
 
 func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.CreateInput) (control.Workspace, error) {
+	if in.Name == "" {
+		in.Name = newName()
+	}
 	c, err := s.Config.ParseCreate(caller, in)
 	if err != nil {
 		return control.Workspace{}, err
@@ -345,4 +348,9 @@ func existsError(sb *agentsv1beta1.Sandbox) error {
 		return nil
 	}
 	return fmt.Errorf("workspace %s: %w", sb.Name, ErrExists)
+}
+
+// newName picks a workspace name for a create that gave none.
+func newName() string {
+	return "ws-" + strings.ToLower(rand.Text()[:6])
 }

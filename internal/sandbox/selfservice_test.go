@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -49,15 +50,22 @@ func TestSetSSHKeysChangesOnlyTheKeysOfAnUnchangedUser(t *testing.T) {
 	ctx := context.Background()
 	keys := []string{adaLine(), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGlmLeoUQ2cKwpG4hPUHTGd8ue3JvzA1QuWJZIqP1Y0h desk"}
 
-	if _, err := fleet.SetSSHKeys(ctx, "ada", "6", keys); !errors.Is(err, sandbox.ErrUserChanged) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	laptop := workspace.Computer{Name: "laptop", Fingerprint: "SHA256:x", Origin: "claude-code 2.1", ConnectedAt: at, ExpiresAt: at.Add(workspace.ComputerTTL)}
+	next := workspace.Keys{Lines: keys, Computers: []workspace.Computer{laptop}}
+
+	if _, err := fleet.SetSSHKeys(ctx, "ada", "6", next); !errors.Is(err, sandbox.ErrUserChanged) {
 		t.Fatalf("a patch from an older read: %v; want ErrUserChanged", err)
 	}
-	user, err := fleet.SetSSHKeys(ctx, "ada", "7", keys)
+	user, err := fleet.SetSSHKeys(ctx, "ada", "7", next)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(user.Spec.SSHKeys, keys) || user.Spec.Quota.Workspaces != 2 {
 		t.Errorf("after the patch: keys %q, quota %+v; want the new keys and the quota untouched", user.Spec.SSHKeys, user.Spec.Quota)
+	}
+	if got := sandbox.KeysOf(user).Computers; len(got) != 1 || got[0].Name != laptop.Name || got[0].Origin != laptop.Origin || !got[0].ExpiresAt.Equal(laptop.ExpiresAt) {
+		t.Errorf("computers after the patch = %+v; want %+v", got, laptop)
 	}
 }
 

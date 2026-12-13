@@ -84,7 +84,6 @@ func TestHTTPSignInAgentRefusesHostileAnswers(t *testing.T) {
 	for name, answer := range map[string]string{
 		"a harness hatch doesn't know":        `{"harnesses":[{"harness":"rootkit","signedIn":"yes"}]}`,
 		"a sign-in state outside the table":   `{"harnesses":[{"harness":"codex","signedIn":"admin"}]}`,
-		"a Remote Control state outside it":   `{"harnesses":[{"harness":"codex","signedIn":"no","remoteControl":"pwned"}]}`,
 		"a login URL that isn't https":        `{"harnesses":[{"harness":"codex","signedIn":"no","login":{"state":"pending","url":"http://x"}}]}`,
 		"a user code that isn't a short code": `{"harnesses":[{"harness":"codex","signedIn":"no","login":{"state":"pending","userCode":"<script>"}}]}`,
 		"more harnesses than hatch has":       `{"harnesses":[` + strings.Repeat(`{"harness":"codex","signedIn":"no"},`, 4) + `{"harness":"codex","signedIn":"no"}]}`,

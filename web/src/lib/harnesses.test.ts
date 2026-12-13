@@ -6,8 +6,7 @@ import {
 	remoteControlChoices,
 	remoteControlEntries,
 	remoteControlField,
-	remoteControlHint,
-	remoteControlNotice,
+	signInNote,
 	signInUrl,
 } from "./harnesses.ts";
 
@@ -22,17 +21,9 @@ describe("remote control choices", () => {
 		expect(remoteControlChoices(["claude"])).toEqual(["claude"]);
 	});
 
-	test("the hint names only the apps of the harnesses offered", () => {
-		expect(remoteControlHint(["claude"])).toContain("the Claude app.");
-		expect(remoteControlHint(["claude"])).not.toContain("ChatGPT");
-		expect(remoteControlHint(["claude", "codex"])).toContain("the Claude app or the ChatGPT app.");
+	test("an unknown harness keeps its own name", () => {
 		expect(harnessLabel("t3")).toBe("T3 Code");
-		expect(remoteControlHint(["t3", "opencode"])).toContain("the T3 Code app or the OpenCode app.");
-	});
-
-	test("an unknown harness keeps its own name and a generic hint", () => {
 		expect(harnessLabel("gemini")).toBe("gemini");
-		expect(remoteControlHint(["gemini"])).toContain("its app.");
 	});
 });
 
@@ -61,10 +52,10 @@ describe("login status", () => {
 		}
 	});
 
-	test("signed in is a success and a failed login is a danger", () => {
+	test("linked is a success and a failed login is a danger", () => {
 		expect(loginStatus.loggedIn.tone).toBe("success");
 		expect(loginStatus.failed.tone).toBe("danger");
-		expect(loginStatus.none.label).toBe("signed out");
+		expect(loginStatus.none.label).toBe("not linked");
 	});
 });
 
@@ -101,7 +92,7 @@ describe("remote control on a workspace row", () => {
 		expect(claude?.status).toEqual({ state: "connected", label: "connected", tone: "success" });
 		expect(codex?.status).toEqual({
 			state: "waiting-login",
-			label: "waiting for login",
+			label: "needs sign-in",
 			tone: "neutral",
 		});
 	});
@@ -112,50 +103,28 @@ describe("remote control on a workspace row", () => {
 	});
 });
 
-describe("remote control confirmation", () => {
-	test("every harness says the workspace stays awake", () => {
-		for (const harness of ["claude", "codex", "t3", "opencode"]) {
-			const notice = remoteControlNotice(harness, "dev", false);
-			expect(notice.title).toBe(`Turn on ${harnessLabel(harness)} Remote Control?`);
-			expect(notice.awake).toContain("The workspace stays awake");
-			expect(notice.awake).toContain("never puts it to sleep for being idle");
-		}
+describe("remote control states", () => {
+	test("a workspace reports only the four states, and failed is a danger", () => {
+		const [failed] = remoteControlEntries(["t3"], { t3: "failed" });
+		expect(failed?.status).toEqual({ state: "failed", label: "failed", tone: "danger" });
+		const [old] = remoteControlEntries(["t3"], { t3: "waiting-install" });
+		expect(old?.status?.tone).toBe("neutral");
+	});
+});
+
+describe("how each harness signs in", () => {
+	test("Claude uses the shared login when hatch has one, and says when it is linked", () => {
+		expect(signInNote("claude", "loggedIn")).toBe("Uses your linked Claude login.");
+		expect(signInNote("claude", "none")).toContain("link once");
+		expect(signInNote("claude", undefined)).toContain("in the workspace");
 	});
 
-	test("T3 Code needs a T3 Connect sign-in in the workspace", () => {
-		expect(remoteControlNotice("t3", "dev", false).next.join(" ")).toContain(
-			"`ssh -t dev t3 up --connect --yes --headless`",
-		);
+	test("Codex signs in per workspace and says why", () => {
+		expect(signInNote("codex", "loggedIn")).toContain("each workspace");
+		expect(signInNote("codex", "loggedIn")).toContain("doesn't allow sharing");
 	});
 
-	test("OpenCode pairs each device once", () => {
-		expect(remoteControlNotice("opencode", "dev", false).next.join(" ")).toContain(
-			"Pair each phone or browser once",
-		);
-	});
-
-	test("a harness without a shared login keeps its login in the workspace", () => {
-		for (const harness of ["codex", "t3", "opencode"]) {
-			expect(remoteControlNotice(harness, "dev", false).login).toContain("stays in this workspace");
-		}
-	});
-
-	test("a shared Claude login points at Logins instead of the workspace", () => {
-		const shared = remoteControlNotice("claude", "dev", true);
-		expect(shared.login).toContain("shared");
-		expect(shared.next.join(" ")).toContain("Sign in tab or under Logins");
-		expect(remoteControlNotice("claude", "dev", false).next.join(" ")).toContain("`/login`");
-	});
-
-	test("a harness hatch signs in from the web points at the Sign in tab and still gives the SSH way", () => {
-		for (const harness of ["claude", "codex", "t3"]) {
-			const next = remoteControlNotice(harness, "dev", false).next.join(" ");
-			expect(next).toContain("sign in from the workspace's Sign in tab");
-			expect(next).toContain("`ssh");
-		}
-	});
-
-	test("an unknown harness still warns but lists no steps", () => {
-		expect(remoteControlNotice("gemini", "dev", false).next).toEqual([]);
+	test("OpenCode signs in over SSH", () => {
+		expect(signInNote("opencode", undefined)).toContain("SSH");
 	});
 });

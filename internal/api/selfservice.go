@@ -4,12 +4,13 @@ import (
 	"context"
 
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/sandbox"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 // KeyList is the caller's sshKeys.
 type KeyList struct {
-	Keys []workspace.AuthorizedKey `json:"keys"`
+	Keys []Key `json:"keys"`
 }
 
 type KeyInput struct {
@@ -31,24 +32,24 @@ func (s *Service) Keys(ctx context.Context, caller workspace.Name) (KeyList, err
 	if err != nil {
 		return KeyList{}, err
 	}
-	return KeyList{Keys: workspace.DescribeKeys(user.Spec.SSHKeys)}, nil
+	return s.keyList(sandbox.KeysOf(user)), nil
 }
 
 func (s *Service) AddKey(ctx context.Context, caller workspace.Name, in KeyInput) (KeyList, error) {
-	return s.changeKeys(ctx, caller, func(lines []string) ([]string, error) { return workspace.AddKey(lines, in.Key) })
+	return s.changeKeys(ctx, caller, func(k workspace.Keys) (workspace.Keys, error) { return k.Add(in.Key) })
 }
 
 func (s *Service) RemoveKey(ctx context.Context, caller workspace.Name, fingerprint string) (KeyList, error) {
-	return s.changeKeys(ctx, caller, func(lines []string) ([]string, error) { return workspace.RemoveKey(lines, fingerprint) })
+	return s.changeKeys(ctx, caller, func(k workspace.Keys) (workspace.Keys, error) { return k.Remove(fingerprint) })
 }
 
-func (s *Service) changeKeys(ctx context.Context, caller workspace.Name, change func([]string) ([]string, error)) (KeyList, error) {
+func (s *Service) changeKeys(ctx context.Context, caller workspace.Name, change func(workspace.Keys) (workspace.Keys, error)) (KeyList, error) {
 	defer s.lock(caller)()
 	user, err := s.Fleet.User(ctx, caller)
 	if err != nil {
 		return KeyList{}, err
 	}
-	next, err := change(user.Spec.SSHKeys)
+	next, err := change(sandbox.KeysOf(user))
 	if err != nil {
 		return KeyList{}, err
 	}
@@ -56,7 +57,7 @@ func (s *Service) changeKeys(ctx context.Context, caller workspace.Name, change 
 	if err != nil {
 		return KeyList{}, err
 	}
-	return KeyList{Keys: workspace.DescribeKeys(saved.Spec.SSHKeys)}, nil
+	return s.keyList(sandbox.KeysOf(saved)), nil
 }
 
 func (s *Service) EnvNames(ctx context.Context, caller workspace.Name) (EnvList, error) {

@@ -18,12 +18,14 @@ OpenCode is an open-source CLI agent that works with many model providers, inclu
 
 ## Install in a workspace
 
+hatch's own workspace image ships `opencode`, so skip this there. A workspace from your own image needs the install. The first run copies the shipped `opencode` into your home directory, where its own updater can update it, and a `opencode` you install yourself comes first on `PATH`.
+
 ```sh
 ssh dev 'curl -fsSL https://opencode.ai/v2/install | bash'
 ssh dev 'opencode --version'
 ```
 
-The installer puts `opencode` in `~/.opencode/bin`, which is on `PATH` in every workspace session. The workspace image doesn't bake it in: it lives on your home volume, survives sleeps, and updates with `opencode upgrade`.
+The installer puts `opencode` in `~/.opencode/bin`, which is on `PATH` in every workspace session. It lives on your home volume, survives sleeps, and updates with `opencode upgrade`.
 
 ## Use a model you serve yourself
 

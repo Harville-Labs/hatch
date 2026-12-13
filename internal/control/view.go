@@ -36,7 +36,7 @@ type Workspace struct {
 	Desktop             bool              `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
 	Requested           bool              `json:"requested" jsonschema:"claimed from a warm pool and deleted when its ttl ends"`
 	RemoteControl       []string          `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs; it is never suspended for idleness"`
-	RemoteControlStatus map[string]string `json:"remoteControlStatus,omitempty" jsonschema:"each Remote Control harness's state while the workspace runs: waiting-install, waiting-login, starting or connected"`
+	RemoteControlStatus map[string]string `json:"remoteControlStatus,omitempty" jsonschema:"each Remote Control harness's state while the workspace runs: waiting-login, starting, connected or failed"`
 	SSH                 string            `json:"ssh" jsonschema:"command that opens a shell in the workspace"`
 	SSHConfig           string            `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
 }
@@ -85,16 +85,22 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 // client that offers several keys can't wake a suspended workspace.
 func (c Config) Detail(sb *agentsv1beta1.Sandbox) Workspace {
 	w := c.View(sb)
-	w.SSHConfig = strings.Join([]string{
-		"Host " + sb.Name,
+	w.SSHConfig = c.SSHConfigEntry(sb.Name, "~/.ssh/id_ed25519")
+	return w
+}
+
+// SSHConfigEntry is the ~/.ssh/config entry that reaches workspace name with
+// the key at identityFile.
+func (c Config) SSHConfigEntry(name, identityFile string) string {
+	return strings.Join([]string{
+		"Host " + name,
 		"  HostName " + c.Gateway.Host,
 		fmt.Sprintf("  Port %d", c.Gateway.Port),
-		"  User " + sb.Name,
+		"  User " + name,
 		"  IdentitiesOnly yes",
-		"  IdentityFile ~/.ssh/id_ed25519",
+		"  IdentityFile " + identityFile,
 		"",
 	}, "\n")
-	return w
 }
 
 func State(sb *agentsv1beta1.Sandbox) string {

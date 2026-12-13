@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -33,8 +34,12 @@ var (
 func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server {
 	user := caller.User
 	server := mcp.NewServer(&mcp.Implementation{Name: "hatch", Version: version}, &mcp.ServerOptions{
-		Instructions: "Manage your hatch workspaces: Kubernetes pods you reach over SSH through the hatch gateway. " +
-			"Every tool sees only the workspaces of the User you connected as.",
+		Instructions: "Manage your hatch workspaces: persistent Linux machines you reach over SSH through the hatch gateway, or drive from an agent app with Remote Control. " +
+			"Every tool sees only the workspaces of the User you connected as. " +
+			"To give someone a machine for an agent app: create_workspace with remoteControl set to the harness (claude, codex, t3 or opencode), then wait_workspace until it reports connected, and pass on its remoteControlUrl or remoteControlName. " +
+			"To connect this computer over SSH (\"connect me to my hatch machine\"): if it has no key for hatch, generate one with `ssh-keygen -t ed25519 -N '' -f ~/.ssh/hatch_<computer>`, " +
+			"call connect_computer with the .pub line, the computer's name and that path, write the sshConfig it answers into ~/.ssh/config, replacing Host blocks of the same name, then `ssh <workspace>` works. " +
+			"Never send a private key; the key expires after 30 days unless you connect again.",
 	})
 	known := map[string]bool{}
 	server.AddReceivingMiddleware(s.Metrics.countToolCalls(known))
@@ -55,9 +60,31 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	}, tool(user, s.Quota))
 	addTool(server, known, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
-		Description: "Create a persistent workspace from an allowed image and a size. Counts against your quota. Its home directory survives sleep, restarts and image changes. " +
-			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps or ChatGPT can drive it from anywhere, and it is never suspended for idleness. " + s.Config.SizeGuide(),
+		Description: "Create a persistent workspace. Every input is optional: {} makes one from hatch's own image at the default size, with a generated name. Counts against your quota. Its home directory survives sleep, restarts and image changes. " +
+			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps, ChatGPT, T3 Code or OpenCode can drive it from anywhere, and it is never suspended for idleness. " +
+			"Call wait_workspace next: it answers once the workspace runs and each harness is connected. " + s.Config.SizeGuide(),
 	}, tool(user, s.Create))
+	addTool(server, known, &mcp.Tool{
+		Name: "wait_workspace", Annotations: watching,
+		Description: "Wait until a workspace runs and each of its Remote Control harnesses is connected, or one needs you (a sign-in, or a failure), or the timeout passes (5m by default). " +
+			"Answers the workspace with its ssh command and ~/.ssh/config entry, each harness's state, the link to its environment and the name its app shows, and next: what to do now.",
+	}, tool(user, s.Wait))
+	addTool(server, known, &mcp.Tool{
+		Name: "connect_computer", Annotations: additive,
+		Description: "Let this computer reach every workspace of yours over SSH. Generate a key here first, such as `ssh-keygen -t ed25519 -N '' -f ~/.ssh/hatch_<computer>`, and send only its public half. " +
+			"Connecting the same computer name again replaces its key and renews it; the key stops working after expiresIn, 30 days by default. " +
+			"Answers sshConfig: write it into ~/.ssh/config, replacing Host blocks of the same name, and `ssh <workspace>` works. A session from inside a workspace can't call it unless the administrator allows it.",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in ConnectComputerInput) (*mcp.CallToolResult, Connected, error) {
+		out, err := s.ConnectComputer(ctx, caller, clientOf(req), in)
+		return nil, out, err
+	})
+	addTool(server, known, &mcp.Tool{
+		Name: "disconnect_computer", Annotations: destructive,
+		Description: "Remove the key connect_computer added for a computer, so it can no longer reach your workspaces. A session from inside a workspace can't call it unless the administrator allows it.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in DisconnectComputerInput) (*mcp.CallToolResult, Disconnected, error) {
+		out, err := s.DisconnectComputer(ctx, caller, in)
+		return nil, out, err
+	})
 	addTool(server, known, &mcp.Tool{
 		Name: "request_workspace", Annotations: additive,
 		Description: "Take a ready workspace from a warm pool. It's deleted, home directory included, when its ttl ends. For short jobs and parallel agents.",
@@ -120,3 +147,20 @@ func tool[In, Out any](caller workspace.Name, op func(context.Context, workspace
 		return nil, out, err
 	}
 }
+
+// clientOf names the MCP client that sent req, as it introduced itself.
+func clientOf(req *mcp.CallToolRequest) string {
+	if req == nil || req.Session == nil {
+		return "an MCP client"
+	}
+	params := req.Session.InitializeParams()
+	if params == nil || params.ClientInfo == nil || params.ClientInfo.Name == "" {
+		return "an MCP client"
+	}
+	name := []rune(strings.TrimSpace(params.ClientInfo.Name + " " + params.ClientInfo.Version))
+	return string(name[:min(len(name), maxClientName)])
+}
+
+// maxClientName leaves room in a computer's origin for the workspace that
+// connected it.
+const maxClientName = 128
