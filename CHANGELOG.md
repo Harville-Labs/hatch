@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- A desktop workspace reads ready only once its sidecar can serve a stream. The sidecar was ready as soon as the X server's socket appeared, before websockify listened, so a **Desktop** tab opened right after the workspace started could fail with "the desktop didn't accept the stream". The sidecar now starts its server on port 8223 last, and its readiness probe is that port.
+
 ## [0.1.2] - 2026-12-13
 
 ### Added
