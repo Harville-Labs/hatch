@@ -16,7 +16,7 @@ Each hatch workspace is a persistent Linux machine with its own home directory, 
 ## Why hatch
 
 - **Plain SSH.** Any app or editor that opens a remote machine over SSH works, with no plugin. A CLI agent installs into the workspace's home directory and runs there.
-- **Remote Control from your phone.** A workspace can run each provider's remote access: Claude Code's Remote Control, Codex, T3 Code over T3 Connect, and OpenCode. You pick it up from the Claude app, T3 or OpenCode on your phone or desktop, and one Claude Code login is shared across all your workspaces. See [Remote Control](https://harville-labs.github.io/hatch/use/remote-control/).
+- **Remote Control from your phone.** A workspace can run each provider's remote access: Claude Code's Remote Control, Codex, T3 Code over T3 Connect, OpenCode, and Antigravity CLI. You pick it up from the Claude app, T3, OpenCode or antigravity.google.com on your phone or desktop, and one Claude Code login is shared across all your workspaces. See [Remote Control](https://harville-labs.github.io/hatch/use/remote-control/).
 - **A web app.** Create and size workspaces, add SSH keys, set provider credentials, sign agents in and turn on Remote Control from a browser, or script the same API. See [Web app](https://harville-labs.github.io/hatch/use/web/).
 - **A machine that keeps its state.** The home directory lives on a persistent volume. Packages, repositories, and agent sessions survive sleep and restarts.
 - **Computer use.** A workspace can run a desktop. The agent sees a real screen, clicks, types, drags, and takes screenshots through `hatch-computer`, and you can watch or take over over VNC. See [Desktop in a workspace](https://harville-labs.github.io/hatch/use/desktop/).

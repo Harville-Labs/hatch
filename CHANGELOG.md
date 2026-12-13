@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Remote Control for Antigravity CLI: `remoteControl` accepts `antigravity`, which installs `agy` on first start and runs `agy --remote-control` once the workspace is signed in to Google. The workspace page signs it in with `agy login --no-browser` and a pasted code, and the instance then shows at antigravity.google.com. The login belongs to one workspace. A harness now stays `connected` until its session ends, even after its screen no longer shows its ready line.
+
 ### Fixed
 
 - Claude Remote Control reads `connected` once Claude Code is. Claude Code 2.1.346 prints "Continue coding in the Claude mobile app", which hatch didn't match, so a connected workspace stayed `starting`. hatch now looks for the `claude.ai/code?environment=` link it prints, and shows the environment's own name, such as `dev-crispy-grove`, as the one to pick in the Claude app.
