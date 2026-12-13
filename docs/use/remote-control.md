@@ -14,6 +14,8 @@ hatch runs the remote-control command of each harness you name, in a `tmux` sess
 | Grok Build | Not supported | | | | [Grok Build](harnesses/grok-build.md#remote-control) |
 | Pi | Not supported | | | | [Pi](harnesses/pi.md#remote-control) |
 
+In the web app, checking a harness opens a confirmation first. It says the workspace stays awake, what to run next in the workspace for that harness, and whether its login is shared.
+
 The web app's `GET /api/session` lists the names in `options.remoteControl`, and again in `options.remoteControlHarnesses` with `shareable`, which says whether the harness's login may serve all your workspaces at once.
 
 | Step | Status |

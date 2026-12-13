@@ -2,8 +2,9 @@
 import * as Alert from "@sivir-ui/svelte/components/alert";
 import { Checkbox } from "@sivir-ui/svelte/components/checkbox";
 import { codexRemoteControlSteps } from "../connect.ts";
-import { harnessLabel, remoteControlHint } from "../harnesses.ts";
+import { harnessLabel, remoteControlHint, remoteControlNotice } from "../harnesses.ts";
 import type { Logins } from "../logins.svelte.ts";
+import RemoteControlConfirm from "./RemoteControlConfirm.svelte";
 import SignInSteps from "./SignInSteps.svelte";
 import StepList from "./StepList.svelte";
 
@@ -22,6 +23,21 @@ let {
 	alias: string;
 	class?: string;
 } = $props();
+
+let confirming = $state<string | null>(null);
+const notice = $derived(
+	confirming === null ? null : remoteControlNotice(confirming, alias, logins.flow(confirming) !== undefined),
+);
+
+function toggle(harness: string, on: boolean) {
+	if (on) confirming = harness;
+	else checked[harness] = false;
+}
+
+function confirm() {
+	if (confirming !== null) checked[confirming] = true;
+	confirming = null;
+}
 </script>
 
 <fieldset class="min-w-0 {className}" aria-describedby={`${id}-hint`}>
@@ -35,7 +51,7 @@ let {
 			{@const loginController = logins.controller(harness)}
 			<div class="flex flex-col gap-3">
 				<Checkbox
-					bind:checked={() => checked[harness] ?? false, (on) => (checked[harness] = on)}
+					bind:checked={() => checked[harness] ?? false, (on) => toggle(harness, on)}
 					label={harnessLabel(harness)}
 				/>
 				{#if checked[harness] && loginFlow && loginController && loginFlow.login.state !== "loggedIn"}
@@ -59,3 +75,5 @@ let {
 		{/each}
 	</div>
 </fieldset>
+
+<RemoteControlConfirm {notice} onConfirm={confirm} onCancel={() => (confirming = null)} />

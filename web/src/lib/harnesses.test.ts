@@ -7,6 +7,7 @@ import {
 	remoteControlEntries,
 	remoteControlField,
 	remoteControlHint,
+	remoteControlNotice,
 	signInUrl,
 } from "./harnesses.ts";
 
@@ -108,5 +109,45 @@ describe("remote control on a workspace row", () => {
 	test("a state this page doesn't know is shown as the API names it", () => {
 		const [claude] = remoteControlEntries(["claude"], { claude: "paused" });
 		expect(claude?.status).toEqual({ state: "paused", label: "paused", tone: "neutral" });
+	});
+});
+
+describe("remote control confirmation", () => {
+	test("every harness says the workspace stays awake", () => {
+		for (const harness of ["claude", "codex", "t3", "opencode"]) {
+			const notice = remoteControlNotice(harness, "dev", false);
+			expect(notice.title).toBe(`Turn on ${harnessLabel(harness)} Remote Control?`);
+			expect(notice.awake).toContain("The workspace stays awake");
+			expect(notice.awake).toContain("never puts it to sleep for being idle");
+		}
+	});
+
+	test("T3 Code needs a T3 Connect sign-in in the workspace", () => {
+		expect(remoteControlNotice("t3", "dev", false).next.join(" ")).toContain(
+			"`ssh -t dev t3 up --connect --yes --headless`",
+		);
+	});
+
+	test("OpenCode pairs each device once", () => {
+		expect(remoteControlNotice("opencode", "dev", false).next.join(" ")).toContain(
+			"Pair each phone or browser once",
+		);
+	});
+
+	test("a harness without a shared login keeps its login in the workspace", () => {
+		for (const harness of ["codex", "t3", "opencode"]) {
+			expect(remoteControlNotice(harness, "dev", false).login).toContain("stays in this workspace");
+		}
+	});
+
+	test("a shared Claude login points at Logins instead of the workspace", () => {
+		const shared = remoteControlNotice("claude", "dev", true);
+		expect(shared.login).toContain("shared");
+		expect(shared.next.join(" ")).toContain("under Logins");
+		expect(remoteControlNotice("claude", "dev", false).next.join(" ")).toContain("`/login`");
+	});
+
+	test("an unknown harness still warns but lists no steps", () => {
+		expect(remoteControlNotice("gemini", "dev", false).next).toEqual([]);
 	});
 });
