@@ -4,7 +4,7 @@ Each release has a tag such as `v0.1.0`, images tagged with it, and a chart at `
 
 ## Release candidates
 
-Before a release, a candidate such as `v0.1.0-rc.1` is tagged and published the same way, as a pre-release: images tagged `v0.1.0-rc.1` and chart version `0.1.0-rc.1`. Helm and Flux skip pre-releases unless asked. `helm install --version 0.1.0-rc.1` picks one by name, and a semver range takes candidates when its lower bound has a pre-release part, such as `>=0.1.0-0 <0.2.0`. The final release then supersedes its candidates in that range.
+Before a release, a candidate such as `v0.1.0-rc.1` is tagged and published the same way, as a pre-release: images tagged `v0.1.0-rc.1` and chart version `0.1.0-rc.1`. Helm and Flux skip pre-releases unless asked. `helm install --version 0.1.0-rc.1` picks one by name, and a semver range takes candidates when its lower bound has a pre-release part, such as `>=0.1.0-0 <0.2.0`. The final release then supersedes its candidates in that range. A tag's CI doesn't run the end-to-end test again: it trusts the run on `main` for the same commit. A newer push to `main` cancels a run in progress, so a tagged commit's own end-to-end test may never have finished. Tag a commit only after its `main` run passed `e2e`.
 
 ## Upgrade the chart
 

@@ -133,7 +133,7 @@ jobs:
           done
 
   release:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: "!cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && needs.publish.result == 'success'"
     needs: publish
     runs-on: ubuntu-latest
     permissions:
