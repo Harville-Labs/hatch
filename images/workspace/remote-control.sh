@@ -67,7 +67,7 @@ answer_claude() {
   config=$HOME/.claude.json
   [ -s "$config" ] || echo '{}' >"$config"
   jq -e --arg dir "$work" '.remoteDialogSeen == true and .projects[$dir].hasTrustDialogAccepted == true' "$config" >/dev/null 2>&1 && return
-  if jq --arg dir "$work" '.remoteDialogSeen = true | .projects[$dir].hasTrustDialogAccepted = true' "$config" >"$config.hatch.tmp"; then
+  if (umask 077 && jq --arg dir "$work" '.remoteDialogSeen = true | .projects[$dir].hasTrustDialogAccepted = true' "$config" >"$config.hatch.tmp"); then
     mv -f "$config.hatch.tmp" "$config"
     log "answered claude's first-run questions for $work"
   else
@@ -78,7 +78,7 @@ answer_claude() {
 
 found() {
   case $harness in
-    claude) write url "$(echo "$1" | grep -Eo 'https://claude\.ai/code[^[:space:]]*' | head -n 1)" ;;
+    claude) write url "$(echo "$1" | grep -Eo 'https://claude\.ai/code[A-Za-z0-9._~:/?#=&%-]*' | head -n 1)" ;;
     codex) write name "$(echo "$1" | sed -n "s/.*$ready\([A-Za-z0-9._-]\{1,64\}\)\..*/\1/p" | head -n 1)" ;;
   esac
 }

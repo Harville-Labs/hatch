@@ -103,9 +103,10 @@ func Redact(line string, codes ...string) string {
 
 // ParseHarnessStatus checks one harness's sign-in from a workspace, which the
 // API treats as hostile: a harness hatch knows, a sign-in state from the
-// table, a Remote Control state from idle.RemoteControlStates or none, a link
-// that starts with the harness's Link or none, a short machine name or none,
-// and a login that passes ParseStatus.
+// table and a login that passes ParseStatus. It drops a Remote Control state
+// not in idle.RemoteControlStates, such as an older image's waiting-install, a
+// link that doesn't start with the harness's Link, and a name that isn't
+// short, so one odd field doesn't hide the rest of the workspace's sign-ins.
 func ParseHarnessStatus(s HarnessStatus) (HarnessStatus, error) {
 	h, ok := HarnessNamed(s.Harness)
 	if !ok {
@@ -116,14 +117,14 @@ func ParseHarnessStatus(s HarnessStatus) (HarnessStatus, error) {
 	default:
 		return HarnessStatus{}, fmt.Errorf("%w: signedIn %q", ErrStatus, s.SignedIn)
 	}
-	if s.RemoteControl != "" && !slices.Contains(idle.RemoteControlStates, s.RemoteControl) {
-		return HarnessStatus{}, fmt.Errorf("%w: remoteControl %q", ErrStatus, s.RemoteControl)
+	if !slices.Contains(idle.RemoteControlStates, s.RemoteControl) {
+		s.RemoteControl = ""
 	}
-	if s.RemoteControlURL != "" && (h.Link == "" || !httpsURL(s.RemoteControlURL) || !underLink(s.RemoteControlURL, h.Link)) {
-		return HarnessStatus{}, fmt.Errorf("%w: the Remote Control link isn't one %s prints", ErrStatus, h.Name)
+	if h.Link == "" || !httpsURL(s.RemoteControlURL) || !underLink(s.RemoteControlURL, h.Link) {
+		s.RemoteControlURL = ""
 	}
-	if s.RemoteControlName != "" && !machineName.MatchString(s.RemoteControlName) {
-		return HarnessStatus{}, fmt.Errorf("%w: the Remote Control name isn't a short name", ErrStatus)
+	if !machineName.MatchString(s.RemoteControlName) {
+		s.RemoteControlName = ""
 	}
 	if s.Login != nil {
 		l, err := ParseStatus(*s.Login)
@@ -135,9 +136,11 @@ func ParseHarnessStatus(s HarnessStatus) (HarnessStatus, error) {
 	return s, nil
 }
 
+var linkRest = regexp.MustCompile(`^([/?#][A-Za-z0-9._~:/?#=&%-]*)?$`)
+
 func underLink(s, link string) bool {
 	rest, ok := strings.CutPrefix(s, link)
-	return ok && (rest == "" || strings.ContainsAny(rest[:1], "/?#"))
+	return ok && linkRest.MatchString(rest)
 }
 
 // ParseWorkspaceStatus checks each harness with ParseHarnessStatus.

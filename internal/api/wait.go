@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Harville-Labs/hatch/internal/control"
@@ -43,8 +44,7 @@ func (s *Service) Wait(ctx context.Context, caller workspace.Name, in WaitInput)
 		}
 		timeout = d
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	deadline := time.Now().Add(timeout)
 	for {
 		w, err := s.Get(ctx, caller, control.NameInput{Name: in.Name})
 		if err != nil {
@@ -54,10 +54,13 @@ func (s *Service) Wait(ctx context.Context, caller workspace.Name, in WaitInput)
 		if done := s.waited(ctx, caller, &out); done {
 			return out, nil
 		}
+		if time.Until(deadline) < waitPoll {
+			out.Next = strings.TrimSuffix(fmt.Sprintf("still not ready after %s: call wait_workspace again. %s", timeout, out.Next), " ")
+			return out, nil
+		}
 		select {
 		case <-ctx.Done():
-			out.Next = fmt.Sprintf("still not ready after %s: call wait_workspace again; %s", timeout, out.Next)
-			return out, nil
+			return Waited{}, ctx.Err()
 		case <-time.After(waitPoll):
 		}
 	}

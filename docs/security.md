@@ -96,7 +96,7 @@ The API accepts only the gateway's upstream key and serves only MCP sessions: a 
 
 `connect_computer` adds a key to your User from an MCP session, so an agent can connect the computer it runs on. The computer makes the key itself and sends only its public half; the private key never reaches hatch.
 
-- Each such key belongs to one named computer and expires, after 30 days by default and at most 90. The gateway refuses it from its expiry on, without anyone removing it. Connecting the same computer again replaces its key.
+- Each such key belongs to one named computer and expires, after 30 days by default and at most 90. The gateway refuses a new login with it from its expiry on, without anyone removing it. Connecting the same computer again replaces its key. A session opened before the expiry, or before the computer was disconnected, stays open until it ends.
 - A key already in your User without a computer, such as one you pasted into the web app, can't be claimed by a computer, so `connect_computer` can't put an expiry on it or remove it.
 - A session from inside a workspace, which uses that workspace's MCP key, can't connect or disconnect computers. Otherwise code in one workspace could give itself, or anyone, a key to all of them. An administrator can allow it with `api.computersFromWorkspaces`. A computer connected that way records the workspace in its origin.
 - Each computer records the MCP client that connected it, as the client named itself, and when. A client can name itself anything, so the origin is a hint, not proof.
@@ -197,6 +197,10 @@ A session or token can add an SSH key to its User. Whoever steals one can add th
 ### A stolen session cookie
 
 The `hatch_session` cookie carries a refresh token, so anyone who copies it from a browser can act as its User until the provider refuses that refresh token. Signing out clears the cookie in that browser only: hatch keeps no list of sessions and doesn't revoke the provider's tokens. To cut off a person at once, delete `spec.oidc` from their User, and end their sessions at the provider. Rotating the client secret ends everyone's sessions.
+
+### Claude Code trusts `~/work`
+
+A Remote Control workspace's supervisor answers Claude Code's folder trust question for `~/work` before it starts claude, so nothing waits on a terminal. Claude Code then runs the hooks and settings in a `.claude/` folder at `~/work` and loads its MCP servers without asking. Treat what you put in `~/work` as trusted by Claude Code, and keep a repository you don't trust outside it.
 
 ### Your private key
 

@@ -41,18 +41,21 @@ func TestAConnectedHarnessReportsTheLinkAndNameItsSupervisorFound(t *testing.T) 
 	}
 }
 
-func TestParseHarnessStatusTakesOnlyTheHarnessesOwnLinkAndAShortName(t *testing.T) {
+func TestParseHarnessStatusDropsALinkNameOrStateItDoesntTrustAndKeepsTheRest(t *testing.T) {
 	for _, st := range []login.HarnessStatus{
 		{Harness: "claude", SignedIn: login.Yes, RemoteControl: "waiting-install"},
 		{Harness: "claude", SignedIn: login.Yes, RemoteControl: "connected", RemoteControlURL: "https://claude.ai.evil.example/code"},
 		{Harness: "claude", SignedIn: login.Yes, RemoteControl: "connected", RemoteControlURL: "https://claude.ai/codex-phish"},
 		{Harness: "claude", SignedIn: login.Yes, RemoteControl: "connected", RemoteControlURL: "http://claude.ai/code"},
+		{Harness: "claude", SignedIn: login.Yes, RemoteControl: "connected", RemoteControlURL: "https://claude.ai/code/x\u2502"},
 		{Harness: "codex", SignedIn: login.Yes, RemoteControl: "connected", RemoteControlURL: "https://claude.ai/code"},
 		{Harness: "codex", SignedIn: login.Yes, RemoteControl: "connected", RemoteControlName: "two words"},
 		{Harness: "codex", SignedIn: login.Yes, RemoteControl: "connected", RemoteControlName: "line\nbreak"},
 	} {
-		if _, err := login.ParseHarnessStatus(st); err == nil {
-			t.Errorf("ParseHarnessStatus accepted %+v", st)
+		got, err := login.ParseHarnessStatus(st)
+		if err != nil || got.RemoteControlURL != "" || got.RemoteControlName != "" || got.SignedIn != login.Yes ||
+			(st.RemoteControl == "connected") != (got.RemoteControl == "connected") {
+			t.Errorf("ParseHarnessStatus(%+v) = %+v, %v; want the odd field dropped and the rest kept", st, got, err)
 		}
 	}
 	for _, st := range []login.HarnessStatus{
@@ -61,8 +64,8 @@ func TestParseHarnessStatusTakesOnlyTheHarnessesOwnLinkAndAShortName(t *testing.
 		{Harness: "codex", SignedIn: login.Yes, RemoteControl: "connected", RemoteControlName: "dev.box-1"},
 		{Harness: "t3", SignedIn: login.No, RemoteControl: "failed"},
 	} {
-		if _, err := login.ParseHarnessStatus(st); err != nil {
-			t.Errorf("ParseHarnessStatus refused %+v: %v", st, err)
+		if got, err := login.ParseHarnessStatus(st); err != nil || got != st {
+			t.Errorf("ParseHarnessStatus(%+v) = %+v, %v; want it unchanged", st, got, err)
 		}
 	}
 }

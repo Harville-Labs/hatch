@@ -157,5 +157,10 @@ func clientOf(req *mcp.CallToolRequest) string {
 	if params == nil || params.ClientInfo == nil || params.ClientInfo.Name == "" {
 		return "an MCP client"
 	}
-	return strings.TrimSpace(params.ClientInfo.Name + " " + params.ClientInfo.Version)
+	name := []rune(strings.TrimSpace(params.ClientInfo.Name + " " + params.ClientInfo.Version))
+	return string(name[:min(len(name), maxClientName)])
 }
+
+// maxClientName leaves room in a computer's origin for the workspace that
+// connected it.
+const maxClientName = 128

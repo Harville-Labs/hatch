@@ -14,23 +14,28 @@ seed() {
       root=$HOME/.codex/packages/standalone
       release=$root/releases/$version-$(jq -r .target "$image/codex-package.json")
       mkdir -p "$root/releases" "$HOME/.local/bin"
-      [ -x "$release/bin/codex" ] || { cp -a "$image" "$release.hatch" && mv "$release.hatch" "$release"; }
-      ln -sfn "$release" "$root/current"
-      ln -sfn "$root/current/bin/codex" "$HOME/.local/bin/codex"
+      if [ ! -x "$release/bin/codex" ]; then
+        rm -rf "$release.hatch"
+        cp -a "$image" "$release.hatch" || { rm -rf "$release.hatch"; return 1; }
+        rm -rf "$release" && mv "$release.hatch" "$release" || return 1
+      fi
+      ln -sfn "$release" "$root/current" && ln -sfn "$root/current/bin/codex" "$HOME/.local/bin/codex"
       ;;
     t3)
       release=$HOME/.t3/runtime/versions/$version
       mkdir -p "$HOME/.t3/runtime/versions" "$HOME/.local/bin"
       if [ "$(cat "$release/.install-complete" 2>/dev/null)" != "$version" ]; then
-        rm -rf "$release.hatch" && cp -a "$image" "$release.hatch" && echo "$version" >"$release.hatch/.install-complete"
-        rm -rf "$release" && mv "$release.hatch" "$release"
+        rm -rf "$release.hatch"
+        { cp -a "$image" "$release.hatch" && echo "$version" >"$release.hatch/.install-complete"; } || { rm -rf "$release.hatch"; return 1; }
+        rm -rf "$release" && mv "$release.hatch" "$release" || return 1
       fi
-      printf "#!/bin/sh\nexec '%s' \"\$@\"\n" "$release/t3" >"$HOME/.local/bin/t3.hatch"
-      chmod 0755 "$HOME/.local/bin/t3.hatch" && mv "$HOME/.local/bin/t3.hatch" "$HOME/.local/bin/t3"
+      printf "#!/bin/sh\nexec '%s' \"\$@\"\n" "$release/t3" >"$HOME/.local/bin/t3.hatch" &&
+        chmod 0755 "$HOME/.local/bin/t3.hatch" && mv "$HOME/.local/bin/t3.hatch" "$HOME/.local/bin/t3"
       ;;
     opencode)
       mkdir -p "$HOME/.opencode/bin"
-      cp "$image/opencode" "$HOME/.opencode/bin/opencode.hatch" && mv "$HOME/.opencode/bin/opencode.hatch" "$HOME/.opencode/bin/opencode"
+      cp "$image/opencode" "$HOME/.opencode/bin/opencode.hatch" || { rm -f "$HOME/.opencode/bin/opencode.hatch"; return 1; }
+      mv "$HOME/.opencode/bin/opencode.hatch" "$HOME/.opencode/bin/opencode"
       ;;
   esac
 }

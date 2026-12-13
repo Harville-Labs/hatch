@@ -48,7 +48,7 @@ prove_computers() {
   done
   [ -n "$refused" ] && pass "the gateway refuses a computer's key after it expires" || fail "an expired computer's key still logs in"
   expect_mcp "disconnect_computer removes the computer" '"computer":"e2e-laptop"' "$work/client" disconnect_computer '{"computer":"e2e-laptop"}'
-  [ "$(kubectl -n "$namespace" get user ada -o jsonpath='{.spec.computers}')" = "" ] &&
+  kubectl -n "$namespace" get user ada -o json | jq -e '(.spec.computers // []) | length == 0' >/dev/null &&
     pass "nothing of the computer is left in the User" || fail "spec.computers: $(kubectl -n "$namespace" get user ada -o jsonpath='{.spec.computers}')"
   mcp "$work/client" delete_workspace "{\"name\":\"$rc\",\"confirm\":\"$rc\"}" >/dev/null
 }
