@@ -4,6 +4,8 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-13
+
 ### Added
 
 - A workspace's row in the web app has a **Logs** tab beside **Connect**: the last 500 lines of each container of its pod (workspace, docker, desktop and the login init container), with a follow toggle. `GET /api/workspaces/<name>/logs` serves them to the owner only, bounded at 5,000 lines, 1 MiB and 10 seconds. Login pods' output, which can hold a sign-in code, is never shown.
@@ -138,7 +140,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/Harville-Labs/hatch/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Harville-Labs/hatch/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.6...v0.1.0
 [0.1.0-rc.6]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.5...v0.1.0-rc.6
