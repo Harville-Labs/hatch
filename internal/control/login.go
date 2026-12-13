@@ -38,10 +38,11 @@ var SharedLogins = []Login{{
 }}
 
 const (
-	LoginVolume      = "login"
-	LoginContainer   = "login"
-	LoginClaimPrefix = "hatch-login-"
-	loginMount       = "/var/lib/hatch/login"
+	LoginVolume       = "login"
+	LoginContainer    = "login"
+	LoginJobContainer = "hatch-login"
+	LoginClaimPrefix  = "hatch-login-"
+	loginMount        = "/var/lib/hatch/login"
 )
 
 // Logins configures the per-User login volume.
