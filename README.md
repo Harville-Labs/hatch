@@ -9,13 +9,15 @@
 
 **Whole computers for your AI agents, on your Kubernetes cluster.**
 
-Each hatch workspace is a persistent Linux machine with its own home directory, an optional Docker daemon, and an optional desktop for computer use. The Claude app, Codex, T3 Code, Grok Build (formerly Cursor), and other agent apps connect to it over SSH, so it shows up as one more remote machine next to your laptop. An exec-style sandbox gives an agent an API that runs one command at a time; a hatch workspace is a computer the agent logs in to, installs tools on, leaves programs running on, and comes back to. Workspaces sleep when idle and wake when you connect, and an MCP server lets agents create and manage their own.
+Each hatch workspace is a persistent Linux machine with its own home directory, an optional Docker daemon, and an optional desktop for computer use. The Claude app, Codex, T3 Code, Grok Build (formerly Cursor), and other agent apps connect to it over SSH, so it shows up as one more remote machine next to your laptop. It can also register with each provider's own remote access, such as Claude's Remote Control, T3 Connect and OpenCode pairing, so you drive its agents from the provider's desktop and phone apps with no SSH at all. An exec-style sandbox gives an agent an API that runs one command at a time; a hatch workspace is a computer the agent logs in to, installs tools on, leaves programs running on, and comes back to. Workspaces sleep when idle and wake when you connect, and an MCP server lets agents create and manage their own.
 
 ![hatch architecture: your laptop or agent app reaches the gateway over SSH, the gateway wakes workspaces and pipes the session to each workspace pod, which runs in its own Kata VM](docs/assets/diagrams/architecture.svg)
 
 ## Why hatch
 
 - **Plain SSH.** Any app or editor that opens a remote machine over SSH works, with no plugin. A CLI agent installs into the workspace's home directory and runs there.
+- **Remote Control from your phone.** A workspace can run each provider's remote access: Claude Code's Remote Control, Codex, T3 Code over T3 Connect, and OpenCode. You pick it up from the Claude app, T3 or OpenCode on your phone or desktop, and one Claude Code login is shared across all your workspaces. See [Remote Control](https://harville-labs.github.io/hatch/use/remote-control/).
+- **A web app.** Create and size workspaces, add SSH keys, set provider credentials, sign agents in and turn on Remote Control from a browser, or script the same API. See [Web app](https://harville-labs.github.io/hatch/use/web/).
 - **A machine that keeps its state.** The home directory lives on a persistent volume. Packages, repositories, and agent sessions survive sleep and restarts.
 - **Computer use.** A workspace can run a desktop. The agent sees a real screen, clicks, types, drags, and takes screenshots through `hatch-computer`, and you can watch or take over over VNC. See [Desktop in a workspace](https://harville-labs.github.io/hatch/use/desktop/).
 - **Wake on connect.** An idle workspace suspends itself and frees its CPU and memory. The next `ssh` wakes it, and only after the client proves it holds the key.
