@@ -43,6 +43,7 @@ chmod +x "$work/home/.local/bin/t3"
 mkdir -p "$work/home/.t3/userdata/secrets"
 echo credential >"$work/home/.t3/userdata/secrets/cloud-relay-environment-credential.bin"
 echo '{}' >"$work/home/.claude/.credentials.json"
+echo '{}' >"$work/fresh/.claude/.credentials.json"
 : >"$work/home/.codex/auth.json"
 cp charts/hatch/files/sshd_config "$work/sshd/sshd_config"
 ssh-keygen -q -t ed25519 -N '' -C gateway-upstream -f "$work/upstream_key"
@@ -220,8 +221,6 @@ await_sshd
 expect_ok "a restart keeps the host key made on first start, even after fsGroup loosens its mode" \
   client -i "$work/upstream_key" hatch@127.0.0.1 true
 
-echo '{}' >"$work/fresh/.claude/.credentials.json"
-docker run --rm -u 0 -v "$work:/w" --entrypoint chown "$image" -R 1000:1000 /w/fresh
 docker run -d --name "$install_container" -p "127.0.0.1:$install_port:8224" \
   -v "$work/sshd:/etc/hatch/sshd:ro" -v "$work/fresh:/home/hatch" -v "$work/upstream:/etc/hatch/upstream:ro" \
   -v "$work/installer:/opt/installer:ro" -e HATCH_INSTALLER_URL=file:///opt/installer/install.sh -e HATCH_INSTALL_BACKOFF=1 \
