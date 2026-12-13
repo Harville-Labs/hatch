@@ -5,7 +5,7 @@ RUN go mod download
 COPY cmd/hatch-desktop ./cmd/hatch-desktop
 COPY internal/screen ./internal/screen
 ARG TARGETOS TARGETARCH
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch-desktop ./cmd/hatch-desktop
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch-desktop ./cmd/hatch-desktop
 
 # noVNC is static files that websockify serves. Debian's package depends on Node.js for its build tools,
 # so the files are copied from a stage of their own and Node.js stays out of the image.

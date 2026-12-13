@@ -8,9 +8,9 @@ COPY charts/hatch ./charts/hatch
 COPY examples ./examples
 COPY internal ./internal
 COPY images/workspace/remote-control.sh ./images/workspace/remote-control.sh
-RUN go vet ./... && go test ./...
+RUN --mount=type=cache,target=/root/.cache/go-build go vet ./... && go test ./...
 ARG TARGETOS TARGETARCH
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch ./cmd/hatch-plugin \
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch ./cmd/hatch-plugin \
  && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch-idler ./cmd/hatch-idler
 
 FROM farmer1992/sshpiperd:v1.6.3@sha256:e46ce89b6c1370ebd9a03ce753418202660b665bc089d8199b9713339178cdeb
