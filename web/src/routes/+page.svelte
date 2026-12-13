@@ -34,6 +34,7 @@ let creating = $state(false);
 let deleting = $state<string | null>(null);
 let editing = $state<Workspace | null>(null);
 let restarts = $state<Record<string, Restart>>({});
+let signInShown = $state<string | null>(null);
 let logins = $state(new Logins());
 let signingOut = $state(false);
 let refreshError = $state("");
@@ -120,12 +121,14 @@ async function handleSignOut() {
 	}
 }
 
-function handleCreated() {
+function handleCreated(created: Workspace) {
 	creating = false;
+	if ((created.remoteControl ?? []).length > 0) signInShown = created.name;
 	refresh();
 }
 
-function handleEdited(restart: { name: string; image: string } | null) {
+function handleEdited(restart: { name: string; image: string } | null, remoteControlAdded: boolean) {
+	if (remoteControlAdded && editing) signInShown = editing.name;
 	editing = null;
 	if (restart !== null) restarts[restart.name] = { image: restart.image, done: false };
 	refresh();
@@ -220,7 +223,8 @@ function handleDeleted() {
 							{now}
 							restart={restarts[workspace.name]}
 							onDismissRestart={() => delete restarts[workspace.name]}
-							loginsShown={logins.flows !== null}
+							signInRequested={signInShown === workspace.name}
+							onSignInShown={() => (signInShown = null)}
 							onChanged={refresh}
 							onEdit={(chosen) => (editing = chosen)}
 							onDelete={(name) => (deleting = name)}

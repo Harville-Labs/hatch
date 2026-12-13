@@ -10,6 +10,7 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
 	"github.com/Harville-Labs/hatch/internal/idle"
+	"github.com/Harville-Labs/hatch/internal/login"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -92,4 +93,40 @@ func RemoteControlOf(sb *agentsv1beta1.Sandbox) []string {
 		return nil
 	}
 	return strings.Split(value, remoteControlJoiner)
+}
+
+// withSignIn gives the workspace container of a workspace with Remote Control
+// the token its sign-in server takes, keeping one it has, and takes it from
+// a workspace without. The token is set only when given, so an update that
+// doesn't restart the workspace leaves its pod template alone.
+func withSignIn(sb *agentsv1beta1.Sandbox, token string) {
+	on := len(RemoteControlOf(sb)) > 0
+	for i := range sb.Spec.PodTemplate.Spec.Containers {
+		ct := &sb.Spec.PodTemplate.Spec.Containers[i]
+		if ct.Name != Container {
+			continue
+		}
+		has := slices.ContainsFunc(ct.Env, func(e corev1.EnvVar) bool { return e.Name == login.SignInTokenEnv })
+		switch {
+		case !on:
+			ct.Env = slices.DeleteFunc(ct.Env, func(e corev1.EnvVar) bool { return e.Name == login.SignInTokenEnv })
+		case !has && token != "":
+			ct.Env = append(ct.Env, corev1.EnvVar{Name: login.SignInTokenEnv, Value: token})
+		}
+	}
+}
+
+// SignInToken is the token of sb's sign-in server, or "" when it has none.
+func SignInToken(sb *agentsv1beta1.Sandbox) string {
+	for _, ct := range sb.Spec.PodTemplate.Spec.Containers {
+		if ct.Name != Container {
+			continue
+		}
+		for _, e := range ct.Env {
+			if e.Name == login.SignInTokenEnv {
+				return e.Value
+			}
+		}
+	}
+	return ""
 }

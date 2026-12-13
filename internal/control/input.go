@@ -66,10 +66,12 @@ type Create struct {
 	Disk          resource.Quantity
 	TTL           time.Duration
 	RemoteControl []Harness
+	SignInToken   string
 }
 
 // Update holds only the fields to change. PullSecret, when set, is added to
-// the pod's imagePullSecrets.
+// the pod's imagePullSecrets. SignInToken, when set, is given to a workspace
+// with Remote Control that has no sign-in token yet.
 type Update struct {
 	Name       workspace.Name
 	Image      string
@@ -80,6 +82,7 @@ type Update struct {
 
 	RemoteControl    []Harness
 	SetRemoteControl bool
+	SignInToken      string
 }
 
 type Request struct {

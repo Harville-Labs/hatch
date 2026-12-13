@@ -6,6 +6,7 @@ image=hatch/workspace:smoke
 port=${HATCH_SMOKE_PORT:-2222}
 activity_port=${HATCH_SMOKE_ACTIVITY_PORT:-8222}
 login_port=${HATCH_SMOKE_LOGIN_PORT:-8224}
+signin_port=${HATCH_SMOKE_SIGNIN_PORT:-8225}
 work=$(mktemp -d)
 container=hatch-workspace-smoke-$$
 login_container=hatch-login-smoke-$$
@@ -24,8 +25,9 @@ printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
 printf x >"$work/env/not-a-name"
 printf sk-api >"$work/env/ANTHROPIC_API_KEY"
 mkdir -p "$work/home/.local/bin" "$work/home/.claude" "$work/home/.codex"
-for harness in claude codex; do
-  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "Connected · work"\nsleep 12\n' "$harness" >"$work/home/.local/bin/$harness"
+for harness in claude:12 codex:600; do
+  seconds=${harness#*:} harness=${harness%:*}
+  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "Connected · work"\nsleep %s\n' "$harness" "$seconds" >"$work/home/.local/bin/$harness"
   chmod +x "$work/home/.local/bin/$harness"
 done
 printf '#!/bin/sh\necho "$(pwd) $*" >>"$HOME/t3-runs"\necho "Relay client tunnel connection registered"\nsleep 600\n' >"$work/home/.local/bin/t3"
@@ -43,12 +45,12 @@ docker run --rm -u 0 -v "$work:/w" --entrypoint sh "$image" -c \
 
 host_key=/home/hatch/.local/state/hatch/ssh_host_ed25519_key
 start() {
-  docker run -d --name "$container" -p "127.0.0.1:$port:2222" -p "127.0.0.1:$activity_port:8222" \
+  docker run -d --name "$container" -p "127.0.0.1:$port:2222" -p "127.0.0.1:$activity_port:8222" -p "127.0.0.1:$signin_port:8224" \
     -v "$work/sshd:/etc/hatch/sshd:ro" \
     -v "$work/home:/home/hatch" \
     -v "$work/upstream:/etc/hatch/upstream:ro" \
     -v "$work/env:/etc/hatch/env:ro" \
-    -e HATCH_REMOTE_CONTROL='claude codex t3 opencode bogus' \
+    -e HATCH_REMOTE_CONTROL='claude codex t3 opencode bogus' -e HATCH_SIGNIN_TOKEN=smoke-signin \
     "$image" >/dev/null
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if docker exec "$container" test -f "$host_key.pub" 2>/dev/null; then break; fi
@@ -151,12 +153,26 @@ expect_ok "the supervisor logs each start" client -i "$work/upstream_key" hatch@
   'grep -q "started .*/claude remote-control" ~/.local/state/hatch/remote-control-claude.log'
 expect_ok "codex with an empty login file isn't started" client -i "$work/upstream_key" hatch@127.0.0.1 \
   '! tmux has-session -t =remote-control-codex 2>/dev/null && ! test -e ~/codex-runs &&
-   grep -q "waiting: codex is not logged in" ~/.local/state/hatch/remote-control-codex.log &&
+   grep -q "waiting: codex is not signed in" ~/.local/state/hatch/remote-control-codex.log &&
    grep -qx waiting-login ~/.local/state/hatch/remote-control-codex.state'
+signins() {
+  curl -fsS -H 'Authorization: Bearer smoke-signin' "http://127.0.0.1:$signin_port/" | jq -e "$1" >/dev/null
+}
+expect_ok "the sign-in server refuses a caller without its token" sh -c \
+  "test \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$signin_port/)\" = 401"
+expect_ok "the sign-in server reads each login from the workspace: an empty file, a login file, a provider key" signins \
+  '[.harnesses[] | {(.harness): .signedIn}] | add == {"claude": "yes", "codex": "no", "t3": "yes", "opencode": "yes"}'
+expect_ok "an SSH session never gets the sign-in token" client -i "$work/upstream_key" hatch@127.0.0.1 '! env | grep -q HATCH_SIGNIN_TOKEN'
+expect_ok "hatch-login --check exits 1 for a harness that isn't signed in" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'hatch-login --check codex; test $? -eq 1'
 client -i "$work/upstream_key" hatch@127.0.0.1 'echo {} >~/.codex/auth.json'
+expect_ok "a login made over SSH shows on the sign-in server" signins '.harnesses[] | select(.harness == "codex") | .signedIn == "yes"'
 eventually "codex starts once it is logged in" 45 'grep -qx "/home/hatch/work sk-api remote-control --no-daemon" ~/codex-runs'
 expect_ok "codex, which has no connected marker, reports starting" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -qx starting ~/.local/state/hatch/remote-control-codex.state && ! test -e ~/.local/state/hatch/remote-control-bogus.state'
+client -i "$work/upstream_key" hatch@127.0.0.1 ': >~/.codex/auth.json'
+eventually "the supervisor stops codex once its login is removed" 45 \
+  '! tmux has-session -t =remote-control-codex 2>/dev/null && grep -q "stopped tmux session remote-control-codex" ~/.local/state/hatch/remote-control-codex.log'
 eventually "a signed-in t3 runs t3 serve --no-lan in tmux session remote-control-t3" 20 \
   'tmux has-session -t =remote-control-t3 && head -n 1 ~/t3-runs | grep -qx "/home/hatch/work serve --no-lan"'
 eventually "the supervisor reports t3 connected once its relay tunnel registers" 25 \

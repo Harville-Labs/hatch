@@ -25,7 +25,7 @@ let {
 	logins: Logins;
 	now: Date;
 	onClose: () => void;
-	onSaved: (restart: { name: string; image: string } | null) => void;
+	onSaved: (restart: { name: string; image: string } | null, remoteControlAdded: boolean) => void;
 } = $props();
 
 let shown = $state<Workspace | null>(null);
@@ -64,7 +64,8 @@ async function submit(event: SubmitEvent) {
 	error = "";
 	try {
 		const saved = await updateWorkspace(shown.name, body);
-		onSaved(warnRestart ? { name: saved.name, image: saved.image } : null);
+		const added = (saved.remoteControl ?? []).some((harness) => !(shown?.remoteControl ?? []).includes(harness));
+		onSaved(warnRestart ? { name: saved.name, image: saved.image } : null, added);
 	} catch (err) {
 		error = err instanceof Error ? err.message : String(err);
 	} finally {

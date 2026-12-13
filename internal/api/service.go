@@ -58,6 +58,7 @@ type Service struct {
 	Screens        Screens
 	LoginPods      LoginPods
 	LoginAgent     LoginAgent
+	SignInAgent    SignInAgent
 	Now            func() time.Time
 	RestartTimeout time.Duration
 	Metrics        *Metrics
@@ -112,6 +113,7 @@ func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.
 	if err != nil {
 		return control.Workspace{}, err
 	}
+	c.SignInToken = rand.Text()
 	defer s.lock(caller)()
 	if existing, err := s.Fleet.Get(ctx, c.Name); err != nil || existing != nil {
 		return control.Workspace{}, errors.Join(err, existsError(existing))
@@ -168,6 +170,9 @@ func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.
 	if err != nil {
 		return control.Workspace{}, err
 	}
+	if u.Image != "" || u.Size != nil || u.SetRemoteControl {
+		u.SignInToken = rand.Text()
+	}
 	defer s.lock(caller)()
 	sb, err := s.owned(ctx, caller, in.Name)
 	if err != nil {
@@ -186,7 +191,8 @@ func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.
 	if err := s.ensureLogins(ctx, caller); err != nil {
 		return control.Workspace{}, err
 	}
-	remoteControlChanged := !slices.Equal(control.RemoteControlOf(sb), control.RemoteControlOf(next))
+	remoteControlChanged := !slices.Equal(control.RemoteControlOf(sb), control.RemoteControlOf(next)) ||
+		control.SignInToken(sb) != control.SignInToken(next)
 	restart := (u.Image != "" || u.Size != nil || remoteControlChanged) && sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended
 	if restart {
 		next.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeSuspended

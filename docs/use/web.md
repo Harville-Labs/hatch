@@ -91,6 +91,10 @@ Errors are `{"error": "<message>"}`: `401` for a missing or refused token or ses
 
 A token is as good as your password for these routes, and so is a signed-in browser: whoever holds either can add a key and then log in to your workspaces. Keep tokens out of shell history and logs, and check **Keys** for a key you don't know.
 
+## Sign in a Remote Control harness
+
+A workspace with Remote Control has a **Sign in** tab, which opens by itself after you turn Remote Control on. For each harness it shows whether the workspace holds its login and whether Remote Control connected, with **Sign in** and **Sign out**. Codex and T3 Code show a link and a code to approve, each with a copy button; Claude Code takes the code its page shows back. A login made over SSH shows there too, and the tab checks again every few seconds. See [Remote Control](remote-control.md#sign-in-from-the-web-app).
+
 ## Read a workspace's logs
 
 Open a workspace's **Logs** tab, beside **Connect** in its row, to read what each container of its pod wrote to stdout and stderr:
@@ -102,7 +106,7 @@ Open a workspace's **Logs** tab, beside **Connect** in its row, to read what eac
 
 The tab shows the last 500 lines. **Follow** reads them again every 5 seconds. A sleeping workspace has no pod, so it has no logs. A pod's logs end with it, so they reset at each restart.
 
-Agents, Remote Control and login pods don't write there. Remote Control's supervisor writes `~/.local/state/hatch/remote-control-<harness>.log` in the workspace, and each harness prints its pairing codes and links in its tmux session. Read both over SSH. A sign-in from **Logins** runs in a login pod whose output can hold a code, so the web app never shows its log: **Logins** shows only its state.
+Agents, Remote Control and login pods don't write there. Remote Control's supervisor writes `~/.local/state/hatch/remote-control-<harness>.log` in the workspace, and each harness prints its pairing codes and links in its tmux session. Read both over SSH. A sign-in from **Logins** runs in a login pod whose output can hold a code, so the web app never shows its log: **Logins** shows only its state. A sign-in from the **Sign in** tab runs in the workspace, and hatch never logs its CLI's output there.
 
 ## Watch a desktop
 

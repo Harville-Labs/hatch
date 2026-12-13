@@ -9,14 +9,23 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Harville-Labs/hatch/internal/login"
 )
 
-const maxLoginAnswer = 16 << 10
+const (
+	maxLoginAnswer  = 16 << 10
+	maxRefusalShown = 256
+)
 
-var ErrLoginPod = errors.New("the login pod sent no usable answer")
+var (
+	ErrLoginPod   = errors.New("the login pod sent no usable answer")
+	ErrSignInPeer = errors.New("the workspace's sign-in server sent no usable answer")
+	errNoAnswer   = errors.New("it didn't answer")
+)
 
 // LoginAgent reads a login pod's status and gives it a code.
 type LoginAgent interface {
@@ -24,11 +33,24 @@ type LoginAgent interface {
 	Code(ctx context.Context, addr netip.AddrPort, token, code string) (login.Status, error)
 }
 
-// HTTPLoginAgent talks to hatch-login in a login pod. The pod is treated as
-// hostile: each answer is bounded in time and size and must parse as a
-// login.Status, and redirects and proxies are refused. Errors never carry
-// the code.
-func HTTPLoginAgent(statusTimeout, codeTimeout time.Duration) LoginAgent {
+// SignInAgent drives the sign-in server of a workspace with Remote Control.
+type SignInAgent interface {
+	Status(ctx context.Context, addr netip.AddrPort, token string) (login.WorkspaceStatus, error)
+	Start(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error)
+	Code(ctx context.Context, addr netip.AddrPort, token, harness, code string) (login.HarnessStatus, error)
+	Logout(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error)
+}
+
+// peer talks to hatch-login in a login pod, or to a workspace's sign-in
+// server. Either is treated as hostile: each answer is bounded in time and
+// size and must parse, and redirects and proxies are refused. Errors never
+// carry a code.
+type peer struct {
+	quick, slow *http.Client
+	unusable    error
+}
+
+func newPeer(quick, slow time.Duration, unusable error) peer {
 	client := func(timeout time.Duration) *http.Client {
 		return &http.Client{
 			Timeout:       timeout,
@@ -36,27 +58,26 @@ func HTTPLoginAgent(statusTimeout, codeTimeout time.Duration) LoginAgent {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}
 	}
-	return httpLoginAgent{status: client(statusTimeout), code: client(codeTimeout)}
+	return peer{quick: client(quick), slow: client(slow), unusable: unusable}
 }
 
-type httpLoginAgent struct{ status, code *http.Client }
+// refusal is a workspace's own explanation of why it refused a request.
+type refusal string
 
-func (h httpLoginAgent) Status(ctx context.Context, addr netip.AddrPort, token string) (login.Status, error) {
-	return h.do(ctx, h.status, http.MethodGet, "http://"+addr.String()+"/", token, nil)
-}
+func (r refusal) Error() string { return string(r) }
 
-func (h httpLoginAgent) Code(ctx context.Context, addr netip.AddrPort, token, code string) (login.Status, error) {
-	body, err := json.Marshal(login.CodeInput{Code: code})
-	if err != nil {
-		return login.Status{}, err
+func fetch[T any](ctx context.Context, p peer, client *http.Client, method, url, token string, body any, parse func(T) (T, error)) (T, error) {
+	var zero T
+	var payload []byte
+	if body != nil {
+		var err error
+		if payload, err = json.Marshal(body); err != nil {
+			return zero, err
+		}
 	}
-	return h.do(ctx, h.code, http.MethodPost, "http://"+addr.String()+"/code", token, body)
-}
-
-func (h httpLoginAgent) do(ctx context.Context, client *http.Client, method, url, token string, body []byte) (login.Status, error) {
-	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(payload))
 	if err != nil {
-		return login.Status{}, fmt.Errorf("%w: %s", ErrLoginPod, method)
+		return zero, fmt.Errorf("%w: %s", p.unusable, method)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
@@ -64,17 +85,77 @@ func (h httpLoginAgent) do(ctx context.Context, client *http.Client, method, url
 	if err != nil {
 		var timeout interface{ Timeout() bool }
 		if errors.As(err, &timeout) && timeout.Timeout() {
-			return login.Status{}, fmt.Errorf("%w: it didn't answer in time", ErrLoginPod)
+			return zero, fmt.Errorf("%w: %w in time", p.unusable, errNoAnswer)
 		}
-		return login.Status{}, fmt.Errorf("%w: it couldn't be reached", ErrLoginPod)
+		return zero, fmt.Errorf("%w: %w; it couldn't be reached", p.unusable, errNoAnswer)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return login.Status{}, fmt.Errorf("%w: status %d", ErrLoginPod, resp.StatusCode)
+	limited := io.LimitReader(resp.Body, maxLoginAnswer)
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusConflict:
+		text, _ := io.ReadAll(io.LimitReader(limited, maxRefusalShown))
+		if line := oneLine(string(text)); line != "" {
+			return zero, refusal(line)
+		}
+		fallthrough
+	default:
+		return zero, fmt.Errorf("%w: status %d", p.unusable, resp.StatusCode)
 	}
-	var st login.Status
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxLoginAnswer)).Decode(&st); err != nil {
-		return login.Status{}, fmt.Errorf("%w: it isn't JSON", ErrLoginPod)
+	var v T
+	if err := json.NewDecoder(limited).Decode(&v); err != nil {
+		return zero, fmt.Errorf("%w: it isn't JSON", p.unusable)
 	}
-	return login.ParseStatus(st)
+	return parse(v)
+}
+
+func oneLine(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) }) >= 0 {
+		return ""
+	}
+	return s
+}
+
+// HTTPLoginAgent talks to hatch-login in a login pod.
+func HTTPLoginAgent(statusTimeout, codeTimeout time.Duration) LoginAgent {
+	return httpLoginAgent{newPeer(statusTimeout, codeTimeout, ErrLoginPod)}
+}
+
+type httpLoginAgent struct{ peer }
+
+func (h httpLoginAgent) Status(ctx context.Context, addr netip.AddrPort, token string) (login.Status, error) {
+	return fetch(ctx, h.peer, h.quick, http.MethodGet, "http://"+addr.String()+"/", token, nil, login.ParseStatus)
+}
+
+func (h httpLoginAgent) Code(ctx context.Context, addr netip.AddrPort, token, code string) (login.Status, error) {
+	return fetch(ctx, h.peer, h.slow, http.MethodPost, "http://"+addr.String()+"/code", token, login.CodeInput{Code: code}, login.ParseStatus)
+}
+
+// HTTPSignInAgent talks to a workspace's sign-in server: quick bounds a
+// status or a start, slow a code or a sign-out.
+func HTTPSignInAgent(quick, slow time.Duration) SignInAgent {
+	return httpSignInAgent{newPeer(quick, slow, ErrSignInPeer)}
+}
+
+type httpSignInAgent struct{ peer }
+
+func (h httpSignInAgent) Status(ctx context.Context, addr netip.AddrPort, token string) (login.WorkspaceStatus, error) {
+	return fetch(ctx, h.peer, h.quick, http.MethodGet, "http://"+addr.String()+"/", token, nil, login.ParseWorkspaceStatus)
+}
+
+func (h httpSignInAgent) Start(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error) {
+	return fetch(ctx, h.peer, h.quick, http.MethodPost, h.url(addr, harness, "login"), token, nil, login.ParseHarnessStatus)
+}
+
+func (h httpSignInAgent) Code(ctx context.Context, addr netip.AddrPort, token, harness, code string) (login.HarnessStatus, error) {
+	return fetch(ctx, h.peer, h.slow, http.MethodPost, h.url(addr, harness, "code"), token, login.CodeInput{Code: code}, login.ParseHarnessStatus)
+}
+
+func (h httpSignInAgent) Logout(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error) {
+	return fetch(ctx, h.peer, h.slow, http.MethodPost, h.url(addr, harness, "logout"), token, nil, login.ParseHarnessStatus)
+}
+
+func (httpSignInAgent) url(addr netip.AddrPort, harness, action string) string {
+	return "http://" + addr.String() + "/" + harness + "/" + action
 }

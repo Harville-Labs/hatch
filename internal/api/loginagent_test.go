@@ -79,3 +79,27 @@ func TestHTTPLoginAgentRefusesHostileAnswers(t *testing.T) {
 		})
 	}
 }
+
+func TestHTTPSignInAgentRefusesHostileAnswers(t *testing.T) {
+	for name, answer := range map[string]string{
+		"a harness hatch doesn't know":        `{"harnesses":[{"harness":"rootkit","signedIn":"yes"}]}`,
+		"a sign-in state outside the table":   `{"harnesses":[{"harness":"codex","signedIn":"admin"}]}`,
+		"a Remote Control state outside it":   `{"harnesses":[{"harness":"codex","signedIn":"no","remoteControl":"pwned"}]}`,
+		"a login URL that isn't https":        `{"harnesses":[{"harness":"codex","signedIn":"no","login":{"state":"pending","url":"http://x"}}]}`,
+		"a user code that isn't a short code": `{"harnesses":[{"harness":"codex","signedIn":"no","login":{"state":"pending","userCode":"<script>"}}]}`,
+		"more harnesses than hatch has":       `{"harnesses":[` + strings.Repeat(`{"harness":"codex","signedIn":"no"},`, 4) + `{"harness":"codex","signedIn":"no"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			addr := loginPod(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(answer)) })
+			if got, err := api.HTTPSignInAgent(time.Second, time.Second).Status(context.Background(), addr, "tok"); err == nil {
+				t.Fatalf("Status accepted %+v", got)
+			}
+		})
+	}
+	addr := loginPod(t, func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "line one\nline\x1btwo", http.StatusConflict)
+	})
+	if _, err := api.HTTPSignInAgent(time.Second, time.Second).Start(context.Background(), addr, "tok", "codex"); err == nil || !errors.Is(err, api.ErrSignInPeer) {
+		t.Fatalf("a refusal with control characters: %v, want ErrSignInPeer", err)
+	}
+}

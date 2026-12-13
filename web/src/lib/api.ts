@@ -69,6 +69,25 @@ const login = z.object({
 	updatedAt: z.optional(z.string()),
 });
 
+export const signedInStates = ["yes", "no", "unknown"] as const;
+
+const signIn = z.object({
+	harness: z.string(),
+	signedIn: z.enum(signedInStates),
+	remoteControl: z.optional(z.string()),
+	login: z.optional(
+		z.object({
+			state: z.enum(["pending", "loggedIn", "failed"]),
+			url: z.optional(z.string()),
+			userCode: z.optional(z.string()),
+			message: z.optional(z.string()),
+		}),
+	),
+	shared: z.boolean(),
+	web: z.boolean(),
+});
+const signInList = z.object({ signIns: z.array(signIn) });
+
 const workspaceList = z.object({ workspaces: z.array(workspace) });
 const keyList = z.object({ keys: z.array(sshKey) });
 const envNames = z.object({ names: z.array(z.string()) });
@@ -91,6 +110,7 @@ export type SshKey = z.infer<typeof sshKey>;
 export type Login = z.infer<typeof login>;
 export type LoginState = Login["state"];
 export type WorkspaceLogs = z.infer<typeof workspaceLogs>;
+export type SignIn = z.infer<typeof signIn>;
 
 export type CreateInput = {
 	name: string;
@@ -251,4 +271,27 @@ export function sendLoginCode(harness: string, code: string): Promise<Login> {
 
 export function endLogin(harness: string): Promise<Login> {
 	return call(login, loginPath(harness), { method: "DELETE" }).catch(signInAgain);
+}
+
+function signInPath(name: string, harness = "", action = ""): string {
+	const base = `${workspacePath(name)}/sign-ins`;
+	return harness === "" ? base : `${base}/${encodeURIComponent(harness)}${action}`;
+}
+
+export async function listSignIns(name: string): Promise<SignIn[]> {
+	return (await call(signInList, signInPath(name)).catch(signInAgain)).signIns;
+}
+
+export function startSignIn(name: string, harness: string): Promise<SignIn> {
+	return call(signIn, signInPath(name, harness), { method: "POST" }).catch(signInAgain);
+}
+
+export function sendSignInCode(name: string, harness: string, code: string): Promise<SignIn> {
+	return call(signIn, signInPath(name, harness, "/code"), jsonBody("POST", { code })).catch(
+		signInAgain,
+	);
+}
+
+export function signOutOf(name: string, harness: string): Promise<SignIn> {
+	return call(signIn, signInPath(name, harness), { method: "DELETE" }).catch(signInAgain);
 }
