@@ -2,7 +2,7 @@
 
 A workspace is reachable only over SSH, through the gateway. Remote Control turns it into a device that claude.ai/code, the Claude apps, ChatGPT, T3 Code's apps, or the OpenCode app can drive from anywhere. The workspace keeps an outbound connection to the harness's service open, so nothing new listens in the cluster.
 
-hatch's workspace image ships the four CLIs below, so a harness needs only its sign-in. hatch runs the remote-control command of each harness you name, in a `tmux` session, and starts it again whenever it exits.
+When a workspace starts, hatch installs each harness you name whose CLI is missing, with the vendor's own installer, into your home directory. The CLI stays there across restarts and updates itself. A CLI you installed yourself is used as it is. hatch then runs the remote-control command of each harness in a `tmux` session, and starts it again whenever it exits.
 
 | Harness | `remoteControl` name | Command hatch runs | Signed in when | Login shared across workspaces | Source |
 |---|---|---|---|---|---|
@@ -14,7 +14,7 @@ hatch's workspace image ships the four CLIs below, so a harness needs only its s
 | Grok Build | Not supported | | | | [Grok Build](harnesses/grok-build.md#remote-control) |
 | Pi | Not supported | | | | [Pi](harnesses/pi.md#remote-control) |
 
-In the web app, **Add machine** asks first whether you want Remote Control or SSH. Pick the harnesses, and the workspace page then shows each one's progress: installed, running, signed in, connected. A harness that needs a sign-in links to where it happens: the **Account** page for a shared Claude Code login, a **Sign in** button on the workspace page for Codex and T3 Code, and the SSH steps for OpenCode. Once connected, it shows a button that opens the harness's app and the name to pick there.
+In the web app, **Add machine** asks first whether you want Remote Control or SSH. Pick the harnesses, and the workspace page then shows each one's progress: workspace running, installed, signed in, connected. A harness that needs a sign-in links to where it happens: the **Account** page for a shared Claude Code login, a **Sign in** button on the workspace page for Codex and T3 Code, and the SSH steps for OpenCode. Once connected, it shows a button that opens the harness's app and the name to pick there.
 
 An agent does the same with three MCP calls: `create_workspace` with `{"remoteControl": ["claude"]}`, then `wait_workspace`, which answers once each harness is connected or needs you, with its link or name.
 
@@ -27,8 +27,9 @@ The web app's `GET /api/session` lists the names in `options.remoteControl`, and
 | The supervisor reports each harness's state, and `get_workspace`, `list_workspaces` and the web app show it as `remoteControlStatus` | Tested by `scripts/workspace-smoke.sh` (the state files and the activity report) and unit tests (`TestRoundRecordsRemoteControlStatus`, `TestViewShowsTheRemoteControlStatusOfTheWorkspacesOwnHarnesses`). Not run on a cluster |
 | The web app's workspace page runs `codex login --device-auth` and `t3 up --connect --yes --headless` in the workspace and shows their link and code, a pasted code finishes `claude auth login`, sign-out removes the login and stops Remote Control, and a login made over SSH shows without hatch running it | Tested by unit tests with stand-in CLIs that print what the real ones print (`TestADeviceSignInShowsItsURLAndCodeAndEndsSignedIn`, `TestASignInThatWritesItsLoginAndThenFailsCountsAsSignedIn`, `TestASignInOverSSHShowsWithoutHatchRunningIt`, `TestLogoutSignsOutAndStopsRemoteControl`, `TestASignInRunsInTheOwnersWorkspaceWithItsTokenAndSeesSSHLogins`), by `scripts/workspace-smoke.sh` against the image, and in a browser on a kind cluster with codex-cli 0.177.4 and t3 v0.1.16. No device code was approved: the approval was stood in for by writing the login file |
 | The supervisor waits for the login, answers Claude Code's two first-run questions, starts the command in `~/work` in `tmux` session `remote-control-<harness>`, reports `connected` at each harness's ready line with claude's link or codex's machine name, reports `failed` after three quick exits, and starts it again after it exits | Tested by `scripts/workspace-smoke.sh` with stand-in `claude` and `codex` scripts that print what the real ones print |
-| The image ships claude 2.1.332, codex 0.177.4, t3 0.1.16 and opencode 2.5.1, and each one's own updater works after the first run | Tested by `scripts/workspace-smoke.sh`; `claude update`, `codex update`, `t3 update` and `opencode upgrade` were run by hand in the image |
-| `create_workspace` with only `remoteControl`, then `wait_workspace`, answers once claude waits for its sign-in | Tested on a kind cluster by `prove_computers` in `test/e2e/computers.sh`, without a Claude login |
+| The supervisor installs a missing CLI from its installer URL, retries a failed download four times with backoff, reports `install-failed`, and installs again on **Retry install**; it leaves a CLI the user installed alone | Tested by `scripts/workspace-smoke.sh` against a stand-in installer, and by unit tests (`TestRetryInstallAsksOnlyASupervisorThatGaveUpToTryAgain`, `TestAFailedInstallStopsWaitAndRetryInstallStartsItAgain`) |
+| A Remote Control workspace downloads the real Claude Code with its installer and then waits for its sign-in | Tested on a kind cluster by `prove_computers` in `test/e2e/computers.sh`. Codex, T3 Code and OpenCode installers weren't run by the supervisor; `test/e2e/agents.sh` runs the Claude Code, Codex and OpenCode installers over SSH |
+| `create_workspace` with only `remoteControl`, then `wait_workspace`, answers once claude is installed and waits for its sign-in | Tested on a kind cluster by `prove_computers` in `test/e2e/computers.sh`, without a Claude login |
 | `claude remote-control --spawn=same-dir` connects from a Kata workspace pod, asks its two questions once per folder, and two pods on one login connect at once | Tried by hand on a cluster with a claude.ai login, not in CI |
 | `codex remote-control --no-daemon` reaches ChatGPT from a workspace | Not tested: no ChatGPT login. The ready line hatch waits for, `This machine is available for remote control as <name>`, comes from the CLI's own strings |
 | The supervisor starts `t3 serve --no-lan` once its T3 Connect credential exists and `opencode serve --service` once it has a provider, and reports each connected on its line | Tested by `scripts/workspace-smoke.sh` with stand-in `t3` and `opencode` scripts |
@@ -53,7 +54,7 @@ A change restarts a running workspace's pod, as a new image or size does, and ta
 
 ## Sign in once
 
-Each workspace needs the harness signed in. The CLIs are already in hatch's image; a workspace from your own image needs them installed. You can sign in from the web app or over SSH, and either shows in both. When your operator turns on [shared logins](logins.md), one Claude Code login serves all your workspaces: link it once on the **Account** page. A Codex or T3 Code login always belongs to one workspace.
+Each workspace needs the harness signed in. You can sign in from the web app or over SSH, and either shows in both. When your operator turns on [shared logins](logins.md), one Claude Code login serves all your workspaces: link it once on the **Account** page. A Codex or T3 Code login always belongs to one workspace.
 
 ### Sign in from the web app
 
@@ -65,7 +66,7 @@ Open the workspace's page. Its **Remote Control** section lists each Remote Cont
 
 **Sign out** runs `codex logout`, empties T3 Code's or Claude Code's login file, and stops that harness's Remote Control. Signing out of a shared Claude Code login signs out every workspace, and the supervisor stops Remote Control in each within 30 seconds. **Start over** replaces a sign-in whose code expired. When hatch can't check a login, the page says `can't verify` rather than guessing. Signing in from the web app needs a workspace that runs; one whose Remote Control was turned on before this release has no sign-in server until you save its Remote Control again, which restarts it.
 
-The API carries the same steps: `GET /api/workspaces/<name>/sign-ins`, `POST /api/workspaces/<name>/sign-ins/<harness>` to start, `POST .../<harness>/code` with `{"code": "..."}`, and `DELETE .../<harness>` to sign out.
+The API carries the same steps: `GET /api/workspaces/<name>/sign-ins`, `POST /api/workspaces/<name>/sign-ins/<harness>` to start, `POST .../<harness>/code` with `{"code": "..."}`, `DELETE .../<harness>` to sign out, and `POST .../<harness>/install` to retry a harness whose install failed.
 
 ### Sign in over SSH
 
@@ -93,10 +94,12 @@ While the workspace runs, `get_workspace`, `list_workspaces` and the web app sho
 
 | State | Meaning |
 |---|---|
+| `installing` | Its CLI isn't on `PATH`, so the supervisor is running the vendor's installer. It tries five times, waiting 20 seconds, then 40, 80 and 160 between tries. |
+| `install-failed` | All five tries failed. The installer's output is in `~/.local/state/hatch/remote-control-<harness>.log`. **Retry install** on the workspace's page tries five more times, and so does a restart. Installing the CLI over SSH yourself works too: the supervisor picks it up. |
 | `waiting-login` | It isn't signed in: its login file is missing or empty, or OpenCode has no provider. A session that ran is stopped when its login goes. |
 | `starting` | Its `tmux` session runs, but hasn't printed its ready line yet. |
 | `connected` | Its session printed its ready line: Claude Code's `Code anywhere with the Claude mobile app or <link>`, Codex's `This machine is available for remote control as <name>`, T3 Code's `tunnel connection registered`, or OpenCode's `server listening`. For OpenCode that means its server is up: the internet tunnel starts at the first `opencode pair --remote`. |
-| `failed` | The CLI isn't on `PATH`, or its session ended before its ready line three times in a row. Its log says why. |
+| `failed` | Its session ended before its ready line three times in a row. Its log says why. |
 
 When it is connected, the web app's sign-ins and `wait_workspace` carry `remoteControlUrl`, the link Claude Code printed to its environment under `https://claude.ai/code`, and `remoteControlName`, the machine name Codex shows in ChatGPT. Pick a Claude Code workspace by that link or by the workspace's name, which is also its host name. hatch never passes on a pairing code, token or one-time link: read those in the harness's session.
 
@@ -145,7 +148,7 @@ Each workspace is its own T3 environment, with its own credential and key pair, 
 
 ## OpenCode
 
-OpenCode's Remote Control is its shared background service plus a pairing link per device. `opencode service start` runs the service as a detached `opencode serve --service` on `127.0.0.1:49374`. hatch runs that same command in `tmux` so it is started again when it exits, and `opencode service status` recognizes it. `pair` and `service` need the v2 CLI, which the image ships. Set up a model provider as on [OpenCode](harnesses/opencode.md#authenticate-with-a-hosted-provider). Then, for each phone or browser:
+OpenCode's Remote Control is its shared background service plus a pairing link per device. `opencode service start` runs the service as a detached `opencode serve --service` on `127.0.0.1:49374`. hatch runs that same command in `tmux` so it is started again when it exits, and `opencode service status` recognizes it. `pair` and `service` need the v2 CLI, which the installer gets. Set up a model provider as on [OpenCode](harnesses/opencode.md#authenticate-with-a-hosted-provider). Then, for each phone or browser:
 
 ```sh
 ssh dev opencode pair --remote --yes

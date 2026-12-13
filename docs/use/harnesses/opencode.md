@@ -18,7 +18,7 @@ OpenCode is an open-source CLI agent that works with many model providers, inclu
 
 ## Install in a workspace
 
-hatch's own workspace image ships `opencode`, so skip this there. A workspace from your own image needs the install. The first run copies the shipped `opencode` into your home directory, where its own updater can update it, and a `opencode` you install yourself comes first on `PATH`.
+A workspace with [Remote Control](../remote-control.md) for it runs this installer itself when `opencode` is missing. Otherwise, install it once.
 
 ```sh
 ssh dev 'curl -fsSL https://opencode.ai/v2/install | bash'

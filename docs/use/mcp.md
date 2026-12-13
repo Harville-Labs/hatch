@@ -188,13 +188,13 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | Argument | Required | Meaning |
 |---|---|---|
 | `name` | no | A DNS label: at most 63 lowercase letters, digits, or `-`, starting and ending with a letter or digit. Not `hatch`. Empty picks one such as `ws-k3v9q2`. |
-| `image` | no | An image the administrator allows in `images.allowed`, or one of your own builds pinned by digest. Empty means hatch's own workspace image for this release, which ships every Remote Control harness. |
+| `image` | no | An image the administrator allows in `images.allowed`, or one of your own builds pinned by digest. Empty means hatch's own workspace image for this release. |
 | `size` | no | A size name. The tool's description lists each configured size with its CPU and memory requests and limits. The chart's defaults are `small` (limits 1 CPU, 2Gi; requests 500m CPU, 2Gi), `medium` (2 CPU, 4Gi; 1 CPU, 4Gi), and `large` (4 CPU, 8Gi; 2 CPU, 8Gi). Empty means the default, `small`. |
 | `disk` | no | The home volume size, such as `20Gi`. Empty means the chart's default, `10Gi`. It can't change later. |
 | `ttl` | no | A Go duration such as `8h`. At the ttl, the pod stops and the home volume stays. Empty means never. |
 | `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. Refused on a size that runs outside a VM, such as a GPU size under runc. |
 | `desktop` | no | `true` gives the workspace a desktop for GUI apps and computer use. See [Desktop in a workspace](desktop.md). It can't change later. |
-| `remoteControl` | no | A list of harnesses, from `claude`, `codex`, `t3` and `opencode`, whose Remote Control the workspace runs. hatch's image ships each CLI; each waits only for its sign-in. A Remote Control workspace is never suspended for idleness. See [Remote Control](remote-control.md). |
+| `remoteControl` | no | A list of harnesses, from `claude`, `codex`, `t3` and `opencode`, whose Remote Control the workspace runs. The workspace installs each CLI that is missing, then waits for its sign-in. A Remote Control workspace is never suspended for idleness. See [Remote Control](remote-control.md). |
 
 The workspace counts against your quota. A name that is taken is refused. `{"remoteControl": ["claude"]}` alone is a whole request.
 
