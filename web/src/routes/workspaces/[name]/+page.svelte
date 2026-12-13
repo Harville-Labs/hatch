@@ -10,7 +10,6 @@ import { Skeleton } from "@sivir-ui/svelte/components/skeleton";
 import * as Tabs from "@sivir-ui/svelte/components/tabs";
 import { ApiError, getWorkspace, listKeys, sleepWorkspace, type Workspace, wakeWorkspace } from "#lib/api.ts";
 import { useApp } from "#lib/app.svelte.ts";
-import AskAgent from "#lib/components/AskAgent.svelte";
 import ConnectPanel from "#lib/components/ConnectPanel.svelte";
 import DeleteDialog from "#lib/components/DeleteDialog.svelte";
 import DesktopPanel from "#lib/components/DesktopPanel.svelte";
@@ -19,9 +18,9 @@ import ErrorNotice from "#lib/components/ErrorNotice.svelte";
 import LogsPanel from "#lib/components/LogsPanel.svelte";
 import RemoteControlPanel from "#lib/components/RemoteControlPanel.svelte";
 import StateBadge from "#lib/components/StateBadge.svelte";
+import WorkspaceMeta from "#lib/components/WorkspaceMeta.svelte";
 import { usableKeys } from "#lib/computers.ts";
 import { type Restart, restartFinished } from "#lib/edit.ts";
-import { describeExpiry, describeLimits } from "#lib/format.ts";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 
@@ -122,11 +121,7 @@ function handleEdited(restarting: { name: string; image: string } | null) {
 					{/each}
 				</div>
 				<p class="mt-1 truncate font-mono text-xs text-foreground-muted" title={workspace.image}>{workspace.image}</p>
-				<p class="mt-0.5 text-xs text-foreground-muted">
-					<span class="font-mono text-foreground">{workspace.size || "custom"}</span>
-					<span class="font-mono"> · {describeLimits(workspace)} · {workspace.disk} disk</span>
-					<span> · {describeExpiry(workspace.expiresAt, app.now)}</span>
-				</p>
+				<WorkspaceMeta class="mt-0.5" {workspace} now={app.now} disk />
 			</div>
 			<div class="flex shrink-0 items-center gap-1.5">
 				{#if workspace.state === "suspended"}
@@ -190,9 +185,8 @@ function handleEdited(restarting: { name: string; image: string } | null) {
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
-			<Card.Root class="mt-4 gap-0 p-0">
-				<AskAgent class="border-b border-border px-5 py-5" />
-				<div class="px-5 py-5"><ConnectPanel {workspace} /></div>
+			<Card.Root class="mt-4 gap-0 px-5 py-5">
+				<ConnectPanel {workspace} />
 			</Card.Root>
 		</section>
 

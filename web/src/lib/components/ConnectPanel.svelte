@@ -3,7 +3,8 @@ import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
 import { Button } from "@sivir-ui/svelte/components/button";
 import { CodeBlock } from "@sivir-ui/svelte/components/code-block";
 import type { Workspace } from "../api.ts";
-import { harnesses, sshConfigHint } from "../connect.ts";
+import { harnesses, remoteControlInstalls, sshConfigHint } from "../connect.ts";
+import AskAgent from "./AskAgent.svelte";
 import StepList from "./StepList.svelte";
 
 let { workspace }: { workspace: Workspace } = $props();
@@ -15,9 +16,12 @@ const snippets = $derived([
 ]);
 </script>
 
-<div class="grid gap-6 lg:grid-cols-2">
+<AskAgent />
+
+<h3 class="mt-6 border-t border-border pt-6 text-sm font-medium">Or set it up yourself</h3>
+<div class="mt-3 grid gap-6 lg:grid-cols-2">
 	<div class="min-w-0">
-		<h3 class="text-sm font-medium">By hand</h3>
+		<h4 class="text-sm text-foreground-muted">By hand</h4>
 		<CodeBlock tabs={snippets} class="mt-2 text-sm" />
 		{#if workspace.sshConfig}
 			<p class="mt-2 text-xs text-foreground-muted">{sshConfigHint}</p>
@@ -25,7 +29,7 @@ const snippets = $derived([
 	</div>
 
 	<div class="min-w-0">
-		<h3 class="text-sm font-medium">From an agent app over SSH</h3>
+		<h4 class="text-sm text-foreground-muted">From an agent app over SSH</h4>
 		<ul class="mt-1 divide-y divide-border">
 			{#each guides as guide (guide.name)}
 				<li class="py-3">
@@ -46,5 +50,6 @@ const snippets = $derived([
 				</li>
 			{/each}
 		</ul>
+		<p class="text-xs text-foreground-muted">{remoteControlInstalls}</p>
 	</div>
 </div>

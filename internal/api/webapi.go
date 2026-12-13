@@ -24,6 +24,7 @@ type Session struct {
 	User    string              `json:"user"`
 	Quota   control.QuotaReport `json:"quota"`
 	Options control.FormOptions `json:"options"`
+	MCPURL  string              `json:"mcpUrl"`
 }
 
 type webHandler func(w http.ResponseWriter, r *http.Request, user workspace.Name)
@@ -140,7 +141,7 @@ func (s *webServer) caller(w http.ResponseWriter, r *http.Request) (workspace.Na
 
 func (s *webServer) session(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 	quota, err := s.service.Quota(r.Context(), user, struct{}{})
-	s.respond(w, http.StatusOK, Session{User: string(user), Quota: quota, Options: s.service.Config.FormOptions()}, err)
+	s.respond(w, http.StatusOK, Session{User: string(user), Quota: quota, Options: s.service.Config.FormOptions(), MCPURL: s.mcpURL}, err)
 }
 
 func (s *webServer) byName(op func(context.Context, workspace.Name, control.NameInput) (control.Workspace, error)) webHandler {

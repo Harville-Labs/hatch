@@ -10,15 +10,20 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 - `wait_workspace` waits until a workspace runs and each Remote Control harness is connected, or until one needs a sign-in or failed. It answers with the ssh command and config entry, each harness's state, Claude Code's link to its environment, Codex's machine name, and what to do next.
 - The web app has an **Account** page with agent logins, computers and SSH keys, credentials and quota, a page per workspace, and **Add machine**. **Add machine** asks first whether you want Remote Control or SSH, and then shows each harness's progress until it connects, with a button that opens its app.
 
+- `GET /api/session` answers `mcpUrl`, the MCP endpoint's URL. The web app shows it with a copy button wherever it says to add the hatch MCP server to your agent: **Add machine**'s SSH path, the workspace page and **Account**.
+
 ### Changed
 
 - A User has at most 4 `wait_workspace` calls running at a time, and the API 32 in all. One more is refused at once with an error that says so, instead of holding a request open.
+- The web app's connect panel leads with what to tell your agent, then the MCP URL, then the SSH settings and the agent app guides. The guides no longer tell you to install the Claude Code or Codex CLI first: Remote Control installs it, and over SSH each guide keeps one line with its installer for a workspace without it. The **Account** page's Claude card says **Link Claude**, as the rest of the page does.
 - A Remote Control workspace installs each harness's CLI that is missing when it starts, with the vendor's own installer, into the home directory, where it stays and updates itself. A CLI you installed is used as it is. While it installs, the harness reads `installing`. After five failed tries over about five minutes it reads `install-failed`, and **Retry install** on the workspace's page, or `POST /api/workspaces/<name>/sign-ins/<harness>/install`, tries again. The workspace image ships no agent CLI and stays its earlier size.
 - `create_workspace` needs no arguments. The image defaults to the release's workspace image, and a missing name becomes one such as `ws-k3v9q2`.
 - Remote Control answers Claude Code's two first-run questions itself, so there is no `tmux attach` step. A harness reads `connected` once it prints its ready line, where Claude Code used to stay `starting` until an app attached. It reads `failed` after its session ends before connecting three times in a row. **Breaking**: `waiting-install` is gone. A missing CLI reads `installing`, then `install-failed` if every try fails.
 
 ### Fixed
 
+- A device code on a workspace's page goes away within 2 seconds of its sign-in finishing. The page checked again only on its 10-second cadence after **Sign in** was pressed.
+- On a phone, a workspace's size, limits and expiry wrap instead of being cut off, and **Open workspace page** sits below a long workspace name instead of beside it.
 - A desktop workspace reads ready only once its sidecar can serve a stream. The sidecar was ready as soon as the X server's socket appeared, before websockify listened, so a **Desktop** tab opened right after the workspace started could fail with "the desktop didn't accept the stream". The sidecar now starts its server on port 8223 last, and its readiness probe is that port.
 
 ## [0.1.2] - 2026-12-13

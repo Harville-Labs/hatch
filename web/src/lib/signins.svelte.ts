@@ -29,17 +29,23 @@ export class WorkspaceSignIns {
 	}
 
 	start(): () => void {
-		const tick = async () => {
-			await this.#load();
-			if (this.#stopped) return;
-			const fast = this.error !== "" || (this.list !== null && signInPending(this.list));
-			this.#timer = setTimeout(tick, fast ? quick : slow);
-		};
-		tick();
+		this.#tick();
 		return () => {
 			this.#stopped = true;
 			clearTimeout(this.#timer);
 		};
+	}
+
+	async #tick() {
+		await this.#load();
+		this.#schedule();
+	}
+
+	#schedule() {
+		if (this.#stopped) return;
+		clearTimeout(this.#timer);
+		const fast = this.error !== "" || (this.list !== null && signInPending(this.list));
+		this.#timer = setTimeout(() => this.#tick(), fast ? quick : slow);
 	}
 
 	signIn(harness: string): Promise<void> {
@@ -88,6 +94,7 @@ export class WorkspaceSignIns {
 			this.failures[harness] = err instanceof Error ? err.message : String(err);
 		} finally {
 			this.busy[harness] = undefined;
+			this.#schedule();
 		}
 	}
 }

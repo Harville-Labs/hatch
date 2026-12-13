@@ -76,32 +76,35 @@ async function submit(event: SubmitEvent) {
 	</a>
 
 	{#if created}
-		<div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-			<h1 class="font-mono text-xl font-semibold tracking-tight">{created.name}</h1>
-			<StateBadge state={created.state} />
-			<Button href={detailPath} variant="outline" size="sm" class="ml-auto">Open workspace page</Button>
+		<div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+			<div class="min-w-0">
+				<div class="flex min-w-0 items-center gap-2">
+					<h1 class="truncate font-mono text-xl font-semibold tracking-tight" title={created.name}>{created.name}</h1>
+					<StateBadge state={created.state} />
+				</div>
+				<p class="mt-1 text-sm text-foreground-muted">
+					{(created.remoteControl ?? []).length > 0
+						? "Each app connects once it is signed in. This page updates by itself; you can leave it and come back."
+						: "It's starting. Add its SSH settings to your computer; the first connection wakes it if it sleeps."}
+				</p>
+			</div>
+			<Button href={detailPath} variant="outline" size="sm" class="shrink-0 self-start">Open workspace page</Button>
 		</div>
 		{#if (created.remoteControl ?? []).length > 0}
-			<p class="mt-1 text-sm text-foreground-muted">
-				Each app connects once it is signed in. This page updates by itself; you can leave it and come back.
-			</p>
 			<div class="mt-6">
 				<RemoteControlPanel workspace={created} logins={app.logins} onChanged={refresh} />
 			</div>
 		{:else}
-			<p class="mt-1 text-sm text-foreground-muted">
-				It's starting. Add its SSH settings to your computer; the first connection wakes it if it sleeps.
-			</p>
-			{#if keys !== null && usableKeys(keys, app.now) === 0}
-				<Card.Root class="mt-6 gap-0 px-5 py-5">
-					<h2 class="text-base font-medium">Add your public key</h2>
-					<p class="mt-0.5 text-sm text-foreground-muted">hatch needs one before your computer can connect.</p>
-					<AddKeyForm class="mt-4" onAdded={(next) => (keys = next)} />
-				</Card.Root>
-			{/if}
 			<Card.Root class="mt-6 gap-0 px-5 py-5">
 				<ConnectPanel workspace={created} />
 			</Card.Root>
+			{#if keys !== null && usableKeys(keys, app.now) === 0}
+				<Card.Root class="mt-6 gap-0 px-5 py-5">
+					<h2 class="text-base font-medium">Add your public key</h2>
+					<p class="mt-0.5 text-sm text-foreground-muted">If you set it up yourself, hatch needs one before your computer can connect.</p>
+					<AddKeyForm class="mt-4" onAdded={(next) => (keys = next)} />
+				</Card.Root>
+			{/if}
 		{/if}
 	{:else}
 		<h1 class="mt-4 text-xl font-semibold tracking-tight">New workspace</h1>

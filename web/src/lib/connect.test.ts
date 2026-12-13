@@ -19,3 +19,9 @@ test("every harness step names the workspace's Host alias or its home folder", (
 		expect(harness.steps.length).toBeLessThanOrEqual(3);
 	}
 });
+
+test("a guide installs a CLI only as a fallback, since Remote Control installs it", () => {
+	for (const step of harnesses("dev").flatMap((harness) => harness.steps)) {
+		if (step.includes("install.sh")) expect(step).toContain("Not installed yet?");
+	}
+});

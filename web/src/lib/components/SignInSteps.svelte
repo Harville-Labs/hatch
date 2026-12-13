@@ -93,10 +93,10 @@ function sendOnEnter(event: KeyboardEvent) {
 				loadingLabel="Starting"
 				onclick={() => controller.start()}
 			>
-				{loginState === "failed" ? `Sign in to ${harness} again` : `Sign in to ${harness}`}
+				{loginState === "failed" ? `Link ${harness} again` : `Link ${harness}`}
 			</Button>
 			{#if loginState === "failed"}
-				<span class="text-xs text-foreground-muted">The last sign-in didn't finish.</span>
+				<span class="text-xs text-foreground-muted">The last link didn't finish.</span>
 			{/if}
 		</div>
 	{/if}

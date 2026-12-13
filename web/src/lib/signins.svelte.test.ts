@@ -1,0 +1,43 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { SignIn } from "./api.ts";
+
+const api = vi.hoisted(() => ({ listSignIns: vi.fn(), startSignIn: vi.fn() }));
+vi.mock("./api.ts", () => api);
+
+const { WorkspaceSignIns } = await import("./signins.svelte.ts");
+
+const waiting: SignIn = {
+	harness: "codex",
+	signedIn: "no",
+	remoteControl: "waiting-login",
+	shared: false,
+	web: true,
+};
+const code: SignIn = {
+	...waiting,
+	login: { state: "pending", url: "https://auth.openai.com/codex/device", userCode: "K3V9-Q2XT" },
+};
+const signedIn: SignIn = {
+	...waiting,
+	signedIn: "yes",
+	remoteControl: "starting",
+	login: { state: "loggedIn" },
+};
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+test("a device code leaves the screen within one quick poll of being used, not the slow one", async () => {
+	api.listSignIns.mockResolvedValueOnce([waiting]).mockResolvedValue([signedIn]);
+	api.startSignIn.mockResolvedValue(code);
+	const signIns = new WorkspaceSignIns("dev", () => {});
+	const stop = signIns.start();
+	await vi.advanceTimersByTimeAsync(0);
+
+	await signIns.signIn("codex");
+	expect(signIns.list?.[0]?.login?.userCode).toBe("K3V9-Q2XT");
+
+	await vi.advanceTimersByTimeAsync(2000);
+	expect(signIns.list?.[0]?.login?.state).toBe("loggedIn");
+	stop();
+});
