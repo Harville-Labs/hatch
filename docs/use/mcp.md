@@ -215,6 +215,8 @@ Waits until the workspace runs and each Remote Control harness is connected, or 
 
 It never returns a pairing code, token or one-time link.
 
+You can have 4 `wait_workspace` calls running at a time, and the API 32 from all Users. One more is refused at once with an error that says so. Let a call answer or cancel it, or read the workspace with `get_workspace`, then wait again.
+
 ### `connect_computer`
 
 ```json

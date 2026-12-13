@@ -10,7 +10,6 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Harville-Labs/hatch/internal/control"
@@ -40,35 +39,6 @@ var (
 	streamRequestHeaders = []string{"Connection", "Upgrade", "Sec-Websocket-Key", "Sec-Websocket-Version", "Sec-Websocket-Protocol"}
 	streamAnswerHeaders  = []string{"Connection", "Upgrade", "Sec-Websocket-Accept", "Sec-Websocket-Protocol"}
 )
-
-// streams counts open desktop streams, per User and in all.
-type streams struct {
-	mu     sync.Mutex
-	byUser map[workspace.Name]int
-	total  int
-}
-
-func (s *streams) acquire(user workspace.Name) (release func(), ok bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.byUser == nil {
-		s.byUser = map[workspace.Name]int{}
-	}
-	if s.total >= MaxStreams || s.byUser[user] >= MaxStreamsPerUser {
-		return nil, false
-	}
-	s.total++
-	s.byUser[user]++
-	return func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.total--
-		s.byUser[user]--
-		if s.byUser[user] == 0 {
-			delete(s.byUser, user)
-		}
-	}, true
-}
 
 // sameOrigin reports whether a browser sent the request from a page this
 // server served. A WebSocket handshake is a GET, which CrossOriginProtection

@@ -12,12 +12,17 @@ import (
 )
 
 const (
-	defaultWait = 5 * time.Minute
-	maxWait     = 15 * time.Minute
-	waitPoll    = 3 * time.Second
+	MaxWaitsPerUser = 4
+	MaxWaits        = 32
+	defaultWait     = 5 * time.Minute
+	maxWait         = 15 * time.Minute
+	waitPoll        = 3 * time.Second
 )
 
-var ErrWaitTimeout = fmt.Errorf("timeout must be a Go duration up to %s, such as 5m", maxWait)
+var (
+	ErrWaitTimeout  = fmt.Errorf("timeout must be a Go duration up to %s, such as 5m", maxWait)
+	ErrTooManyWaits = fmt.Errorf("you have %d wait_workspace calls running, or the API has %d; let one answer or cancel it, or call get_workspace instead, then try again", MaxWaitsPerUser, MaxWaits)
+)
 
 type WaitInput struct {
 	Name    string `json:"name" jsonschema:"workspace name"`
@@ -44,6 +49,11 @@ func (s *Service) Wait(ctx context.Context, caller workspace.Name, in WaitInput)
 		}
 		timeout = d
 	}
+	release, ok := s.waitSlots().acquire(caller)
+	if !ok {
+		return Waited{}, ErrTooManyWaits
+	}
+	defer release()
 	deadline := time.Now().Add(timeout)
 	for {
 		w, err := s.Get(ctx, caller, control.NameInput{Name: in.Name})
@@ -64,6 +74,15 @@ func (s *Service) Wait(ctx context.Context, caller workspace.Name, in WaitInput)
 		case <-time.After(waitPoll):
 		}
 	}
+}
+
+func (s *Service) waitSlots() *slots {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.waits == nil {
+		s.waits = &slots{perUser: MaxWaitsPerUser, total: MaxWaits}
+	}
+	return s.waits
 }
 
 // waited fills in out and reports whether waiting is over.
