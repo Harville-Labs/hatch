@@ -28,7 +28,7 @@ export default defineConfig({
 	],
 	server: {
 		proxy: {
-			"/api": backend,
+			"/api": { target: backend, ws: true },
 			"/auth": backend,
 		},
 	},

@@ -1,4 +1,5 @@
 <script lang="ts">
+import Monitor from "@lucide/svelte/icons/monitor";
 import Pencil from "@lucide/svelte/icons/pencil";
 import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Trash from "@lucide/svelte/icons/trash-2";
@@ -11,6 +12,7 @@ import { sleepWorkspace, type Workspace, wakeWorkspace } from "../api.ts";
 import { describeExpiry, describeLimits } from "../format.ts";
 import { remoteControlEntries } from "../harnesses.ts";
 import ConnectPanel from "./ConnectPanel.svelte";
+import DesktopPanel from "./DesktopPanel.svelte";
 import ErrorNotice from "./ErrorNotice.svelte";
 import LogsPanel from "./LogsPanel.svelte";
 import StateBadge, { toneVariant } from "./StateBadge.svelte";
@@ -31,7 +33,7 @@ let {
 	onDelete: (name: string) => void;
 } = $props();
 
-type Panel = "connect" | "logs";
+type Panel = "connect" | "logs" | "desktop";
 
 let open = $state(false);
 let panel = $state<Panel>("connect");
@@ -144,6 +146,23 @@ async function run(action: (name: string) => Promise<Workspace>) {
 				>
 					Connect
 				</Button>
+				{#if workspace.desktop}
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							<Button
+								variant="ghost"
+								size="icon"
+								aria-label={`Desktop of ${workspace.name}`}
+								class="text-foreground-muted hover:text-foreground"
+								aria-expanded={open && panel === "desktop"}
+								onclick={() => show("desktop")}
+							>
+								<Monitor aria-hidden="true" />
+							</Button>
+						</Tooltip.Trigger>
+						<Tooltip.Content>Desktop</Tooltip.Content>
+					</Tooltip.Root>
+				{/if}
 				<Tooltip.Root>
 					<Tooltip.Trigger>
 						<Button
@@ -203,6 +222,9 @@ async function run(action: (name: string) => Promise<Workspace>) {
 				<Tabs.List class="px-5 pt-3">
 					<Tabs.Trigger value="connect">Connect</Tabs.Trigger>
 					<Tabs.Trigger value="logs">Logs</Tabs.Trigger>
+					{#if workspace.desktop}
+						<Tabs.Trigger value="desktop">Desktop</Tabs.Trigger>
+					{/if}
 				</Tabs.List>
 				<Tabs.Content value="connect">
 					<ConnectPanel {name} codexRemoteControl={codexRemote} />
@@ -212,6 +234,13 @@ async function run(action: (name: string) => Promise<Workspace>) {
 						<LogsPanel {name} />
 					{/if}
 				</Tabs.Content>
+				{#if workspace.desktop}
+					<Tabs.Content value="desktop">
+						{#if open && panel === "desktop"}
+							<DesktopPanel {name} />
+						{/if}
+					</Tabs.Content>
+				{/if}
 			</Tabs.Root>
 		</Collapsible.Content>
 	</Collapsible.Root>
