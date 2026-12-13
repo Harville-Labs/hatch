@@ -36,7 +36,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	server := mcp.NewServer(&mcp.Implementation{Name: "hatch", Version: version}, &mcp.ServerOptions{
 		Instructions: "Manage your hatch workspaces: persistent Linux machines you reach over SSH through the hatch gateway, or drive from an agent app with Remote Control. " +
 			"Every tool sees only the workspaces of the User you connected as. " +
-			"To give someone a machine for an agent app: create_workspace with remoteControl set to the harness (claude, codex, t3 or opencode), then wait_workspace until it reports connected, and pass on its remoteControlUrl or remoteControlName. " +
+			"To give someone a machine for an agent app: create_workspace with remoteControl set to the harness (claude, codex, t3, opencode or antigravity), then wait_workspace until it reports connected, and pass on its remoteControlUrl or remoteControlName. " +
 			"To connect this computer over SSH (\"connect me to my hatch machine\"): if it has no key for hatch, generate one with `ssh-keygen -t ed25519 -N '' -f ~/.ssh/hatch_<computer>`, " +
 			"call connect_computer with the .pub line, the computer's name and that path, write the sshConfig it answers into ~/.ssh/config, replacing Host blocks of the same name, then `ssh <workspace>` works. " +
 			"Never send a private key; the key expires after 30 days unless you connect again.",
@@ -61,7 +61,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	addTool(server, known, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
 		Description: "Create a persistent workspace. Every input is optional: {} makes one from hatch's own image at the default size, with a generated name. Counts against your quota. Its home directory survives sleep, restarts and image changes. " +
-			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps, ChatGPT, T3 Code or OpenCode can drive it from anywhere, and it is never suspended for idleness. " +
+			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, OpenCode or Antigravity can drive it from anywhere, and it is never suspended for idleness. " +
 			"Call wait_workspace next: it answers once the workspace runs and each harness is connected. " + s.Config.SizeGuide(),
 	}, tool(user, s.Create))
 	addTool(server, known, &mcp.Tool{

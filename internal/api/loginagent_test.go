@@ -86,7 +86,7 @@ func TestHTTPSignInAgentRefusesHostileAnswers(t *testing.T) {
 		"a sign-in state outside the table":   `{"harnesses":[{"harness":"codex","signedIn":"admin"}]}`,
 		"a login URL that isn't https":        `{"harnesses":[{"harness":"codex","signedIn":"no","login":{"state":"pending","url":"http://x"}}]}`,
 		"a user code that isn't a short code": `{"harnesses":[{"harness":"codex","signedIn":"no","login":{"state":"pending","userCode":"<script>"}}]}`,
-		"more harnesses than hatch has":       `{"harnesses":[` + strings.Repeat(`{"harness":"codex","signedIn":"no"},`, 4) + `{"harness":"codex","signedIn":"no"}]}`,
+		"more harnesses than hatch has":       `{"harnesses":[` + strings.Repeat(`{"harness":"codex","signedIn":"no"},`, len(login.Harnesses)) + `{"harness":"codex","signedIn":"no"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			addr := loginPod(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(answer)) })

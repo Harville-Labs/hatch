@@ -3,6 +3,7 @@ package login
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"os/exec"
 	"path"
@@ -14,9 +15,10 @@ import (
 
 // A Harness is how a workspace signs in to one Remote Control harness. File is
 // its login file under the home directory, which holds a login when it isn't
-// empty; a harness without one is checked with its CLI. Login is the sign-in
-// command hatch runs, or nil when it can't run one; UserCode finds the
-// one-time code a device sign-in prints. Logout is the sign-out command, or
+// empty; a harness without one is checked with its CLI: Status, which exits 0
+// when it is signed in and 1 when it isn't, or else OpenCode's provider list.
+// Login is the sign-in command hatch runs, or nil when it can't run one;
+// UserCode finds the one-time code a device sign-in prints. Logout is the sign-out command, or
 // nil to empty File. Link is where the links its Remote Control prints to its
 // environment must start, or "" when hatch reads none. App is where its owner
 // opens the app that drives it.
@@ -24,6 +26,7 @@ type Harness struct {
 	Name     string
 	CLI      string
 	File     string
+	Status   []string
 	Login    []string
 	UserCode *regexp.Regexp
 	Logout   []string
@@ -40,6 +43,7 @@ var Harnesses = []Harness{
 	{Name: "codex", CLI: "codex", File: ".codex/auth.json", Login: []string{"codex", "login", "--device-auth"}, UserCode: deviceCode, Logout: []string{"codex", "logout"}, App: "https://chatgpt.com/codex"},
 	{Name: "t3", CLI: "t3", File: ".t3/userdata/secrets/cloud-relay-environment-credential.bin", Login: []string{"t3", "up", "--connect", "--yes", "--headless"}, UserCode: deviceCode, App: "https://app.t3.codes"},
 	{Name: "opencode", CLI: "opencode"},
+	{Name: "antigravity", CLI: "agy", Status: []string{"login", "--status"}, Login: []string{"agy", "login", "--no-browser"}, Logout: []string{"agy", "logout"}, App: "https://antigravity.google.com"},
 }
 
 // HarnessNamed finds a harness by name.
@@ -78,6 +82,9 @@ func (h Harness) Check(ctx context.Context, home fs.FS, env fs.FS, run Run) Sign
 		}
 		return No
 	}
+	if h.Status != nil {
+		return h.checkStatus(ctx, run)
+	}
 	if entries, err := fs.ReadDir(env, "."); err == nil {
 		if slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return strings.HasSuffix(e.Name(), "_API_KEY") }) {
 			return Yes
@@ -91,6 +98,18 @@ func (h Harness) Check(ctx context.Context, home fs.FS, env fs.FS, run Run) Sign
 		return No
 	case len(bytes.TrimSpace(out)) > 0:
 		return Yes
+	}
+	return Unknown
+}
+
+func (h Harness) checkStatus(ctx context.Context, run Run) SignedIn {
+	_, err := run(ctx, h.CLI, h.Status...)
+	var exit interface{ ExitCode() int }
+	switch {
+	case err == nil:
+		return Yes
+	case errors.As(err, &exit) && exit.ExitCode() == 1:
+		return No
 	}
 	return Unknown
 }

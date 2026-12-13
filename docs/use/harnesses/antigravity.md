@@ -9,6 +9,7 @@ Antigravity CLI (`agy`) is Google's CLI agent. It replaced Gemini CLI for most a
 | Authenticate | Not tested: no Google credentials |
 | Add the hatch MCP server | Tested: `agy mcp add` wrote the configuration below |
 | Leave it running | Not tested: no Google credentials |
+| Remote Control | Partly tested: see [Remote Control](#remote-control) |
 
 ## Install
 
@@ -61,13 +62,21 @@ agy -p -c "now update the changelog"
 
 ## Remote Control
 
-Not supported yet: it needs a systemd user service. Untested. Antigravity CLI has Remote Control ([Antigravity docs](https://antigravity.google/docs/remote-control.md)), but `antigravity` isn't a `remoteControl` name.
+Create the workspace with `"remoteControl": ["antigravity"]`, or pick Antigravity under **Add machine** in the web app. hatch installs `agy` on first start and waits for its sign-in. See [Remote Control](../remote-control.md).
 
-- Its headless form, `agy remote-control start --name <name>`, registers a systemd user service on Linux. A workspace has no systemd user manager, the same gap that stops T3 Code's `t3 up` from installing its service.
-- Before a sign-in it refuses with `not signed in: run agy, sign in, then run agy remote-control start`. In a workspace, agy 1.5.30's `agy login` says browser sign-in isn't available, prints a Google sign-in URL, and asks you to paste the authorization code back.
-- Its interactive form, `agy --remote-control`, runs inside a TUI session, which hatch's supervisor doesn't run.
+- **Sign in.** On the workspace's page, **Sign in to Antigravity** runs `agy login --no-browser` and shows its Google link. Sign in, copy the code the page shows, and paste it back. Over SSH, run `ssh -t dev agy login --no-browser`. Either way the login belongs to that workspace; hatch doesn't share it.
+- **Run.** hatch runs `agy --remote-control` in `~/work`, in `tmux` session `remote-control-antigravity`. It counts as connected once `agy` prints `Remote control on for this session.`
+- **Find it.** Open [antigravity.google.com](https://antigravity.google.com) with the same Google account and pick the instance in the instance switcher. Each CLI session gets its own name, and a restart starts a new session under a new name. `ssh -t dev tmux attach -t remote-control-antigravity` shows the current one.
 
-The login is a Google sign-in held by the CLI, and hatch doesn't share it across workspaces.
+hatch doesn't run `agy remote-control start`. That headless daemon registers a systemd user service, which a workspace lacks. agy 1.5.30 falls back to a background process there, which nothing restarts after a crash.
+
+| Step | Status |
+|---|---|
+| The supervisor installs agy 1.5.30 with its installer and waits while `agy login --status` exits 1 | Tested on a kind cluster, whose workspaces run under runc rather than a VM |
+| **Sign in to Antigravity** on the workspace page shows the Google URL `agy login --no-browser` prints, and passes on agy's answer to a pasted code | Tested through the hatch API on a kind cluster with agy 1.5.30: a made-up code got Google's `invalid_grant` back. No real code was pasted: no Google account |
+| `agy --remote-control` runs in `tmux` and, signed out, waits at its sign-in menu | Tested by hand in a workspace on a kind cluster with agy 1.5.30 |
+| The supervisor reports `connected` at `Remote control on for this session.` and keeps it until the session ends | Tested by `scripts/workspace-smoke.sh` with a stand-in `agy`. The line comes from agy 1.5.30's own strings and changelog |
+| The instance appears at antigravity.google.com and takes prompts | Not tested: no Google account with Remote Control |
 
 ## Limits
 

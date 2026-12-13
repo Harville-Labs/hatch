@@ -113,6 +113,19 @@ describe("the open button of a connected harness", () => {
 		});
 	});
 
+	test("Antigravity opens its dashboard and names no machine, since each CLI session gets a new name", () => {
+		const link = openLink(
+			{
+				...base,
+				harness: "antigravity",
+				remoteControl: "connected",
+				app: "https://antigravity.google.com",
+			},
+			"dev",
+		);
+		expect(link).toEqual({ href: "https://antigravity.google.com", label: "Open Antigravity" });
+	});
+
 	test("T3 Code opens its app", () => {
 		const link = openLink(
 			{ ...base, harness: "t3", remoteControl: "connected", app: "https://app.t3.codes" },

@@ -64,8 +64,14 @@ describe("signInPending", () => {
 
 describe("sshSignIn", () => {
 	it("gives each harness a command to sign in over SSH", () => {
-		for (const harness of ["claude", "codex", "t3", "opencode"]) {
+		for (const harness of ["claude", "codex", "t3", "opencode", "antigravity"]) {
 			expect(sshSignIn(harness, "dev").join(" ")).toContain("dev");
 		}
+	});
+
+	it("signs Antigravity in with agy's paste-code login", () => {
+		expect(sshSignIn("antigravity", "dev")).toEqual([
+			"`ssh -t dev agy login --no-browser`, open the Google link it prints, and paste the code back.",
+		]);
 	});
 });

@@ -1,13 +1,19 @@
 import { type LoginState, remoteControlStates } from "./api.ts";
 import type { Tone } from "./format.ts";
 
-type Harness = { label: string; app?: string; where: string };
+type Harness = { label: string; app?: string; where: string; namesEachSession?: true };
 
 const known: Record<string, Harness> = {
 	claude: { label: "Claude", app: "Claude", where: "claude.ai/code and the Claude apps" },
 	codex: { label: "Codex", app: "ChatGPT", where: "Codex in ChatGPT" },
 	t3: { label: "T3 Code", app: "T3 Code", where: "the T3 Code app" },
 	opencode: { label: "OpenCode", where: "the OpenCode app, paired over SSH" },
+	antigravity: {
+		label: "Antigravity",
+		app: "Antigravity",
+		where: "antigravity.google.com",
+		namesEachSession: true,
+	},
 };
 
 export function harnessLabel(name: string): string {
@@ -16,6 +22,10 @@ export function harnessLabel(name: string): string {
 
 export function harnessApp(name: string): string | undefined {
 	return known[name]?.app;
+}
+
+export function harnessNamesEachSession(name: string): boolean {
+	return known[name]?.namesEachSession === true;
 }
 
 export function harnessWhere(name: string): string {
@@ -97,6 +107,10 @@ export function sshSignIn(harness: string, alias: string): string[] {
 				`\`ssh -t ${alias} opencode auth login\` signs in to a model provider. A provider key under Credentials, such as \`ANTHROPIC_API_KEY\`, counts too.`,
 				`Pair each phone or browser once: \`ssh ${alias} 'opencode pair --remote --yes'\` prints a one-time link to open in the OpenCode app.`,
 			];
+		case "antigravity":
+			return [
+				`\`ssh -t ${alias} agy login --no-browser\`, open the Google link it prints, and paste the code back.`,
+			];
 		default:
 			return [];
 	}
@@ -114,6 +128,8 @@ export function signInNote(harness: string, shared: LoginState | undefined): str
 			return "Approves a T3 code once in each workspace. It drives Claude or Codex, so sign in to one of them too.";
 		case "opencode":
 			return "Signs in over SSH, or uses a provider key under Credentials.";
+		case "antigravity":
+			return "Signs in with Google once in each workspace, from its page.";
 		default:
 			return "Signs in once in the workspace.";
 	}
