@@ -3,7 +3,7 @@ import type RFB from "@novnc/novnc";
 import { Button } from "@sivir-ui/svelte/components/button";
 import { Switch } from "@sivir-ui/svelte/components/switch";
 import { untrack } from "svelte";
-import { desktopStreamUrl, type StreamState, streamStatus } from "../desktop.ts";
+import { afterDrop, desktopStreamUrl, reconnectDelayMs, type StreamState, streamStatus } from "../desktop.ts";
 
 let { name }: { name: string } = $props();
 
@@ -13,6 +13,9 @@ let stream = $state<StreamState>("connecting");
 let control = $state(false);
 
 let unmounted = false;
+let liveSince = 0;
+let quickDrops = 0;
+let reopening = false;
 
 async function connect() {
 	rfb?.disconnect();
@@ -31,12 +34,40 @@ async function connect() {
 	next.background = "transparent";
 	next.addEventListener("connect", () => {
 		stream = "connected";
+		liveSince = Date.now();
+		reopening = false;
 	});
-	next.addEventListener("disconnect", (event) => {
-		const clean = (event as CustomEvent<{ clean: boolean }>).detail.clean;
-		stream = clean && stream === "connected" ? "closed" : "failed";
+	next.addEventListener("disconnect", () => {
+		if (unmounted || rfb !== next) return;
+		rfb = null;
+		const live = stream === "connected";
+		if (!live && !reopening) {
+			stream = "failed";
+			return;
+		}
+		const drop = afterDrop(live ? Date.now() - liveSince : 0, quickDrops);
+		quickDrops = drop.quickDrops;
+		if (!drop.reconnect) {
+			reopening = false;
+			stream = live ? "closed" : "failed";
+			return;
+		}
+		reopening = true;
+		stream = "connecting";
+		setTimeout(
+			() => {
+				if (!unmounted && rfb === null) connect();
+			},
+			reconnectDelayMs * Math.max(1, quickDrops),
+		);
 	});
 	rfb = next;
+}
+
+function reconnect() {
+	quickDrops = 0;
+	reopening = false;
+	connect();
 }
 
 $effect(() => {
@@ -66,7 +97,7 @@ $effect(() => {
 		</p>
 		<Switch bind:checked={control} label="Take control" />
 		{#if stream === "closed" || stream === "failed"}
-			<Button variant="outline" size="sm" onclick={connect}>Reconnect</Button>
+			<Button variant="outline" size="sm" onclick={reconnect}>Reconnect</Button>
 		{/if}
 	</div>
 	<div

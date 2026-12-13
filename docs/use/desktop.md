@@ -55,7 +55,7 @@ The hatch MCP server's `screenshot_workspace` tool returns a running workspace's
 
 ## Watch or take over
 
-In the [web app](web.md), open a desktop workspace's **Desktop** tab, beside **Connect** and **Logs** in its row. It streams the screen live with noVNC and starts view-only. Turn on **Take control** to send your mouse and keyboard to it, on the same screen as the agent. The stream needs no SSH key or port forward: the hatch API carries it to the desktop sidecar, for the workspace's owner only. You can have 2 streams open at a time, and each closes after an hour; select **Reconnect** to open it again. View-only is the noVNC client's setting, not a limit the server enforces. Only you can open the stream either way.
+In the [web app](web.md), open a desktop workspace's **Desktop** tab, beside **Connect** and **Logs** in its row. It streams the screen live with noVNC and starts view-only. Turn on **Take control** to send your mouse and keyboard to it, on the same screen as the agent. The stream needs no SSH key or port forward: the hatch API carries it to the desktop sidecar, for the workspace's owner only. You can have 2 streams open at a time, and each closes after an hour; select **Reconnect** to open it again. If the connection drops, for example when a proxy closes an idle stream, the tab reopens it by itself, up to three times in a row. View-only is the noVNC client's setting, not a limit the server enforces. Only you can open the stream either way.
 
 From a machine with an SSH key, you can also reach VNC and noVNC directly. They listen only inside the pod, on `localhost:5900` and `localhost:6080`. Reach them through an SSH port forward:
 
