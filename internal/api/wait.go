@@ -29,7 +29,7 @@ type WaitInput struct {
 type Waited struct {
 	Workspace     control.Workspace `json:"workspace"`
 	Ready         bool              `json:"ready" jsonschema:"the workspace runs and every Remote Control harness is connected"`
-	RemoteControl []SignIn          `json:"remoteControl,omitempty" jsonschema:"each harness: signedIn, remoteControl (waiting-login, starting, connected or failed), remoteControlUrl, the link to its environment, remoteControlName, the name its app shows, and app, where to open it"`
+	RemoteControl []SignIn          `json:"remoteControl,omitempty" jsonschema:"each harness: signedIn, remoteControl (installing, install-failed, waiting-login, starting, connected or failed), remoteControlUrl, the link to its environment, remoteControlName, the name its app shows, and app, where to open it"`
 	Next          string            `json:"next" jsonschema:"what to do now"`
 }
 
@@ -108,6 +108,8 @@ func remoteControlNext(signIns []SignIn) (bool, string) {
 		switch s.RemoteControl {
 		case "connected":
 			connected++
+		case "install-failed":
+			return false, fmt.Sprintf("%s couldn't be installed after 5 tries: its log is ~/.local/state/hatch/remote-control-%s.log. Retry install on the workspace's page in the hatch web app tries again, as does installing it over SSH yourself", s.Harness, s.Harness)
 		case "failed":
 			return false, fmt.Sprintf("%s Remote Control keeps stopping before it connects: its log is ~/.local/state/hatch/remote-control-%s.log, and `tmux attach -t remote-control-%s` over SSH shows why", s.Harness, s.Harness, s.Harness)
 		case "waiting-login":

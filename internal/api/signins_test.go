@@ -66,6 +66,11 @@ func (f *signInServer) Logout(ctx context.Context, addr netip.AddrPort, token, h
 	return f.agent.Logout(ctx, f.addr, token, harness)
 }
 
+func (f *signInServer) RetryInstall(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error) {
+	f.record(addr, token)
+	return f.agent.RetryInstall(ctx, f.addr, token, harness)
+}
+
 // serveSignIns runs a real sign-in server for codex and opencode with a
 // stand-in codex, behind the token of the workspace named name.
 func serveSignIns(t *testing.T, h *webHarness, name string) *signInServer {

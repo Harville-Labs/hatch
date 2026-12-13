@@ -141,6 +141,17 @@ func (s *Service) SignOut(ctx context.Context, caller workspace.Name, in control
 	return s.answer(ctx, caller, harness, st, err)
 }
 
+// RetryInstall has harness's supervisor try installing its CLI again, once
+// it gave up.
+func (s *Service) RetryInstall(ctx context.Context, caller workspace.Name, in control.NameInput, harness string) (SignIn, error) {
+	t, _, err := s.signInHarness(ctx, caller, in.Name, harness)
+	if err != nil {
+		return SignIn{}, err
+	}
+	st, err := s.SignInAgent.RetryInstall(ctx, t.addr, t.token, harness)
+	return s.answer(ctx, caller, harness, st, err)
+}
+
 func (s *Service) shared(h control.Harness) bool {
 	return s.Config.Logins.Enabled && h.Shareable()
 }

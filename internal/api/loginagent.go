@@ -39,6 +39,7 @@ type SignInAgent interface {
 	Start(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error)
 	Code(ctx context.Context, addr netip.AddrPort, token, harness, code string) (login.HarnessStatus, error)
 	Logout(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error)
+	RetryInstall(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error)
 }
 
 // peer talks to hatch-login in a login pod, or to a workspace's sign-in
@@ -133,7 +134,7 @@ func (h httpLoginAgent) Code(ctx context.Context, addr netip.AddrPort, token, co
 }
 
 // HTTPSignInAgent talks to a workspace's sign-in server: quick bounds a
-// status or a start, slow a code or a sign-out.
+// status, a start or an install retry, slow a code or a sign-out.
 func HTTPSignInAgent(quick, slow time.Duration) SignInAgent {
 	return httpSignInAgent{newPeer(quick, slow, ErrSignInPeer)}
 }
@@ -154,6 +155,10 @@ func (h httpSignInAgent) Code(ctx context.Context, addr netip.AddrPort, token, h
 
 func (h httpSignInAgent) Logout(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error) {
 	return fetch(ctx, h.peer, h.slow, http.MethodPost, h.url(addr, harness, "logout"), token, nil, login.ParseHarnessStatus)
+}
+
+func (h httpSignInAgent) RetryInstall(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error) {
+	return fetch(ctx, h.peer, h.quick, http.MethodPost, h.url(addr, harness, "install"), token, nil, login.ParseHarnessStatus)
 }
 
 func (httpSignInAgent) url(addr netip.AddrPort, harness, action string) string {

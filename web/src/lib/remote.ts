@@ -1,15 +1,20 @@
 import type { SignIn, WorkspaceState } from "./api.ts";
 import { harnessApp, harnessLabel, isRemoteControlState, signInUrl } from "./harnesses.ts";
 
-export const progressSteps = [
-	{ id: "install", label: "Installed", meta: "in the image" },
-	{ id: "start", label: "Workspace running" },
-	{ id: "signin", label: "Signed in" },
-	{ id: "connect", label: "Connected" },
-];
+export type ProgressStep = { id: string; label: string };
 
 export type Progress =
-	{ kind: "asleep" } | { kind: "steps"; current: number; failed: boolean; summary: string };
+	| { kind: "asleep" }
+	| { kind: "steps"; steps: ProgressStep[]; current: number; failed: boolean; summary: string };
+
+function steps(install: string): ProgressStep[] {
+	return [
+		{ id: "start", label: "Workspace running" },
+		{ id: "install", label: install },
+		{ id: "signin", label: "Signed in" },
+		{ id: "connect", label: "Connected" },
+	];
+}
 
 export function progress(
 	harness: string,
@@ -18,38 +23,32 @@ export function progress(
 ): Progress {
 	if (workspace === "suspended" || workspace === "expired") return { kind: "asleep" };
 	const label = harnessLabel(harness);
-	if (!isRemoteControlState(state)) {
-		return {
-			kind: "steps",
-			current: 1,
-			failed: false,
-			summary: "Waiting for the workspace to start.",
-		};
-	}
+	const at = (
+		current: number,
+		summary: string,
+		failed = false,
+		install = "Installed",
+	): Progress => ({
+		kind: "steps",
+		steps: steps(install),
+		current,
+		failed,
+		summary,
+	});
+	if (!isRemoteControlState(state)) return at(0, "Waiting for the workspace to start.");
 	switch (state) {
+		case "installing":
+			return at(1, `Installing ${label} in the workspace.`, false, "Installing");
+		case "install-failed":
+			return at(1, `${label} couldn't be installed after 5 tries.`, true, "Install failed");
 		case "waiting-login":
-			return {
-				kind: "steps",
-				current: 2,
-				failed: false,
-				summary: `Sign in to ${label} to connect.`,
-			};
+			return at(2, `Sign in to ${label} to connect.`);
 		case "starting":
-			return {
-				kind: "steps",
-				current: 3,
-				failed: false,
-				summary: `Signed in. ${label} is connecting.`,
-			};
+			return at(3, `Signed in. ${label} is connecting.`);
 		case "connected":
-			return { kind: "steps", current: 4, failed: false, summary: "Connected." };
+			return at(4, "Connected.");
 		case "failed":
-			return {
-				kind: "steps",
-				current: 3,
-				failed: true,
-				summary: `${label} Remote Control keeps stopping before it connects.`,
-			};
+			return at(3, `${label} Remote Control keeps stopping before it connects.`, true);
 	}
 }
 

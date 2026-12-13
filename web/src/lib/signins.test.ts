@@ -53,6 +53,13 @@ describe("signInPending", () => {
 			false,
 		);
 	});
+
+	it("polls quickly while a CLI installs, and stops once its install failed", () => {
+		expect(signInPending([{ ...base, signedIn: "no", remoteControl: "installing" }])).toBe(true);
+		expect(signInPending([{ ...base, signedIn: "no", remoteControl: "install-failed" }])).toBe(
+			false,
+		);
+	});
 });
 
 describe("sshSignIn", () => {

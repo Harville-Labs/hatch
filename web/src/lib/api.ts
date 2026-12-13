@@ -79,7 +79,14 @@ const login = z.object({
 
 export const signedInStates = ["yes", "no", "unknown"] as const;
 
-export const remoteControlStates = ["waiting-login", "starting", "connected", "failed"] as const;
+export const remoteControlStates = [
+	"installing",
+	"install-failed",
+	"waiting-login",
+	"starting",
+	"connected",
+	"failed",
+] as const;
 
 const signIn = z.object({
 	harness: z.string(),
@@ -303,6 +310,10 @@ export function sendSignInCode(name: string, harness: string, code: string): Pro
 	return call(signIn, signInPath(name, harness, "/code"), jsonBody("POST", { code })).catch(
 		signInAgain,
 	);
+}
+
+export function retryInstall(name: string, harness: string): Promise<SignIn> {
+	return call(signIn, signInPath(name, harness, "/install"), { method: "POST" }).catch(signInAgain);
 }
 
 export function signOutOf(name: string, harness: string): Promise<SignIn> {

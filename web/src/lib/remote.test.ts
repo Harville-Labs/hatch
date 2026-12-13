@@ -1,21 +1,40 @@
 import { describe, expect, test } from "vitest";
 import type { SignIn } from "./api.ts";
-import { openLink, progress, progressSteps, signInDestination } from "./remote.ts";
+import { openLink, progress, signInDestination } from "./remote.ts";
 
 describe("remote control progress", () => {
+	const labels = (shown: ReturnType<typeof progress>) =>
+		shown.kind === "steps" ? shown.steps.map((step) => step.label) : [];
+
 	test("each state marks the step the harness is on", () => {
 		const at = (state: string | undefined) => progress("codex", "running", state);
-		expect(at(undefined)).toMatchObject({ current: 1, failed: false });
+		expect(at(undefined)).toMatchObject({ current: 0, failed: false });
+		expect(at("installing")).toMatchObject({ current: 1, failed: false });
 		expect(at("waiting-login")).toMatchObject({ current: 2, failed: false });
 		expect(at("starting")).toMatchObject({ current: 3, failed: false });
-		expect(at("connected")).toMatchObject({ current: progressSteps.length, failed: false });
+		expect(at("connected")).toMatchObject({ current: 4, failed: false });
+		expect(labels(at("connected"))).toEqual([
+			"Workspace running",
+			"Installed",
+			"Signed in",
+			"Connected",
+		]);
 	});
 
-	test("installing is always done, since the image ships every CLI", () => {
-		for (const state of [undefined, "waiting-login", "starting", "connected", "failed"]) {
-			const shown = progress("t3", "running", state);
-			expect(shown.kind === "steps" && shown.current).toBeGreaterThan(0);
-		}
+	test("installing spins on the install step and names it Installing", () => {
+		const installing = progress("claude", "running", "installing");
+		expect(installing).toMatchObject({ kind: "steps", current: 1, failed: false });
+		expect(labels(installing)[1]).toBe("Installing");
+		expect(installing.kind === "steps" && installing.summary).toBe(
+			"Installing Claude in the workspace.",
+		);
+	});
+
+	test("a failed install fails at the install step and says it gave up", () => {
+		const failed = progress("t3", "running", "install-failed");
+		expect(failed).toMatchObject({ kind: "steps", current: 1, failed: true });
+		expect(labels(failed)[1]).toBe("Install failed");
+		expect(failed.kind === "steps" && failed.summary).toContain("couldn't be installed");
 	});
 
 	test("a failed harness fails at the connect step and says it keeps stopping", () => {
@@ -32,7 +51,7 @@ describe("remote control progress", () => {
 	});
 
 	test("a state hatch doesn't know waits at the start step instead of claiming progress", () => {
-		expect(progress("claude", "starting", "waiting-install")).toMatchObject({ current: 1 });
+		expect(progress("claude", "starting", "waiting-install")).toMatchObject({ current: 0 });
 	});
 });
 
