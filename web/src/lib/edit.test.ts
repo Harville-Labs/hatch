@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Workspace } from "./api.ts";
-import { editForm, restartsPod, updateBody } from "./edit.ts";
+import { editForm, restartFinished, restartsPod, updateBody } from "./edit.ts";
 
 const workspace: Workspace = {
 	name: "dev",
@@ -69,5 +69,22 @@ describe("edit body", () => {
 		).toEqual({
 			remoteControl: ["codex"],
 		});
+	});
+});
+
+describe("restart", () => {
+	const v2 = "ghcr.io/harville-labs/hatch/workspace:v2";
+	test("a restart finishes only once the workspace runs the saved image", () => {
+		const restart = { image: v2, done: false };
+		expect(restartFinished(restart, { ...workspace, state: "starting", image: v2 }).done).toBe(
+			false,
+		);
+		expect(restartFinished(restart, { ...workspace, state: "running" }).done).toBe(false);
+		expect(restartFinished(restart, { ...workspace, state: "running", image: v2 }).done).toBe(true);
+	});
+	test("a finished restart stays finished", () => {
+		expect(
+			restartFinished({ image: v2, done: true }, { ...workspace, state: "starting" }).done,
+		).toBe(true);
 	});
 });

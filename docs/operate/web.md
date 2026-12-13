@@ -36,6 +36,8 @@ The chart then:
 
 The chart refuses to render with `api.web.enabled` and no `api.http.enabled`, or with no `api.web.clientSecret.name`. Every value is in the [values reference](values.md#web-app).
 
+The **Desktop** tab streams a desktop over a WebSocket at `/api/workspaces/<name>/desktop`. Every proxy between browsers and the API must pass WebSocket upgrades: most ingress controllers do by default, and a CDN such as Cloudflare needs WebSockets turned on. A proxy may close a stream that has carried nothing for a while (Cloudflare does after about 100 seconds), and the web app reopens it by itself.
+
 The redirect URI is `<scheme>://<host>/auth/callback`, where scheme and host are those of the MCP endpoint's URL (`api.http.url`, or `https://<api.http.ingress.host>/mcp`). Register it on the OAuth client.
 
 Rotating the client secret signs everyone out: their cookies were sealed with a key derived from the old secret.

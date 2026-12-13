@@ -8,7 +8,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 - A workspace's row in the web app has a **Logs** tab beside **Connect**: the last 500 lines of each container of its pod (workspace, docker, desktop and the login init container), with a follow toggle. `GET /api/workspaces/<name>/logs` serves them to the owner only, bounded at 5,000 lines, 1 MiB and 10 seconds. Login pods' output, which can hold a sign-in code, is never shown.
 
-- A desktop workspace's row in the web app has a **Desktop** tab that streams its screen live with noVNC, view-only until you turn on **Take control**. `GET /api/workspaces/<name>/desktop` carries the WebSocket for the owner only, from the web app's own origin, to the desktop sidecar's port 8223, which only the API reaches. A User has at most 2 streams open, and each ends after an hour.
+- A desktop workspace's row in the web app has a **Desktop** tab that streams its screen live with noVNC, view-only until you turn on **Take control**. `GET /api/workspaces/<name>/desktop` carries the WebSocket for the owner only, from the web app's own origin, to the desktop sidecar's port 8223, which only the API reaches. A User has at most 2 streams open, and each ends after an hour. The tab reopens a stream that drops, as one does when a proxy closes it while idle.
 
 ### Changed
 
@@ -16,7 +16,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Fixed
 
-- A new image, size or Remote Control setting on a running workspace restarts it on the change. `update_workspace` and the web app's edit form resumed the workspace as soon as the Sandbox's Suspended condition read true, even when that condition was older than the change, so the controller could keep the old pod running. They now wait for a stop the controller observed at the saved generation. The restart also finishes when the browser or MCP client stops waiting for it.
+- A new image, size or Remote Control setting on a running workspace restarts it on the change. `update_workspace` and the web app's edit form resumed the workspace as soon as the Sandbox's Suspended condition read true, even when that condition was older than the change, so the controller could keep the old pod running. They now wait for a stop the controller observed at the saved generation. The restart also finishes when the browser or MCP client stops waiting for it. The web app's edit form says before Save that saving restarts the workspace, and its row then reads "Restarting on <image>" until the workspace runs the new image, then "Restarted: now running <image>".
 
 ## [0.1.1] - 2026-12-13
 
