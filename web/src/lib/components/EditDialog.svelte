@@ -25,7 +25,7 @@ let {
 	logins: Logins;
 	now: Date;
 	onClose: () => void;
-	onSaved: () => void;
+	onSaved: (restart: { name: string; image: string } | null) => void;
 } = $props();
 
 let shown = $state<Workspace | null>(null);
@@ -63,8 +63,8 @@ async function submit(event: SubmitEvent) {
 	pending = true;
 	error = "";
 	try {
-		await updateWorkspace(shown.name, body);
-		onSaved();
+		const saved = await updateWorkspace(shown.name, body);
+		onSaved(warnRestart ? { name: saved.name, image: saved.image } : null);
 	} catch (err) {
 		error = err instanceof Error ? err.message : String(err);
 	} finally {
@@ -140,7 +140,7 @@ async function submit(event: SubmitEvent) {
 
 			<div class="flex justify-end gap-2">
 				<Button type="button" variant="ghost" onclick={onClose}>Cancel</Button>
-				<Button type="submit" disabled={!changed} loading={pending} loadingLabel="Saving">
+				<Button type="submit" disabled={!changed} loading={pending} loadingLabel={warnRestart ? "Stopping the workspace" : "Saving"}>
 					Save changes
 				</Button>
 			</div>

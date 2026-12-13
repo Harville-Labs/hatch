@@ -17,6 +17,7 @@ import LoginsSection from "#lib/components/LoginsSection.svelte";
 import QuotaSummary from "#lib/components/QuotaSummary.svelte";
 import SignedOut from "#lib/components/SignedOut.svelte";
 import WorkspaceRow from "#lib/components/WorkspaceRow.svelte";
+import { type Restart, restartFinished } from "#lib/edit.ts";
 import { anyStarting, type SignInProblem, signInProblem } from "#lib/format.ts";
 import { Logins } from "#lib/logins.svelte.ts";
 import { replaceState } from "$app/navigation";
@@ -32,6 +33,7 @@ let view = $state<View>({ kind: "loading" });
 let creating = $state(false);
 let deleting = $state<string | null>(null);
 let editing = $state<Workspace | null>(null);
+let restarts = $state<Record<string, Restart>>({});
 let logins = $state(new Logins());
 let signingOut = $state(false);
 let refreshError = $state("");
@@ -50,6 +52,10 @@ async function load() {
 	}
 	view = { kind: "ready", session, workspaces };
 	refreshError = "";
+	for (const workspace of workspaces) {
+		const restart = restarts[workspace.name];
+		if (restart !== undefined) restarts[workspace.name] = restartFinished(restart, workspace);
+	}
 }
 
 async function refresh() {
@@ -77,7 +83,8 @@ onMount(async () => {
 });
 
 $effect(() => {
-	if (view.kind !== "ready" || !anyStarting(view.workspaces)) return;
+	const restarting = Object.values(restarts).some((restart) => !restart.done);
+	if (view.kind !== "ready" || !(restarting || anyStarting(view.workspaces))) return;
 	const timer = setInterval(refresh, 3000);
 	return () => clearInterval(timer);
 });
@@ -118,8 +125,9 @@ function handleCreated() {
 	refresh();
 }
 
-function handleEdited() {
+function handleEdited(restart: { name: string; image: string } | null) {
 	editing = null;
+	if (restart !== null) restarts[restart.name] = { image: restart.image, done: false };
 	refresh();
 }
 
@@ -210,6 +218,8 @@ function handleDeleted() {
 						<WorkspaceRow
 							{workspace}
 							{now}
+							restart={restarts[workspace.name]}
+							onDismissRestart={() => delete restarts[workspace.name]}
 							loginsShown={logins.flows !== null}
 							onChanged={refresh}
 							onEdit={(chosen) => (editing = chosen)}
