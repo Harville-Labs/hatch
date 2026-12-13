@@ -1,16 +1,19 @@
 #!/bin/sh
 # Keeps one harness's Remote Control running in tmux session remote-control-<harness> once it is signed in, as
-# `hatch-login --check` tells; when it can't tell, the supervisor goes ahead. The image ships every CLI, so the only
-# wait is for a sign-in. Writes ~/.local/state/hatch/remote-control-<harness>.state for hatch-activity to report:
-# waiting-login, starting, connected once the session shows the harness's ready line, or failed once the CLI is
-# missing or its session ended before that line three times in a row. Claude's ready line carries the link to its
-# environment, which goes to remote-control-<harness>.url, and codex's names this machine, which goes to .name.
+# `hatch-login --check` tells; when it can't tell, the supervisor goes ahead. A CLI missing from PATH is installed
+# with its vendor's installer into the home directory, where it stays and updates itself; one the user installed is
+# used as it is. Writes ~/.local/state/hatch/remote-control-<harness>.state for hatch-activity to report: installing,
+# install-failed once the install failed five times in a row, waiting-login, starting, connected once the session
+# shows the harness's ready line, or failed once its session ended before that line three times in a row. Claude's
+# ready line carries the link to its environment, which goes to remote-control-<harness>.url, and codex's names this
+# machine, which goes to .name. An install-failed harness tries again once remote-control-<harness>.retry appears.
 set -u
 
 harness=${1:-}
 case $harness in
   claude)
     cli=claude
+    installer=https://claude.ai/install.sh shell=bash
     # An API key or token outranks the browser login, and Remote Control refuses to start with one.
     run="env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN"
     args="remote-control --spawn=same-dir"
@@ -18,6 +21,7 @@ case $harness in
     ;;
   codex)
     cli=codex
+    installer=https://chatgpt.com/codex/install.sh shell=sh
     run=""
     args="remote-control --no-daemon"
     ready="This machine is available for remote control as "
@@ -25,6 +29,7 @@ case $harness in
   t3)
     # `t3 up` signs in and then installs a systemd user service, which a workspace lacks; `t3 serve` is its foreground form.
     cli=t3
+    installer=https://t3.codes/install.sh shell=sh
     run=""
     args="serve --no-lan"
     ready="tunnel connection registered"
@@ -33,6 +38,7 @@ case $harness in
     # `opencode service start` detaches this same server; running it here keeps it supervised. Pairing is per device.
     # It is signed in once a provider is: `opencode auth list` lists one, or a *_API_KEY credential is set.
     cli=opencode
+    installer=https://opencode.ai/v2/install shell=bash
     run=""
     args="serve --service"
     ready="server listening"
@@ -42,6 +48,12 @@ case $harness in
     exit 2
     ;;
 esac
+
+# The image's smoke test sets these on the container to install from a stand-in quickly. They are read before the
+# owner's credentials are exported, and hatch refuses a credential whose name starts with HATCH_.
+installer=${HATCH_INSTALLER_URL:-$installer}
+backoff=${HATCH_INSTALL_BACKOFF:-20}
+tries_max=5
 
 . /etc/profile.d/hatch.sh
 session=remote-control-$harness
@@ -59,6 +71,46 @@ write() {
   else
     rm -f "$state/$session.$1"
   fi
+}
+
+# Runs the vendor's installer as its docs do, with its output in the log, and succeeds once the CLI is on PATH.
+install_cli() {
+  script=$(mktemp "$state/$session.install.XXXXXX")
+  log "installing $cli with $installer"
+  curl -fsSL --retry 2 --connect-timeout 20 --max-time 300 -o "$script" "$installer" >>"$state/$session.log" 2>&1 &&
+    timeout 900 "$shell" "$script" </dev/null >>"$state/$session.log" 2>&1
+  rm -f "$script"
+  hash -r
+  command -v "$cli" >/dev/null
+}
+
+# Installs cli when it is missing: tries_max tries with exponential backoff, then install-failed until a retry.
+ensure_cli() {
+  tries=0
+  rm -f "$state/$session.retry"
+  while ! command -v "$cli" >/dev/null; do
+    if [ "$tries" -ge "$tries_max" ]; then
+      write state install-failed
+      if [ -e "$state/$session.retry" ]; then
+        rm -f "$state/$session.retry"
+        log "retrying the install of $cli"
+        tries=0
+      else
+        sleep 3
+      fi
+      continue
+    fi
+    tries=$((tries + 1))
+    write state installing
+    write url ""
+    write name ""
+    if install_cli; then
+      log "installed $cli at $(command -v "$cli")"
+      return
+    fi
+    log "could not install $cli (try $tries of $tries_max)"
+    if [ "$tries" -lt "$tries_max" ]; then sleep $((backoff << (tries - 1))); fi
+  done
 }
 
 # Turning Remote Control on in hatch answers the two questions claude asks on a terminal nobody watches: whether to
@@ -85,19 +137,14 @@ found() {
 
 waiting="" exits=0 seen=no
 while :; do
-  path=$(command -v "$cli" || true)
-  if [ -z "$path" ]; then
-    reason="$cli is not on PATH" status=failed
-  elif hatch-login --check "$harness"; [ $? -eq 1 ]; then
-    reason="$harness is not signed in" status=waiting-login
-  else
-    reason=""
-  fi
-  if [ -n "$reason" ]; then
+  ensure_cli
+  path=$(command -v "$cli")
+  if hatch-login --check "$harness"; [ $? -eq 1 ]; then
+    reason="$harness is not signed in"
     if tmux kill-session -t "=$session" 2>/dev/null; then log "stopped tmux session $session: $reason"; fi
     [ "$reason" = "$waiting" ] || log "waiting: $reason"
     waiting=$reason exits=0 seen=no
-    write state "$status"
+    write state waiting-login
     write url ""
     write name ""
     sleep 30

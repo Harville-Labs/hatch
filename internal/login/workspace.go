@@ -9,8 +9,10 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -19,9 +21,13 @@ import (
 const (
 	signInDeadline = 15 * time.Minute
 	stateDir       = ".local/state/hatch"
+	installFailed  = "install-failed"
 )
 
-var ErrNoSignIn = errors.New("hatch can't sign this harness in from the web")
+var (
+	ErrNoSignIn         = errors.New("hatch can't sign this harness in from the web")
+	ErrNotInstallFailed = errors.New("its install hasn't failed, so there is nothing to retry")
+)
 
 // HarnessStatus is one harness's sign-in as a workspace sees it: whether its
 // login is there, its Remote Control supervisor's state, the link to its
@@ -205,8 +211,34 @@ func (w *Workspace) Logout(ctx context.Context, h Harness) error {
 	return err
 }
 
+// RetryInstall asks h's supervisor, which gave up installing its CLI, to try
+// again, by leaving .local/state/hatch/remote-control-<harness>.retry for it,
+// and waits briefly for it to start, so the answer usually shows it did.
+func (w *Workspace) RetryInstall(ctx context.Context, h Harness) (HarnessStatus, error) {
+	if st := w.one(ctx, h); st.RemoteControl != installFailed {
+		return HarnessStatus{}, fmt.Errorf("%s: %w", h.Name, ErrNotInstallFailed)
+	}
+	if err := os.WriteFile(filepath.Join(w.Home, stateDir, "remote-control-"+h.Name+".retry"), nil, 0o600); err != nil {
+		return HarnessStatus{}, fmt.Errorf("%s: couldn't ask its supervisor to retry: %w", h.Name, err)
+	}
+	deadline := time.After(5 * time.Second)
+	for {
+		st := w.one(ctx, h)
+		if st.RemoteControl != installFailed {
+			return st, nil
+		}
+		select {
+		case <-ctx.Done():
+			return st, nil
+		case <-deadline:
+			return st, nil
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 // Handler serves w to the holder of token: GET / for every harness, and POST
-// /{harness}/login, /{harness}/code and /{harness}/logout.
+// /{harness}/login, /{harness}/code, /{harness}/logout and /{harness}/install.
 func (w *Workspace) Handler(token string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) {
@@ -242,6 +274,14 @@ func (w *Workspace) Handler(token string) http.Handler {
 			return
 		}
 		writeJSON(rw, w.one(r.Context(), h))
+	}))
+	mux.HandleFunc("POST /{harness}/install", w.withHarness(func(rw http.ResponseWriter, r *http.Request, h Harness) {
+		st, err := w.RetryInstall(r.Context(), h)
+		if err != nil {
+			http.Error(rw, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(rw, st)
 	}))
 	return bearer(token, mux)
 }

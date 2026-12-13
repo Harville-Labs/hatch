@@ -151,6 +151,9 @@ func TestRemoteControlStatusKeepsOnlyTheWorkspacesHarnessesInKnownStates(t *test
 	}{
 		{"every known state", []string{"claude", "codex"}, map[string]string{"claude": "connected", "codex": "waiting-login"},
 			map[string]string{"claude": "connected", "codex": "waiting-login"}},
+		{"installing and a failed install", []string{"claude", "t3"}, map[string]string{"claude": "installing", "t3": "install-failed"},
+			map[string]string{"claude": "installing", "t3": "install-failed"}},
+		{"the state an older image reported before it installed CLIs", []string{"claude"}, map[string]string{"claude": "waiting-install"}, map[string]string{}},
 		{"a harness the workspace doesn't run", []string{"claude"}, map[string]string{"claude": "starting", "codex": "connected"},
 			map[string]string{"claude": "starting"}},
 		{"a state outside the table", []string{"claude"}, map[string]string{"claude": "connected=yes,codex=connected"}, map[string]string{}},

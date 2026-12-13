@@ -51,16 +51,6 @@
         "github\\.com/(?<depName>kubernetes-sigs/agent-sandbox)/releases/download/(?<currentValue>v[0-9.]+)"
       ],
       "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
-      "description": "the agent CLIs the workspace image bakes in; bake-clis.sh checks each download against its vendor's published checksum for that version",
-      "managerFilePatterns": [
-        "/^images/workspace/Dockerfile$/"
-      ],
-      "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)( extractVersion=(?<extractVersion>\\S+))?\\nARG [A-Z0-9_]+_VERSION=(?<currentValue>\\S+)"
-      ]
     }
   ],
   "packageRules": [
@@ -79,24 +69,6 @@
       "prBodyNotes": [
         "Recheck the sshpiperd behavior the wake rule rests on (one-entry key cache, plugin errors become partial success) before merging; see AGENTS.md."
       ]
-    },
-    {
-      "description": "the agent CLIs baked into the workspace image arrive as one PR",
-      "matchFileNames": [
-        "images/workspace/Dockerfile"
-      ],
-      "matchDatasources": [
-        "npm",
-        "github-releases"
-      ],
-      "groupName": "agent CLIs"
-    },
-    {
-      "description": "Claude Code's installer follows its stable channel",
-      "matchPackageNames": [
-        "@anthropic-ai/claude-code"
-      ],
-      "followTag": "stable"
     }
   ]
 }
