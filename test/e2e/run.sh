@@ -25,7 +25,7 @@ forward=
 cleanup() {
   status=$?
   # shellcheck disable=SC2086
-  if [ -n "$forward" ]; then kill $forward 2>/dev/null; wait $forward 2>/dev/null || true; fi
+  if [ -n "$forward" ]; then kill $forward 2>/dev/null || true; wait $forward 2>/dev/null || true; fi
   if [ "$status" != 0 ]; then
     kubectl -n "$namespace" get sandbox,pod,pvc -o wide >&2 || true
     kubectl -n "$namespace" logs deploy/hatch-gateway --tail=50 >&2 || true
