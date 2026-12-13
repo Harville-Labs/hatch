@@ -64,8 +64,9 @@ jobs:
         id: bake
         with:
           source: .
-          vars: CACHE_SCOPE=${{ matrix.arch }}
-          set: ${{ env.PUSH == 'true' && '*.output=type=image,push-by-digest=true,name-canonical=true,push=true' || '' }}
+          vars: |
+            CACHE_SCOPE=${{ matrix.arch }}
+            PUSH_BY_DIGEST=${{ env.PUSH }}
           sbom: ${{ env.PUSH == 'true' }}
           provenance: ${{ env.PUSH == 'true' && 'mode=max' || 'false' }}
       - if: matrix.arch == 'amd64'
