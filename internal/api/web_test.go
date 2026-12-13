@@ -26,12 +26,16 @@ func TestWebSignInActsAsTheUserTheIdentityMapsTo(t *testing.T) {
 		User    string              `json:"user"`
 		Quota   control.QuotaReport `json:"quota"`
 		Options control.FormOptions `json:"options"`
+		MCPURL  string              `json:"mcpUrl"`
 	}
 	if err := json.Unmarshal([]byte(body), &session); err != nil {
 		t.Fatal(err)
 	}
 	if session.User != "ada" || session.Quota.Quota.Workspaces != 2 || session.Options.DefaultSize != "small" || len(session.Options.Sizes) != 3 {
 		t.Errorf("session = %s; want ada with her quota of 2 workspaces and the three sizes", body)
+	}
+	if session.MCPURL != h.url+"/mcp" {
+		t.Errorf("session mcpUrl = %q; want the MCP endpoint %s/mcp", session.MCPURL, h.url)
 	}
 }
 

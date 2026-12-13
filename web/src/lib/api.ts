@@ -43,6 +43,7 @@ const size = z.object({
 
 const session = z.object({
 	user: z.string(),
+	mcpUrl: z.string(),
 	quota: quotaReport,
 	options: z.object({
 		images: z.array(z.string()),

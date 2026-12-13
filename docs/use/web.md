@@ -16,7 +16,7 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 ## Pages
 
 - **Workspaces** lists your workspaces with their state and each Remote Control harness's progress. Each opens its own page.
-- **Add machine** asks first how you'll use it. **Remote Control** creates a workspace for an agent app and shows each harness's progress until it connects. **SSH** shows the one line to tell your agent, which connects your computer with [`connect_computer`](connect.md#from-a-new-computer), and a form to paste a key by hand.
+- **Add machine** asks first how you'll use it. **Remote Control** creates a workspace for an agent app and shows each harness's progress until it connects. **SSH** shows the one line to tell your agent, which connects your computer with [`connect_computer`](connect.md#from-a-new-computer), and the URL of the hatch MCP server to add to it, each with a copy button. Below them are the SSH settings, guides for agent apps over SSH, and a form to paste a key by hand.
 - A **workspace's page** shows its state, its Remote Control harnesses, how to connect over SSH, its logs, and its desktop if it has one. Edit, Sleep, Wake and Delete are at the top.
 - **Account** holds what serves all your workspaces: agent logins, your computers and SSH keys, your credentials, and your quota.
 

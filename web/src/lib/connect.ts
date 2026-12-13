@@ -14,8 +14,8 @@ export function harnesses(alias: string): Harness[] {
 		{
 			name: "Claude",
 			steps: [
-				`Claude Code CLI: \`ssh ${alias}\`, install it with \`curl -fsSL https://claude.ai/install.sh | bash\`, then run \`claude\`.`,
 				`Claude app: New environment, SSH, Add SSH connection, host \`${alias}\`. Load the key in ssh-agent first; the app can't prompt for a passphrase.`,
+				`Claude Code CLI: \`ssh ${alias}\`, then run \`claude\`. Not installed yet? \`curl -fsSL https://claude.ai/install.sh | bash\`.`,
 				"Pick `/home/hatch` or a folder under it, so your work survives a sleep.",
 			],
 			docs: `${docsBase}/harnesses/claude-code/`,
@@ -23,8 +23,8 @@ export function harnesses(alias: string): Harness[] {
 		{
 			name: "Codex",
 			steps: [
-				`Codex CLI: \`ssh ${alias}\`, install it with \`curl -fsSL https://chatgpt.com/codex/install.sh | sh\`, then run \`codex\`.`,
-				`ChatGPT app: install and sign in to the Codex CLI in the workspace first, then turn on the \`${alias}\` host under Settings, Connections.`,
+				`ChatGPT app: once the Codex CLI in the workspace is signed in, turn on the \`${alias}\` host under Settings, Connections.`,
+				`Codex CLI: \`ssh ${alias}\`, then run \`codex\`. Not installed yet? \`curl -fsSL https://chatgpt.com/codex/install.sh | sh\`.`,
 				"Pick `/home/hatch` or a folder under it as the project folder.",
 			],
 			docs: `${docsBase}/harnesses/codex-app/`,
@@ -39,6 +39,9 @@ export function harnesses(alias: string): Harness[] {
 		},
 	];
 }
+
+export const remoteControlInstalls =
+	"Turning on Remote Control installs the Claude or Codex CLI in the workspace for you.";
 
 export const agentPrompt = "Connect this computer to my hatch workspaces";
 

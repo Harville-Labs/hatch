@@ -68,6 +68,7 @@ type Service struct {
 
 	mu    sync.Mutex
 	locks map[workspace.Name]*sync.Mutex
+	waits *slots
 }
 
 // lock serializes the changes one caller makes, so two concurrent creates

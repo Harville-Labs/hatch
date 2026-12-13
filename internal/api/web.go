@@ -81,7 +81,8 @@ type webServer struct {
 	redirect  string
 	secure    bool
 	refreshes singleflight.Group
-	streams   streams
+	streams   slots
+	mcpURL    string
 }
 
 func (w *Web) handler(resource *url.URL, service *Service, bearer Verifier, log *slog.Logger) (http.Handler, error) {
@@ -103,6 +104,8 @@ func (w *Web) handler(resource *url.URL, service *Service, bearer Verifier, log 
 		sealer:   sealer,
 		redirect: resource.Scheme + "://" + resource.Host + callbackPath,
 		secure:   resource.Scheme == "https",
+		streams:  slots{perUser: MaxStreamsPerUser, total: MaxStreams},
+		mcpURL:   resource.String(),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /auth/login", s.login)

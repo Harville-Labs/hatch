@@ -3,10 +3,10 @@ import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import { Badge } from "@sivir-ui/svelte/components/badge";
 import { Button } from "@sivir-ui/svelte/components/button";
 import { sleepWorkspace, type Workspace, wakeWorkspace } from "../api.ts";
-import { describeExpiry, describeLimits } from "../format.ts";
 import { remoteControlEntries } from "../harnesses.ts";
 import ErrorNotice from "./ErrorNotice.svelte";
 import StateBadge, { toneVariant } from "./StateBadge.svelte";
+import WorkspaceMeta from "./WorkspaceMeta.svelte";
 
 let {
 	workspace,
@@ -55,11 +55,7 @@ async function run(action: (name: string) => Promise<Workspace>) {
 					<Badge variant="outline" class="hidden h-5 px-1.5 py-0 text-[11px] text-foreground-muted sm:inline-flex">{extra}</Badge>
 				{/each}
 			</div>
-			<p class="mt-1 truncate text-xs text-foreground-muted">
-				<span class="font-mono text-foreground">{workspace.size || "custom"}</span>
-				<span class="font-mono"> · {describeLimits(workspace)}</span>
-				<span> · {describeExpiry(workspace.expiresAt, now)}</span>
-			</p>
+			<WorkspaceMeta class="mt-1" {workspace} {now} />
 			{#if remote.length > 0}
 				<ul class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" aria-label="Remote Control">
 					{#each remote as entry (entry.harness)}
