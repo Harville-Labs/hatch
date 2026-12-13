@@ -1,4 +1,5 @@
 import type { LoginState } from "./api.ts";
+import { codexRemoteControlSteps } from "./connect.ts";
 import type { Tone } from "./format.ts";
 
 type Harness = { label: string; app: string };
@@ -70,4 +71,53 @@ export function remoteControlEntries(
 			status: { state, ...(remoteStates[state] ?? { label: state, tone: "neutral" }) },
 		};
 	});
+}
+
+export type RemoteControlNotice = {
+	title: string;
+	awake: string;
+	next: string[];
+	login: string;
+};
+
+function nextSteps(harness: string, alias: string, shared: boolean): string[] {
+	switch (harness) {
+		case "claude":
+			return shared
+				? [
+						"Sign in to Claude once under Logins. Every workspace of yours with Claude Remote Control uses that login.",
+					]
+				: [`\`ssh ${alias}\`, run \`claude\`, and sign in with \`/login\`.`];
+		case "codex":
+			return codexRemoteControlSteps(alias);
+		case "t3":
+			return [
+				`Install T3 Code: \`ssh ${alias} 'curl -fsSL https://t3.codes/install.sh | sh'\`.`,
+				`Sign in to T3 Connect: \`ssh -t ${alias} t3 up --connect --yes --headless\`, then approve the code it prints at accounts.t3.codes/device. Ignore the service error it ends with.`,
+				"T3 Code drives Claude Code or Codex, so install and sign in to one of them in the workspace too.",
+			];
+		case "opencode":
+			return [
+				`Install the v2 CLI: \`ssh ${alias} 'curl -fsSL https://opencode.ai/v2/install | bash'\`, and set up a model provider.`,
+				`Pair each phone or browser once: \`ssh ${alias} '~/.opencode/bin/opencode pair --remote --yes'\` prints a one-time link to open in the OpenCode app.`,
+			];
+		default:
+			return [];
+	}
+}
+
+export function remoteControlNotice(
+	harness: string,
+	alias: string,
+	shared: boolean,
+): RemoteControlNotice {
+	return {
+		title: `Turn on ${harnessLabel(harness)} Remote Control?`,
+		awake:
+			"The workspace stays awake: hatch never puts it to sleep for being idle while Remote Control is on. Its stop-after time and Sleep still stop it.",
+		next: nextSteps(harness, alias, shared),
+		login: shared
+			? "Its login is shared: the one under Logins serves all your workspaces."
+			: "Its login stays in this workspace. Each other workspace signs in on its own.",
+	};
 }

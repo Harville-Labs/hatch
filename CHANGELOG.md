@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Changed
+
+- The web app asks before it turns on Remote Control for any harness, T3 Code and OpenCode included. The dialog says the workspace then never sleeps for being idle, what to do next in the workspace for that harness, and whether its login is shared or stays in the workspace.
+
 ## [0.1.1] - 2026-12-13
 
 ### Fixed
