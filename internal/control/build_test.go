@@ -208,7 +208,7 @@ func TestViewBuild(t *testing.T) {
 				t.Fatalf("ViewBuild = %+v, want state %s image %q", v, tt.state, tt.image)
 			}
 			if control.JobFinished(tt.job) == (tt.state == control.BuildRunning) {
-				t.Fatalf("JobFinished = %v for state %s", !(tt.state == control.BuildRunning), tt.state)
+				t.Fatalf("JobFinished = %v for state %s", tt.state != control.BuildRunning, tt.state)
 			}
 		})
 	}
