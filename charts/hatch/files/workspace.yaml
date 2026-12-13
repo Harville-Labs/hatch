@@ -94,8 +94,8 @@ spec:
             - name: screenshot
               containerPort: 8223
           readinessProbe:
-            exec:
-              command: [test, -S, /tmp/.X11-unix/X0]
+            tcpSocket:
+              port: screenshot
           resources:
             requests:
               cpu: 100m
