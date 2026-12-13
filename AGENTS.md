@@ -19,7 +19,8 @@ scripts/generate.sh                   # regenerate charts/hatch/crds from the Go
 go test ./internal/gateway/ -run Wake # one package or test
 gofmt -w .                            # apply formatting
 scripts/workspace-smoke.sh            # build the workspace image and prove key-only SSH, sftp, forwarding, its tools, PATH in every kind of session, Remote Control state files, and hatch-login against a stand-in CLI (needs Docker)
-docker build -f images/gateway/Dockerfile .   # build the gateway image; runs go vet and go test too
+docker buildx bake --load                     # build every image from docker-bake.hcl as ghcr.io/harville-labs/hatch/<name>:dev; gateway and api run go vet and go test too
+docker buildx bake --load gateway              # one image; TAGS, REGISTRY, PLATFORMS and VERSION override the tags, platforms and api version
 test/e2e/run.sh                       # kind cluster + agent-sandbox + chart; proves ssh, sftp, wake from Suspended, key refusal, network and admission isolation, Docker workspaces, GPU sizes against a fake GPU, desktop workspaces with every computer-use action and screenshot_workspace, the MCP tools over SSH and over HTTP with OAuth, the web app's sign-in and workspace routes, keys and credentials set from the browser and from a bearer-token script, agent CLIs installed and run over non-interactive ssh, OpenCode answering from an allow-listed model server, a User's credentials reaching only their sessions, a User's workspaces sharing one Claude Code login, idle suspension, and metrics, probes, JSON logs and the alert rules (needs Docker, kind, kubectl, helm, go, jq)
 HATCH_E2E_KEEP=1 test/e2e/run.sh      # same, and keep the kind cluster for debugging
 ```
@@ -46,6 +47,7 @@ The gateway and the hatch API can't run without a cluster: they need the agent-s
 | `internal/idler/` | The idler's rounds, and the probe that reads a workspace's report | Talk to Kubernetes except through its `Fleet` interface. |
 | `internal/gateway/` | The login flow, the sshpiper plugin config, and which key each connection offered last | Talk to Kubernetes except through its `Sandboxes` interface. |
 | `web/` | The web app, a SvelteKit single-page app built into the API image at `/web` and served by `Web`. Owned by the frontend; it reaches hatch only through `/auth` and `/api` | Hold secrets or tokens, or decide ownership, quota or validation: the API does. |
+| `docker-bake.hcl` | The one build definition for every image, used by CI, `test/e2e/run.sh` and `scripts/workspace-smoke.sh`; `CACHE_SCOPE` turns on the GitHub Actions cache per image and architecture | Name an image whose Dockerfile isn't `images/<name>/Dockerfile`. |
 | `images/gateway/` | sshpiperd plus the hatch plugin, and `hatch-idler`, which the chart runs as its own Deployment | Ship other sshpiper plugins. |
 | `images/desktop/` | The desktop sidecar: `start.sh` runs Xvnc (display `:0` on `/tmp/.X11-unix`, VNC on loopback 5900), Openbox, websockify with noVNC (loopback 6080) and `hatch-desktop` (8223) | Run as root, listen beyond loopback except 8223, or need privilege. |
 | `images/docker/` | The Docker sidecar: `docker:dind` plus `start.sh`, which formats the workspace's `docker` block volume as ext4 when it holds no filesystem, mounts it at `/var/lib/docker` and starts dockerd | Format a volume that already holds a filesystem, or keep Docker's data on a filesystem volume: under Kata that is virtiofs, which overlayfs can't use. |
