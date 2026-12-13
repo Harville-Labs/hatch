@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { codexRemoteControlSteps, harnesses, segments } from "./connect.ts";
+import { harnesses, segments } from "./connect.ts";
 
 test("backticks in a step mark code", () => {
 	expect(segments("run `claude` in `~/project`.")).toEqual([
@@ -18,12 +18,4 @@ test("every harness step names the workspace's Host alias or its home folder", (
 		);
 		expect(harness.steps.length).toBeLessThanOrEqual(3);
 	}
-});
-
-test("codex remote control steps sign in on the workspace with a device code", () => {
-	const steps = codexRemoteControlSteps("dev");
-	expect(steps[0]).toContain("`ssh dev`");
-	expect(steps.join(" ")).toContain("`codex login --device-auth`");
-	expect(steps.join(" ")).toContain("`tmux attach -t remote-control-codex`");
-	expect(steps.join(" ")).not.toMatch(/restart/i);
 });

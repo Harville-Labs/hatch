@@ -1,79 +1,53 @@
 <script lang="ts">
-import * as Alert from "@sivir-ui/svelte/components/alert";
 import { Checkbox } from "@sivir-ui/svelte/components/checkbox";
-import { codexRemoteControlSteps } from "../connect.ts";
-import { harnessLabel, remoteControlHint, remoteControlNotice } from "../harnesses.ts";
+import { harnessLabel, harnessWhere, signInNote } from "../harnesses.ts";
 import type { Logins } from "../logins.svelte.ts";
-import RemoteControlConfirm from "./RemoteControlConfirm.svelte";
 import SignInSteps from "./SignInSteps.svelte";
-import StepList from "./StepList.svelte";
 
 let {
 	id,
 	choices,
 	checked = $bindable({}),
 	logins,
-	alias,
 	class: className = "",
 }: {
 	id: string;
 	choices: string[];
 	checked?: Record<string, boolean>;
 	logins: Logins;
-	alias: string;
 	class?: string;
 } = $props();
-
-let confirming = $state<string | null>(null);
-const notice = $derived(
-	confirming === null ? null : remoteControlNotice(confirming, alias, logins.flow(confirming) !== undefined),
-);
-
-function toggle(harness: string, on: boolean) {
-	if (on) confirming = harness;
-	else checked[harness] = false;
-}
-
-function confirm() {
-	if (confirming !== null) checked[confirming] = true;
-	confirming = null;
-}
 </script>
 
 <fieldset class="min-w-0 {className}" aria-describedby={`${id}-hint`}>
 	<legend class="[font-size:var(--font-size-label)] [font-weight:var(--font-weight-label)] leading-none">
 		Remote Control
 	</legend>
-	<p id={`${id}-hint`} class="mt-1.5 text-xs text-foreground-muted">{remoteControlHint(choices)}</p>
-	<div class="mt-3 flex flex-col gap-4">
+	<p id={`${id}-hint`} class="mt-1.5 text-xs text-foreground-muted">
+		Pick the apps you'll drive it from. Remote Control keeps the workspace awake: hatch never puts it to
+		sleep for being idle.
+	</p>
+	<ul class="mt-3 divide-y divide-border rounded-lg border border-border bg-card">
 		{#each choices as harness (harness)}
-			{@const loginFlow = harness === "claude" ? logins.flow(harness) : undefined}
-			{@const loginController = logins.controller(harness)}
-			<div class="flex flex-col gap-3">
+			{@const shared = logins.flow(harness)}
+			{@const controller = logins.controller(harness)}
+			<li class="flex flex-col gap-3 px-4 py-3">
 				<Checkbox
-					bind:checked={() => checked[harness] ?? false, (on) => toggle(harness, on)}
+					bind:checked={() => checked[harness] ?? false, (on) => (checked[harness] = on)}
 					label={harnessLabel(harness)}
+					description={`From ${harnessWhere(harness)}. ${signInNote(harness, shared?.login.state)}`}
 				/>
-				{#if checked[harness] && loginFlow && loginController && loginFlow.login.state !== "loggedIn"}
-					<div class="ml-6 flex flex-col gap-3 rounded-lg border border-border bg-background px-4 py-3.5">
-						<Alert.Root variant="warning">
-							<Alert.Description class="text-sm text-foreground">
-								Claude isn't signed in, so its Remote Control can't connect yet. Sign in here or under
-								<a href="#logins" class="font-medium underline underline-offset-2">Logins</a>. You can save
-								the workspace either way.
-							</Alert.Description>
-						</Alert.Root>
-						<SignInSteps id={`${id}-login-claude`} flow={loginFlow} controller={loginController} />
-					</div>
-				{:else if checked[harness] && harness === "codex"}
-					<div class="ml-6 rounded-lg border border-border bg-background px-4 py-3.5">
-						<p class="mb-2 text-sm">Codex needs its own login on the workspace:</p>
-						<StepList steps={codexRemoteControlSteps(alias)} />
+				{#if checked[harness] && shared && controller && shared.login.state !== "loggedIn"}
+					<div class="ml-6 flex flex-col gap-3 rounded-md bg-background px-3.5 py-3">
+						<p class="text-sm">
+							Link {harnessLabel(harness)} now, or later from your
+							<a href="/account" class="font-medium underline underline-offset-2">Account</a>. You can create the
+							workspace either way.
+						</p>
+						<SignInSteps id={`${id}-login-${harness}`} flow={shared} {controller} />
 					</div>
 				{/if}
-			</div>
+			</li>
 		{/each}
-	</div>
+	</ul>
 </fieldset>
-
-<RemoteControlConfirm {notice} onConfirm={confirm} onCancel={() => (confirming = null)} />

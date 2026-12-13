@@ -39,21 +39,11 @@ export function signInStatus(signIn: SignIn): SignInStatus {
 	}
 }
 
-const remoteControlStates: Record<string, { label: string; tone: Tone }> = {
-	"waiting-install": { label: "not installed", tone: "neutral" },
-	"waiting-login": { label: "waiting for sign-in", tone: "neutral" },
-	starting: { label: "starting", tone: "info" },
-	connected: { label: "connected", tone: "success" },
-};
-
-export function remoteControlStatus(state: string | undefined): { label: string; tone: Tone } {
-	if (state === undefined) return { label: "no report yet", tone: "neutral" };
-	return remoteControlStates[state] ?? { label: state, tone: "neutral" };
-}
-
 export function signInPending(signIns: SignIn[]): boolean {
 	return signIns.some(
 		(s) =>
-			s.login?.state === "pending" || (s.signedIn === "yes" && s.remoteControl === "waiting-login"),
+			s.login?.state === "pending" ||
+			s.remoteControl === "starting" ||
+			(s.signedIn === "yes" && s.remoteControl === "waiting-login"),
 	);
 }

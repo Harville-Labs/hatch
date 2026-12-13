@@ -40,13 +40,7 @@ export function harnesses(alias: string): Harness[] {
 	];
 }
 
-export function codexRemoteControlSteps(alias: string): string[] {
-	return [
-		`\`ssh ${alias}\`. Codex signs in per workspace, so do this in each one.`,
-		"Run `codex login --device-auth` and enter the code it prints in a browser. Turn on device code login in your ChatGPT security settings first.",
-		"Within 30 seconds hatch starts `codex remote-control`. Answer its first-run questions once in `tmux attach -t remote-control-codex`, then detach with `Ctrl-b d`.",
-	];
-}
+export const agentPrompt = "Connect this computer to my hatch workspaces";
 
 export type Segment = { text: string; code: boolean };
 

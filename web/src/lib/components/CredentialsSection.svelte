@@ -77,7 +77,7 @@ function confirmClear(cleared: string) {
 }
 </script>
 
-<section id="credentials" aria-labelledby="credentials-heading" class="mt-12">
+<section id="credentials" aria-labelledby="credentials-heading" class="scroll-mt-6">
 	<h2 id="credentials-heading" class="text-lg font-semibold tracking-tight">Credentials</h2>
 	<p class="mt-0.5 max-w-3xl text-sm text-foreground-muted">
 		Each one becomes an environment variable in every new SSH session in your workspaces. Restart an agent

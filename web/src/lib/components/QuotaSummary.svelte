@@ -9,8 +9,9 @@ const rows = $derived(quotaRows(quota));
 </script>
 
 <section aria-labelledby="quota-heading">
-	<h2 id="quota-heading" class="sr-only">Quota</h2>
-	<Card.Root class="grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 sm:grid-cols-3 lg:grid-cols-5">
+	<h2 id="quota-heading" class="text-lg font-semibold tracking-tight">Quota</h2>
+	<p class="mt-0.5 text-sm text-foreground-muted">What your workspaces use, sleeping ones included.</p>
+	<Card.Root class="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 sm:grid-cols-3 lg:grid-cols-5">
 		{#each rows as row (row.label)}
 			<div class="min-w-0">
 				<div class="flex items-baseline justify-between gap-2">
