@@ -29,7 +29,7 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 
 The create form offers the images and sizes your administrator allows. An image listed without a tag accepts any tag or digest of it. A create past your quota is refused with the same message `create_workspace` gives. You see only your own workspaces. Another User's workspace is reported as missing, as over MCP.
 
-Requesting a workspace from a warm pool, screenshots, and image builds are MCP only. See [The MCP server](mcp.md).
+Requesting a workspace from a warm pool, screenshots, and image builds are MCP only. The web app streams a desktop workspace's screen live instead: see [Watch a desktop](#watch-a-desktop). See [The MCP server](mcp.md).
 
 ## Your SSH keys
 
@@ -75,6 +75,7 @@ curl -sf -H "$auth" "$hatch/api/env"
 | `POST /api/workspaces` | `{"name", "image", "size", "disk", "ttl", "docker", "desktop"}`, as `create_workspace` takes | `201` and the workspace |
 | `PATCH /api/workspaces/<name>` | Any of `{"image", "size", "ttl"}`, as `update_workspace` takes; `"ttl": "0"` removes the expiry | The workspace. A new image or size restarts a running workspace's pod. |
 | `POST /api/workspaces/<name>/wake`, `/sleep` | | The workspace |
+| `GET /api/workspaces/<name>/desktop` | A WebSocket handshake from the web app's own origin | The desktop's VNC stream, which noVNC speaks. A request from another origin gets `403`, more than 2 streams `429`. |
 | `GET /api/workspaces/<name>/logs?container=<c>&lines=<n>` | | `{"container", "containers", "log"}`: the last `lines` (default 500, at most 5,000, and at most 1 MiB) of one container's log. `container` defaults to `workspace`; `containers` lists the ones you can read. |
 | `DELETE /api/workspaces/<name>?confirm=<name>` | | `{"deleted": "<name>"}` |
 | `GET /api/keys` | | `{"keys": [{"fingerprint", "type", "comment", "line"}]}` |
@@ -100,6 +101,10 @@ Open a workspace's **Logs** tab, beside **Connect** in its row, to read what eac
 The tab shows the last 500 lines. **Follow** reads them again every 5 seconds. A sleeping workspace has no pod, so it has no logs. A pod's logs end with it, so they reset at each restart.
 
 Agents, Remote Control and login pods don't write there. Remote Control's supervisor writes `~/.local/state/hatch/remote-control-<harness>.log` in the workspace, and each harness prints its pairing codes and links in its tmux session. Read both over SSH. A sign-in from **Logins** runs in a login pod whose output can hold a code, so the web app never shows its log: **Logins** shows only its state.
+
+## Watch a desktop
+
+A workspace with a desktop has a **Desktop** tab in its row. It streams the screen live with noVNC, view-only until you turn on **Take control**. See [Desktop workspaces](desktop.md#watch-or-take-over).
 
 ## Open a shell
 

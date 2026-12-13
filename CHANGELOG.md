@@ -8,6 +8,8 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 - A workspace's row in the web app has a **Logs** tab beside **Connect**: the last 500 lines of each container of its pod (workspace, docker, desktop and the login init container), with a follow toggle. `GET /api/workspaces/<name>/logs` serves them to the owner only, bounded at 5,000 lines, 1 MiB and 10 seconds. Login pods' output, which can hold a sign-in code, is never shown.
 
+- A desktop workspace's row in the web app has a **Desktop** tab that streams its screen live with noVNC, view-only until you turn on **Take control**. `GET /api/workspaces/<name>/desktop` carries the WebSocket for the owner only, from the web app's own origin, to the desktop sidecar's port 8223, which only the API reaches. A User has at most 2 streams open, and each ends after an hour.
+
 ### Changed
 
 - The web app asks before it turns on Remote Control for any harness, T3 Code and OpenCode included. The dialog says the workspace then never sleeps for being idle, what to do next in the workspace for that harness, and whether its login is shared or stays in the workspace.

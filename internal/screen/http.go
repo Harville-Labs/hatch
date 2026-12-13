@@ -3,16 +3,37 @@ package screen
 import (
 	"log/slog"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 )
 
-// Port is where the desktop sidecar serves screenshots. The workspace
-// NetworkPolicy lets only the hatch API reach it.
-const Port = 8223
+const (
+	// Port is where the desktop sidecar serves screenshots and the VNC
+	// stream. The workspace NetworkPolicy lets only the hatch API reach it.
+	Port = 8223
+	// VNCPath carries a WebSocket to websockify, which listens on loopback
+	// only and speaks to the VNC server, also on loopback.
+	VNCPath = "/vnc"
+	// Websockify is where the sidecar's websockify listens.
+	Websockify = "127.0.0.1:6080"
+)
 
-// Handler serves the whole screen as a PNG on GET /screenshot. It connects
-// for each request, so it keeps working across a restart of the X server.
-func Handler(display string, log *slog.Logger) http.Handler {
+// Handler serves the whole screen as a PNG on GET /screenshot, and passes a
+// WebSocket on GET /vnc to websockify. It connects for each request, so it
+// keeps working across a restart of the X server.
+func Handler(display, websockify string, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
+	target := &url.URL{Scheme: "http", Host: websockify, Path: "/websockify"}
+	mux.Handle("GET "+VNCPath, &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.Out.URL = target
+			pr.Out.Host = target.Host
+		},
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			log.Warn("vnc stream", "err", err)
+			http.Error(w, "the VNC server isn't reachable", http.StatusBadGateway)
+		},
+	})
 	mux.HandleFunc("GET /screenshot", func(w http.ResponseWriter, _ *http.Request) {
 		c, err := Open(display)
 		if err != nil {

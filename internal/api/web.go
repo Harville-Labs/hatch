@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -54,6 +55,8 @@ type Web struct {
 	Provider     Provider
 	// Client reaches the issuer's token endpoint.
 	Client *http.Client
+	// DialDesktop connects to a desktop sidecar; nil dials it directly.
+	DialDesktop func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 type webSession struct {
@@ -78,6 +81,7 @@ type webServer struct {
 	redirect  string
 	secure    bool
 	refreshes singleflight.Group
+	streams   streams
 }
 
 func (w *Web) handler(resource *url.URL, service *Service, bearer Verifier, log *slog.Logger) (http.Handler, error) {

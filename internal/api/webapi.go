@@ -41,6 +41,7 @@ func (s *webServer) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/workspaces/{name}/sleep", s.authed(s.byName(s.service.Sleep)))
 	mux.Handle("DELETE /api/workspaces/{name}", s.authed(s.delete))
 	mux.Handle("GET /api/workspaces/{name}/logs", s.authed(s.logs))
+	mux.Handle("GET /api/workspaces/{name}/desktop", s.authed(s.desktopStream))
 	mux.Handle("GET /api/keys", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 		keys, err := s.service.Keys(r.Context(), user)
 		s.respond(w, http.StatusOK, keys, err)

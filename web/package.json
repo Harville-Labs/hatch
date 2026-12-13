@@ -31,6 +31,7 @@
 	},
 	"dependencies": {
 		"@lucide/svelte": "^1.91.0",
+		"@novnc/novnc": "1.7.0",
 		"@sivir-ui/svelte": "0.4.5",
 		"zod": "^4.6.7"
 	},
