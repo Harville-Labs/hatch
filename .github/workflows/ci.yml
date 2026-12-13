@@ -94,9 +94,14 @@ jobs:
       - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           source: .
-          vars: CACHE_SCOPE=amd64
+          load: true
+          vars: |
+            CACHE_SCOPE=amd64
+            TAGS=e2e
       - run: go install sigs.k8s.io/kind@v0.33.0
       - run: test/e2e/run.sh
+        env:
+          HATCH_E2E_SKIP_BUILD: 1
 
   publish:
     if: >-
