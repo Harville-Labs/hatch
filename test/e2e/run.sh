@@ -61,11 +61,7 @@ step() { echo "--- $1"; }
 . test/e2e/logins.sh
 
 step "build images"
-docker build -q -t "$gateway_image" -f images/gateway/Dockerfile . >/dev/null
-docker build -q -t "$api_image" -f images/api/Dockerfile . >/dev/null
-docker build -q -t "$workspace_image" -f images/workspace/Dockerfile . >/dev/null
-docker build -q -t "$desktop_image" -f images/desktop/Dockerfile . >/dev/null
-docker build -q -t "$docker_image" -f images/docker/Dockerfile . >/dev/null
+TAGS=$tag docker buildx bake --load --progress=quiet
 docker tag "$workspace_image" "${workspace_image%:*}:$tag-next"
 go build -o "$work/mcp" ./test/e2e/mcp
 

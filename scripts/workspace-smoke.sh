@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-image=hatch-workspace:smoke
+image=hatch/workspace:smoke
 port=${HATCH_SMOKE_PORT:-2222}
 activity_port=${HATCH_SMOKE_ACTIVITY_PORT:-8222}
 login_port=${HATCH_SMOKE_LOGIN_PORT:-8224}
@@ -17,7 +17,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker build -q -t "$image" -f images/workspace/Dockerfile . >/dev/null
+REGISTRY=hatch TAGS=smoke docker buildx bake --load --progress=quiet workspace
 
 mkdir -p "$work/sshd" "$work/home" "$work/upstream" "$work/env"
 printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
