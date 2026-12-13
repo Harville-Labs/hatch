@@ -96,10 +96,20 @@ The API accepts only the gateway's upstream key and serves only MCP sessions: a 
 
 `connect_computer` adds a key to your User from an MCP session, so an agent can connect the computer it runs on. The computer makes the key itself and sends only its public half; the private key never reaches hatch.
 
-- Each such key belongs to one named computer and expires, after 30 days by default and at most 90. The gateway refuses a new login with it from its expiry on, without anyone removing it. Connecting the same computer again replaces its key. A session opened before the expiry, or before the computer was disconnected, stays open until it ends.
+- Each such key belongs to one named computer and expires, after 30 days by default and at most 90. The gateway refuses a new login with it from its expiry on, without anyone removing it. Connecting the same computer again replaces its key.
 - A key already in your User without a computer, such as one you pasted into the web app, can't be claimed by a computer, so `connect_computer` can't put an expiry on it or remove it.
 - A session from inside a workspace, which uses that workspace's MCP key, can't connect or disconnect computers. Otherwise code in one workspace could give itself, or anyone, a key to all of them. An administrator can allow it with `api.computersFromWorkspaces`. A computer connected that way records the workspace in its origin.
 - Each computer records the MCP client that connected it, as the client named itself, and when. A client can name itself anything, so the origin is a hint, not proof.
+
+### Revoked keys end their sessions
+
+The gateway remembers which key each open SSH session signed in with: the last key it accepted on that connection, which is the one the client signs with. Every 30 seconds it reads who may log in now, and ends each session whose key no longer could: removed, expired, or now another User's. This covers every key, a computer's or one added by hand, and sessions to the hatch API too. So a revoked or expired key's sessions end within about a minute, not only its next login. A session to a workspace that was deleted, or that now belongs to someone else, ends the same way.
+
+The gateway ends a session through sshpiperd's admin API, which the gateway image turns on at `127.0.0.1:2224` without TLS. Only processes in the gateway pod reach it, and they already hold the gateway's upstream key, which opens every workspace. The admin API can also stream a session's terminal output to whoever connects to it.
+
+### When a key last logged in
+
+When a session starts, the gateway records the time in its User's `status.keysLastUsed`, under the key's fingerprint, at most once an hour per key, so the time can be up to an hour old. Its Role may `patch` `users/status` and nothing else of a User. The status subresource keeps the gateway out of the spec, and the API out of the status. A workspace's MCP key is no User's key, so its logins aren't recorded. The web app's **Account** page shows each computer's last login.
 
 Enforced by `TestConnectingAComputerAddsItsKeyWithAnExpiry`, `TestReconnectingAComputerReplacesItsKeyInsteadOfAddingOne`, `TestConnectRefusesAKeyAddedWithoutAnExpiryAndABadName`, `TestAnExpiredComputersKeyOpensNoWorkspace`, `TestAWorkspaceSessionConnectsComputersOnlyWhenTheChartAllowsIt`, and `prove_computers` in `test/e2e/computers.sh`.
 
@@ -226,7 +236,6 @@ Every protection on this page assumes the [prerequisites](operate/prerequisites.
 
 - It doesn't record sessions or commands.
 - It doesn't issue SSH certificates. A computer's key is a plain key with an expiry hatch enforces at the gateway.
-- It doesn't record when a key was last used.
 - It doesn't rotate the gateway, upstream, or API keys. To rotate them, delete the three Secrets and rerun `scripts/create-keys.sh`. Clients must then pin the new gateway host key.
 - It has no audit log of MCP calls beyond the Kubernetes API server's own audit log of the changes they make.
 - It has no setting to print the API's debug log, which holds why a token, a sign-in, or a session was refused.

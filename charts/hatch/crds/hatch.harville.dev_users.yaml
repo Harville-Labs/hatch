@@ -178,6 +178,22 @@ spec:
             - quota
             - sshKeys
             type: object
+          status:
+            description: |-
+              UserStatus is what the gateway observed of the user. Only the gateway
+              writes it, through the status subresource.
+            properties:
+              keysLastUsed:
+                additionalProperties:
+                  format: date-time
+                  type: string
+                description: |-
+                  KeysLastUsed maps the SHA256 fingerprint of each of the user's keys to
+                  when the gateway last let it log in. The gateway records a key at most
+                  about once an hour, so a time can be up to an hour old.
+                maxProperties: 32
+                type: object
+            type: object
         required:
         - spec
         type: object
@@ -187,4 +203,5 @@ spec:
           rule: self.metadata.name.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')
     served: true
     storage: true
-    subresources: {}
+    subresources:
+      status: {}

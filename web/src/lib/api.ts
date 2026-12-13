@@ -67,6 +67,7 @@ const sshKey = z.object({
 	connectedAt: z.optional(z.string()),
 	expiresAt: z.optional(z.string()),
 	expired: z.optional(z.boolean()),
+	lastUsedAt: z.optional(z.string()),
 });
 
 export const loginStates = ["none", "pending", "loggedIn", "failed"] as const;

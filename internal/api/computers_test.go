@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/Harville-Labs/hatch/internal/api"
 )
@@ -108,5 +109,38 @@ func TestAWorkspaceSessionConnectsComputersOnlyWhenTheChartAllowsIt(t *testing.T
 		if k.Computer == "box" && !strings.Contains(k.Origin, "from workspace dev") {
 			t.Errorf("origin = %q; want it to name the workspace that connected it", k.Origin)
 		}
+	}
+}
+
+func TestTheKeyListShowsWhenEachKeyLastLoggedIn(t *testing.T) {
+	used, unused := publicLine(t), publicLine(t)
+	fingerprint := func(line string) string {
+		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ssh.FingerprintSHA256(key)
+	}
+	ada := newUser("ada", 2, "4")
+	if err := unstructured.SetNestedStringSlice(ada.Object, []string{used, unused}, "spec", "sshKeys"); err != nil {
+		t.Fatal(err)
+	}
+	if err := unstructured.SetNestedField(ada.Object, map[string]any{fingerprint(used): "2026-12-13T11:00:00Z"}, "status", "keysLastUsed"); err != nil {
+		t.Fatal(err)
+	}
+	service, _, _ := newService(t, ada)
+	keys, err := service.Keys(context.Background(), "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := map[string]*time.Time{}
+	for _, k := range keys.Keys {
+		last[k.Fingerprint] = k.LastUsedAt
+	}
+	if got := last[fingerprint(used)]; got == nil || !got.Equal(time.Date(2026, 12, 13, 11, 0, 0, 0, time.UTC)) {
+		t.Errorf("lastUsedAt of the key that logged in = %v, want 2026-12-13T11:00:00Z", got)
+	}
+	if got := last[fingerprint(unused)]; got != nil {
+		t.Errorf("lastUsedAt of a key that never logged in = %v, want none", got)
 	}
 }

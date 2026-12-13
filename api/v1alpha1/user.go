@@ -10,6 +10,7 @@ import (
 // a workspace belongs to the User named in its hatch.harville.dev/owner label.
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced
+// +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Workspaces",type=integer,JSONPath=`.spec.quota.workspaces`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 // +kubebuilder:validation:XValidation:rule="self.metadata.name.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')",message="User name must be a DNS-1123 label (at most 63 lowercase letters, digits or '-') so it fits the hatch.harville.dev/owner label"
@@ -19,6 +20,20 @@ type User struct {
 
 	// +required
 	Spec UserSpec `json:"spec"`
+
+	// +optional
+	Status UserStatus `json:"status,omitempty"`
+}
+
+// UserStatus is what the gateway observed of the user. Only the gateway
+// writes it, through the status subresource.
+type UserStatus struct {
+	// KeysLastUsed maps the SHA256 fingerprint of each of the user's keys to
+	// when the gateway last let it log in. The gateway records a key at most
+	// about once an hour, so a time can be up to an hour old.
+	// +optional
+	// +kubebuilder:validation:MaxProperties=32
+	KeysLastUsed map[string]metav1.Time `json:"keysLastUsed,omitempty"`
 }
 
 type UserSpec struct {
