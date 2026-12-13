@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -272,6 +273,19 @@ func decodeUser(content map[string]any) (*hatchv1alpha1.User, error) {
 	return &user, nil
 }
 
+// ownerOf reads a User's keys that may log in now: a connected computer's
+// key stops at its expiry.
 func ownerOf(user *hatchv1alpha1.User) workspace.Owner {
-	return workspace.Owner{Name: workspace.Name(user.Name), Exists: true, Keys: workspace.ParseKeys(user.Spec.SSHKeys)}
+	return workspace.Owner{Name: workspace.Name(user.Name), Exists: true, Keys: workspace.ParseKeys(KeysOf(user).Active(time.Now()))}
+}
+
+// KeysOf reads a User's sshKeys and the computers some of them belong to.
+func KeysOf(user *hatchv1alpha1.User) workspace.Keys {
+	k := workspace.Keys{Lines: user.Spec.SSHKeys}
+	for _, c := range user.Spec.Computers {
+		k.Computers = append(k.Computers, workspace.Computer{
+			Name: c.Name, Fingerprint: c.Fingerprint, Origin: c.Origin, ConnectedAt: c.ConnectedAt.Time, ExpiresAt: c.ExpiresAt.Time,
+		})
+	}
+	return k
 }

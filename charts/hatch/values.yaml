@@ -49,6 +49,9 @@ api:
   # at. Empty means the gateway Service's in-cluster name and port.
   sshHost: ""
   sshPort: 0
+  # Lets an MCP session from inside a workspace call connect_computer and disconnect_computer, which add and remove
+  # its owner's SSH keys. Off, a process in a workspace can't give itself, or anyone, a key to the others.
+  computersFromWorkspaces: false
   # The MCP server over Streamable HTTP with OAuth, for clients that can't run ssh, such as claude.ai. hatch checks
   # tokens from one OpenID Connect issuer and maps each to the User whose spec.oidc names its issuer and subject.
   http:

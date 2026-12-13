@@ -31,6 +31,15 @@ type UserSpec struct {
 	// +kubebuilder:validation:items:MaxLength=16384
 	SSHKeys []string `json:"sshKeys"`
 
+	// Computers records the keys connect_computer added, one per named
+	// computer: where each came from and when it stops working. A key in
+	// sshKeys with no entry here never expires.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=32
+	Computers []Computer `json:"computers,omitempty"`
+
 	// Quota limits what the user's workspaces may claim in total. The MCP
 	// server enforces it when it creates or changes a workspace.
 	// +required
@@ -41,6 +50,33 @@ type UserSpec struct {
 	// over SSH only.
 	// +optional
 	OIDC *OIDCIdentity `json:"oidc,omitempty"`
+}
+
+// Computer is one computer the user connected with its own key.
+type Computer struct {
+	// Name is the computer's name, as the agent that connected it gave it.
+	// +required
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`
+	Name string `json:"name"`
+
+	// Fingerprint is the SHA256 fingerprint of its key in sshKeys.
+	// +required
+	// +kubebuilder:validation:Pattern=`^SHA256:[A-Za-z0-9+/]{43}$`
+	Fingerprint string `json:"fingerprint"`
+
+	// Origin is what connected it: the MCP client's name and version, and
+	// the workspace it called from, if any.
+	// +required
+	// +kubebuilder:validation:MaxLength=256
+	Origin string `json:"origin"`
+
+	// ConnectedAt is when the key was added or last renewed.
+	// +required
+	ConnectedAt metav1.Time `json:"connectedAt"`
+
+	// ExpiresAt is when the gateway stops accepting the key.
+	// +required
+	ExpiresAt metav1.Time `json:"expiresAt"`
 }
 
 // OIDCIdentity names one account at one OpenID Connect provider by its

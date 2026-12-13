@@ -23,12 +23,21 @@ var (
 	ErrEnvTooLarge = errors.New("your credentials don't fit: a Secret holds at most 1 MiB in all; remove a variable or shorten a value")
 )
 
-// SetSSHKeys replaces the User's spec.sshKeys, only if the User is still at
-// resourceVersion, so a change made since it was read is never lost.
-func (c *Client) SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys []string) (*hatchv1alpha1.User, error) {
+// SetSSHKeys replaces the User's spec.sshKeys and spec.computers, only if the
+// User is still at resourceVersion, so a change made since it was read is
+// never lost.
+func (c *Client) SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys workspace.Keys) (*hatchv1alpha1.User, error) {
+	computers := make([]hatchv1alpha1.Computer, 0, len(keys.Computers))
+	for _, k := range keys.Computers {
+		computers = append(computers, hatchv1alpha1.Computer{
+			Name: k.Name, Fingerprint: k.Fingerprint, Origin: k.Origin,
+			ConnectedAt: metav1.NewTime(k.ConnectedAt), ExpiresAt: metav1.NewTime(k.ExpiresAt),
+		})
+	}
 	patch, err := json.Marshal([]map[string]any{
 		{"op": "test", "path": "/metadata/resourceVersion", "value": resourceVersion},
-		{"op": "replace", "path": "/spec/sshKeys", "value": keys},
+		{"op": "replace", "path": "/spec/sshKeys", "value": keys.Lines},
+		{"op": "add", "path": "/spec/computers", "value": computers},
 	})
 	if err != nil {
 		return nil, err
