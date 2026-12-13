@@ -4,6 +4,12 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.0-rc.5] - 2026-12-13
+
+### Fixed
+
+- The gateway and API images build again: their in-image tests read `images/workspace/remote-control.sh`, which the Dockerfiles now copy. rc.3 and rc.4 never published because of it. Use rc.5 for everything rc.2 to rc.4 list.
+
 ## [0.1.0-rc.4] - 2026-12-13
 
 ### Fixed
@@ -94,7 +100,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.4...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.5...HEAD
+[0.1.0-rc.5]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.4...v0.1.0-rc.5
 [0.1.0-rc.4]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.3...v0.1.0-rc.4
 [0.1.0-rc.3]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.2...v0.1.0-rc.3
 [0.1.0-rc.2]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.1...v0.1.0-rc.2
