@@ -33,6 +33,14 @@ describe("signInStatus", () => {
 	});
 });
 
+describe("OpenCode", () => {
+	it("says a provider signs it in, not a login of its own", () => {
+		expect(signInStatus({ ...base, harness: "opencode", signedIn: "yes" }).detail).toContain(
+			"model provider",
+		);
+	});
+});
+
 describe("signInPending", () => {
 	it("keeps polling until Remote Control picks up a new login", () => {
 		expect(signInPending([{ ...base, signedIn: "yes", remoteControl: "waiting-login" }])).toBe(
