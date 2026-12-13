@@ -111,10 +111,15 @@ func State(sb *agentsv1beta1.Sandbox) string {
 	}
 }
 
-// Stopped reports whether a suspended workspace's pod is gone, so a new pod
-// template takes effect when it resumes.
-func Stopped(sb *agentsv1beta1.Sandbox) bool {
-	return meta.IsStatusConditionTrue(sb.Status.Conditions, string(agentsv1beta1.SandboxConditionSuspended))
+// StoppedSince reports whether the controller has seen generation of a
+// suspended workspace and found its pod gone, so a pod template saved in that
+// generation takes effect when it resumes. A Suspended condition from an
+// older generation may predate the pod the controller made on the last wake.
+func StoppedSince(generation int64) func(*agentsv1beta1.Sandbox) bool {
+	return func(sb *agentsv1beta1.Sandbox) bool {
+		c := meta.FindStatusCondition(sb.Status.Conditions, string(agentsv1beta1.SandboxConditionSuspended))
+		return c != nil && c.Status == metav1.ConditionTrue && c.ObservedGeneration >= generation
+	}
 }
 
 func (c Config) sizeOf(r corev1.ResourceRequirements) string {

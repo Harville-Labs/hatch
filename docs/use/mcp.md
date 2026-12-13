@@ -211,7 +211,7 @@ Claims a ready workspace from a `SandboxWarmPool` that your administrator set up
 
 Only `name` is required. An empty field keeps its current value. A `ttl` of `0` removes the expiry. `remoteControl` replaces the list of [Remote Control](remote-control.md) harnesses; an empty list turns it off, and leaving it out keeps it.
 
-A new image, size, or set of Remote Control harnesses restarts a running workspace's pod, which ends every process in it. The home volume stays. If the pod doesn't stop within 2 minutes, the tool leaves the workspace suspended with the change saved, and `wake_workspace` starts it.
+A new image, size, or set of Remote Control harnesses restarts a running workspace's pod, which ends every process in it. The home volume stays. The tool waits until the controller has stopped the old pod, so the new pod starts from the saved change, and it finishes the restart even if the client stops waiting. If the pod doesn't stop within 2 minutes, the tool leaves the workspace suspended with the change saved, and `wake_workspace` starts it.
 
 ### `sleep_workspace` and `wake_workspace`
 
