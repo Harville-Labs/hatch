@@ -23,6 +23,7 @@ These are every value in [charts/hatch/values.yaml](https://github.com/Harville-
 | `api.resources` | requests 50m CPU and 64Mi, limit 256Mi | hatch API container resources. |
 | `api.sshHost` | `hatch-gateway.<namespace>.svc.cluster.local` | Host in the `ssh` commands and `~/.ssh/config` entries the MCP server reports. Set it to how clients reach the gateway. |
 | `api.sshPort` | `gateway.service.port` | Port in the same commands and entries. |
+| `api.computersFromWorkspaces` | `false` | Lets an MCP session from inside a workspace call `connect_computer` and `disconnect_computer`, which add and remove its owner's SSH keys. Off, code in one workspace can't give itself or anyone a key to the others. |
 
 ## MCP over HTTPS
 

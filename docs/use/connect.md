@@ -2,6 +2,31 @@
 
 Every tool that speaks SSH reaches a workspace the same way: user `<workspace>`, host `<gateway>`, and the key registered in your `User` object. Put that in `~/.ssh/config` once, and every tool that reads the file uses it.
 
+## From a new computer
+
+An agent with the hatch MCP server connects the computer it runs on for you. Tell it: "Connect this computer to my hatch workspaces." It does three things:
+
+1. Makes a key on this computer that never leaves it:
+
+    ```sh
+    ssh-keygen -t ed25519 -N '' -f ~/.ssh/hatch_laptop
+    ```
+
+2. Calls `connect_computer` with the computer's name, the one line of `~/.ssh/hatch_laptop.pub`, and the path of the private key:
+
+    ```json
+    {"computer": "laptop", "publicKey": "ssh-ed25519 AAAA... you@laptop", "identityFile": "~/.ssh/hatch_laptop"}
+    ```
+
+3. Writes the `sshConfig` it answers into `~/.ssh/config`, replacing any `Host` block of the same name. It holds one entry per workspace, each pointing `IdentityFile` at that key.
+
+Then `ssh <workspace>` works. The key stops working after 30 days, or after `expiresIn` (from `1h` to `2160h`). Saying the same again renews it. Connecting the same computer name again replaces its old key, so a computer never piles up keys. The web app's **Account** page lists each computer with the client that connected it and its expiry, and **Revoke** removes it. So does `disconnect_computer`.
+
+A session from inside a workspace can't connect or disconnect computers, because a process in one workspace could then give itself a key to all of them. An administrator can allow it with the chart's `api.computersFromWorkspaces`.
+
+!!! note "What was tested"
+    On a kind cluster, `prove_computers` in `test/e2e/computers.sh` makes a key in an empty directory, calls `connect_computer`, writes its answer as the only `ssh` config, and logs in to a new workspace with it. It then moves the key's expiry into the past and sees the gateway refuse it, and `disconnect_computer` remove it. The client was hatch's test MCP client, not an agent harness.
+
 ## Add a `~/.ssh/config` entry
 
 Add one entry per workspace. The MCP server's `get_workspace` tool prints this entry for you, filled in for your gateway.

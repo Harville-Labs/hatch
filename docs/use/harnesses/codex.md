@@ -16,6 +16,8 @@ Use a `~/.ssh/config` entry for the workspace, as in [Connect your tools](../con
 
 ## Install
 
+hatch's own workspace image ships `codex`, so skip this there. A workspace from your own image needs the install. The first run copies the shipped `codex` into your home directory, where its own updater can update it, and a `codex` you install yourself comes first on `PATH`.
+
 ```sh
 ssh dev 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
 ssh dev 'codex --version'

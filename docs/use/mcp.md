@@ -132,6 +132,9 @@ The server has 11 tools: 8 for workspaces, 1 for your quota, and 2 for images. T
 | `list_workspaces` | Lists your workspaces. | read-only |
 | `get_workspace` | Shows one workspace, with a `~/.ssh/config` entry. | read-only |
 | `create_workspace` | Creates a persistent workspace. | not destructive |
+| `wait_workspace` | Waits until a workspace runs and its Remote Control connects, or needs you. | read-only |
+| `connect_computer` | Adds a key this computer made, and returns a `~/.ssh/config` entry for every workspace. | not destructive |
+| `disconnect_computer` | Removes a computer's key. | destructive |
 | `request_workspace` | Claims a ready workspace from a warm pool, deleted when its ttl ends. | not destructive |
 | `update_workspace` | Changes the image, size, ttl, or Remote Control harnesses. | destructive |
 | `sleep_workspace` | Suspends a workspace. | idempotent |
@@ -184,16 +187,49 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 
 | Argument | Required | Meaning |
 |---|---|---|
-| `name` | yes | A DNS label: at most 63 lowercase letters, digits, or `-`, starting and ending with a letter or digit. Not `hatch`. |
-| `image` | yes | An image the administrator allows in `images.allowed`, or one of your own builds pinned by digest. |
+| `name` | no | A DNS label: at most 63 lowercase letters, digits, or `-`, starting and ending with a letter or digit. Not `hatch`. Empty picks one such as `ws-k3v9q2`. |
+| `image` | no | An image the administrator allows in `images.allowed`, or one of your own builds pinned by digest. Empty means hatch's own workspace image for this release, which ships every Remote Control harness. |
 | `size` | no | A size name. The tool's description lists each configured size with its CPU and memory requests and limits. The chart's defaults are `small` (limits 1 CPU, 2Gi; requests 500m CPU, 2Gi), `medium` (2 CPU, 4Gi; 1 CPU, 4Gi), and `large` (4 CPU, 8Gi; 2 CPU, 8Gi). Empty means the default, `small`. |
 | `disk` | no | The home volume size, such as `20Gi`. Empty means the chart's default, `10Gi`. It can't change later. |
 | `ttl` | no | A Go duration such as `8h`. At the ttl, the pod stops and the home volume stays. Empty means never. |
 | `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. Refused on a size that runs outside a VM, such as a GPU size under runc. |
 | `desktop` | no | `true` gives the workspace a desktop for GUI apps and computer use. See [Desktop in a workspace](desktop.md). It can't change later. |
-| `remoteControl` | no | A list of harnesses, `claude` and `codex`, whose Remote Control the workspace runs. Each needs the harness installed and logged in with a browser login. A Remote Control workspace is never suspended for idleness. See [Remote Control](remote-control.md). |
+| `remoteControl` | no | A list of harnesses, from `claude`, `codex`, `t3` and `opencode`, whose Remote Control the workspace runs. hatch's image ships each CLI; each waits only for its sign-in. A Remote Control workspace is never suspended for idleness. See [Remote Control](remote-control.md). |
 
-The workspace counts against your quota. A name that is taken is refused.
+The workspace counts against your quota. A name that is taken is refused. `{"remoteControl": ["claude"]}` alone is a whole request.
+
+### `wait_workspace`
+
+```json
+{"name": "ws-k3v9q2", "timeout": "5m"}
+```
+
+Waits until the workspace runs and each Remote Control harness is connected, or until one needs you, or `timeout` passes: `5m` by default and `15m` at most. It answers:
+
+| Field | Meaning |
+|---|---|
+| `workspace` | The workspace, with `ssh` and `sshConfig`. |
+| `ready` | The workspace runs and every harness is connected. |
+| `remoteControl` | Each harness's `remoteControl` state, `signedIn`, `remoteControlUrl` (Claude Code's link to its environment), `remoteControlName` (Codex's machine name) and `app` (where to open it). |
+| `next` | What to do now, such as where to sign in, or to call `wait_workspace` again after a timeout. |
+
+It never returns a pairing code, token or one-time link.
+
+### `connect_computer`
+
+```json
+{"computer": "laptop", "publicKey": "ssh-ed25519 AAAA... you@laptop", "identityFile": "~/.ssh/hatch_laptop", "expiresIn": "720h"}
+```
+
+Adds the public key of a key pair the computer made for itself, and answers `sshConfig`, one entry per workspace with `IdentityFile` set to `identityFile`, `hosts`, and `expiresAt`. `expiresIn` is `1h` to `2160h`, `720h` (30 days) by default. Connecting the same `computer` again replaces its key. A session from inside a workspace is refused unless the chart sets `api.computersFromWorkspaces`. See [From a new computer](connect.md#from-a-new-computer).
+
+### `disconnect_computer`
+
+```json
+{"computer": "laptop"}
+```
+
+Removes the computer's key.
 
 ### `request_workspace`
 

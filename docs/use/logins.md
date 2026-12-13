@@ -8,7 +8,7 @@ When your operator turns on `logins`, you log in to Claude Code once and every w
 | A file written in one workspace is read in another | Checked by `prove_logins`, with a `hostPath` volume standing in for a ReadWriteMany one, which hasn't passed yet |
 | A workspace's own login moves to the shared file when that file is empty | Tested by `TestTheLoginInitCreatesTheFilesAndMovesAnExistingLoginToTheVolume` |
 | Claude Code refreshes one login from many workspaces at once | Tried by hand on a cluster with a claude.ai login and a Longhorn ReadWriteMany volume over NFS: 46 of 46 concurrent `claude -p` runs across two pods on two nodes succeeded from an expired token, and the refresh token rotated each round. Those pods mounted the file the way hatch does, but hatch didn't create them. Not in CI. |
-| The web app's Logins section and `/api/logins` start a login pod, show its sign-in URL, pass on the code, and record the outcome | Tested by unit tests against a stand-in login pod (`TestABrowserLogsInThroughALoginPodAndTheCodeIsNeverLoggedOrReturned`, `TestLogoutEmptiesTheLoginWithALogoutPod`). Not run on a cluster: the e2e test doesn't start a login pod |
+| The web app's Account page and `/api/logins` start a login pod, show its sign-in URL, pass on the code, and record the outcome | Tested by unit tests against a stand-in login pod (`TestABrowserLogsInThroughALoginPodAndTheCodeIsNeverLoggedOrReturned`, `TestLogoutEmptiesTheLoginWithALogoutPod`). Not run on a cluster: the e2e test doesn't start a login pod |
 | `hatch-login` in the workspace image scrapes the sign-in URL, passes on a code, and logs out by emptying the file in place | Tested by `internal/login` unit tests and `scripts/workspace-smoke.sh` with a stand-in `claude`. The real `claude auth login` printing its URL without a terminal and refusing a malformed code was seen by hand, not in CI |
 
 ## How it works
@@ -23,7 +23,7 @@ Before your workspace starts, a short init container creates `~/.claude` and an 
 
 ### From the web app
 
-Open the web app's **Logins** section and sign in to Claude Code. hatch starts a short-lived login pod for you, and once that pod has installed Claude Code, the web app shows a sign-in link. Open the link, approve the login on claude.ai, and paste the code the page shows back into the web app. Every workspace you own is then logged in, including ones you create later.
+Open the web app's **Account** page and link Claude Code under **Agent logins**. hatch starts a short-lived login pod for you, and once that pod has installed Claude Code, the web app shows a sign-in link. Open the link, approve the login on claude.ai, and paste the code the page shows back into the web app. Every workspace you own is then logged in, including ones you create later.
 
 **Sign out** empties the shared login file, so every workspace reads as logged out. hatch hasn't tested what a Claude Code session that is already running does then.
 

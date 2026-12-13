@@ -13,6 +13,13 @@ The web app is off unless your administrator turns it on. See [Web app](../opera
 
 Open the address and choose **Sign in**. The app sends you to the provider's sign-in page, then back. You stay signed in for up to 30 days while the provider keeps renewing your session. **Sign out** ends the session in this browser only. It doesn't sign you out of the provider.
 
+## Pages
+
+- **Workspaces** lists your workspaces with their state and each Remote Control harness's progress. Each opens its own page.
+- **Add machine** asks first how you'll use it. **Remote Control** creates a workspace for an agent app and shows each harness's progress until it connects. **SSH** shows the one line to tell your agent, which connects your computer with [`connect_computer`](connect.md#from-a-new-computer), and a form to paste a key by hand.
+- A **workspace's page** shows its state, its Remote Control harnesses, how to connect over SSH, its logs, and its desktop if it has one. Edit, Sleep, Wake and Delete are at the top.
+- **Account** holds what serves all your workspaces: agent logins, your computers and SSH keys, your credentials, and your quota.
+
 ## What you can do
 
 | Action | Same as the MCP tool |
@@ -24,18 +31,18 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 | Change a workspace's image, size, or ttl | `update_workspace` |
 | Put a workspace to sleep, or wake it | `sleep_workspace`, `wake_workspace` |
 | Delete a workspace and its home volume, after typing its name | `delete_workspace` |
-| Add and remove your SSH keys | None |
+| Add and remove your SSH keys, and revoke a computer | `connect_computer`, `disconnect_computer` |
 | Set and remove your provider credentials | None |
 
-Changing a running workspace's image, size or Remote Control restarts it: the edit form says so before you save. Its processes, agents and SSH sessions stop, and its home volume stays. The workspace's row reads **Restarting on** the image until the new pod is ready, then **Restarted: now running** it.
+Changing a running workspace's image, size or Remote Control restarts it: the edit form says so before you save. Its processes, agents and SSH sessions stop, and its home volume stays. The workspace's page reads **Restarting on** the image until the new pod is ready, then **Restarted: now running** it.
 
-The create form offers the images and sizes your administrator allows. An image listed without a tag accepts any tag or digest of it. A create past your quota is refused with the same message `create_workspace` gives. You see only your own workspaces. Another User's workspace is reported as missing, as over MCP.
+**Add machine** offers the images and sizes your administrator allows. An image listed without a tag accepts any tag or digest of it. A create past your quota is refused with the same message `create_workspace` gives. You see only your own workspaces. Another User's workspace is reported as missing, as over MCP.
 
 Requesting a workspace from a warm pool, screenshots, and image builds are MCP only. The web app streams a desktop workspace's screen live instead: see [Watch a desktop](#watch-a-desktop). See [The MCP server](mcp.md).
 
-## Your SSH keys
+## Your computers and SSH keys
 
-**Keys** lists the public keys in your `User`, each with its type, comment, and SHA256 fingerprint, the one `ssh-keygen -lf ~/.ssh/id_ed25519.pub` prints. To add one, paste the contents of your `.pub` file, one key at a time. The app refuses:
+**Account** lists your computers first: each one an agent connected with `connect_computer`, with the MCP client that connected it, when, and when its key expires. **Revoke** removes its key. An expired key is marked and no longer logs in; connecting the computer again replaces it. Below them are the keys you added by hand, each with its type, comment, and SHA256 fingerprint, the one `ssh-keygen -lf ~/.ssh/id_ed25519.pub` prints. To add one, paste the contents of your `.pub` file, one key at a time. The app refuses:
 
 - a line that isn't a public key of type `ssh-ed25519`, `ecdsa-sha2-nistp256`, `-nistp384`, `-nistp521`, `ssh-rsa`, or their `sk-` security key forms;
 - a line with `authorized_keys` options such as `from=` or `command=`, which hatch never honors;
@@ -89,32 +96,32 @@ curl -sf -H "$auth" "$hatch/api/env"
 
 Errors are `{"error": "<message>"}`: `401` for a missing or refused token or session, `404` for a workspace or key you don't have, `400` for a refused input, and `500` when the API can't reach Kubernetes. A token whose identity no User maps gets `401`, as on the HTTPS endpoint.
 
-A token is as good as your password for these routes, and so is a signed-in browser: whoever holds either can add a key and then log in to your workspaces. Keep tokens out of shell history and logs, and check **Keys** for a key you don't know.
+A token is as good as your password for these routes, and so is a signed-in browser: whoever holds either can add a key and then log in to your workspaces. Keep tokens out of shell history and logs, and check **Account** for a computer or key you don't know.
 
 ## Sign in a Remote Control harness
 
-A workspace with Remote Control has a **Sign in** tab, which opens by itself after you turn Remote Control on. For each harness it shows whether the workspace holds its login and whether Remote Control connected, with **Sign in** and **Sign out**. Codex and T3 Code show a link and a code to approve, each with a copy button; Claude Code takes the code its page shows back. A login made over SSH shows there too, and the tab checks again every few seconds. See [Remote Control](remote-control.md#sign-in-from-the-web-app).
+A workspace with Remote Control shows each harness's progress on its page: installed, running, signed in, connected. A harness that waits for a sign-in says where to do it. A shared Claude Code login is linked once on **Account**. Codex and T3 Code have a **Sign in** button on the workspace page, which shows a link and a code to approve, each with a copy button. OpenCode signs in over SSH. A login made over SSH shows there too, and the page checks again every few seconds. Once connected, the harness has a button that opens its app, and the page names what to pick there: Codex's machine name, or the workspace's name. A harness that keeps stopping before it connects reads **failed** and links to its logs. See [Remote Control](remote-control.md#sign-in-from-the-web-app).
 
 ## Read a workspace's logs
 
-Open a workspace's **Logs** tab, beside **Connect** in its row, to read what each container of its pod wrote to stdout and stderr:
+Open the **Logs** section of a workspace's page to read what each container of its pod wrote to stdout and stderr:
 
 - `workspace`: sshd, which logs each connection, and hatch's activity reporter.
 - `docker`: the Docker daemon, in a workspace with Docker.
 - `desktop`: the X server, noVNC and the screenshot server, in a workspace with a desktop.
 - `login`: the init container that prepares the shared login file, when your operator turns on [shared logins](logins.md).
 
-The tab shows the last 500 lines. **Follow** reads them again every 5 seconds. A sleeping workspace has no pod, so it has no logs. A pod's logs end with it, so they reset at each restart.
+It shows the last 500 lines. **Follow** reads them again every 5 seconds. A sleeping workspace has no pod, so it has no logs. A pod's logs end with it, so they reset at each restart.
 
-Agents, Remote Control and login pods don't write there. Remote Control's supervisor writes `~/.local/state/hatch/remote-control-<harness>.log` in the workspace, and each harness prints its pairing codes and links in its tmux session. Read both over SSH. A sign-in from **Logins** runs in a login pod whose output can hold a code, so the web app never shows its log: **Logins** shows only its state. A sign-in from the **Sign in** tab runs in the workspace, and hatch never logs its CLI's output there.
+Agents, Remote Control and login pods don't write there. Remote Control's supervisor writes `~/.local/state/hatch/remote-control-<harness>.log` in the workspace, and each harness prints its pairing codes and links in its tmux session. Read both over SSH. A shared sign-in from **Account** runs in a login pod whose output can hold a code, so the web app never shows its log, only its state. A sign-in from a workspace's page runs in the workspace, and hatch never logs its CLI's output there.
 
 ## Watch a desktop
 
-A workspace with a desktop has a **Desktop** tab in its row. It streams the screen live with noVNC, view-only until you turn on **Take control**. See [Desktop workspaces](desktop.md#watch-or-take-over).
+A workspace with a desktop has a **Desktop** tab on its page. It streams the screen live with noVNC, view-only until you turn on **Take control**. See [Desktop workspaces](desktop.md#watch-or-take-over).
 
 ## Open a shell
 
-The web app doesn't give you a shell. Workspaces you create in the browser are the same workspaces you reach over SSH, so you need an SSH key in your `User`: add one under **Keys**. Open **Connect** on a workspace to copy its `~/.ssh/config` entry and see short steps for Claude, Codex, and Cursor. [Connect your tools](connect.md) has the details.
+The web app doesn't give you a shell. Workspaces you create in the browser are the same workspaces you reach over SSH, so you need an SSH key in your `User`: connect your computer or add a key on **Account**. A workspace's page lets you copy its `~/.ssh/config` entry and see short steps for Claude, Codex, and Cursor. [Connect your tools](connect.md) has the details.
 
 !!! note "What was tested"
     `test/e2e/web.sh` signs in through a test issuer with curl and a cookie jar, then lists, creates, sleeps, wakes, and deletes a workspace, and checks that another User can't see it. It adds a key with the cookie, logs in to a workspace with it, removes it, and sees the next login refused. With a bearer token from the test issuer and no cookie, it lists workspaces, sets a credential, reads it with `printenv` in a new SSH session, and removes it. It doesn't drive a real browser or Authentik, and no token was obtained from Authentik.

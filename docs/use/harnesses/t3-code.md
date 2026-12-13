@@ -20,6 +20,8 @@ Pick one:
 
 ## Install
 
+hatch's own workspace image ships `t3`, so skip this there. A workspace from your own image needs the install. The first run copies the shipped `t3` into your home directory, where its own updater can update it, and a `t3` you install yourself comes first on `PATH`.
+
 ```sh
 ssh dev 'curl -fsSL https://t3.codes/install.sh | sh'
 ssh dev 't3 --version'

@@ -4,6 +4,18 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- `connect_computer` connects the computer an agent runs on. The agent makes a key there and sends only its public half and a name for the computer. hatch answers a `~/.ssh/config` entry for every workspace, pointing at that key. The key expires after 30 days, and connecting again renews it. Reconnecting a computer replaces its key. `disconnect_computer` removes it, as does **Revoke** in the web app. The gateway refuses an expired key. A session from inside a workspace can't connect or disconnect computers unless the chart's new `api.computersFromWorkspaces` is set. The `User` CRD gains `spec.computers`.
+- `wait_workspace` waits until a workspace runs and each Remote Control harness is connected, or until one needs a sign-in or failed. It answers with the ssh command and config entry, each harness's state, Claude Code's link to its environment, Codex's machine name, and what to do next.
+- The web app has an **Account** page with agent logins, computers and SSH keys, credentials and quota, a page per workspace, and **Add machine**. **Add machine** asks first whether you want Remote Control or SSH, and then shows each harness's progress until it connects, with a button that opens its app.
+
+### Changed
+
+- **Breaking**: the workspace image ships claude, codex, t3 and OpenCode at pinned versions, checked against their vendors' checksums, and Renovate bumps them together. A CLI you install in your home directory still comes first. The first run of codex, t3 or OpenCode copies it into the home directory, where its own updater works. The image is about 2.4 GB larger.
+- `create_workspace` needs no arguments. The image defaults to the release's workspace image, and a missing name becomes one such as `ws-k3v9q2`.
+- Remote Control answers Claude Code's two first-run questions itself, so there is no `tmux attach` step. A harness reads `connected` once it prints its ready line, where Claude Code used to stay `starting` until an app attached. It reads `failed` after its session ends before connecting three times in a row. **Breaking**: `waiting-install` is gone, since every harness ships in the image.
+
 ### Fixed
 
 - A desktop workspace reads ready only once its sidecar can serve a stream. The sidecar was ready as soon as the X server's socket appeared, before websockify listened, so a **Desktop** tab opened right after the workspace started could fail with "the desktop didn't accept the stream". The sidecar now starts its server on port 8223 last, and its readiness probe is that port.
