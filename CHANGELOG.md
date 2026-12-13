@@ -4,6 +4,12 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
+### Fixed
+
+- Signing in from the web app works again. The login Job named its main container `login`, the same as the init container that binds the shared login, and Kubernetes refused the Job, so the API answered that it couldn't reach Kubernetes. The main container is now `hatch-login`.
+
 ## [0.1.0] - 2026-12-13
 
 The first release. It ships everything in v0.1.0-rc.1 to v0.1.0-rc.6 below.
@@ -114,7 +120,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Harville-Labs/hatch/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.6...v0.1.0
 [0.1.0-rc.6]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.5...v0.1.0-rc.6
 [0.1.0-rc.5]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.4...v0.1.0-rc.5

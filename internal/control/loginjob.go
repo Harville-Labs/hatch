@@ -179,7 +179,7 @@ func (c Config) LoginJob(owner workspace.Name, l Login, action LoginAction, toke
 		Affinity:                     tmpl.Affinity.DeepCopy(),
 		Tolerations:                  tmpl.Tolerations,
 		Containers: []corev1.Container{{
-			Name:    LoginContainer,
+			Name:    LoginJobContainer,
 			Image:   ws.Image,
 			Command: command,
 			Env: []corev1.EnvVar{

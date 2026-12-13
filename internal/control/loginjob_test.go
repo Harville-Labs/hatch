@@ -92,6 +92,23 @@ func TestALoginJobIsIsolatedLikeAWorkspaceAndBindsOnlyItsOwnersLogin(t *testing.
 	}
 }
 
+func TestALoginJobNamesEachContainerOnceSoKubernetesAcceptsIt(t *testing.T) {
+	c := withLogins(newConfig(t))
+	for _, action := range []control.LoginAction{control.LogIn, control.LogOut} {
+		job, err := c.LoginJob("ada", claudeLogin(t, c), action, "tok")
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := map[string]bool{}
+		for _, ct := range slices.Concat(job.Spec.Template.Spec.InitContainers, job.Spec.Template.Spec.Containers) {
+			if seen[ct.Name] {
+				t.Fatalf("%s job names two containers %q; Kubernetes refuses the Job", action, ct.Name)
+			}
+			seen[ct.Name] = true
+		}
+	}
+}
+
 func TestALoginJobNeedsANameKubernetesAccepts(t *testing.T) {
 	c := withLogins(newConfig(t))
 	if _, err := c.LoginJob(workspace.Name(strings.Repeat("a", 60)), claudeLogin(t, c), control.LogIn, "tok"); err == nil {
