@@ -19,7 +19,7 @@ The NetworkPolicy `hatch-workspaces` selects every workspace pod.
 
 | Direction | Allowed |
 |---|---|
-| In | The gateway, on port 2222, for SSH. The idler, on port 8222, for the activity report. The hatch API, on port 8223, for a desktop's screenshots and the web app's live stream. |
+| In | The gateway, on port 2222, for SSH. The idler, on port 8222, for the activity report. The hatch API, on port 8223, for a desktop's screenshots and the web app's live stream, and on port 8224, for a login pod and a Remote Control workspace's sign-in server. |
 | Out | DNS on port 53 to the pods matching `isolation.dns.podLabels` in `isolation.dns.namespace`. The gateway's pods on port 2222, for the [MCP server from inside a workspace](../use/mcp.md#from-inside-a-workspace). Any IPv4 address except `isolation.deniedCIDRs` and the metadata address `169.254.169.254`. The model servers in `isolation.modelEndpoints`, on their listed ports only. |
 
 Nothing else gets in, so one workspace can't reach another. IPv6 egress is denied, because the policy allows only `0.0.0.0/0`.

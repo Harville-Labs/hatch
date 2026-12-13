@@ -17,11 +17,14 @@ import (
 
 	"github.com/Harville-Labs/hatch/internal/activity"
 	"github.com/Harville-Labs/hatch/internal/idle"
+	"github.com/Harville-Labs/hatch/internal/login"
 )
 
 func main() {
 	listen := flag.String("listen", fmt.Sprintf(":%d", idle.Port), "address to serve the activity report on")
 	interval := flag.Duration("interval", 10*time.Second, "how often to sample processes; a process counts once two samples see it")
+	signIn := flag.String("sign-in", fmt.Sprintf(":%d", login.Port), "address to serve Remote Control sign-ins on, when "+login.SignInTokenEnv+" is set")
+	envDir := flag.String("env-dir", "/etc/hatch/env", "directory of the User's credentials")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: hatch-activity [flags] -- command [args...]")
 		fmt.Fprintln(flag.CommandLine.Output(), "Runs command (the workspace's sshd) and reports how long nothing else has run beside it.")
@@ -34,6 +37,8 @@ func main() {
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
+	signInToken := os.Getenv(login.SignInTokenEnv)
+	_ = os.Unsetenv(login.SignInTokenEnv)
 	cmd := exec.Command(flag.Arg(0), flag.Args()[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Start(); err != nil {
@@ -48,9 +53,14 @@ func main() {
 		}
 	}()
 
+	home := os.Getenv("HOME")
 	tracker := activity.New(os.DirFS("/proc"), []int{1, os.Getpid(), cmd.Process.Pid}, time.Now)
-	if harnesses := strings.Fields(os.Getenv("HATCH_REMOTE_CONTROL")); len(harnesses) > 0 {
-		tracker.RemoteControl = activity.RemoteControlStates(os.DirFS(filepath.Join(os.Getenv("HOME"), ".local/state/hatch")), harnesses)
+	harnesses := strings.Fields(os.Getenv("HATCH_REMOTE_CONTROL"))
+	if len(harnesses) > 0 {
+		tracker.RemoteControl = activity.RemoteControlStates(os.DirFS(filepath.Join(home, ".local/state/hatch")), harnesses)
+	}
+	if signInToken != "" && len(harnesses) > 0 {
+		go serveSignIns(*signIn, signInToken, home, *envDir, harnesses, tracker.RemoteControl, log)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go tracker.Run(ctx, *interval, log)
@@ -68,4 +78,26 @@ func main() {
 		code = 1
 	}
 	os.Exit(code)
+}
+
+func serveSignIns(addr, token, home, envDir string, names []string, states func() map[string]string, log *slog.Logger) {
+	w := &login.Workspace{
+		Home:    home,
+		HomeFS:  os.DirFS(home),
+		Env:     os.DirFS(envDir),
+		States:  states,
+		Run:     login.ShellRun(home, 10*time.Second),
+		Command: func(ctx context.Context, args []string) *exec.Cmd { return login.Shell(ctx, home, args) },
+		Wait:    30 * time.Second,
+		Grace:   3 * time.Second,
+	}
+	for _, name := range names {
+		if h, ok := login.HarnessNamed(name); ok {
+			w.Harnesses = append(w.Harnesses, h)
+		}
+	}
+	server := &http.Server{Addr: addr, Handler: w.Handler(token), ReadHeaderTimeout: 5 * time.Second}
+	if err := server.ListenAndServe(); err != nil {
+		log.Error("serve Remote Control sign-ins; sign in over SSH instead", "err", err)
+	}
 }

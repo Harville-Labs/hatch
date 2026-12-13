@@ -10,7 +10,11 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 - A desktop workspace's row in the web app has a **Desktop** tab that streams its screen live with noVNC, view-only until you turn on **Take control**. `GET /api/workspaces/<name>/desktop` carries the WebSocket for the owner only, from the web app's own origin, to the desktop sidecar's port 8223, which only the API reaches. A User has at most 2 streams open, and each ends after an hour. The tab reopens a stream that drops, as one does when a proxy closes it while idle.
 
+- A Remote Control workspace's row in the web app has a **Sign in** tab that signs in each of its harnesses without SSH. Codex and T3 Code run `codex login --device-auth` and `t3 up --connect --yes --headless` in the workspace and show their link and code, with copy buttons; Claude Code takes a pasted code, through the shared login when logins are on. It shows whether each harness is signed in and connected, signs out, and opens by itself after you turn Remote Control on. It reads each login from the workspace, so a sign-in over SSH shows too, and says `can't verify` when it can't check. `GET`, `POST` and `DELETE /api/workspaces/<name>/sign-ins/...` carry it to a sign-in server `hatch-activity` runs on port 8224, behind a random token in the workspace's environment. A workspace whose Remote Control was turned on before this gets the server when its Remote Control is saved again, which restarts it.
+
 ### Changed
+
+- Remote Control for OpenCode waits for a sign-in: a provider in `opencode auth list`, or a `*_API_KEY` in your credentials. Until then it reports `waiting-login`, where it used to start as soon as OpenCode was installed. The supervisor's log reads "is not signed in" where it read "is not logged in".
 
 - The web app asks before it turns on Remote Control for any harness, T3 Code and OpenCode included. The dialog says the workspace then never sleeps for being idle, what to do next in the workspace for that harness, and whether its login is shared or stays in the workspace.
 

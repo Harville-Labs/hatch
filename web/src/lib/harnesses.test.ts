@@ -143,8 +143,16 @@ describe("remote control confirmation", () => {
 	test("a shared Claude login points at Logins instead of the workspace", () => {
 		const shared = remoteControlNotice("claude", "dev", true);
 		expect(shared.login).toContain("shared");
-		expect(shared.next.join(" ")).toContain("under Logins");
+		expect(shared.next.join(" ")).toContain("Sign in tab or under Logins");
 		expect(remoteControlNotice("claude", "dev", false).next.join(" ")).toContain("`/login`");
+	});
+
+	test("a harness hatch signs in from the web points at the Sign in tab and still gives the SSH way", () => {
+		for (const harness of ["claude", "codex", "t3"]) {
+			const next = remoteControlNotice(harness, "dev", false).next.join(" ");
+			expect(next).toContain("sign in from the workspace's Sign in tab");
+			expect(next).toContain("`ssh");
+		}
 	});
 
 	test("an unknown harness still warns but lists no steps", () => {

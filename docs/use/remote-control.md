@@ -4,17 +4,17 @@ A workspace is reachable only over SSH, through the gateway. Remote Control turn
 
 hatch runs the remote-control command of each harness you name, in a `tmux` session, and starts it again whenever it exits.
 
-| Harness | `remoteControl` name | Command hatch runs | Waits for login file | Login shared across workspaces | Source |
+| Harness | `remoteControl` name | Command hatch runs | Signed in when | Login shared across workspaces | Source |
 |---|---|---|---|---|---|
 | Claude Code | `claude` | `claude remote-control --spawn=same-dir` | `~/.claude/.credentials.json` | Yes, with [shared logins](logins.md) | [Claude Code docs](https://code.claude.com/docs/en/remote-control) |
 | Codex | `codex` | `codex remote-control --no-daemon` | `~/.codex/auth.json` | No | [Codex docs](https://learn.chatgpt.com/docs/remote-connections.md) |
 | T3 Code | `t3` | `t3 serve --no-lan` | `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin` | No: each workspace is its own T3 environment with its own key pair | [T3 Code remote access](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md), [CLI](https://github.com/pingdotgg/t3code/blob/main/docs/user/cli.md) |
-| OpenCode | `opencode` | `opencode serve --service` | None: it uses provider keys or `opencode providers` logins | No | [OpenCode docs](https://opencode.ai/docs/web/) |
+| OpenCode | `opencode` | `opencode serve --service` | `opencode auth list` lists a provider, or your credentials set a `*_API_KEY` | No | [OpenCode docs](https://opencode.ai/docs/web/) |
 | Antigravity CLI | Not supported yet: needs a systemd user service | | | | [Antigravity](harnesses/antigravity.md#remote-control) |
 | Grok Build | Not supported | | | | [Grok Build](harnesses/grok-build.md#remote-control) |
 | Pi | Not supported | | | | [Pi](harnesses/pi.md#remote-control) |
 
-In the web app, checking a harness opens a confirmation first. It says the workspace stays awake, what to run next in the workspace for that harness, and whether its login is shared.
+In the web app, checking a harness opens a confirmation first. It says the workspace stays awake, how to sign the harness in, and whether its login is shared. After you save, the workspace opens on its Sign in tab.
 
 The web app's `GET /api/session` lists the names in `options.remoteControl`, and again in `options.remoteControlHarnesses` with `shareable`, which says whether the harness's login may serve all your workspaces at once.
 
@@ -23,6 +23,7 @@ The web app's `GET /api/session` lists the names in `options.remoteControl`, and
 | `remoteControl` on `create_workspace` and `update_workspace` sets the annotation and the environment variable, and an empty list removes both | Tested by unit tests (`TestRenderRecordsRemoteControlInTheAnnotationAndTheWorkspaceEnvironment`, `TestRemoteControlIsSetShownAndTurnedOffThroughTheTools`) |
 | The idler never suspends a Remote Control workspace for idleness | Tested by unit tests (`TestLimit`, `TestIdleFleetWorkspaces`) |
 | The supervisor reports each harness's state, and `get_workspace`, `list_workspaces` and the web app show it as `remoteControlStatus` | Tested by `scripts/workspace-smoke.sh` (the state files and the activity report) and unit tests (`TestRoundRecordsRemoteControlStatus`, `TestViewShowsTheRemoteControlStatusOfTheWorkspacesOwnHarnesses`). Not run on a cluster |
+| The web app's Sign in tab runs `codex login --device-auth` and `t3 up --connect --yes --headless` in the workspace and shows their link and code, a pasted code finishes `claude auth login`, sign-out removes the login and stops Remote Control, and a login made over SSH shows without hatch running it | Tested by unit tests with stand-in CLIs that print what the real ones print (`TestADeviceSignInShowsItsURLAndCodeAndEndsSignedIn`, `TestASignInThatWritesItsLoginAndThenFailsCountsAsSignedIn`, `TestASignInOverSSHShowsWithoutHatchRunningIt`, `TestLogoutSignsOutAndStopsRemoteControl`, `TestASignInRunsInTheOwnersWorkspaceWithItsTokenAndSeesSSHLogins`), by `scripts/workspace-smoke.sh` against the image, and in a browser on a kind cluster with codex-cli 0.177.4 and t3 v0.1.16. No device code was approved: the approval was stood in for by writing the login file |
 | The supervisor waits for the CLI and its login file, starts the command in `~/work` in `tmux` session `remote-control-<harness>`, and starts it again after it exits | Tested by `scripts/workspace-smoke.sh` with stand-in `claude` and `codex` scripts |
 | `claude remote-control --spawn=same-dir` connects from a Kata workspace pod, asks its two questions once per folder, and two pods on one login connect at once | Tried by hand on a cluster with a claude.ai login, not in CI |
 | `codex remote-control --no-daemon` reaches ChatGPT from a workspace | Not tested: no ChatGPT login |
@@ -48,7 +49,21 @@ A change restarts a running workspace's pod, as a new image or size does, and ta
 
 ## Install and log in once
 
-Each workspace needs the harness installed and logged in. When your operator turns on [shared logins](logins.md), one Claude Code login serves all your workspaces, and you can sign in from the web app's Logins section or the API with no `ssh`. A Codex login always belongs to one workspace.
+Each workspace needs the harness installed and signed in. You can sign in from the web app or over SSH, and either shows in both. When your operator turns on [shared logins](logins.md), one Claude Code login serves all your workspaces. A Codex or T3 Code login always belongs to one workspace.
+
+### Sign in from the web app
+
+Open the workspace's **Sign in** tab. It lists each Remote Control harness, whether the workspace holds its login, and its Remote Control state, and it checks again every few seconds while open.
+
+- **Codex** and **T3 Code**: **Sign in** runs `codex login --device-auth` or `t3 up --connect --yes --headless` in the workspace and shows the link and the code it prints, each with a copy button. Open the link, enter the code, and approve. The tab shows `signed in` once the CLI writes its login, and Remote Control starts within 30 seconds. For Codex, turn on device code login in your ChatGPT security settings first.
+- **Claude Code**: **Sign in** runs `claude auth login` and shows its link; paste the code the page shows back. With shared logins on, this is the same sign-in as under Logins, and it signs in every workspace at once.
+- **OpenCode** has no sign-in of its own to run. It counts as signed in once `opencode auth list` lists a provider or your [credentials](harnesses/index.md#provider-credentials) set a provider key such as `ANTHROPIC_API_KEY`. The tab shows the `opencode auth login` and pairing commands.
+
+**Sign out** runs `codex logout`, empties T3 Code's or Claude Code's login file, and stops that harness's Remote Control. When hatch can't check a login, the tab says `can't verify` rather than guessing. The Sign in tab needs a workspace that runs; one whose Remote Control was turned on before this release has no sign-in server until you save its Remote Control again, which restarts it.
+
+The API carries the same steps: `GET /api/workspaces/<name>/sign-ins`, `POST /api/workspaces/<name>/sign-ins/<harness>` to start, `POST .../<harness>/code` with `{"code": "..."}`, and `DELETE .../<harness>` to sign out.
+
+### Sign in over SSH
 
 For Claude Code, install it and log in with your claude.ai subscription:
 
@@ -64,7 +79,7 @@ For Codex, install it and sign in with a device code or a copied login, so `~/.c
 
 For T3 Code and OpenCode, see [T3 Code](#t3-code) and [OpenCode](#opencode) below.
 
-The supervisor checks every 30 seconds for the CLI on `PATH`, and for the login file of a harness that has one: `~/.claude/.credentials.json` for Claude Code, `~/.codex/auth.json` for Codex, and `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin` for T3 Code. OpenCode has no login file to wait for: it uses provider keys, so hatch starts it once it's installed.
+The supervisor checks every 30 seconds for the CLI on `PATH`, and then runs `hatch-login --check <harness>`, the same check the Sign in tab uses. It looks for the login file of a harness that has one: `~/.claude/.credentials.json` for Claude Code, `~/.codex/auth.json` for Codex, and `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin` for T3 Code. OpenCode has no login file: it counts as signed in with a provider key in your credentials or a provider in `opencode auth list`.
 
 ## Answer the first-run questions
 
@@ -83,7 +98,7 @@ While the workspace runs, `get_workspace`, `list_workspaces` and the web app sho
 | State | Meaning |
 |---|---|
 | `waiting-install` | The CLI isn't on `PATH` yet. |
-| `waiting-login` | Its login file is missing or empty. |
+| `waiting-login` | It isn't signed in: its login file is missing or empty, or OpenCode has no provider. |
 | `starting` | Its `tmux` session runs, but hasn't shown that it connected. Codex stays here: hatch doesn't know its connected marker. |
 | `connected` | Claude Code's session shows `Connected`, T3 Code's shows `tunnel connection registered`, or OpenCode's shows `server listening`. For OpenCode that means its server is up: the internet tunnel starts at the first `opencode pair --remote`. |
 

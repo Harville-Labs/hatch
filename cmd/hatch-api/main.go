@@ -122,6 +122,7 @@ func run(c *cli.Context) error {
 		Screens:        api.HTTPScreens(10 * time.Second),
 		LoginPods:      sandbox.NewLoginPods(kube, c.String("namespace")),
 		LoginAgent:     api.HTTPLoginAgent(5*time.Second, 45*time.Second),
+		SignInAgent:    api.HTTPSignInAgent(15*time.Second, 45*time.Second),
 		Now:            time.Now,
 		RestartTimeout: c.Duration("restart-timeout"),
 		Metrics:        api.NewMetrics(registry),

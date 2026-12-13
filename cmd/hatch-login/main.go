@@ -26,9 +26,12 @@ func main() {
 	listen := flag.String("listen", fmt.Sprintf(":%d", login.Port), "address to serve the login's status on")
 	install := flag.String("install", "", "shell command that installs the CLI when the login command isn't on PATH")
 	logout := flag.String("logout", "", "empty this login file in place and exit, instead of logging in")
+	check := flag.String("check", "", "exit 0 if this harness is signed in, 1 if it isn't, and 3 if that can't be told")
+	envDir := flag.String("env-dir", "/etc/hatch/env", "directory of the User's credentials, for --check")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: hatch-login [flags] -- command [args...]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --logout <file>")
+		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --check <harness>")
 		fmt.Fprintln(flag.CommandLine.Output(), "Runs an agent CLI's login command and serves its authorize URL, takes the code, and reports the outcome.")
 		fmt.Fprintln(flag.CommandLine.Output(), "HATCH_LOGIN_TOKEN is the bearer token a caller must send.")
 		flag.PrintDefaults()
@@ -42,6 +45,9 @@ func main() {
 		}
 		log.Info("logged out")
 		return
+	}
+	if *check != "" {
+		os.Exit(checkExit(*check, *envDir))
 	}
 	token := os.Getenv("HATCH_LOGIN_TOKEN")
 	if flag.NArg() == 0 || token == "" {
@@ -84,4 +90,20 @@ func main() {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = server.Shutdown(shutdown)
+}
+
+func checkExit(name, envDir string) int {
+	h, ok := login.HarnessNamed(name)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "hatch-login: unknown harness %q\n", name)
+		return 2
+	}
+	home := os.Getenv("HOME")
+	switch h.Check(context.Background(), os.DirFS(home), os.DirFS(envDir), login.ShellRun(home, 10*time.Second)) {
+	case login.Yes:
+		return 0
+	case login.No:
+		return 1
+	}
+	return 3
 }

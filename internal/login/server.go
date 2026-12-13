@@ -1,7 +1,6 @@
 package login
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +14,7 @@ import (
 func Handler(s *Session, token string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
-		writeStatus(w, s.Status())
+		writeJSON(w, s.Status())
 	})
 	mux.HandleFunc("POST /code", func(w http.ResponseWriter, r *http.Request) {
 		var in CodeInput
@@ -28,21 +27,9 @@ func Handler(s *Session, token string) http.Handler {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		writeStatus(w, s.Code(code))
+		writeJSON(w, s.Code(code))
 	})
-	want := []byte("Bearer " + token)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		mux.ServeHTTP(w, r)
-	})
-}
-
-func writeStatus(w http.ResponseWriter, st Status) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(st)
+	return bearer(token, mux)
 }
 
 // Logout empties the login file in place. The file is bound by subPath into

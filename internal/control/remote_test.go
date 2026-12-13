@@ -90,3 +90,36 @@ func TestViewReportsTheRemoteControlHarnesses(t *testing.T) {
 		t.Fatalf("View RemoteControl = %v for a workspace without it, want none", plain.RemoteControl)
 	}
 }
+
+func TestASignInTokenComesWithRemoteControlAndOutlivesUpdates(t *testing.T) {
+	c := newConfig(t)
+	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	if got := control.SignInToken(c.Apply(sb, control.Update{Name: "dev", SignInToken: "t1"}, now)); got != "" {
+		t.Fatalf("a workspace without Remote Control got sign-in token %q", got)
+	}
+
+	on := c.Apply(sb, control.Update{Name: "dev", RemoteControl: []control.Harness{control.Codex}, SetRemoteControl: true, SignInToken: "t1"}, now)
+	if got := control.SignInToken(on); got != "t1" {
+		t.Fatalf("turning Remote Control on gave token %q, want t1", got)
+	}
+	resized := c.Apply(on, control.Update{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:v2", SignInToken: "t2"}, now)
+	if got := control.SignInToken(resized); got != "t1" {
+		t.Fatalf("a restart replaced the token with %q, want t1 kept", got)
+	}
+
+	before := on.DeepCopy()
+	untouched := c.Apply(on, control.Update{Name: "dev", TTL: time.Hour, SetTTL: true}, now)
+	if !reflect.DeepEqual(untouched.Spec.PodTemplate, before.Spec.PodTemplate) {
+		t.Fatal("a ttl change rewrote the pod template")
+	}
+
+	legacy := on.DeepCopy()
+	legacy.Spec.PodTemplate.Spec.Containers[0].Env = nil
+	if got := control.SignInToken(c.Apply(legacy, control.Update{Name: "dev", Image: "x", SignInToken: "t3"}, now)); got != "t3" {
+		t.Fatalf("a Remote Control workspace without a token got %q on restart, want t3", got)
+	}
+
+	if got := control.SignInToken(c.Apply(on, control.Update{Name: "dev", SetRemoteControl: true}, now)); got != "" {
+		t.Fatalf("turning Remote Control off kept token %q", got)
+	}
+}

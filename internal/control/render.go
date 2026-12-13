@@ -62,7 +62,7 @@ func (c Config) Render(owner workspace.Name, in Create, now time.Time) *agentsv1
 			v.Spec.Resources.Requests = withQuantity(v.Spec.Resources.Requests, corev1.ResourceStorage, in.Disk)
 		}
 	}
-	c.apply(sb, Update{Image: in.Image, PullSecret: in.PullSecret, Size: &in.Size, TTL: in.TTL, SetTTL: true, RemoteControl: in.RemoteControl, SetRemoteControl: true}, now)
+	c.apply(sb, Update{Image: in.Image, PullSecret: in.PullSecret, Size: &in.Size, TTL: in.TTL, SetTTL: true, RemoteControl: in.RemoteControl, SetRemoteControl: true, SignInToken: in.SignInToken}, now)
 	return sb
 }
 
@@ -115,6 +115,7 @@ func (c Config) apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
 	if u.SetRemoteControl {
 		withRemoteControl(sb, u.RemoteControl)
 	}
+	withSignIn(sb, u.SignInToken)
 	pod := &sb.Spec.PodTemplate.Spec
 	if u.Size != nil {
 		pod.RuntimeClassName = nil

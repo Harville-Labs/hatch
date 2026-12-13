@@ -1,0 +1,128 @@
+package login
+
+import (
+	"bytes"
+	"context"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// A Harness is how a workspace signs in to one Remote Control harness. File is
+// its login file under the home directory, which holds a login when it isn't
+// empty; a harness without one is checked with its CLI. Login is the sign-in
+// command hatch runs, or nil when it can't run one; UserCode finds the
+// one-time code a device sign-in prints. Logout is the sign-out command, or
+// nil to empty File.
+type Harness struct {
+	Name     string
+	CLI      string
+	File     string
+	Login    []string
+	UserCode *regexp.Regexp
+	Logout   []string
+}
+
+var deviceCode = regexp.MustCompile(`(?:^|\s)([A-Z0-9]{4}-[A-Z0-9]{4,5})$`)
+
+// Harnesses are the harnesses a workspace signs in to, in the order the API
+// accepts them for Remote Control.
+var Harnesses = []Harness{
+	{Name: "claude", CLI: "claude", File: ".claude/.credentials.json", Login: []string{"claude", "auth", "login"}},
+	{Name: "codex", CLI: "codex", File: ".codex/auth.json", Login: []string{"codex", "login", "--device-auth"}, UserCode: deviceCode, Logout: []string{"codex", "logout"}},
+	{Name: "t3", CLI: "t3", File: ".t3/userdata/secrets/cloud-relay-environment-credential.bin", Login: []string{"t3", "up", "--connect", "--yes", "--headless"}, UserCode: deviceCode},
+	{Name: "opencode", CLI: "opencode"},
+}
+
+// HarnessNamed finds a harness by name.
+func HarnessNamed(name string) (Harness, bool) {
+	i := slices.IndexFunc(Harnesses, func(h Harness) bool { return h.Name == name })
+	if i < 0 {
+		return Harness{}, false
+	}
+	return Harnesses[i], true
+}
+
+// SignedIn is what a workspace knows of a harness's login.
+type SignedIn string
+
+const (
+	Yes     SignedIn = "yes"
+	No      SignedIn = "no"
+	Unknown SignedIn = "unknown"
+)
+
+// Run runs a CLI and returns its output; a command that can't start or exits
+// non-zero returns an error.
+type Run func(ctx context.Context, name string, args ...string) ([]byte, error)
+
+const noIntegrations = "No authenticated integrations"
+
+// Check reports whether home holds a login for h. OpenCode has no login file:
+// it is signed in once `opencode auth list` lists an integration or a
+// credential named *_API_KEY is in env, the directory of the User's
+// credentials, from which every session exports them.
+func (h Harness) Check(ctx context.Context, home fs.FS, env fs.FS, run Run) SignedIn {
+	if h.File != "" {
+		info, err := fs.Stat(home, h.File)
+		if err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			return Yes
+		}
+		return No
+	}
+	if entries, err := fs.ReadDir(env, "."); err == nil {
+		if slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return strings.HasSuffix(e.Name(), "_API_KEY") }) {
+			return Yes
+		}
+	}
+	out, err := run(ctx, h.CLI, "auth", "list")
+	switch {
+	case err != nil:
+		return Unknown
+	case bytes.Contains(out, []byte(noIntegrations)):
+		return No
+	case len(bytes.TrimSpace(out)) > 0:
+		return Yes
+	}
+	return Unknown
+}
+
+// LoginFile is h's login file in home, or "" when it has none.
+func (h Harness) LoginFile(home string) string {
+	if h.File == "" {
+		return ""
+	}
+	return path.Join(home, h.File)
+}
+
+// RemoveLogin empties h's login file in place, as Logout does.
+func (h Harness) RemoveLogin(home string) error {
+	if h.File == "" {
+		return nil
+	}
+	return Logout(h.LoginFile(home))
+}
+
+// Shell runs args in a login shell with home as HOME and working directory,
+// so the CLI finds what every SSH session does: PATH and the User's
+// credentials from profile.sh.
+func Shell(ctx context.Context, home string, args []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "bash", append([]string{"-lc", `exec "$0" "$@"`}, args...)...)
+	cmd.Dir = home
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	return cmd
+}
+
+// ShellRun runs a CLI with Shell, for at most timeout.
+func ShellRun(home string, timeout time.Duration) Run {
+	return func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		return Shell(ctx, home, append([]string{name}, args...)).Output()
+	}
+}

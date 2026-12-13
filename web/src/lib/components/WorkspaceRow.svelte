@@ -9,6 +9,7 @@ import { Button } from "@sivir-ui/svelte/components/button";
 import * as Collapsible from "@sivir-ui/svelte/components/collapsible";
 import * as Tabs from "@sivir-ui/svelte/components/tabs";
 import * as Tooltip from "@sivir-ui/svelte/components/tooltip";
+import { untrack } from "svelte";
 import { sleepWorkspace, type Workspace, wakeWorkspace } from "../api.ts";
 import type { Restart } from "../edit.ts";
 import { describeExpiry, describeLimits } from "../format.ts";
@@ -17,6 +18,7 @@ import ConnectPanel from "./ConnectPanel.svelte";
 import DesktopPanel from "./DesktopPanel.svelte";
 import ErrorNotice from "./ErrorNotice.svelte";
 import LogsPanel from "./LogsPanel.svelte";
+import SignInPanel from "./SignInPanel.svelte";
 import StateBadge, { toneVariant } from "./StateBadge.svelte";
 
 let {
@@ -24,7 +26,8 @@ let {
 	now,
 	restart,
 	onDismissRestart,
-	loginsShown,
+	signInRequested,
+	onSignInShown,
 	onChanged,
 	onEdit,
 	onDelete,
@@ -33,13 +36,14 @@ let {
 	now: Date;
 	restart?: Restart;
 	onDismissRestart: () => void;
-	loginsShown: boolean;
+	signInRequested: boolean;
+	onSignInShown: () => void;
 	onChanged: () => void;
 	onEdit: (workspace: Workspace) => void;
 	onDelete: (name: string) => void;
 } = $props();
 
-type Panel = "connect" | "logs" | "desktop";
+type Panel = "connect" | "logs" | "desktop" | "signin";
 
 let open = $state(false);
 let panel = $state<Panel>("connect");
@@ -56,6 +60,13 @@ const remote = $derived(
 	remoteControlEntries(workspace.remoteControl, workspace.remoteControlStatus),
 );
 const codexRemote = $derived(remote.some((entry) => entry.harness === "codex"));
+
+$effect(() => {
+	if (!signInRequested || remote.length === 0) return;
+	panel = "signin";
+	open = true;
+	untrack(onSignInShown);
+});
 
 function show(next: Panel) {
 	open = !(open && panel === next);
@@ -128,23 +139,30 @@ async function run(action: (name: string) => Promise<Workspace>) {
 									>
 										{entry.status.label}
 									</Badge>
-									{#if entry.status.state === "waiting-login" && entry.harness === "codex"}
+									{#if entry.status.state === "waiting-login"}
 										<button
 											type="button"
 											class="cursor-pointer font-medium text-foreground underline underline-offset-2"
 											onclick={() => {
-												panel = "connect";
+												panel = "signin";
 												open = true;
 											}}
 										>
-											Sign-in steps
+											Sign in
 										</button>
-									{:else if entry.status.state === "waiting-login" && loginsShown}
-										<a href="#logins" class="font-medium text-foreground underline underline-offset-2">Sign in</a>
 									{/if}
 								{/if}
 							</span>
 						{/each}
+						{#if workspace.state === "running" && !remote.some((entry) => entry.status?.state === "waiting-login")}
+							<button
+								type="button"
+								class="cursor-pointer text-foreground-muted underline underline-offset-2 hover:text-foreground"
+								onclick={() => show("signin")}
+							>
+								Sign-ins
+							</button>
+						{/if}
 					</div>
 				{/if}
 			</div>
@@ -242,6 +260,9 @@ async function run(action: (name: string) => Promise<Workspace>) {
 			<Tabs.Root bind:value={panel} variant="ghost" class="border-t border-border bg-background">
 				<Tabs.List class="px-5 pt-3">
 					<Tabs.Trigger value="connect">Connect</Tabs.Trigger>
+					{#if remote.length > 0}
+						<Tabs.Trigger value="signin">Sign in</Tabs.Trigger>
+					{/if}
 					<Tabs.Trigger value="logs">Logs</Tabs.Trigger>
 					{#if workspace.desktop}
 						<Tabs.Trigger value="desktop">Desktop</Tabs.Trigger>
@@ -250,6 +271,13 @@ async function run(action: (name: string) => Promise<Workspace>) {
 				<Tabs.Content value="connect">
 					<ConnectPanel {name} codexRemoteControl={codexRemote} />
 				</Tabs.Content>
+				{#if remote.length > 0}
+					<Tabs.Content value="signin">
+						{#if open && panel === "signin"}
+							<SignInPanel {name} onSignedIn={onChanged} />
+						{/if}
+					</Tabs.Content>
+				{/if}
 				<Tabs.Content value="logs">
 					{#if open && panel === "logs"}
 						<LogsPanel {name} />

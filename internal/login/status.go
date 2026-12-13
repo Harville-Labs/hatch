@@ -6,15 +6,21 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/Harville-Labs/hatch/internal/idle"
 )
 
 const (
-	Port       = 8224
-	MaxCode    = 4 << 10
-	maxURL     = 4 << 10
-	maxMessage = 512
+	Port = 8224
+	// SignInTokenEnv is the bearer token a workspace's sign-in server takes.
+	SignInTokenEnv = "HATCH_SIGNIN_TOKEN"
+	MaxCode        = 4 << 10
+	maxURL         = 4 << 10
+	maxMessage     = 512
 )
 
 type State string
@@ -26,20 +32,24 @@ const (
 )
 
 // Status is what hatch-login answers on Port. URL is the authorize URL, once
-// the CLI has printed it; Message is the CLI's answer to a code it refused.
+// the CLI has printed it; UserCode is the one-time code a device sign-in
+// shows, to enter at URL; Message is the CLI's answer to a code it refused.
 type Status struct {
-	State   State  `json:"state"`
-	URL     string `json:"url,omitempty"`
-	Message string `json:"message,omitempty"`
+	State    State  `json:"state"`
+	URL      string `json:"url,omitempty"`
+	UserCode string `json:"userCode,omitempty"`
+	Message  string `json:"message,omitempty"`
 }
 
 type CodeInput struct {
 	Code string `json:"code"`
 }
 
+var userCode = regexp.MustCompile(`^[A-Za-z0-9-]{4,32}$`)
+
 var (
 	ErrCode   = fmt.Errorf("the code must be the one line the sign-in page showed, at most %d KiB", MaxCode>>10)
-	ErrStatus = errors.New("the login pod's answer is not a login status")
+	ErrStatus = errors.New("the login pod or workspace answered with something that isn't a sign-in status")
 )
 
 // ParseCode trims the pasted code and refuses one that would end the line
@@ -66,6 +76,9 @@ func ParseStatus(s Status) (Status, error) {
 			return Status{}, fmt.Errorf("%w: the URL isn't an https URL", ErrStatus)
 		}
 	}
+	if s.UserCode != "" && !userCode.MatchString(s.UserCode) {
+		return Status{}, fmt.Errorf("%w: the user code isn't a short code", ErrStatus)
+	}
 	if len(s.Message) > maxMessage || strings.IndexFunc(s.Message, unicode.IsControl) >= 0 {
 		return Status{}, fmt.Errorf("%w: the message isn't one short line", ErrStatus)
 	}
@@ -81,4 +94,45 @@ func Redact(line string, codes ...string) string {
 		}
 	}
 	return line
+}
+
+// ParseHarnessStatus checks one harness's sign-in from a workspace, which the
+// API treats as hostile: a harness hatch knows, a sign-in state from the
+// table, a Remote Control state from idle.RemoteControlStates or none, and a
+// login that passes ParseStatus.
+func ParseHarnessStatus(s HarnessStatus) (HarnessStatus, error) {
+	if _, ok := HarnessNamed(s.Harness); !ok {
+		return HarnessStatus{}, fmt.Errorf("%w: harness %q", ErrStatus, s.Harness)
+	}
+	switch s.SignedIn {
+	case Yes, No, Unknown:
+	default:
+		return HarnessStatus{}, fmt.Errorf("%w: signedIn %q", ErrStatus, s.SignedIn)
+	}
+	if s.RemoteControl != "" && !slices.Contains(idle.RemoteControlStates, s.RemoteControl) {
+		return HarnessStatus{}, fmt.Errorf("%w: remoteControl %q", ErrStatus, s.RemoteControl)
+	}
+	if s.Login != nil {
+		l, err := ParseStatus(*s.Login)
+		if err != nil {
+			return HarnessStatus{}, err
+		}
+		s.Login = &l
+	}
+	return s, nil
+}
+
+// ParseWorkspaceStatus checks each harness with ParseHarnessStatus.
+func ParseWorkspaceStatus(s WorkspaceStatus) (WorkspaceStatus, error) {
+	if len(s.Harnesses) > len(Harnesses) {
+		return WorkspaceStatus{}, fmt.Errorf("%w: %d harnesses", ErrStatus, len(s.Harnesses))
+	}
+	for i, h := range s.Harnesses {
+		parsed, err := ParseHarnessStatus(h)
+		if err != nil {
+			return WorkspaceStatus{}, err
+		}
+		s.Harnesses[i] = parsed
+	}
+	return s, nil
 }

@@ -25,6 +25,7 @@ var (
 // answer: a command that keeps running after it refused the code stays pending.
 type Session struct {
 	wait, grace time.Duration
+	userCode    *regexp.Regexp
 
 	mu     sync.Mutex
 	status Status
@@ -41,6 +42,13 @@ type Session struct {
 // more after it answers for it to exit.
 func NewSession(wait, grace time.Duration) *Session {
 	return &Session{wait: wait, grace: grace, status: Status{State: Pending}, answer: make(chan string, 1), done: make(chan struct{})}
+}
+
+// FindUserCode makes s show the first match of code's first group in a line
+// after the URL: the one-time code of a device sign-in.
+func (s *Session) FindUserCode(code *regexp.Regexp) *Session {
+	s.userCode = code
+	return s
 }
 
 func (s *Session) Status() Status {
@@ -127,6 +135,11 @@ func (s *Session) saw(line string) {
 	if s.status.URL == "" {
 		if u := authorizeURL.FindString(line); u != "" {
 			s.status.URL = u
+			return
+		}
+	} else if s.userCode != nil && s.status.UserCode == "" {
+		if m := s.userCode.FindStringSubmatch(line); m != nil {
+			s.status.UserCode = m[1]
 			return
 		}
 	}

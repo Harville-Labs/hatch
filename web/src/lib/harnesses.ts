@@ -1,5 +1,4 @@
 import type { LoginState } from "./api.ts";
-import { codexRemoteControlSteps } from "./connect.ts";
 import type { Tone } from "./format.ts";
 
 type Harness = { label: string; app: string };
@@ -80,30 +79,44 @@ export type RemoteControlNotice = {
 	login: string;
 };
 
-function nextSteps(harness: string, alias: string, shared: boolean): string[] {
+export function sshSignIn(harness: string, alias: string): string[] {
 	switch (harness) {
 		case "claude":
-			return shared
-				? [
-						"Sign in to Claude once under Logins. Every workspace of yours with Claude Remote Control uses that login.",
-					]
-				: [`\`ssh ${alias}\`, run \`claude\`, and sign in with \`/login\`.`];
+			return [`\`ssh ${alias}\`, run \`claude\`, and sign in with \`/login\`.`];
 		case "codex":
-			return codexRemoteControlSteps(alias);
+			return [`\`ssh -t ${alias} codex login --device-auth\`, then enter the code it prints.`];
 		case "t3":
 			return [
-				`Install T3 Code: \`ssh ${alias} 'curl -fsSL https://t3.codes/install.sh | sh'\`.`,
-				`Sign in to T3 Connect: \`ssh -t ${alias} t3 up --connect --yes --headless\`, then approve the code it prints at accounts.t3.codes/device. Ignore the service error it ends with.`,
-				"T3 Code drives Claude Code or Codex, so install and sign in to one of them in the workspace too.",
+				`\`ssh -t ${alias} t3 up --connect --yes --headless\`, then approve the code it prints.`,
 			];
 		case "opencode":
 			return [
-				`Install the v2 CLI: \`ssh ${alias} 'curl -fsSL https://opencode.ai/v2/install | bash'\`, and set up a model provider.`,
+				`\`ssh -t ${alias} ~/.opencode/bin/opencode auth login\` signs in to a model provider. A provider key under Credentials, such as \`ANTHROPIC_API_KEY\`, counts too.`,
 				`Pair each phone or browser once: \`ssh ${alias} '~/.opencode/bin/opencode pair --remote --yes'\` prints a one-time link to open in the OpenCode app.`,
 			];
 		default:
 			return [];
 	}
+}
+
+const installs: Record<string, string> = {
+	t3: "Install T3 Code: `ssh {alias} 'curl -fsSL https://t3.codes/install.sh | sh'`. It drives Claude Code or Codex, so sign in to one of them too.",
+	opencode: "Install the v2 CLI: `ssh {alias} 'curl -fsSL https://opencode.ai/v2/install | bash'`.",
+};
+
+function nextSteps(harness: string, alias: string, shared: boolean): string[] {
+	if (!(harness in known)) return [];
+	if (shared) {
+		return [
+			"Sign in once from the workspace's Sign in tab or under Logins. Every workspace of yours with Claude Remote Control uses that login.",
+		];
+	}
+	const install = installs[harness]?.replace("{alias}", alias);
+	const signIn =
+		harness === "opencode"
+			? "Sign in to a model provider over SSH or set a provider key, and the Sign in tab shows it."
+			: "After you save, sign in from the workspace's Sign in tab. Signing in over SSH works too.";
+	return [...(install ? [install] : []), signIn, ...sshSignIn(harness, alias)];
 }
 
 export function remoteControlNotice(
