@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"maps"
 	"net/netip"
 	"reflect"
 	"strings"
@@ -283,7 +284,7 @@ func TestAwaitStopsAtDeadline(t *testing.T) {
 	}
 }
 
-func TestKeyCallerFindsTheUserOrTheWorkspaceByKey(t *testing.T) {
+func TestGrantsNameTheCallerOfAKeyAndTheOwnerOfEachWorkspace(t *testing.T) {
 	devKey := stranger(t)
 	dev := newSandbox(agentsv1beta1.SandboxOperatingModeRunning, nil)
 	dev.Annotations = map[string]string{workspace.MCPKeyAnnotation: workspace.HostKeyLine(devKey)}
@@ -292,17 +293,23 @@ func TestKeyCallerFindsTheUserOrTheWorkspaceByKey(t *testing.T) {
 	plainKey := stranger(t)
 	unlabeled.Annotations = map[string]string{workspace.MCPKeyAnnotation: workspace.HostKeyLine(plainKey)}
 	c, _ := newClient(dev, unlabeled)
-	ctx := context.Background()
-	if got, err := c.KeyCaller(ctx, adaKey); err != nil || got != (workspace.Caller{User: "ada"}) {
-		t.Fatalf("KeyCaller(ada's key) = %+v, %v; want ada, not eve whose copy carries options", got, err)
+	g, err := c.Grants(context.Background())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got, err := c.KeyCaller(ctx, devKey); err != nil || got != (workspace.Caller{User: "ada", Workspace: "dev"}) {
-		t.Fatalf("KeyCaller(dev's MCP key) = %+v, %v; want ada from dev", got, err)
+	if got, err := g.Caller(adaKey); err != nil || got != (workspace.Caller{User: "ada"}) {
+		t.Fatalf("Caller(ada's key) = %+v, %v; want ada, not eve whose copy carries options", got, err)
+	}
+	if got, err := g.Caller(devKey); err != nil || got != (workspace.Caller{User: "ada", Workspace: "dev"}) {
+		t.Fatalf("Caller(dev's MCP key) = %+v, %v; want ada from dev", got, err)
 	}
 	for name, key := range map[string]ssh.PublicKey{"an unknown key": stranger(t), "a Sandbox without the workspace label": plainKey} {
-		if _, err := c.KeyCaller(ctx, key); !errors.Is(err, workspace.ErrKeyNotAuthorized) {
-			t.Fatalf("KeyCaller(%s) error = %v, want ErrKeyNotAuthorized", name, err)
+		if _, err := g.Caller(key); !errors.Is(err, workspace.ErrKeyNotAuthorized) {
+			t.Fatalf("Caller(%s) error = %v, want ErrKeyNotAuthorized", name, err)
 		}
+	}
+	if want := map[workspace.Name]workspace.Name{"dev": "ada"}; !maps.Equal(g.Workspaces, want) {
+		t.Fatalf("Workspaces = %v, want %v: only labeled Sandboxes are workspaces", g.Workspaces, want)
 	}
 }
 

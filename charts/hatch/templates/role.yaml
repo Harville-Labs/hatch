@@ -11,6 +11,9 @@ rules:
   - apiGroups: [hatch.harville.dev]
     resources: [users]
     verbs: [get, list, watch]
+  - apiGroups: [hatch.harville.dev]
+    resources: [users/status]
+    verbs: [patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

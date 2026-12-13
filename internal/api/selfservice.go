@@ -32,7 +32,7 @@ func (s *Service) Keys(ctx context.Context, caller workspace.Name) (KeyList, err
 	if err != nil {
 		return KeyList{}, err
 	}
-	return s.keyList(sandbox.KeysOf(user)), nil
+	return s.keyList(user), nil
 }
 
 func (s *Service) AddKey(ctx context.Context, caller workspace.Name, in KeyInput) (KeyList, error) {
@@ -57,7 +57,7 @@ func (s *Service) changeKeys(ctx context.Context, caller workspace.Name, change 
 	if err != nil {
 		return KeyList{}, err
 	}
-	return s.keyList(sandbox.KeysOf(saved)), nil
+	return s.keyList(saved), nil
 }
 
 func (s *Service) EnvNames(ctx context.Context, caller workspace.Name) (EnvList, error) {

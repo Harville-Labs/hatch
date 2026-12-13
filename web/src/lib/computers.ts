@@ -6,16 +6,17 @@ export type Computer = {
 	name: string;
 	origin?: string;
 	connected?: string;
+	lastUsed: string;
 	expiry?: string;
 	expired: boolean;
 };
 
 export type KeyGroups = { computers: Computer[]; keys: SshKey[] };
 
-function ago(at: string | undefined, now: Date): string | undefined {
+function ago(label: string, at: string | undefined, now: Date): string | undefined {
 	if (at === undefined) return undefined;
 	const ms = now.getTime() - new Date(at).getTime();
-	return Number.isNaN(ms) ? undefined : `Connected ${span(Math.max(ms, 0))} ago`;
+	return Number.isNaN(ms) ? undefined : `${label} ${span(Math.max(ms, 0))} ago`;
 }
 
 function expiry(at: string | undefined, now: Date): { text?: string; past: boolean } {
@@ -39,7 +40,8 @@ export function keyGroups(keys: SshKey[], now: Date): KeyGroups {
 			key,
 			name: key.computer,
 			origin: key.origin,
-			connected: ago(key.connectedAt, now),
+			connected: ago("Connected", key.connectedAt, now),
+			lastUsed: ago("Last used", key.lastUsedAt, now) ?? "No login recorded",
 			expiry: ends.text,
 			expired: key.expired === true || ends.past,
 		});

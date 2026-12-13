@@ -20,7 +20,7 @@ An agent with the hatch MCP server connects the computer it runs on for you. Tel
 
 3. Writes the `sshConfig` it answers into `~/.ssh/config`, replacing any `Host` block of the same name. It holds one entry per workspace, each pointing `IdentityFile` at that key.
 
-Then `ssh <workspace>` works. The key stops working after 30 days, or after `expiresIn` (from `1h` to `2160h`). Saying the same again renews it. Connecting the same computer name again replaces its old key, so a computer never piles up keys. The web app's **Account** page lists each computer with the client that connected it and its expiry, and **Revoke** removes it. So does `disconnect_computer`.
+Then `ssh <workspace>` works. The key stops working after 30 days, or after `expiresIn` (from `1h` to `2160h`). Saying the same again renews it. Connecting the same computer name again replaces its old key, so a computer never piles up keys. The web app's **Account** page lists each computer with the client that connected it, its last login and its expiry, and **Revoke** removes it. So does `disconnect_computer`. Once a computer's key is removed or expires, its open SSH sessions end within about a minute.
 
 A session from inside a workspace can't connect or disconnect computers, because a process in one workspace could then give itself a key to all of them. An administrator can allow it with the chart's `api.computersFromWorkspaces`.
 

@@ -20,6 +20,10 @@ const (
 	UpstreamPort = 2222
 
 	DefaultWakeTimeout = 90 * time.Second
+
+	// SessionCheckInterval is how often the gateway ends open sessions
+	// whose key can no longer log in.
+	SessionCheckInterval = 30 * time.Second
 )
 
 var (
@@ -32,7 +36,13 @@ type Sandboxes interface {
 	Resume(ctx context.Context, name workspace.Name) error
 	Await(ctx context.Context, name workspace.Name, done func(workspace.Observation) bool) (workspace.Observation, error)
 	PinHostKey(ctx context.Context, name workspace.Name, line string) error
-	KeyCaller(ctx context.Context, key ssh.PublicKey) (workspace.Caller, error)
+	Grants(ctx context.Context) (workspace.Grants, error)
+	RecordUse(ctx context.Context, user workspace.Name, fingerprint string, now time.Time) error
+}
+
+// Admin is sshpiperd's admin API, which closes the pipe of a connection.
+type Admin interface {
+	KillSession(ctx context.Context, id string) (bool, error)
 }
 
 type Gateway struct {
@@ -41,8 +51,12 @@ type Gateway struct {
 	UpstreamKey []byte
 	API         API
 	Metrics     *Metrics
+	Admin       Admin
+	Clock       func() time.Time
 
-	offers offers
+	offers   offers
+	sessions sessions
+	uses     uses
 }
 
 func (g *Gateway) PluginConfig() *libplugin.SshPiperPluginConfig {
@@ -53,8 +67,14 @@ func (g *Gateway) PluginConfig() *libplugin.SshPiperPluginConfig {
 		VerifyHostKeyCallback: func(conn libplugin.ConnMetadata, _, _ string, key []byte) error {
 			return g.VerifyHostKey(context.Background(), conn, key)
 		},
-		PipeStartCallback: g.Metrics.pipeStarted,
-		PipeErrorCallback: g.Metrics.pipeEnded,
+		PipeStartCallback: func(conn libplugin.ConnMetadata) {
+			g.Metrics.pipeStarted(conn)
+			g.started(conn)
+		},
+		PipeErrorCallback: func(conn libplugin.ConnMetadata, err error) {
+			g.Metrics.pipeEnded(conn, err)
+			g.sessions.end(conn.UniqueID())
+		},
 	}
 }
 
@@ -72,7 +92,7 @@ func (g *Gateway) connect(ctx context.Context, conn libplugin.ConnMetadata, wire
 		return nil, fmt.Errorf("parse client public key: %w", err)
 	}
 	if isAPI(conn) {
-		return g.connectAPI(ctx, key)
+		return g.connectAPI(ctx, conn, key)
 	}
 	name, err := workspace.ParseName(conn.User())
 	if err != nil {
@@ -81,26 +101,29 @@ func (g *Gateway) connect(ctx context.Context, conn libplugin.ConnMetadata, wire
 	ctx, cancel := context.WithTimeout(ctx, g.WakeTimeout)
 	defer cancel()
 
-	ip, err := g.wake(ctx, name, workspace.Login{Key: key, Proven: proven})
+	ip, owner, err := g.wake(ctx, name, workspace.Login{Key: key, Proven: proven})
 	if errors.Is(err, context.DeadlineExceeded) {
 		return nil, fmt.Errorf("workspace %s after %s: %w", name, g.WakeTimeout, ErrWakeTimeout)
 	}
 	if err != nil {
 		return nil, err
 	}
+	g.sessions.accept(conn.UniqueID(), workspace.Session{Login: name, Key: key, As: string(owner)})
 	return g.upstream(ip), nil
 }
 
-func (g *Gateway) wake(ctx context.Context, name workspace.Name, login workspace.Login) (_ netip.Addr, err error) {
+// wake answers the address of the workspace's pod once key may log in to it,
+// and the User who owns it.
+func (g *Gateway) wake(ctx context.Context, name workspace.Name, login workspace.Login) (_ netip.Addr, _ workspace.Name, err error) {
 	obs, err := g.Sandboxes.Observe(ctx, name)
 	if err != nil {
-		return netip.Addr{}, err
+		return netip.Addr{}, "", err
 	}
 	action := workspace.Decide(obs, login)
 	if _, ok := action.(workspace.Resume); ok {
 		defer func(started time.Time) { g.Metrics.woke(started, err) }(time.Now())
 		if err := g.Sandboxes.Resume(ctx, name); err != nil {
-			return netip.Addr{}, err
+			return netip.Addr{}, "", err
 		}
 	}
 	if !workspace.Settled(action) {
@@ -108,19 +131,19 @@ func (g *Gateway) wake(ctx context.Context, name workspace.Name, login workspace
 			return workspace.Settled(workspace.Decide(o, login))
 		})
 		if err != nil {
-			return netip.Addr{}, err
+			return netip.Addr{}, "", err
 		}
 		action = workspace.Decide(obs, login)
 	}
 	switch a := action.(type) {
 	case workspace.Connect:
-		return a.PodIP, nil
+		return a.PodIP, obs.Owner.Name, nil
 	case workspace.Prove:
-		return netip.Addr{}, fmt.Errorf("workspace %s: %w", name, ErrUnproven)
+		return netip.Addr{}, "", fmt.Errorf("workspace %s: %w", name, ErrUnproven)
 	case workspace.Refuse:
-		return netip.Addr{}, fmt.Errorf("workspace %s: %w", name, a.Err)
+		return netip.Addr{}, "", fmt.Errorf("workspace %s: %w", name, a.Err)
 	default:
-		return netip.Addr{}, fmt.Errorf("workspace %s: unsettled action %T after waiting", name, a)
+		return netip.Addr{}, "", fmt.Errorf("workspace %s: unsettled action %T after waiting", name, a)
 	}
 }
 

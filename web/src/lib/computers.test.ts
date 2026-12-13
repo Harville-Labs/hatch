@@ -22,6 +22,7 @@ describe("keys grouped by computer", () => {
 					computer: "laptop",
 					origin: "claude-code 2.1.3",
 					connectedAt: at(-2 * day),
+					lastUsedAt: at(-3 * 3_600_000),
 					expiresAt: at(28 * day),
 				}),
 				key("b"),
@@ -33,10 +34,16 @@ describe("keys grouped by computer", () => {
 			name: "laptop",
 			origin: "claude-code 2.1.3",
 			connected: "Connected 2d ago",
+			lastUsed: "Last used 3h ago",
 			expiry: "Expires in 28d",
 			expired: false,
 		});
 		expect(groups.keys.map((k) => k.fingerprint)).toEqual(["b"]);
+	});
+
+	test("a computer whose key never logged in says so", () => {
+		const { computers } = keyGroups([key("a", { computer: "new", expiresAt: at(day) })], now);
+		expect(computers[0]?.lastUsed).toBe("No login recorded");
 	});
 
 	test("a computer is expired when the API says so or its time has passed", () => {

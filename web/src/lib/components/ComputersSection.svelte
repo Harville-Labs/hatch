@@ -87,7 +87,7 @@ function confirmRevoke(key: SshKey, title: string, description: string) {
 									{/if}
 								</div>
 								<p class="mt-0.5 text-xs text-foreground-muted">
-									{[computer.origin && `via ${computer.origin}`, computer.connected, computer.expiry]
+									{[computer.origin && `via ${computer.origin}`, computer.connected, computer.lastUsed, computer.expiry]
 										.filter(Boolean)
 										.join(" · ")}
 								</p>
@@ -104,7 +104,7 @@ function confirmRevoke(key: SshKey, title: string, description: string) {
 									confirmRevoke(
 										computer.key,
 										`Revoke ${computer.name}?`,
-										`Its key stops working for all your workspaces. SSH sessions already open stay open. Its agent can connect it again later.`,
+										`Its key stops working for all your workspaces, and its open SSH sessions end within a minute. Its agent can connect it again later.`,
 									)}
 							>
 								Revoke
@@ -132,7 +132,7 @@ function confirmRevoke(key: SshKey, title: string, description: string) {
 									confirmRevoke(
 										key,
 										`Revoke ${key.comment || key.type}?`,
-										`${key.fingerprint} can no longer sign in to your workspaces. SSH sessions already open stay open.`,
+										`${key.fingerprint} can no longer sign in to your workspaces, and its open SSH sessions end within a minute.`,
 									)}
 							>
 								Revoke

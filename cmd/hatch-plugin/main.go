@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/tg123/sshpiper/libadmin"
 	"github.com/tg123/sshpiper/libplugin"
 	"github.com/urfave/cli/v2"
 	"golang.org/x/crypto/ssh"
@@ -69,6 +70,12 @@ func main() {
 				EnvVars: []string{"HATCH_SSHPIPERD_ADDR"},
 				Value:   "127.0.0.1:2222",
 			},
+			&cli.StringFlag{
+				Name:    "sshpiperd-admin-addr",
+				Usage:   "address of sshpiperd's admin API, which the plugin uses to end the sessions of revoked keys; the image serves it on loopback only",
+				EnvVars: []string{"HATCH_SSHPIPERD_ADMIN_ADDR"},
+				Value:   "127.0.0.1:2224",
+			},
 		}, flags.Telemetry()...),
 		CreateConfig: createConfig,
 		ConfigLogger: func(w io.Writer, _ string, _ bool) {
@@ -109,6 +116,10 @@ func createConfig(c *cli.Context) (*libplugin.SshPiperPluginConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create User client: %w", err)
 	}
+	admin, err := libadmin.NewClient(c.String("sshpiperd-admin-addr"), libadmin.DialOptions{Insecure: true})
+	if err != nil {
+		return nil, fmt.Errorf("sshpiperd admin API at %s: %w", c.String("sshpiperd-admin-addr"), err)
+	}
 	registry := telemetry.NewRegistry()
 	g := &gateway.Gateway{
 		Sandboxes:   sandbox.New(clientset, users, c.String("namespace")),
@@ -116,7 +127,9 @@ func createConfig(c *cli.Context) (*libplugin.SshPiperPluginConfig, error) {
 		UpstreamKey: upstreamKey,
 		API:         gateway.API{Addr: c.String("api-addr"), HostKey: apiHostKey},
 		Metrics:     gateway.NewMetrics(registry),
+		Admin:       admin,
 	}
+	go g.WatchSessions(context.Background(), gateway.SessionCheckInterval)
 	if err := serveTelemetry(c.String("metrics-listen"), c.String("sshpiperd-addr"), registry); err != nil {
 		return nil, err
 	}

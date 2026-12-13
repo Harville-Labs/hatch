@@ -8,7 +8,6 @@ import (
 	"net/netip"
 	"time"
 
-	"golang.org/x/crypto/ssh"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -206,29 +205,56 @@ func (c *Client) User(ctx context.Context, name workspace.Name) (*hatchv1alpha1.
 	return decodeUser(obj.UnstructuredContent())
 }
 
-// KeyCaller names who key speaks for at the hatch API: a User, or a
-// workspace's MCP key acting for its owner.
-func (c *Client) KeyCaller(ctx context.Context, key ssh.PublicKey) (workspace.Caller, error) {
+// Grants reads what decides who may log in now: every User's active keys,
+// every workspace's owner, and the workspaces' MCP keys.
+func (c *Client) Grants(ctx context.Context) (workspace.Grants, error) {
 	users, err := c.Users(ctx)
 	if err != nil {
-		return workspace.Caller{}, err
+		return workspace.Grants{}, err
 	}
-	owners := make([]workspace.Owner, 0, len(users))
+	g := workspace.Grants{Users: make([]workspace.Owner, 0, len(users)), Workspaces: map[workspace.Name]workspace.Name{}}
 	for _, u := range users {
-		owners = append(owners, ownerOf(u))
+		g.Users = append(g.Users, ownerOf(u))
 	}
 	selector := labels.SelectorFromSet(labels.Set{workspace.Label: "true"}).String()
 	list, err := c.sandboxes.List(ctx, metav1.ListOptions{LabelSelector: selector})
 	if err != nil {
-		return workspace.Caller{}, fmt.Errorf("list workspaces: %w", err)
+		return workspace.Grants{}, fmt.Errorf("list workspaces: %w", err)
 	}
-	var keys []workspace.WorkspaceKey
 	for _, sb := range list.Items {
+		owner := workspace.Name(sb.Labels[workspace.OwnerLabel])
+		g.Workspaces[workspace.Name(sb.Name)] = owner
 		if line, ok := sb.Annotations[workspace.MCPKeyAnnotation]; ok {
-			keys = append(keys, workspace.WorkspaceKey{Workspace: workspace.Name(sb.Name), Owner: workspace.Name(sb.Labels[workspace.OwnerLabel]), Line: line})
+			g.MCPKeys = append(g.MCPKeys, workspace.WorkspaceKey{Workspace: workspace.Name(sb.Name), Owner: owner, Line: line})
 		}
 	}
-	return workspace.KeyCaller(owners, keys, key)
+	return g, nil
+}
+
+// RecordUse records in the User's status that the key with fingerprint
+// logged in at now, unless it was recorded less than workspace.UseInterval
+// ago, and forgets the times of keys the User no longer has.
+func (c *Client) RecordUse(ctx context.Context, name workspace.Name, fingerprint string, now time.Time) error {
+	user, err := c.User(ctx, name)
+	if err != nil {
+		return err
+	}
+	last := make(map[string]time.Time, len(user.Status.KeysLastUsed))
+	for fp, at := range user.Status.KeysLastUsed {
+		last[fp] = at.Time
+	}
+	change := workspace.UsePatch(user.Spec.SSHKeys, last, fingerprint, now)
+	if change == nil {
+		return nil
+	}
+	patch, err := json.Marshal(map[string]any{"status": map[string]any{"keysLastUsed": change}})
+	if err != nil {
+		return err
+	}
+	if _, err := c.userClient.Patch(ctx, string(name), types.MergePatchType, patch, metav1.PatchOptions{}, "status"); err != nil {
+		return fmt.Errorf("record the last use of a key in user %s's status: %w", name, err)
+	}
+	return nil
 }
 
 // IdentityOwner names the one User whose spec.oidc is id.

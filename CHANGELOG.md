@@ -7,6 +7,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 ### Added
 
 - `connect_computer` connects the computer an agent runs on. The agent makes a key there and sends only its public half and a name for the computer. hatch answers a `~/.ssh/config` entry for every workspace, pointing at that key. The key expires after 30 days, and connecting again renews it. Reconnecting a computer replaces its key. `disconnect_computer` removes it, as does **Revoke** in the web app. The gateway refuses an expired key. A session from inside a workspace can't connect or disconnect computers unless the chart's new `api.computersFromWorkspaces` is set. The `User` CRD gains `spec.computers`.
+- The **Account** page shows when each computer's key last logged in. The gateway records it in the User's new `status.keysLastUsed`, at most once an hour per key, so the time can be up to an hour old. The `User` CRD gains a status subresource, and the gateway's Role may `patch` `users/status`. Apply the new CRD before upgrading the chart, as `docs/operate/upgrading.md` says; under the old one the gateway logs a warning at each login it can't record.
 - `wait_workspace` waits until a workspace runs and each Remote Control harness is connected, or until one needs a sign-in or failed. It answers with the ssh command and config entry, each harness's state, Claude Code's link to its environment, Codex's machine name, and what to do next.
 - The web app has an **Account** page with agent logins, computers and SSH keys, credentials and quota, a page per workspace, and **Add machine**. **Add machine** asks first whether you want Remote Control or SSH, and then shows each harness's progress until it connects, with a button that opens its app.
 
@@ -24,6 +25,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 - A device code on a workspace's page goes away within 2 seconds of its sign-in finishing. The page checked again only on its 10-second cadence after **Sign in** was pressed.
 - On a phone, a workspace's size, limits and expiry wrap instead of being cut off, and **Open workspace page** sits below a long workspace name instead of beside it.
+- Revoking a key, disconnecting a computer, or a computer's key expiring now ends that key's open SSH sessions within about a minute. Before, only its next login was refused. This holds for keys added by hand and for sessions to the hatch API too. The gateway ends them through sshpiperd's admin API, which the gateway image turns on at `127.0.0.1:2224`.
 - A desktop workspace reads ready only once its sidecar can serve a stream. The sidecar was ready as soon as the X server's socket appeared, before websockify listened, so a **Desktop** tab opened right after the workspace started could fail with "the desktop didn't accept the stream". The sidecar now starts its server on port 8223 last, and its readiness probe is that port.
 
 ## [0.1.2] - 2026-12-13

@@ -5,7 +5,10 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"maps"
 	"net/netip"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,11 +27,24 @@ type fakeSandboxes struct {
 	awaited int
 	pinned  []string
 	users   []workspace.Owner
+	owners  map[workspace.Name]workspace.Name
 	mcpKeys []workspace.WorkspaceKey
+
+	mu   sync.Mutex
+	used []string
 }
 
-func (f *fakeSandboxes) KeyCaller(_ context.Context, key ssh.PublicKey) (workspace.Caller, error) {
-	return workspace.KeyCaller(f.users, f.mcpKeys, key)
+func (f *fakeSandboxes) Grants(context.Context) (workspace.Grants, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return workspace.Grants{Users: slices.Clone(f.users), Workspaces: maps.Clone(f.owners), MCPKeys: f.mcpKeys}, nil
+}
+
+func (f *fakeSandboxes) RecordUse(_ context.Context, user workspace.Name, fingerprint string, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.used = append(f.used, string(user)+" "+fingerprint)
+	return nil
 }
 
 func (f *fakeSandboxes) PinHostKey(_ context.Context, _ workspace.Name, line string) error {

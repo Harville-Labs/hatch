@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"time"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
+	"github.com/Harville-Labs/hatch/internal/sandbox"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -26,6 +28,7 @@ type Key struct {
 	ConnectedAt *time.Time `json:"connectedAt,omitempty"`
 	ExpiresAt   *time.Time `json:"expiresAt,omitempty" jsonschema:"when the gateway stops accepting the key; connect_computer again renews it"`
 	Expired     bool       `json:"expired,omitempty"`
+	LastUsedAt  *time.Time `json:"lastUsedAt,omitempty" jsonschema:"when the key last logged in through the gateway, recorded at most once an hour"`
 }
 
 type ConnectComputerInput struct {
@@ -52,15 +55,19 @@ type Disconnected struct {
 	Computer string `json:"computer"`
 }
 
-func (s *Service) keyList(user workspace.Keys) KeyList {
+func (s *Service) keyList(user *hatchv1alpha1.User) KeyList {
 	now := s.Now()
+	keys := sandbox.KeysOf(user)
 	computers := map[string]workspace.Computer{}
-	for _, c := range user.Computers {
+	for _, c := range keys.Computers {
 		computers[c.Fingerprint] = c
 	}
 	out := KeyList{Keys: []Key{}}
-	for _, k := range workspace.DescribeKeys(user.Lines) {
+	for _, k := range workspace.DescribeKeys(keys.Lines) {
 		v := Key{AuthorizedKey: k}
+		if used, ok := user.Status.KeysLastUsed[k.Fingerprint]; ok {
+			v.LastUsedAt = &used.Time
+		}
 		if c, ok := computers[k.Fingerprint]; ok {
 			connected, expires := c.ConnectedAt, c.ExpiresAt
 			v.Computer, v.Origin, v.ConnectedAt, v.ExpiresAt, v.Expired = c.Name, c.Origin, &connected, &expires, !now.Before(expires)

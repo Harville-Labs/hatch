@@ -42,14 +42,14 @@ Requesting a workspace from a warm pool, screenshots, and image builds are MCP o
 
 ## Your computers and SSH keys
 
-**Account** lists your computers first: each one an agent connected with `connect_computer`, with the MCP client that connected it, when, and when its key expires. **Revoke** removes its key. An expired key is marked and no longer logs in; connecting the computer again replaces it. Below them are the keys you added by hand, each with its type, comment, and SHA256 fingerprint, the one `ssh-keygen -lf ~/.ssh/id_ed25519.pub` prints. To add one, paste the contents of your `.pub` file, one key at a time. The app refuses:
+**Account** lists your computers first: each one an agent connected with `connect_computer`, with the MCP client that connected it, when, when its key last logged in, and when it expires. The last login is recorded at most once an hour, so it can be up to an hour old. **Revoke** removes its key and ends its open SSH sessions within about a minute. An expired key is marked and no longer logs in; connecting the computer again replaces it. Below them are the keys you added by hand, each with its type, comment, and SHA256 fingerprint, the one `ssh-keygen -lf ~/.ssh/id_ed25519.pub` prints. To add one, paste the contents of your `.pub` file, one key at a time. The app refuses:
 
 - a line that isn't a public key of type `ssh-ed25519`, `ecdsa-sha2-nistp256`, `-nistp384`, `-nistp521`, `ssh-rsa`, or their `sk-` security key forms;
 - a line with `authorized_keys` options such as `from=` or `command=`, which hatch never honors;
 - a key you already have, under any comment;
 - a 33rd key: you may have 32.
 
-A key you add logs in to every workspace you own within about a minute. Removing a key stops its next login, but a session already open stays open. You can't remove your last key: add another first. Your quota and your provider identity stay with your administrator.
+A key you add logs in to every workspace you own within about a minute. Removing a key stops its next login and ends its open SSH sessions within about a minute. You can't remove your last key: add another first. Your quota and your provider identity stay with your administrator.
 
 ## Your provider credentials
 
