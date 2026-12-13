@@ -15,6 +15,7 @@ import (
 	"time"
 
 	kubefake "k8s.io/client-go/kubernetes/fake"
+	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/fake"
 
 	"github.com/Harville-Labs/hatch/internal/api"
 	"github.com/Harville-Labs/hatch/internal/oidctest"
@@ -49,6 +50,7 @@ type webHarness struct {
 	issuer  *oidctest.Issuer
 	clock   *fakeClock
 	kube    *kubefake.Clientset
+	sandbox *fake.Clientset
 	service *api.Service
 	logs    *lockedBuffer
 }
@@ -94,7 +96,7 @@ func newWebHarness(t *testing.T, secret string) *webHarness {
 		}
 	}
 
-	service, _, kube := newService(t,
+	service, sandboxes, kube := newService(t,
 		withOIDC(newUser("ada", 2, "4"), idp.URL, "ada-sub"),
 		withOIDC(newUser("bob", 3, "8"), idp.URL, "bob-sub"),
 		newUser("carol", 1, "1"))
@@ -115,7 +117,7 @@ func newWebHarness(t *testing.T, secret string) *webHarness {
 	if handler, err = server.Handler(); err != nil {
 		t.Fatal(err)
 	}
-	return &webHarness{url: srv.URL, issuer: issuer, clock: clock, kube: kube, service: service, logs: logs}
+	return &webHarness{url: srv.URL, issuer: issuer, clock: clock, kube: kube, sandbox: sandboxes, service: service, logs: logs}
 }
 
 // browser keeps cookies and stops at every redirect, so each step of the

@@ -1,15 +1,18 @@
 <script lang="ts">
 import Pencil from "@lucide/svelte/icons/pencil";
+import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Trash from "@lucide/svelte/icons/trash-2";
 import { Badge } from "@sivir-ui/svelte/components/badge";
 import { Button } from "@sivir-ui/svelte/components/button";
 import * as Collapsible from "@sivir-ui/svelte/components/collapsible";
+import * as Tabs from "@sivir-ui/svelte/components/tabs";
 import * as Tooltip from "@sivir-ui/svelte/components/tooltip";
 import { sleepWorkspace, type Workspace, wakeWorkspace } from "../api.ts";
 import { describeExpiry, describeLimits } from "../format.ts";
 import { remoteControlEntries } from "../harnesses.ts";
 import ConnectPanel from "./ConnectPanel.svelte";
 import ErrorNotice from "./ErrorNotice.svelte";
+import LogsPanel from "./LogsPanel.svelte";
 import StateBadge, { toneVariant } from "./StateBadge.svelte";
 
 let {
@@ -28,7 +31,10 @@ let {
 	onDelete: (name: string) => void;
 } = $props();
 
-let connectOpen = $state(false);
+type Panel = "connect" | "logs";
+
+let open = $state(false);
+let panel = $state<Panel>("connect");
 let pending = $state(false);
 let error = $state("");
 
@@ -42,6 +48,11 @@ const remote = $derived(
 	remoteControlEntries(workspace.remoteControl, workspace.remoteControlStatus),
 );
 const codexRemote = $derived(remote.some((entry) => entry.harness === "codex"));
+
+function show(next: Panel) {
+	open = !(open && panel === next);
+	panel = next;
+}
 
 async function run(action: (name: string) => Promise<Workspace>) {
 	pending = true;
@@ -58,7 +69,7 @@ async function run(action: (name: string) => Promise<Workspace>) {
 </script>
 
 <li>
-	<Collapsible.Root bind:open={connectOpen}>
+	<Collapsible.Root bind:open>
 		<div class="flex flex-col gap-3 px-5 py-3.5 md:flex-row md:items-center md:gap-6">
 			<div class="min-w-0 flex-1">
 				<div class="flex min-w-0 items-center gap-2">
@@ -98,7 +109,10 @@ async function run(action: (name: string) => Promise<Workspace>) {
 										<button
 											type="button"
 											class="cursor-pointer font-medium text-foreground underline underline-offset-2"
-											onclick={() => (connectOpen = true)}
+											onclick={() => {
+												panel = "connect";
+												open = true;
+											}}
 										>
 											Sign-in steps
 										</button>
@@ -122,11 +136,29 @@ async function run(action: (name: string) => Promise<Workspace>) {
 						Sleep
 					</Button>
 				{/if}
-				<Collapsible.Trigger
-					class="h-[calc(var(--size-control-sm)-var(--size-hairline))] w-auto gap-1 rounded-lg bg-card py-0 pr-3 pl-2 text-[13px] shadow-[var(--elevation-button-outline)] hover:bg-secondary hover:no-underline"
+				<Button
+					variant="outline"
+					size="sm"
+					aria-expanded={open && panel === "connect"}
+					onclick={() => show("connect")}
 				>
 					Connect
-				</Collapsible.Trigger>
+				</Button>
+				<Tooltip.Root>
+					<Tooltip.Trigger>
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={`Logs of ${workspace.name}`}
+							class="text-foreground-muted hover:text-foreground"
+							aria-expanded={open && panel === "logs"}
+							onclick={() => show("logs")}
+						>
+							<ScrollText aria-hidden="true" />
+						</Button>
+					</Tooltip.Trigger>
+					<Tooltip.Content>Logs</Tooltip.Content>
+				</Tooltip.Root>
 				{#if !workspace.requested}
 					<Tooltip.Root>
 						<Tooltip.Trigger>
@@ -167,7 +199,20 @@ async function run(action: (name: string) => Promise<Workspace>) {
 		</div>
 
 		<Collapsible.Content class="text-foreground [&>div]:p-0">
-			<ConnectPanel {name} codexRemoteControl={codexRemote} />
+			<Tabs.Root bind:value={panel} variant="ghost" class="border-t border-border bg-background">
+				<Tabs.List class="px-5 pt-3">
+					<Tabs.Trigger value="connect">Connect</Tabs.Trigger>
+					<Tabs.Trigger value="logs">Logs</Tabs.Trigger>
+				</Tabs.List>
+				<Tabs.Content value="connect">
+					<ConnectPanel {name} codexRemoteControl={codexRemote} />
+				</Tabs.Content>
+				<Tabs.Content value="logs">
+					{#if open && panel === "logs"}
+						<LogsPanel {name} />
+					{/if}
+				</Tabs.Content>
+			</Tabs.Root>
 		</Collapsible.Content>
 	</Collapsible.Root>
 </li>

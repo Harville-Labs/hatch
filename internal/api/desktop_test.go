@@ -16,6 +16,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	kubefake "k8s.io/client-go/kubernetes/fake"
+	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/fake"
 
 	"github.com/Harville-Labs/hatch/internal/api"
 )
@@ -23,8 +25,14 @@ import (
 // runPod starts the pod of the workspace name in the fake cluster, at ip.
 func (h *harness) runPod(t *testing.T, name, ip string) {
 	t.Helper()
+	startPod(t, h.sandbox, h.kube, name, ip)
+}
+
+// startPod adds a running pod that the Sandbox name controls.
+func startPod(t *testing.T, sandbox *fake.Clientset, kube *kubefake.Clientset, name, ip string) {
+	t.Helper()
 	ctx := context.Background()
-	sandboxes := h.sandbox.AgentsV1beta1().Sandboxes(namespace)
+	sandboxes := sandbox.AgentsV1beta1().Sandboxes(namespace)
 	sb, err := sandboxes.Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +48,7 @@ func (h *harness) runPod(t *testing.T, name, ip string) {
 		}},
 		Status: corev1.PodStatus{Phase: corev1.PodRunning, PodIP: ip},
 	}
-	if err := h.kube.Tracker().Add(pod); err != nil {
+	if err := kube.Tracker().Add(pod); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -125,6 +125,12 @@ When `api.web.enabled` is on, the API runs the OAuth authorization code flow for
 
 Enforced by `TestABearerTokenFromMCPsAudienceDrivesTheWorkspaces`, `TestABearerTokenForAnUnmappedIdentityGets401`, `TestAUserAddsAndRemovesOnlyTheirOwnKeys`, `TestAKeyWithOptionsIsRefused`, `TestWebSignInActsAsTheUserTheIdentityMapsTo`, `TestWebRefusesASignInNoSingleUserMaps`, `TestWebRefusesACallbackFromAnotherSignIn`, `TestWebRefusesATamperedOrForeignCookie`, `TestWebActsOnlyOnTheCallersWorkspaces`, `TestWebCreateIsRefusedOverQuotaAsMCPIs`, `TestWebRefusesACrossOriginWrite`, `TestWebRefreshesAnExpiredIDTokenOnce`, `prove_web` and `prove_web_self_service` in `test/e2e/web.sh`.
 
+### Reading another User's logs
+
+The web app's `GET /api/workspaces/<name>/logs` reads one container's log from the caller's own workspace, with the same ownership check as every other route: another User's workspace answers 404, as a missing one does. It reads only containers named in that workspace's own pod template (the workspace container, its `docker` or `desktop` sidecar, and the `login` init container), never a login Job's pod, whose CLI handles sign-in codes. It returns at most 5,000 lines and 1 MiB, waits at most 10 seconds, and doesn't follow.
+
+The API reads logs with `get` on `pods/log`, which its Role already held to report build output. Kubernetes RBAC can't narrow that to pods with a label or owner, so the Role allows reading the log of any pod in the release namespace, the gateway's and its own included. The API decides which pod to read: the newest one the caller's Sandbox controls. A container's log holds what its processes write to stdout and stderr. In the workspace container that is sshd's log, with client addresses and key fingerprints. Anything a workspace writes there is shown only to its owner. Enforced by `TestWebLogsAreTheOwnersOnly`, `TestLogSourcesAreTheContainersOfTheWorkspacesOwnPod` and `TestParseLogs`.
+
 ### Running another User's image, or an image from anywhere
 
 Workspaces run images from `images.allowed`, or the caller's own builds from `<images.buildRepository>/<caller>`, pinned by digest. A registry resolves a digest only in the repository it was pushed to, so one User can't run another's build. Enforced by `TestOnlyTheCallersOwnBuildsPinnedByDigestAreAllowed` and `test/e2e/build.sh`.

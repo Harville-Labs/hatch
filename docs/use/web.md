@@ -75,6 +75,7 @@ curl -sf -H "$auth" "$hatch/api/env"
 | `POST /api/workspaces` | `{"name", "image", "size", "disk", "ttl", "docker", "desktop"}`, as `create_workspace` takes | `201` and the workspace |
 | `PATCH /api/workspaces/<name>` | Any of `{"image", "size", "ttl"}`, as `update_workspace` takes; `"ttl": "0"` removes the expiry | The workspace. A new image or size restarts a running workspace's pod. |
 | `POST /api/workspaces/<name>/wake`, `/sleep` | | The workspace |
+| `GET /api/workspaces/<name>/logs?container=<c>&lines=<n>` | | `{"container", "containers", "log"}`: the last `lines` (default 500, at most 5,000, and at most 1 MiB) of one container's log. `container` defaults to `workspace`; `containers` lists the ones you can read. |
 | `DELETE /api/workspaces/<name>?confirm=<name>` | | `{"deleted": "<name>"}` |
 | `GET /api/keys` | | `{"keys": [{"fingerprint", "type", "comment", "line"}]}` |
 | `POST /api/keys` | `{"key": "<one authorized_keys line>"}` | `201` and the new list |
@@ -86,6 +87,19 @@ curl -sf -H "$auth" "$hatch/api/env"
 Errors are `{"error": "<message>"}`: `401` for a missing or refused token or session, `404` for a workspace or key you don't have, `400` for a refused input, and `500` when the API can't reach Kubernetes. A token whose identity no User maps gets `401`, as on the HTTPS endpoint.
 
 A token is as good as your password for these routes, and so is a signed-in browser: whoever holds either can add a key and then log in to your workspaces. Keep tokens out of shell history and logs, and check **Keys** for a key you don't know.
+
+## Read a workspace's logs
+
+Open a workspace's **Logs** tab, beside **Connect** in its row, to read what each container of its pod wrote to stdout and stderr:
+
+- `workspace`: sshd, which logs each connection, and hatch's activity reporter.
+- `docker`: the Docker daemon, in a workspace with Docker.
+- `desktop`: the X server, noVNC and the screenshot server, in a workspace with a desktop.
+- `login`: the init container that prepares the shared login file, when your operator turns on [shared logins](logins.md).
+
+The tab shows the last 500 lines. **Follow** reads them again every 5 seconds. A sleeping workspace has no pod, so it has no logs. A pod's logs end with it, so they reset at each restart.
+
+Agents, Remote Control and login pods don't write there. Remote Control's supervisor writes `~/.local/state/hatch/remote-control-<harness>.log` in the workspace, and each harness prints its pairing codes and links in its tmux session. Read both over SSH. A sign-in from **Logins** runs in a login pod whose output can hold a code, so the web app never shows its log: **Logins** shows only its state.
 
 ## Open a shell
 
