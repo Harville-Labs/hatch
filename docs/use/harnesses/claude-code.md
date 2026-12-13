@@ -16,7 +16,7 @@ Use a `~/.ssh/config` entry for the workspace, as in [Connect your tools](../con
 
 ## Install
 
-hatch's own workspace image ships `claude`, so skip this there. A workspace from your own image needs the install. `claude update` installs the new version in your home directory, and a `claude` you install yourself comes first on `PATH`.
+A workspace with [Remote Control](../remote-control.md) for it runs this installer itself when `claude` is missing. Otherwise, install it once.
 
 ```sh
 ssh dev 'curl -fsSL https://claude.ai/install.sh | bash'
@@ -79,7 +79,7 @@ Claude Code has Remote Control: `claude remote-control` ([Claude Code docs](http
 ssh -t dev claude auth login
 ```
 
-The image ships Claude Code, and the supervisor answers its first-run questions. Once it connects, the web app and `wait_workspace` give the link to the workspace's environment on claude.ai/code.
+The supervisor installs Claude Code if it is missing and answers its first-run questions. Once it connects, the web app and `wait_workspace` give the link to the workspace's environment on claude.ai/code.
 
 Claude Code's Remote Control was tried by hand on a cluster. See [Remote Control](../remote-control.md).
 

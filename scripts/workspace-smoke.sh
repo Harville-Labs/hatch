@@ -7,20 +7,22 @@ port=${HATCH_SMOKE_PORT:-2222}
 activity_port=${HATCH_SMOKE_ACTIVITY_PORT:-8222}
 login_port=${HATCH_SMOKE_LOGIN_PORT:-8224}
 signin_port=${HATCH_SMOKE_SIGNIN_PORT:-8225}
+install_port=${HATCH_SMOKE_INSTALL_PORT:-8226}
 work=$(mktemp -d)
 container=hatch-workspace-smoke-$$
 login_container=hatch-login-smoke-$$
+install_container=hatch-install-smoke-$$
 
 cleanup() {
-  docker rm -f "$container" "$login_container" >/dev/null 2>&1 || true
-  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/upstream /w/env /w/login >/dev/null 2>&1 || true
+  docker rm -f "$container" "$login_container" "$install_container" >/dev/null 2>&1 || true
+  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/fresh /w/upstream /w/env /w/login >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
 
 REGISTRY=hatch TAGS=smoke docker buildx bake --load --progress=quiet workspace
 
-mkdir -p "$work/sshd" "$work/home" "$work/upstream" "$work/env"
+mkdir -p "$work/sshd" "$work/home" "$work/fresh/.claude" "$work/installer" "$work/upstream" "$work/env"
 printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
 printf x >"$work/env/not-a-name"
 printf sk-api >"$work/env/ANTHROPIC_API_KEY"
@@ -41,13 +43,14 @@ chmod +x "$work/home/.local/bin/t3"
 mkdir -p "$work/home/.t3/userdata/secrets"
 echo credential >"$work/home/.t3/userdata/secrets/cloud-relay-environment-credential.bin"
 echo '{}' >"$work/home/.claude/.credentials.json"
+echo '{}' >"$work/fresh/.claude/.credentials.json"
 : >"$work/home/.codex/auth.json"
 cp charts/hatch/files/sshd_config "$work/sshd/sshd_config"
 ssh-keygen -q -t ed25519 -N '' -C gateway-upstream -f "$work/upstream_key"
 ssh-keygen -q -t ed25519 -N '' -C stranger -f "$work/stranger_key"
 cp "$work/upstream_key.pub" "$work/upstream/authorized_keys"
 docker run --rm -u 0 -v "$work:/w" --entrypoint sh "$image" -c \
-  'chown -R 0:0 /w/sshd /w/upstream && chown -R 0:1000 /w/env && chmod 0440 /w/env/* && chown -R 1000:1000 /w/home'
+  'chown -R 0:0 /w/sshd /w/upstream && chown -R 0:1000 /w/env && chmod 0440 /w/env/* && chown -R 1000:1000 /w/home /w/fresh'
 
 host_key=/home/hatch/.local/state/hatch/ssh_host_ed25519_key
 start() {
@@ -147,12 +150,9 @@ eventually() {
   done
   fail "$name"
 }
-expect_ok "the image ships every agent CLI, and a first run copies codex, t3 and OpenCode where their updaters look" client -i "$work/upstream_key" hatch@127.0.0.1 \
-  'export HOME=$(mktemp -d /home/hatch/cli.XXXX) PATH=/usr/local/bin:/usr/bin:/bin && . /etc/profile.d/hatch.sh && cd &&
-   claude --version && codex --version && t3 --version && opencode --version && hash -r &&
-   test "$(command -v claude)" = /opt/hatch/cli/bin/claude && test "$(command -v codex)" = $HOME/.local/bin/codex &&
-   test "$(command -v t3)" = $HOME/.local/bin/t3 && test "$(command -v opencode)" = $HOME/.opencode/bin/opencode &&
-   test -x $HOME/.codex/packages/standalone/current/bin/codex && grep -q "/.t3/runtime/versions/" $HOME/.local/bin/t3 && rm -rf $HOME'
+expect_ok "the image ships no agent CLI, so a fresh home directory has none on PATH" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'export HOME=$(mktemp -d /home/hatch/cli.XXXX) PATH=/usr/local/bin:/usr/bin:/bin && . /etc/profile.d/hatch.sh &&
+   for cli in claude codex t3 opencode; do ! command -v $cli || exit 1; done && test ! -e /opt/hatch && rm -rf $HOME'
 eventually "Remote Control runs a logged-in claude in tmux session remote-control-claude" 20 'tmux has-session -t =remote-control-claude'
 expect_ok "claude runs remote-control in ~/work without the owner's API key" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'head -n 1 ~/claude-runs | grep -qx "/home/hatch/work unset remote-control --spawn=same-dir"'
@@ -167,6 +167,8 @@ expect_ok "the activity report carries the Remote Control states" sh -c \
 eventually "the supervisor starts claude again after it exits" 30 'test "$(wc -l <~/claude-runs)" -ge 2'
 expect_ok "the supervisor logs each start" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -q "started .*/claude remote-control" ~/.local/state/hatch/remote-control-claude.log'
+expect_ok "the supervisor runs the CLIs the user installed as they are, and installs none" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  '! grep -q installing ~/.local/state/hatch/remote-control-claude.log ~/.local/state/hatch/remote-control-codex.log'
 expect_ok "codex with an empty login file isn't started" client -i "$work/upstream_key" hatch@127.0.0.1 \
   '! tmux has-session -t =remote-control-codex 2>/dev/null && ! test -e ~/codex-runs &&
    grep -q "waiting: codex is not signed in" ~/.local/state/hatch/remote-control-codex.log &&
@@ -201,7 +203,7 @@ eventually "a signed-in t3 runs t3 serve --no-lan in tmux session remote-control
   'tmux has-session -t =remote-control-t3 && head -n 1 ~/t3-runs | grep -qx "/home/hatch/work serve --no-lan"'
 eventually "the supervisor reports t3 connected once its relay tunnel registers" 25 \
   'grep -qx connected ~/.local/state/hatch/remote-control-t3.state'
-expect_ok "opencode runs opencode serve --service from ~/.opencode/bin, which wins over the image's" client -i "$work/upstream_key" hatch@127.0.0.1 \
+expect_ok "opencode runs opencode serve --service from ~/.opencode/bin" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'tmux has-session -t =remote-control-opencode && grep -qx "serve --service" ~/opencode-runs'
 eventually "the supervisor reports opencode connected once its server listens" 25 \
   'grep -qx connected ~/.local/state/hatch/remote-control-opencode.state'
@@ -218,6 +220,40 @@ start
 await_sshd
 expect_ok "a restart keeps the host key made on first start, even after fsGroup loosens its mode" \
   client -i "$work/upstream_key" hatch@127.0.0.1 true
+
+docker run -d --name "$install_container" -p "127.0.0.1:$install_port:8224" \
+  -v "$work/sshd:/etc/hatch/sshd:ro" -v "$work/fresh:/home/hatch" -v "$work/upstream:/etc/hatch/upstream:ro" \
+  -v "$work/installer:/opt/installer:ro" -e HATCH_INSTALLER_URL=file:///opt/installer/install.sh -e HATCH_INSTALL_BACKOFF=1 \
+  -e HATCH_REMOTE_CONTROL=claude -e HATCH_SIGNIN_TOKEN=smoke-install "$image" >/dev/null
+fresh_state() {
+  docker exec "$install_container" cat /home/hatch/.local/state/hatch/remote-control-claude.state 2>/dev/null
+}
+await_state() {
+  for _ in $(seq 60); do
+    if [ "$(fresh_state)" = "$2" ]; then pass "$1"; return; fi
+    sleep 1
+  done
+  fail "$1: the state is $(fresh_state)"
+}
+await_state "a missing CLI is installing while its download fails" installing
+await_state "five failed downloads in a row end in install-failed" install-failed
+expect_ok "each failed try is in the supervisor's log" docker exec "$install_container" \
+  grep -q "could not install claude (try 5 of 5)" /home/hatch/.local/state/hatch/remote-control-claude.log
+cat >"$work/installer/install.sh" <<'INSTALL'
+#!/bin/sh
+echo "stand-in installer ran"
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/sh\necho "Code anywhere with the Claude mobile app or https://claude.ai/code?environment=env_install"\nsleep 600\n' >"$HOME/.local/bin/claude"
+chmod +x "$HOME/.local/bin/claude"
+INSTALL
+expect_ok "Retry install on the sign-in server starts the install again" sh -c \
+  "curl -fsS -X POST -H 'Authorization: Bearer smoke-install' http://127.0.0.1:$install_port/claude/install |
+   jq -e '.remoteControl != \"install-failed\"'"
+await_state "the retried install succeeds and claude connects" connected
+expect_ok "the installer's output is in the supervisor's log, and claude runs from the home directory" docker exec "$install_container" sh -c \
+  'grep -q "stand-in installer ran" ~/.local/state/hatch/remote-control-claude.log &&
+   grep -q "installed claude at /home/hatch/.local/bin/claude" ~/.local/state/hatch/remote-control-claude.log'
+docker rm -f "$install_container" >/dev/null
 
 mkdir -p "$work/login/bin" "$work/login/claude"
 cat >"$work/login/bin/claude" <<'CLI'

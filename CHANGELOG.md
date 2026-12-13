@@ -12,9 +12,9 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
-- **Breaking**: the workspace image ships claude, codex, t3 and OpenCode at pinned versions, checked against their vendors' checksums, and Renovate bumps them together. A CLI you install in your home directory still comes first. The first run of codex, t3 or OpenCode copies it into the home directory, where its own updater works. The image is about 2.4 GB larger.
+- A Remote Control workspace installs each harness's CLI that is missing when it starts, with the vendor's own installer, into the home directory, where it stays and updates itself. A CLI you installed is used as it is. While it installs, the harness reads `installing`. After five failed tries over about five minutes it reads `install-failed`, and **Retry install** on the workspace's page, or `POST /api/workspaces/<name>/sign-ins/<harness>/install`, tries again. The workspace image ships no agent CLI and stays its earlier size.
 - `create_workspace` needs no arguments. The image defaults to the release's workspace image, and a missing name becomes one such as `ws-k3v9q2`.
-- Remote Control answers Claude Code's two first-run questions itself, so there is no `tmux attach` step. A harness reads `connected` once it prints its ready line, where Claude Code used to stay `starting` until an app attached. It reads `failed` after its session ends before connecting three times in a row. **Breaking**: `waiting-install` is gone, since every harness ships in the image.
+- Remote Control answers Claude Code's two first-run questions itself, so there is no `tmux attach` step. A harness reads `connected` once it prints its ready line, where Claude Code used to stay `starting` until an app attached. It reads `failed` after its session ends before connecting three times in a row. **Breaking**: `waiting-install` is gone. A missing CLI reads `installing`, then `install-failed` if every try fails.
 
 ### Fixed
 

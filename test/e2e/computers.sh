@@ -15,7 +15,7 @@ prove_computers() {
   printf "%s\n" "$out" | jq -e '.ready == false and .remoteControl[0].harness == "claude" and
     .remoteControl[0].remoteControl == "waiting-login" and (.next | contains("claude isn'"'"'t signed in")) and
     (.workspace.sshConfig | length > 0)' >/dev/null &&
-    pass "wait_workspace answers once claude waits for its owner's sign-in" || fail "wait_workspace: $out"
+    pass "wait_workspace answers once claude is installed and waits for its owner's sign-in" || fail "wait_workspace: $out"
 
   computer=$work/computer
   mkdir -p "$computer/.ssh"

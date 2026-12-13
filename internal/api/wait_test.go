@@ -21,7 +21,8 @@ import (
 )
 
 // serveRemoteControl runs a workspace's sign-in server whose codex
-// supervisor reports state, and has found the machine name box.
+// supervisor reports state, and has found the machine name box. Like the
+// real supervisor, it reports installing once asked to retry an install.
 func serveRemoteControl(t *testing.T, h *webHarness, name, state string) {
 	t.Helper()
 	sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), name, metav1.GetOptions{})
@@ -39,8 +40,13 @@ func serveRemoteControl(t *testing.T, h *webHarness, name, state string) {
 	codex, _ := login.HarnessNamed("codex")
 	ws := &login.Workspace{
 		Home: home, HomeFS: os.DirFS(home), Env: fstest.MapFS{}, Harnesses: []login.Harness{codex},
-		States: func() map[string]string { return map[string]string{"codex": state} },
-		Wait:   time.Second, Grace: 100 * time.Millisecond,
+		States: func() map[string]string {
+			if _, err := os.Stat(filepath.Join(dir, "remote-control-codex.retry")); err == nil {
+				return map[string]string{"codex": "installing"}
+			}
+			return map[string]string{"codex": state}
+		},
+		Wait: time.Second, Grace: 100 * time.Millisecond,
 	}
 	srv := httptest.NewServer(ws.Handler(control.SignInToken(sb)))
 	t.Cleanup(srv.Close)
@@ -86,6 +92,46 @@ func TestWaitStopsAtASignInOnlyItsOwnerCanDo(t *testing.T) {
 	}
 	if got.Ready || !strings.Contains(got.Next, "codex isn't signed in in this workspace") || time.Since(start) > 10*time.Second {
 		t.Fatalf("wait = %+v after %s; want it to answer at once with the sign-in to do", got, time.Since(start))
+	}
+}
+
+func TestWaitKeepsWaitingWhileACLIInstalls(t *testing.T) {
+	h := newWebHarness(t, webSecret)
+	ada := h.browser(t)
+	ada.signIn("ada-sub")
+	ada.do(http.MethodPost, "/api/workspaces", `{"name":"rc","remoteControl":["codex"]}`)
+	startPod(t, h.sandbox, h.kube, "rc", "10.0.0.9")
+	serveRemoteControl(t, h, "rc", "installing")
+
+	got, err := h.service.Wait(context.Background(), "ada", api.WaitInput{Name: "rc", Timeout: "4s"})
+	if err != nil || got.Ready || !strings.HasPrefix(got.Next, "still not ready after 4s") || got.RemoteControl[0].RemoteControl != "installing" {
+		t.Fatalf("wait = %+v, %v; want it to wait out the install", got, err)
+	}
+}
+
+func TestAFailedInstallStopsWaitAndRetryInstallStartsItAgain(t *testing.T) {
+	h := newWebHarness(t, webSecret)
+	ada := h.browser(t)
+	ada.signIn("ada-sub")
+	ada.do(http.MethodPost, "/api/workspaces", `{"name":"rc","remoteControl":["codex"]}`)
+	startPod(t, h.sandbox, h.kube, "rc", "10.0.0.9")
+	serveRemoteControl(t, h, "rc", "install-failed")
+
+	got, err := h.service.Wait(context.Background(), "ada", api.WaitInput{Name: "rc", Timeout: "1m"})
+	if err != nil || got.Ready || !strings.Contains(got.Next, "codex couldn't be installed") || !strings.Contains(got.Next, "Retry install") {
+		t.Fatalf("wait = %+v, %v; want it to answer at once with how to retry", got, err)
+	}
+	bob := h.browser(t)
+	bob.signIn("bob-sub")
+	if status, body, _ := bob.do(http.MethodPost, "/api/workspaces/rc/sign-ins/codex/install", ""); status != http.StatusNotFound {
+		t.Fatalf("bob retrying ada's install answered %d %s; want 404", status, body)
+	}
+	status, body, _ := ada.do(http.MethodPost, "/api/workspaces/rc/sign-ins/codex/install", "")
+	if status != http.StatusOK || !strings.Contains(body, `"remoteControl":"installing"`) {
+		t.Fatalf("Retry install answered %d %s", status, body)
+	}
+	if status, body, _ = ada.do(http.MethodPost, "/api/workspaces/rc/sign-ins/codex/install", ""); status != http.StatusConflict {
+		t.Fatalf("a second Retry install while it installs answered %d %s; want 409", status, body)
 	}
 }
 

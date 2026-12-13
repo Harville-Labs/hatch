@@ -53,6 +53,8 @@ export function isRemoteControlState(state: string | undefined): state is Remote
 }
 
 export const remoteControlStatus: Record<RemoteControlState, { label: string; tone: Tone }> = {
+	installing: { label: "installing", tone: "info" },
+	"install-failed": { label: "install failed", tone: "danger" },
 	"waiting-login": { label: "needs sign-in", tone: "neutral" },
 	starting: { label: "starting", tone: "info" },
 	connected: { label: "connected", tone: "success" },

@@ -1,10 +1,17 @@
-import { listSignIns, type SignIn, sendSignInCode, signOutOf, startSignIn } from "./api.ts";
+import {
+	listSignIns,
+	retryInstall,
+	type SignIn,
+	sendSignInCode,
+	signOutOf,
+	startSignIn,
+} from "./api.ts";
 import { signInPending } from "./signins.ts";
 
 const quick = 2000;
 const slow = 10000;
 
-export type SignInAction = "start" | "code";
+export type SignInAction = "start" | "code" | "retry";
 
 export class WorkspaceSignIns {
 	list = $state<SignIn[] | null>(null);
@@ -41,6 +48,10 @@ export class WorkspaceSignIns {
 
 	sendCode(harness: string, code: string): Promise<void> {
 		return this.#act(harness, "code", () => sendSignInCode(this.#name, harness, code));
+	}
+
+	retryInstall(harness: string): Promise<void> {
+		return this.#act(harness, "retry", () => retryInstall(this.#name, harness));
 	}
 
 	async signOut(harness: string): Promise<void> {

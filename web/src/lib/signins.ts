@@ -43,6 +43,7 @@ export function signInPending(signIns: SignIn[]): boolean {
 	return signIns.some(
 		(s) =>
 			s.login?.state === "pending" ||
+			s.remoteControl === "installing" ||
 			s.remoteControl === "starting" ||
 			(s.signedIn === "yes" && s.remoteControl === "waiting-login"),
 	);

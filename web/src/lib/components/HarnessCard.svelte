@@ -7,7 +7,7 @@ import { TaskSteps } from "@sivir-ui/svelte/components/task-steps";
 import type { SignIn, WorkspaceState } from "../api.ts";
 import { harnessApp, harnessLabel, isRemoteControlState, remoteControlStatus, sshSignIn } from "../harnesses.ts";
 import type { Logins } from "../logins.svelte.ts";
-import { openLink, progress, progressSteps, signInDestination } from "../remote.ts";
+import { openLink, progress, signInDestination } from "../remote.ts";
 import type { WorkspaceSignIns } from "../signins.svelte.ts";
 import { signInStatus } from "../signins.ts";
 import DeviceSignIn from "./DeviceSignIn.svelte";
@@ -62,7 +62,8 @@ const failure = $derived(signIns?.failures[harness] ?? "");
 			<Badge
 				variant={toneVariant[badge.tone]}
 				dot
-				class="h-5 px-1.5 py-0 font-mono text-[11px] [&_[data-badge-dot]]:opacity-100 {state === 'starting'
+				class="h-5 px-1.5 py-0 font-mono text-[11px] [&_[data-badge-dot]]:opacity-100 {state === 'starting' ||
+				state === 'installing'
 					? '[&_[data-badge-dot]]:animate-pulse'
 					: ''}"
 			>
@@ -72,6 +73,15 @@ const failure = $derived(signIns?.failures[harness] ?? "");
 				{#if link}
 					<Button href={link.href} target="_blank" rel="noopener noreferrer" size="sm" class="gap-1">
 						{link.label}<ArrowUpRight class="size-3.5" aria-hidden="true" />
+					</Button>
+				{:else if state === "install-failed" && signIn && signIns}
+					<Button
+						size="sm"
+						loading={signIns.busy[harness] === "retry"}
+						loadingLabel="Retrying"
+						onclick={() => signIns?.retryInstall(harness)}
+					>
+						Retry install
 					</Button>
 				{:else if needsSignIn && destination === "workspace" && !pending && signIn}
 					<Button
@@ -95,7 +105,12 @@ const failure = $derived(signIns?.failures[harness] ?? "");
 			<Alert.Root variant="warning">
 				<Alert.Description class="text-sm text-foreground">
 					{shown.summary}
-					<a href={`/workspaces/${encodeURIComponent(name)}#logs`} class="font-medium underline underline-offset-2">See Logs</a>
+					{#if state === "install-failed"}
+						The installer's output is in
+						<span class="rounded-sm bg-secondary px-1 py-px font-mono text-xs">~/.local/state/hatch/remote-control-{harness}.log</span>.
+					{:else}
+						<a href={`/workspaces/${encodeURIComponent(name)}#logs`} class="font-medium underline underline-offset-2">See Logs</a>
+					{/if}
 				</Alert.Description>
 			</Alert.Root>
 		{:else if link}
@@ -152,7 +167,7 @@ const failure = $derived(signIns?.failures[harness] ?? "");
 
 	{#if shown.kind === "steps"}
 		<TaskSteps
-			steps={progressSteps}
+			steps={shown.steps}
 			current={shown.current}
 			failed={shown.failed}
 			label={`${label} Remote Control progress`}

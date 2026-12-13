@@ -104,9 +104,17 @@ describe("remote control on a workspace row", () => {
 });
 
 describe("remote control states", () => {
-	test("a workspace reports only the four states, and failed is a danger", () => {
+	test("a failed install and a failed session are dangers, and an install in progress is info", () => {
 		const [failed] = remoteControlEntries(["t3"], { t3: "failed" });
 		expect(failed?.status).toEqual({ state: "failed", label: "failed", tone: "danger" });
+		const [installFailed] = remoteControlEntries(["t3"], { t3: "install-failed" });
+		expect(installFailed?.status).toEqual({
+			state: "install-failed",
+			label: "install failed",
+			tone: "danger",
+		});
+		const [installing] = remoteControlEntries(["t3"], { t3: "installing" });
+		expect(installing?.status?.tone).toBe("info");
 		const [old] = remoteControlEntries(["t3"], { t3: "waiting-install" });
 		expect(old?.status?.tone).toBe("neutral");
 	});
