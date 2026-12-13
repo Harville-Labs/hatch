@@ -20,7 +20,7 @@ function snippets(workspace: Workspace) {
 }
 </script>
 
-<div class="grid gap-6 border-t border-border bg-background px-5 py-5 lg:grid-cols-2">
+<div class="grid gap-6 px-5 py-5 lg:grid-cols-2">
 	<div class="min-w-0">
 		<h4 class="text-sm font-medium">Connect over SSH</h4>
 		{#await detail}

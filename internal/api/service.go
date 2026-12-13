@@ -48,6 +48,7 @@ type Fleet interface {
 	SetEnv(ctx context.Context, owner workspace.Name, name, value string) ([]string, error)
 	UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error)
 	EnsureVolumeClaim(ctx context.Context, claim *corev1.PersistentVolumeClaim) error
+	Logs(ctx context.Context, sb *agentsv1beta1.Sandbox, opts *corev1.PodLogOptions) ([]byte, error)
 }
 
 type Service struct {

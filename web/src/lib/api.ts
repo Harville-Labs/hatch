@@ -74,6 +74,11 @@ const keyList = z.object({ keys: z.array(sshKey) });
 const envNames = z.object({ names: z.array(z.string()) });
 const loginList = z.object({ logins: z.array(login) });
 const deleted = z.object({ deleted: z.string() });
+const workspaceLogs = z.object({
+	container: z.string(),
+	containers: z.array(z.string()),
+	log: z.string(),
+});
 const errorBody = z.object({ error: z.string() });
 
 export type Workspace = z.infer<typeof workspace>;
@@ -85,6 +90,7 @@ export type Session = z.infer<typeof session>;
 export type SshKey = z.infer<typeof sshKey>;
 export type Login = z.infer<typeof login>;
 export type LoginState = Login["state"];
+export type WorkspaceLogs = z.infer<typeof workspaceLogs>;
 
 export type CreateInput = {
 	name: string;
@@ -185,6 +191,11 @@ export function sleepWorkspace(name: string): Promise<Workspace> {
 export async function deleteWorkspace(name: string): Promise<void> {
 	const query = new URLSearchParams({ confirm: name });
 	await call(deleted, `${workspacePath(name)}?${query}`, { method: "DELETE" }).catch(signInAgain);
+}
+
+export function getLogs(name: string, container: string): Promise<WorkspaceLogs> {
+	const query = new URLSearchParams(container === "" ? {} : { container });
+	return call(workspaceLogs, `${workspacePath(name, "/logs")}?${query}`).catch(signInAgain);
 }
 
 export async function listKeys(): Promise<SshKey[]> {

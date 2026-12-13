@@ -62,6 +62,10 @@ prove_web() {
   [ "$to" = "$web_url/" ] && pass "ada signs in through the issuer and lands on the app" || fail "ada's sign-in ended at '$to'"
   expect_web "the session is ada's, with her quota and the sizes" 200 '"user":"ada".*"defaultSize"' ada GET /api/session
   expect_web "ada's list shows her workspace" 200 "\"name\":\"$workspace\"" ada GET /api/workspaces
+  expect_web "ada reads her running workspace's sshd log" 200 '"container":"workspace".*"log":".*Server listening' ada GET \
+    "/api/workspaces/$workspace/logs?lines=5000"
+  expect_web "a login Job's container is no log source" 400 'no such container' ada GET \
+    "/api/workspaces/$workspace/logs?container=hatch-login"
   expect_web "ada creates a workspace from the browser" 201 '"name":"webapp"' ada POST /api/workspaces \
     "{\"name\":\"webapp\",\"image\":\"$workspace_image\",\"disk\":\"1Gi\"}"
   [ "$(sandbox_field webapp '{.metadata.labels.hatch\.harville\.dev/owner}')" = ada ] &&
@@ -85,6 +89,7 @@ prove_web() {
     pass "other doesn't list ada's workspace"
   fi
   expect_web "other can't get ada's workspace" 404 'no workspace with that name' other GET /api/workspaces/webapp
+  expect_web "other can't read ada's logs" 404 'no workspace with that name' other GET "/api/workspaces/$workspace/logs"
   expect_web "other can't delete ada's workspace" 404 'no workspace with that name' other DELETE \
     '/api/workspaces/webapp?confirm=webapp'
   sandbox_field webapp '{.metadata.name}' | grep -qx webapp && pass "ada's workspace survives other's delete" ||

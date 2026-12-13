@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -39,6 +40,7 @@ func (s *webServer) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/workspaces/{name}/wake", s.authed(s.byName(s.service.Wake)))
 	mux.Handle("POST /api/workspaces/{name}/sleep", s.authed(s.byName(s.service.Sleep)))
 	mux.Handle("DELETE /api/workspaces/{name}", s.authed(s.delete))
+	mux.Handle("GET /api/workspaces/{name}/logs", s.authed(s.logs))
 	mux.Handle("GET /api/keys", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 		keys, err := s.service.Keys(r.Context(), user)
 		s.respond(w, http.StatusOK, keys, err)
@@ -171,6 +173,21 @@ func (s *webServer) update(w http.ResponseWriter, r *http.Request, user workspac
 	in.Name = r.PathValue("name")
 	view, err := s.service.Update(r.Context(), user, in)
 	s.respond(w, http.StatusOK, view, err)
+}
+
+func (s *webServer) logs(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+	q := r.URL.Query()
+	in := control.LogsInput{Name: r.PathValue("name"), Container: q.Get("container")}
+	if raw := q.Get("lines"); raw != "" {
+		lines, err := strconv.Atoi(raw)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("lines must be a whole number, at most %d", control.MaxLogLines))
+			return
+		}
+		in.Lines = lines
+	}
+	logs, err := s.service.Logs(r.Context(), user, in)
+	s.respond(w, http.StatusOK, logs, err)
 }
 
 func decode(r *http.Request, v any) error {
