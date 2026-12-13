@@ -49,6 +49,7 @@ step() { echo "--- $1"; }
 . test/e2e/gpu.sh
 . test/e2e/desktop.sh
 . test/e2e/mcp.sh
+. test/e2e/computers.sh
 . test/e2e/http.sh
 . test/e2e/web.sh
 . test/e2e/idle.sh
@@ -187,6 +188,7 @@ expect_ok "deleting the annotation accepts the new host key" client "$work/clien
   fail "pinned host key '$(pinned)' is not the workspace's new '$(presented)'"
 
 prove_mcp
+prove_computers
 prove_env
 prove_workspace_mcp
 prove_http
