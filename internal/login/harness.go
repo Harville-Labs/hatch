@@ -17,9 +17,8 @@ import (
 // its login file under the home directory, which holds a login when it isn't
 // empty; a harness without one is checked with its CLI: Status, which exits 0
 // when it is signed in and 1 when it isn't, or else OpenCode's provider list.
-// Login is the sign-in
-// command hatch runs, or nil when it can't run one; UserCode finds the
-// one-time code a device sign-in prints. Logout is the sign-out command, or
+// Login is the sign-in command hatch runs, or nil when it can't run one;
+// UserCode finds the one-time code a device sign-in prints. Logout is the sign-out command, or
 // nil to empty File. Link is where the links its Remote Control prints to its
 // environment must start, or "" when hatch reads none. App is where its owner
 // opens the app that drives it.
