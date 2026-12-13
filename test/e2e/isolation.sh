@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh. Proves the chart's NetworkPolicy and admission policies from inside real pods:
 # a workspace can't reach the cluster or the metadata address, while an unlabeled control pod in the
 # same namespace can, so a refusal is the policy and not a missing route.

@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh. Drives the hatch MCP server through the gateway with the Go SDK's MCP client over
 # `ssh -T hatch@<gateway>`, the way an agent harness does, and checks what each tool did in the cluster.
 

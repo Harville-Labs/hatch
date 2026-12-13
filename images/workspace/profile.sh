@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Login shells source this from /etc/profile.d. For `ssh ws cmd`, sshd runs a non-login bash that reads neither
 # /etc/profile nor /etc/environment (UsePAM is off) but does read /etc/bash.bashrc, which sources this first.
 case ":$PATH:" in

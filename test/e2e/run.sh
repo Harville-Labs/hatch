@@ -23,6 +23,7 @@ docker_image=ghcr.io/harville-labs/hatch/docker:$tag
 work=$(mktemp -d)
 forward=
 
+# shellcheck disable=SC2329 # trap runs it
 cleanup() {
   status=$?
   # shellcheck disable=SC2086

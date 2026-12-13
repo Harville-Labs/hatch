@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh. Proves the idler: only it reaches a workspace's activity report, a workspace
 # with a process left running after its SSH session ends stays Running, an idle one with Remote
 # Control stays Running, an idle one without is suspended, and ssh wakes it again.

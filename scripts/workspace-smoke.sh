@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2016 # single-quoted strings here are scripts and commands for the workspace's shell, which expands them
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -13,6 +14,7 @@ container=hatch-workspace-smoke-$$
 login_container=hatch-login-smoke-$$
 install_container=hatch-install-smoke-$$
 
+# shellcheck disable=SC2329 # trap runs it
 cleanup() {
   docker rm -f "$container" "$login_container" "$install_container" >/dev/null 2>&1 || true
   docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/fresh /w/upstream /w/env /w/login >/dev/null 2>&1 || true
@@ -33,7 +35,7 @@ Continue coding in the Claude mobile app or https://claude.ai/code?environment=e
 ready_codex='This machine is available for remote control as smoke-box. Pairing code: SMOKE-1234'
 for harness in claude:12 codex:600; do
   seconds=${harness#*:} harness=${harness%:*}
-  eval "ready=\$ready_$harness"
+  case $harness in (claude) ready=$ready_claude ;; (codex) ready=$ready_codex ;; esac
   printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "%s"\nsleep %s\n' "$harness" "$ready" "$seconds" >"$work/home/.local/bin/$harness"
   chmod +x "$work/home/.local/bin/$harness"
 done
@@ -176,6 +178,7 @@ expect_ok "codex with an empty login file isn't started" client -i "$work/upstre
   '! tmux has-session -t =remote-control-codex 2>/dev/null && ! test -e ~/codex-runs &&
    grep -q "waiting: codex is not signed in" ~/.local/state/hatch/remote-control-codex.log &&
    grep -qx waiting-login ~/.local/state/hatch/remote-control-codex.state'
+# shellcheck disable=SC2329 # expect_ok runs it by name
 signins() {
   curl -fsS -H 'Authorization: Bearer smoke-signin' "http://127.0.0.1:$signin_port/" | jq -e "$1" >/dev/null
 }

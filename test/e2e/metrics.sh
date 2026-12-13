@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh. Proves each component's /metrics, /healthz and /readyz from a pod in the
 # monitoring namespace, that the NetworkPolicy keeps the metrics ports from other pods, that a wake
 # and refused logins move the gateway's counters, that the API counts tool calls, token refusals and

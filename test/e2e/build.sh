@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh. Runs a plain registry beside the kind cluster as the chart's build repository, on a Docker
 # network outside isolation.deniedCIDRs so build pods may reach it, and drives build_image through the MCP server:
 # a build that adds a package, a workspace restarted on it with its home intact, and the refusals.

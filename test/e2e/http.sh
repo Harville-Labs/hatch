@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh. Turns on the hatch API's Streamable HTTP endpoint against a test OpenID Connect issuer
 # (test/e2e/oidc) running in the cluster, and drives it with the Go SDK's MCP client and curl: one User's token
 # acts as that User only, and missing, expired, wrong-audience and unmapped tokens are refused.
