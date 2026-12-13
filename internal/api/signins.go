@@ -6,18 +6,20 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strings"
 
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/login"
+	"github.com/Harville-Labs/hatch/internal/sandbox"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 var (
 	ErrNoSignInServer  = errors.New("it has no sign-in server: its Remote Control was turned on before hatch could sign harnesses in from the web. Save its Remote Control again in the edit form, which restarts it, or sign in over SSH")
 	ErrNoRemoteControl = errors.New("it doesn't run Remote Control for that harness; turn it on in the edit form first")
-	ErrSignInStarting  = errors.New("its sign-in server didn't answer; the workspace may still be starting, so try again in a few seconds")
+	ErrSignInStarting  = errors.New("it is still starting; this page checks again in a few seconds")
 )
 
 // SignIn is one harness's sign-in in a workspace. Shared is set when its
@@ -55,8 +57,12 @@ func (s *Service) SignIns(ctx context.Context, caller workspace.Name, in control
 	if err != nil {
 		return SignIns{}, unreachable(err)
 	}
+	enabled := control.RemoteControlOf(t.sb)
 	out := SignIns{SignIns: make([]SignIn, 0, len(st.Harnesses))}
 	for _, h := range st.Harnesses {
+		if !slices.Contains(enabled, h.Harness) || slices.ContainsFunc(out.SignIns, func(v SignIn) bool { return v.Harness == h.Harness }) {
+			continue
+		}
 		v, err := s.signIn(ctx, caller, h)
 		if err != nil {
 			return SignIns{}, err
@@ -80,10 +86,7 @@ func (s *Service) StartSignIn(ctx context.Context, caller workspace.Name, in con
 		return s.harnessSignIn(ctx, caller, t, harness)
 	}
 	st, err := s.SignInAgent.Start(ctx, t.addr, t.token, harness)
-	if err != nil {
-		return SignIn{}, unreachable(err)
-	}
-	return s.signIn(ctx, caller, st)
+	return s.answer(ctx, caller, harness, st, err)
 }
 
 // SendSignInCode gives harness's waiting sign-in the code its page showed.
@@ -105,12 +108,16 @@ func (s *Service) SendSignInCode(ctx context.Context, caller workspace.Name, in 
 	}
 	st, err := s.SignInAgent.Code(ctx, t.addr, t.token, harness, parsed)
 	if err != nil {
-		return SignIn{}, redacted(unreachable(err), parsed)
+		return SignIn{}, scrubbed(unreachable(err), parsed)
 	}
-	if st.Login != nil && st.Login.Message != "" && st.Login.State != login.LoggedIn {
-		return SignIn{}, codeRefused(login.Redact(st.Login.Message, parsed))
+	if st.Login != nil {
+		st.Login.Message = login.Redact(st.Login.Message, parsed)
+		if st.Login.Message != "" && st.Login.State != login.LoggedIn {
+			return SignIn{}, codeRefused(st.Login.Message)
+		}
 	}
-	return s.signIn(ctx, caller, st)
+	v, err := s.answer(ctx, caller, harness, st, nil)
+	return v, scrubbed(err, parsed)
 }
 
 // SignOut removes harness's login from the workspace and stops its Remote
@@ -128,10 +135,7 @@ func (s *Service) SignOut(ctx context.Context, caller workspace.Name, in control
 		return s.harnessSignIn(ctx, caller, t, harness)
 	}
 	st, err := s.SignInAgent.Logout(ctx, t.addr, t.token, harness)
-	if err != nil {
-		return SignIn{}, unreachable(err)
-	}
-	return s.signIn(ctx, caller, st)
+	return s.answer(ctx, caller, harness, st, err)
 }
 
 func (s *Service) shared(h control.Harness) bool {
@@ -154,6 +158,9 @@ func (s *Service) signInTarget(ctx context.Context, caller workspace.Name, name 
 		return signInTarget{}, fmt.Errorf("workspace %s: %w", sb.Name, ErrNoSignInServer)
 	}
 	ip, err := s.Fleet.PodIP(ctx, sb)
+	if errors.Is(err, sandbox.ErrNoPod) {
+		return signInTarget{}, fmt.Errorf("workspace %s: %w", sb.Name, ErrSignInStarting)
+	}
 	if err != nil {
 		return signInTarget{}, err
 	}
@@ -220,17 +227,39 @@ func sharedStatus(l control.LoginView) *login.Status {
 	return nil
 }
 
+// answer reports the workspace's answer about harness, which must be about
+// harness.
+func (s *Service) answer(ctx context.Context, caller workspace.Name, harness string, st login.HarnessStatus, err error) (SignIn, error) {
+	if err != nil {
+		return SignIn{}, unreachable(err)
+	}
+	if st.Harness != harness {
+		return SignIn{}, fmt.Errorf("%w: it answered for another harness", ErrSignInPeer)
+	}
+	return s.signIn(ctx, caller, st)
+}
+
+// unreachable reports a sign-in server that doesn't answer as one that is
+// still starting, as it is right after its workspace starts.
 func unreachable(err error) error {
-	if errors.Is(err, ErrSignInPeer) {
-		return fmt.Errorf("%w (%w)", ErrSignInStarting, err)
+	if errors.Is(err, ErrSignInPeer) && errors.Is(err, errNoAnswer) {
+		return ErrSignInStarting
 	}
 	return err
 }
 
-func redacted(err error, code string) error {
+// scrubbed keeps code out of an error the API logs or returns: a refusal
+// has it redacted, and any other error holding it is replaced.
+func scrubbed(err error, code string) error {
+	if err == nil {
+		return nil
+	}
 	var r refusal
 	if errors.As(err, &r) {
 		return refusal(login.Redact(string(r), code))
+	}
+	if strings.Contains(err.Error(), code) {
+		return fmt.Errorf("%w: its answer held the code", ErrSignInPeer)
 	}
 	return err
 }

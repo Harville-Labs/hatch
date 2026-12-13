@@ -39,6 +39,7 @@ describe("signInPending", () => {
 			true,
 		);
 		expect(signInPending([{ ...base, signedIn: "yes", remoteControl: "connected" }])).toBe(false);
+		expect(signInPending([{ ...base, signedIn: "yes", remoteControl: "starting" }])).toBe(false);
 		expect(signInPending([{ ...base, signedIn: "no", remoteControl: "waiting-login" }])).toBe(
 			false,
 		);

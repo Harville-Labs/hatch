@@ -213,7 +213,7 @@ func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error)
 	case errors.Is(err, ErrLoginPod), errors.Is(err, login.ErrStatus), errors.Is(err, ErrLogout), errors.Is(err, ErrSignInPeer):
 		s.log.Warn("a login pod or sign-in server failed", "err", err)
 		writeJSONError(w, http.StatusBadGateway, err.Error())
-	case errors.Is(err, ErrNotRunning), errors.Is(err, ErrNoSignInServer), errors.Is(err, ErrNoRemoteControl), errors.As(err, new(refusal)):
+	case errors.Is(err, ErrNotRunning), errors.Is(err, ErrNoSignInServer), errors.Is(err, ErrSignInStarting), errors.Is(err, ErrNoRemoteControl), errors.As(err, new(refusal)):
 		writeJSONError(w, http.StatusConflict, err.Error())
 	case errors.As(err, &kube) && !apierrors.IsAlreadyExists(err), errors.Is(err, context.DeadlineExceeded):
 		s.log.Error("a web request failed", "err", err)

@@ -66,6 +66,7 @@ while :; do
     reason=""
   fi
   if [ -n "$reason" ]; then
+    if tmux kill-session -t "=$session" 2>/dev/null; then log "stopped tmux session $session: $reason"; fi
     [ "$reason" = "$waiting" ] || log "waiting: $reason"
     waiting=$reason
     report "$status"

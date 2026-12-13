@@ -25,8 +25,9 @@ printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
 printf x >"$work/env/not-a-name"
 printf sk-api >"$work/env/ANTHROPIC_API_KEY"
 mkdir -p "$work/home/.local/bin" "$work/home/.claude" "$work/home/.codex"
-for harness in claude codex; do
-  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "Connected · work"\nsleep 12\n' "$harness" >"$work/home/.local/bin/$harness"
+for harness in claude:12 codex:600; do
+  seconds=${harness#*:} harness=${harness%:*}
+  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "Connected · work"\nsleep %s\n' "$harness" "$seconds" >"$work/home/.local/bin/$harness"
   chmod +x "$work/home/.local/bin/$harness"
 done
 printf '#!/bin/sh\necho "$(pwd) $*" >>"$HOME/t3-runs"\necho "Relay client tunnel connection registered"\nsleep 600\n' >"$work/home/.local/bin/t3"
@@ -169,6 +170,9 @@ expect_ok "a login made over SSH shows on the sign-in server" signins '.harnesse
 eventually "codex starts once it is logged in" 45 'grep -qx "/home/hatch/work sk-api remote-control --no-daemon" ~/codex-runs'
 expect_ok "codex, which has no connected marker, reports starting" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -qx starting ~/.local/state/hatch/remote-control-codex.state && ! test -e ~/.local/state/hatch/remote-control-bogus.state'
+client -i "$work/upstream_key" hatch@127.0.0.1 ': >~/.codex/auth.json'
+eventually "the supervisor stops codex once its login is removed" 45 \
+  '! tmux has-session -t =remote-control-codex 2>/dev/null && grep -q "stopped tmux session remote-control-codex" ~/.local/state/hatch/remote-control-codex.log'
 eventually "a signed-in t3 runs t3 serve --no-lan in tmux session remote-control-t3" 20 \
   'tmux has-session -t =remote-control-t3 && head -n 1 ~/t3-runs | grep -qx "/home/hatch/work serve --no-lan"'
 eventually "the supervisor reports t3 connected once its relay tunnel registers" 25 \

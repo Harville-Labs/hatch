@@ -59,7 +59,7 @@ Open the workspace's **Sign in** tab. It lists each Remote Control harness, whet
 - **Claude Code**: **Sign in** runs `claude auth login` and shows its link; paste the code the page shows back. With shared logins on, this is the same sign-in as under Logins, and it signs in every workspace at once.
 - **OpenCode** has no sign-in of its own to run. It counts as signed in once `opencode auth list` lists a provider or your [credentials](harnesses/index.md#provider-credentials) set a provider key such as `ANTHROPIC_API_KEY`. The tab shows the `opencode auth login` and pairing commands.
 
-**Sign out** runs `codex logout`, empties T3 Code's or Claude Code's login file, and stops that harness's Remote Control. When hatch can't check a login, the tab says `can't verify` rather than guessing. The Sign in tab needs a workspace that runs; one whose Remote Control was turned on before this release has no sign-in server until you save its Remote Control again, which restarts it.
+**Sign out** runs `codex logout`, empties T3 Code's or Claude Code's login file, and stops that harness's Remote Control. Signing out of a shared Claude Code login signs out every workspace, and the supervisor stops Remote Control in each within 30 seconds. **Start over** replaces a sign-in whose code expired. When hatch can't check a login, the tab says `can't verify` rather than guessing. The Sign in tab needs a workspace that runs; one whose Remote Control was turned on before this release has no sign-in server until you save its Remote Control again, which restarts it.
 
 The API carries the same steps: `GET /api/workspaces/<name>/sign-ins`, `POST /api/workspaces/<name>/sign-ins/<harness>` to start, `POST .../<harness>/code` with `{"code": "..."}`, and `DELETE .../<harness>` to sign out.
 
@@ -98,7 +98,7 @@ While the workspace runs, `get_workspace`, `list_workspaces` and the web app sho
 | State | Meaning |
 |---|---|
 | `waiting-install` | The CLI isn't on `PATH` yet. |
-| `waiting-login` | It isn't signed in: its login file is missing or empty, or OpenCode has no provider. |
+| `waiting-login` | It isn't signed in: its login file is missing or empty, or OpenCode has no provider. A session that ran is stopped when its login goes. |
 | `starting` | Its `tmux` session runs, but hasn't shown that it connected. Codex stays here: hatch doesn't know its connected marker. |
 | `connected` | Claude Code's session shows `Connected`, T3 Code's shows `tunnel connection registered`, or OpenCode's shows `server listening`. For OpenCode that means its server is up: the internet tunnel starts at the first `opencode pair --remote`. |
 

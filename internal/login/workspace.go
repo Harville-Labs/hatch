@@ -75,6 +75,13 @@ func (w *Workspace) Status(ctx context.Context) WorkspaceStatus {
 	return out
 }
 
+func (w *Workspace) one(ctx context.Context, h Harness) HarnessStatus {
+	if w.States == nil {
+		return w.status(ctx, h, "")
+	}
+	return w.status(ctx, h, w.States()[h.Name])
+}
+
 func (w *Workspace) status(ctx context.Context, h Harness, rc string) HarnessStatus {
 	st := HarnessStatus{Harness: h.Name, SignedIn: h.Check(ctx, w.HomeFS, w.Env, w.Run), RemoteControl: rc}
 	w.mu.Lock()
@@ -82,7 +89,8 @@ func (w *Workspace) status(ctx context.Context, h Harness, rc string) HarnessSta
 	w.mu.Unlock()
 	if in != nil {
 		login := in.session.Status()
-		if login.State == Failed && st.SignedIn == Yes {
+		if login.State != LoggedIn && st.SignedIn == Yes {
+			in.cancel()
 			login = Status{State: LoggedIn}
 		}
 		st.Login = &login
@@ -90,24 +98,25 @@ func (w *Workspace) status(ctx context.Context, h Harness, rc string) HarnessSta
 	return st
 }
 
-// Start runs h's sign-in, or keeps the one already waiting.
+// Start runs h's sign-in afresh, stopping one already waiting.
 func (w *Workspace) Start(ctx context.Context, h Harness) (HarnessStatus, error) {
 	if h.Login == nil {
 		return HarnessStatus{}, fmt.Errorf("%s: %w", h.Name, ErrNoSignIn)
 	}
 	w.mu.Lock()
-	if in := w.sessions[h.Name]; in == nil || in.session.Status().State != Pending {
-		run, cancel := context.WithTimeout(context.Background(), signInDeadline)
-		session := NewSession(w.Wait, w.Grace).FindUserCode(h.UserCode)
-		if w.sessions == nil {
-			w.sessions = map[string]*signIn{}
-		}
-		w.sessions[h.Name] = &signIn{session: session, cancel: cancel}
-		go func() {
-			defer cancel()
-			session.Run(w.Command(run, h.Login))
-		}()
+	if in := w.sessions[h.Name]; in != nil {
+		in.cancel()
 	}
+	run, cancel := context.WithTimeout(context.Background(), signInDeadline)
+	session := NewSession(w.Wait, w.Grace).FindUserCode(h.UserCode)
+	if w.sessions == nil {
+		w.sessions = map[string]*signIn{}
+	}
+	w.sessions[h.Name] = &signIn{session: session, cancel: cancel}
+	go func() {
+		defer cancel()
+		session.Run(w.Command(run, h.Login))
+	}()
 	w.mu.Unlock()
 	return w.awaitURL(ctx, h), nil
 }
@@ -117,7 +126,7 @@ func (w *Workspace) Start(ctx context.Context, h Harness) (HarnessStatus, error)
 func (w *Workspace) awaitURL(ctx context.Context, h Harness) HarnessStatus {
 	deadline := time.After(5 * time.Second)
 	for {
-		st := w.status(ctx, h, "")
+		st := w.one(ctx, h)
 		if st.Login == nil || st.Login.State != Pending || st.Login.URL != "" {
 			return st
 		}
@@ -158,8 +167,10 @@ func (w *Workspace) Logout(ctx context.Context, h Harness) error {
 	} else if h.File == "" {
 		return fmt.Errorf("%s: %w", h.Name, ErrNoSignIn)
 	}
-	if rmErr := h.RemoveLogin(w.Home); rmErr != nil {
-		err = errors.Join(err, rmErr)
+	if rmErr := h.RemoveLogin(w.Home); rmErr != nil && err != nil {
+		err = fmt.Errorf("%w; %w", err, rmErr)
+	} else if rmErr != nil {
+		err = rmErr
 	}
 	_, _ = w.Run(ctx, "tmux", "kill-session", "-t", "=remote-control-"+h.Name)
 	return err
@@ -192,7 +203,7 @@ func (w *Workspace) Handler(token string) http.Handler {
 			return
 		}
 		login := w.Code(h, code)
-		st := w.status(r.Context(), h, "")
+		st := w.one(r.Context(), h)
 		st.Login = &login
 		writeJSON(rw, st)
 	}))
@@ -201,7 +212,7 @@ func (w *Workspace) Handler(token string) http.Handler {
 			http.Error(rw, err.Error(), http.StatusConflict)
 			return
 		}
-		writeJSON(rw, w.status(r.Context(), h, ""))
+		writeJSON(rw, w.one(r.Context(), h))
 	}))
 	return bearer(token, mux)
 }

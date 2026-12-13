@@ -24,6 +24,7 @@ const (
 var (
 	ErrLoginPod   = errors.New("the login pod sent no usable answer")
 	ErrSignInPeer = errors.New("the workspace's sign-in server sent no usable answer")
+	errNoAnswer   = errors.New("it didn't answer")
 )
 
 // LoginAgent reads a login pod's status and gives it a code.
@@ -84,9 +85,9 @@ func fetch[T any](ctx context.Context, p peer, client *http.Client, method, url,
 	if err != nil {
 		var timeout interface{ Timeout() bool }
 		if errors.As(err, &timeout) && timeout.Timeout() {
-			return zero, fmt.Errorf("%w: it didn't answer in time", p.unusable)
+			return zero, fmt.Errorf("%w: %w in time", p.unusable, errNoAnswer)
 		}
-		return zero, fmt.Errorf("%w: it couldn't be reached", p.unusable)
+		return zero, fmt.Errorf("%w: %w; it couldn't be reached", p.unusable, errNoAnswer)
 	}
 	defer resp.Body.Close()
 	limited := io.LimitReader(resp.Body, maxLoginAnswer)

@@ -44,7 +44,7 @@ onMount(() => {
 	let stopped = false;
 	const tick = async () => {
 		await load();
-		if (!stopped) timer = setTimeout(tick, signIns && signInPending(signIns) ? quick : slow);
+		if (!stopped) timer = setTimeout(tick, error || (signIns && signInPending(signIns)) ? quick : slow);
 	};
 	tick();
 	return () => {
@@ -80,7 +80,7 @@ function confirmSignOut(signIn: SignIn) {
 	confirmation = {
 		title: `Sign out of ${label}?`,
 		description: signIn.shared
-			? `All your workspaces lose your shared ${label} login, and Remote Control for it stops. You can sign in again here.`
+			? `All your workspaces lose your shared ${label} login, and Remote Control for it stops in each of them within 30 seconds. You can sign in again here.`
 			: `${name} loses its ${label} login, and its ${label} Remote Control stops until you sign in again.`,
 		action: "Sign out",
 		pendingLabel: "Signing out",
@@ -187,6 +187,12 @@ function confirmSignOut(signIn: SignIn) {
 								</li>
 							{/if}
 						</ol>
+						<div class="flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
+							<span>Code expired, or nothing happened?</span>
+							<Button variant="ghost" size="sm" loading={busy[signIn.harness] === "start"} loadingLabel="Starting" onclick={() => act(signIn.harness, "start", () => startSignIn(name, signIn.harness))}>
+								Start over
+							</Button>
+						</div>
 					{/if}
 
 					{#if failures[signIn.harness]}

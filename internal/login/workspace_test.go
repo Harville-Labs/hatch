@@ -136,7 +136,7 @@ func TestADeviceSignInShowsItsURLAndCodeAndEndsSignedIn(t *testing.T) {
 	defer srv.Close()
 
 	status, st, raw := signInCall(t, srv, http.MethodPost, "/codex/login", workspaceToken)
-	if status != http.StatusOK || st.SignedIn != login.No || st.Login == nil {
+	if status != http.StatusOK || st.SignedIn != login.No || st.Login == nil || st.RemoteControl != "waiting-login" {
 		t.Fatalf("start: %d %s", status, raw)
 	}
 	until(t, "the code shows", func() bool { return harnessStatus(w, "codex").Login.UserCode != "" })
@@ -185,6 +185,23 @@ func TestASignInOverSSHShowsWithoutHatchRunningIt(t *testing.T) {
 	}
 	if got := harnessStatus(w, "t3"); got.SignedIn != login.No {
 		t.Errorf("t3 = %+v, want still signed out", got)
+	}
+}
+
+func TestALoginOverSSHEndsAWebSignInStillWaiting(t *testing.T) {
+	w, home, _ := workspaceWith(t, "codex")
+	if _, err := w.Start(context.Background(), w.Harnesses[0]); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the web sign-in waits", func() bool { return harnessStatus(w, "codex").Login.UserCode != "" })
+	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".codex/auth.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := harnessStatus(w, "codex"); got.SignedIn != login.Yes || got.Login == nil || got.Login.State != login.LoggedIn {
+		t.Fatalf("after a login over ssh: %+v %+v", got, got.Login)
 	}
 }
 
@@ -256,5 +273,23 @@ func TestCheckReadsTheWorkspacesOwnLogin(t *testing.T) {
 		if got := c.h.Check(context.Background(), c.home, c.env, c.run); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
+	}
+}
+
+func TestStartingAgainReplacesASignInStillWaiting(t *testing.T) {
+	w, _, _ := workspaceWith(t, "codex")
+	var started []context.Context
+	command := w.Command
+	w.Command = func(ctx context.Context, args []string) *exec.Cmd {
+		started = append(started, ctx)
+		return command(ctx, args)
+	}
+	for range 2 {
+		if _, err := w.Start(context.Background(), w.Harnesses[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(started) != 2 || started[0].Err() == nil || started[1].Err() != nil {
+		t.Fatalf("started %d sign-ins; want the first stopped and the second running", len(started))
 	}
 }

@@ -52,8 +52,6 @@ export function remoteControlStatus(state: string | undefined): { label: string;
 export function signInPending(signIns: SignIn[]): boolean {
 	return signIns.some(
 		(s) =>
-			s.login?.state === "pending" ||
-			s.remoteControl === "starting" ||
-			(s.signedIn === "yes" && s.remoteControl === "waiting-login"),
+			s.login?.state === "pending" || (s.signedIn === "yes" && s.remoteControl === "waiting-login"),
 	);
 }

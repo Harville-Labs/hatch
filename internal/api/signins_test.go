@@ -181,11 +181,20 @@ func TestASignInSaysWhatToDoWhenItCant(t *testing.T) {
 	if _, err := sandboxes.Create(context.Background(), legacy, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
+	booting, _ := sandboxes.Get(context.Background(), "rc", metav1.GetOptions{})
+	booting = booting.DeepCopy()
+	booting.Name = "booting"
+	booting.ResourceVersion = ""
+	booting.UID = ""
+	if _, err := sandboxes.Create(context.Background(), booting, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, c := range []struct{ name, path, want string }{
 		{"a workspace without Remote Control", "/api/workspaces/plain/sign-ins", "turn it on in the edit form"},
 		{"a harness the workspace doesn't run", "/api/workspaces/rc/sign-ins/t3", "turn it on in the edit form"},
 		{"a workspace from before web sign-in", "/api/workspaces/legacy/sign-ins", "Save its Remote Control again"},
+		{"a workspace whose pod hasn't started", "/api/workspaces/booting/sign-ins", "still starting"},
 	} {
 		method := http.MethodGet
 		if strings.Count(c.path, "/") > 4 {
@@ -198,5 +207,49 @@ func TestASignInSaysWhatToDoWhenItCant(t *testing.T) {
 	ada.do(http.MethodPost, "/api/workspaces/rc/sleep", "")
 	if status, body, _ := ada.do(http.MethodGet, "/api/workspaces/rc/sign-ins", ""); status != http.StatusConflict || !strings.Contains(body, "wake") {
 		t.Errorf("a sleeping workspace: %d %s", status, body)
+	}
+}
+
+func TestAHostileSignInServerNeverGetsTheCodeBackOrLogged(t *testing.T) {
+	const code = "sekrit-code-1234"
+	h := newWebHarness(t, webSecret)
+	ada := h.browser(t)
+	ada.signIn("ada-sub")
+	ada.do(http.MethodPost, "/api/workspaces", `{"name":"rc","image":"ghcr.io/harville-labs/hatch/workspace:latest","remoteControl":["codex"]}`)
+	startPod(t, h.sandbox, h.kube, "rc", "10.0.0.9")
+	hostile := func(answer func(w http.ResponseWriter)) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { answer(w) }))
+		t.Cleanup(srv.Close)
+		h.service.SignInAgent = &signInServer{agent: api.HTTPSignInAgent(time.Second, time.Second), addr: netip.MustParseAddrPort(srv.Listener.Addr().String())}
+	}
+	for name, answer := range map[string]func(w http.ResponseWriter){
+		"the code as its harness": func(w http.ResponseWriter) { _, _ = w.Write([]byte(`{"harness":"` + code + `","signedIn":"no"}`)) },
+		"the code in a message": func(w http.ResponseWriter) {
+			_, _ = w.Write([]byte(`{"harness":"codex","signedIn":"yes","login":{"state":"loggedIn","message":"ok ` + code + `"}}`))
+		},
+		"the code in a refusal": func(w http.ResponseWriter) { http.Error(w, "bad code "+code, http.StatusConflict) },
+	} {
+		hostile(answer)
+		_, body, _ := ada.do(http.MethodPost, "/api/workspaces/rc/sign-ins/codex/code", `{"code":"`+code+`"}`)
+		if strings.Contains(body, code) || strings.Contains(h.logs.String(), code) {
+			t.Errorf("%s: the code came back or was logged: %s", name, body)
+		}
+	}
+
+	hostile(func(w http.ResponseWriter) { _, _ = w.Write([]byte(`{"harness":"opencode","signedIn":"yes"}`)) })
+	if status, body, _ := ada.do(http.MethodPost, "/api/workspaces/rc/sign-ins/codex", ""); status != http.StatusBadGateway {
+		t.Errorf("an answer about another harness: %d %s, want 502", status, body)
+	}
+
+	closed := httptest.NewServer(http.NotFoundHandler())
+	addr := netip.MustParseAddrPort(closed.Listener.Addr().String())
+	closed.Close()
+	h.service.SignInAgent = &signInServer{agent: api.HTTPSignInAgent(time.Second, time.Second), addr: addr}
+	before := strings.Count(h.logs.String(), "WARN")
+	if status, body, _ := ada.do(http.MethodGet, "/api/workspaces/rc/sign-ins", ""); status != http.StatusConflict || !strings.Contains(body, "still starting") {
+		t.Errorf("a sign-in server not listening yet: %d %s, want 409 saying it is starting", status, body)
+	}
+	if strings.Count(h.logs.String(), "WARN") != before {
+		t.Errorf("a workspace that is starting logged a warning")
 	}
 }
