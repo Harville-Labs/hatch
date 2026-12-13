@@ -113,6 +113,11 @@ const failure = $derived(signIns?.failures[harness] ?? "");
 					{/if}
 				</Alert.Description>
 			</Alert.Root>
+		{:else if link && link.lookFor === undefined}
+			<p class="text-sm text-foreground-muted">
+				In {harnessApp(harness)}, pick this workspace's CLI session from the instance switcher. It gets a new name each
+				time it starts again.
+			</p>
 		{:else if link}
 			<p class="text-sm text-foreground-muted">
 				In {harnessApp(harness)}, pick

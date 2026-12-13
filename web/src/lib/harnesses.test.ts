@@ -135,4 +135,11 @@ describe("how each harness signs in", () => {
 	test("OpenCode signs in over SSH", () => {
 		expect(signInNote("opencode", undefined)).toContain("SSH");
 	});
+
+	test("Antigravity signs in with Google in each workspace", () => {
+		expect(harnessLabel("antigravity")).toBe("Antigravity");
+		expect(signInNote("antigravity", undefined)).toBe(
+			"Signs in with Google once in each workspace, from its page.",
+		);
+	});
 });

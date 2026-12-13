@@ -1,5 +1,11 @@
 import type { SignIn, WorkspaceState } from "./api.ts";
-import { harnessApp, harnessLabel, isRemoteControlState, signInUrl } from "./harnesses.ts";
+import {
+	harnessApp,
+	harnessLabel,
+	harnessNamesEachSession,
+	isRemoteControlState,
+	signInUrl,
+} from "./harnesses.ts";
 
 export type ProgressStep = { id: string; label: string };
 
@@ -59,7 +65,7 @@ export function signInDestination(signIn: Pick<SignIn, "shared" | "web">): SignI
 	return signIn.web ? "workspace" : "ssh";
 }
 
-export type OpenLink = { href: string; label: string; lookFor: string };
+export type OpenLink = { href: string; label: string; lookFor?: string };
 
 export function openLink(
 	signIn: Pick<
@@ -75,6 +81,7 @@ export function openLink(
 	return {
 		href,
 		label: app === "Claude" ? "Open in Claude" : `Open ${app}`,
-		lookFor: signIn.remoteControlName ?? workspace,
+		lookFor:
+			signIn.remoteControlName ?? (harnessNamesEachSession(signIn.harness) ? undefined : workspace),
 	};
 }

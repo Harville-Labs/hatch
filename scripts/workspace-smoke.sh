@@ -44,6 +44,16 @@ printf '#!/bin/sh\necho "$*" >>"$HOME/opencode-runs"\necho "server listening on 
 chmod +x "$work/home/.opencode/bin/opencode"
 printf '#!/bin/sh\necho "$(pwd) $*" >>"$HOME/t3-runs"\necho "Relay client tunnel connection registered"\nsleep 600\n' >"$work/home/.local/bin/t3"
 chmod +x "$work/home/.local/bin/t3"
+cat >"$work/home/.local/bin/agy" <<'AGY'
+#!/bin/sh
+if [ "$*" = "login --status" ]; then test -e "$HOME/.agy-signed-in"; exit; fi
+echo "$(pwd) $*" >>"$HOME/agy-runs"
+echo "Remote control on for this session."
+sleep 15
+printf '\033[2J\033[H> working on it\n'
+sleep 600
+AGY
+chmod +x "$work/home/.local/bin/agy"
 mkdir -p "$work/home/.t3/userdata/secrets"
 echo credential >"$work/home/.t3/userdata/secrets/cloud-relay-environment-credential.bin"
 echo '{}' >"$work/home/.claude/.credentials.json"
@@ -63,7 +73,7 @@ start() {
     -v "$work/home:/home/hatch" \
     -v "$work/upstream:/etc/hatch/upstream:ro" \
     -v "$work/env:/etc/hatch/env:ro" \
-    -e HATCH_REMOTE_CONTROL='claude codex t3 opencode bogus' -e HATCH_SIGNIN_TOKEN=smoke-signin \
+    -e HATCH_REMOTE_CONTROL='claude codex t3 opencode antigravity bogus' -e HATCH_SIGNIN_TOKEN=smoke-signin \
     "$image" >/dev/null
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if docker exec "$container" test -f "$host_key.pub" 2>/dev/null; then break; fi
@@ -156,7 +166,7 @@ eventually() {
 }
 expect_ok "the image ships no agent CLI, so a fresh home directory has none on PATH" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'export HOME=$(mktemp -d /home/hatch/cli.XXXX) PATH=/usr/local/bin:/usr/bin:/bin && . /etc/profile.d/hatch.sh &&
-   for cli in claude codex t3 opencode; do ! command -v $cli || exit 1; done && test ! -e /opt/hatch && rm -rf $HOME'
+   for cli in claude codex t3 opencode agy; do ! command -v $cli || exit 1; done && test ! -e /opt/hatch && rm -rf $HOME'
 eventually "Remote Control runs a logged-in claude in tmux session remote-control-claude" 20 'tmux has-session -t =remote-control-claude'
 expect_ok "claude runs remote-control in ~/work without the owner's API key" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'head -n 1 ~/claude-runs | grep -qx "/home/hatch/work unset remote-control --spawn=same-dir"'
@@ -185,7 +195,7 @@ signins() {
 expect_ok "the sign-in server refuses a caller without its token" sh -c \
   "test \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$signin_port/)\" = 401"
 expect_ok "the sign-in server reads each login from the workspace: an empty file, a login file, a provider key" signins \
-  '[.harnesses[] | {(.harness): .signedIn}] | add == {"claude": "yes", "codex": "no", "t3": "yes", "opencode": "yes"}'
+  '[.harnesses[] | {(.harness): .signedIn}] | add == {"claude": "yes", "codex": "no", "t3": "yes", "opencode": "yes", "antigravity": "no"}'
 expect_ok "an SSH session never gets the sign-in token" client -i "$work/upstream_key" hatch@127.0.0.1 '! env | grep -q HATCH_SIGNIN_TOKEN'
 expect_ok "hatch-login --check exits 1 for a harness that isn't signed in" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'hatch-login --check codex; test $? -eq 1'
@@ -213,6 +223,20 @@ expect_ok "opencode runs opencode serve --service from ~/.opencode/bin" client -
   'tmux has-session -t =remote-control-opencode && grep -qx "serve --service" ~/opencode-runs'
 eventually "the supervisor reports opencode connected once its server listens" 25 \
   'grep -qx connected ~/.local/state/hatch/remote-control-opencode.state'
+expect_ok "antigravity waits while agy login --status exits 1" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'grep -qx waiting-login ~/.local/state/hatch/remote-control-antigravity.state && ! test -e ~/agy-runs'
+client -i "$work/upstream_key" hatch@127.0.0.1 ': >~/.agy-signed-in'
+expect_ok "a sign-in over SSH shows on the sign-in server once agy login --status exits 0" signins \
+  '.harnesses[] | select(.harness == "antigravity") | .signedIn == "yes"'
+eventually "a signed-in agy runs agy --remote-control in ~/work in tmux session remote-control-antigravity" 45 \
+  'tmux has-session -t =remote-control-antigravity && head -n 1 ~/agy-runs | grep -qx "/home/hatch/work --remote-control"'
+eventually "the supervisor reports antigravity connected once agy says Remote Control is on" 25 \
+  'grep -qx connected ~/.local/state/hatch/remote-control-antigravity.state'
+eventually "agy redraws its screen over the ready line" 20 '! tmux capture-pane -p -t =remote-control-antigravity: | grep -q "Remote control on"'
+sleep 11
+expect_ok "antigravity stays connected after the ready line is gone, and keeps no link or name" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'grep -qx connected ~/.local/state/hatch/remote-control-antigravity.state &&
+   ! test -e ~/.local/state/hatch/remote-control-antigravity.url && ! test -e ~/.local/state/hatch/remote-control-antigravity.name'
 if docker logs "$container" 2>&1 | grep -q "unknown harness 'bogus'"; then pass "an unknown harness is logged and ignored"; else fail "an unknown harness is logged and ignored"; fi
 
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true

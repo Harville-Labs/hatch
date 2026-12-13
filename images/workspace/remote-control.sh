@@ -3,10 +3,11 @@
 # `hatch-login --check` tells; when it can't tell, the supervisor goes ahead. A CLI missing from PATH is installed
 # with its vendor's installer into the home directory, where it stays and updates itself; one the user installed is
 # used as it is. Writes ~/.local/state/hatch/remote-control-<harness>.state for hatch-activity to report: installing,
-# install-failed once the install failed five times in a row, waiting-login, starting, connected once the session
-# shows the harness's ready line, or failed once its session ended before that line three times in a row. Claude's
-# ready line carries the link to its environment, which goes to remote-control-<harness>.url, and codex's names this
-# machine, which goes to .name. An install-failed harness tries again once remote-control-<harness>.retry appears.
+# install-failed once the install failed five times in a row, waiting-login, starting, connected from when the
+# session shows the harness's ready line until it ends, or failed once its session ended before that line three
+# times in a row. Claude's ready line carries the link to its environment, which goes to
+# remote-control-<harness>.url, and codex's names this machine, which goes to .name. An install-failed harness tries
+# again once remote-control-<harness>.retry appears.
 set -u
 
 harness=${1:-}
@@ -44,8 +45,17 @@ case $harness in
     args="serve --service"
     ready="server listening"
     ;;
+  antigravity)
+    # `agy remote-control start` registers a systemd user service, which a workspace lacks; `agy --remote-control` is
+    # its foreground form: a CLI session reachable from antigravity.google.com until it exits.
+    cli=agy
+    installer=https://antigravity.google/cli/install.sh shell=bash
+    run=""
+    args="--remote-control"
+    ready="Remote control on for this session\."
+    ;;
   *)
-    echo "hatch-remote-control: unknown harness '$harness'; expected claude, codex, t3 or opencode" >&2
+    echo "hatch-remote-control: unknown harness '$harness'; expected claude, codex, t3, opencode or antigravity" >&2
     exit 2
     ;;
 esac
@@ -176,6 +186,8 @@ while :; do
     write state connected
     found "$pane"
     seen=connected exits=0
+  elif [ "$seen" = connected ]; then
+    write state connected
   elif [ "$exits" -ge 3 ]; then
     write state failed
   else

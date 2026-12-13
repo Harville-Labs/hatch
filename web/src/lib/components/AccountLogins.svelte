@@ -89,12 +89,14 @@ function confirmSignOut() {
 				</p>
 			</ProviderCard>
 		{/if}
-		<ProviderCard title="Antigravity" status="SSH only" tone="neutral">
-			<p>
-				Remote Control isn't available in hatch yet. Its daemon needs a systemd user session, which workspaces don't
-				have, and hatch hasn't checked its interactive mode. Use it over SSH.
-			</p>
-		</ProviderCard>
+		{#if harnesses.includes("antigravity")}
+			<ProviderCard title="Antigravity" status="per workspace" tone="neutral">
+				<p>
+					Signs in with your Google account once in each workspace, from that workspace's page. hatch doesn't copy an
+					Antigravity login between machines.
+				</p>
+			</ProviderCard>
+		{/if}
 	</div>
 </section>
 
