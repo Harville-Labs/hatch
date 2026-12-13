@@ -6,25 +6,35 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os/exec"
+	"path"
+	"strings"
 	"sync"
 	"time"
 )
 
-const signInDeadline = 15 * time.Minute
+const (
+	signInDeadline = 15 * time.Minute
+	stateDir       = ".local/state/hatch"
+)
 
 var ErrNoSignIn = errors.New("hatch can't sign this harness in from the web")
 
 // HarnessStatus is one harness's sign-in as a workspace sees it: whether its
-// login is there, its Remote Control supervisor's state, and the sign-in hatch
-// last started in the workspace, if any.
+// login is there, its Remote Control supervisor's state, the link to its
+// environment and the name its app shows for this machine, once the
+// supervisor found them, and the sign-in hatch last started in the workspace,
+// if any.
 type HarnessStatus struct {
-	Harness       string   `json:"harness"`
-	SignedIn      SignedIn `json:"signedIn"`
-	RemoteControl string   `json:"remoteControl,omitempty"`
-	Login         *Status  `json:"login,omitempty"`
+	Harness           string   `json:"harness"`
+	SignedIn          SignedIn `json:"signedIn"`
+	RemoteControl     string   `json:"remoteControl,omitempty"`
+	RemoteControlURL  string   `json:"remoteControlUrl,omitempty"`
+	RemoteControlName string   `json:"remoteControlName,omitempty"`
+	Login             *Status  `json:"login,omitempty"`
 }
 
 type WorkspaceStatus struct {
@@ -84,6 +94,10 @@ func (w *Workspace) one(ctx context.Context, h Harness) HarnessStatus {
 
 func (w *Workspace) status(ctx context.Context, h Harness, rc string) HarnessStatus {
 	st := HarnessStatus{Harness: h.Name, SignedIn: h.Check(ctx, w.HomeFS, w.Env, w.Run), RemoteControl: rc}
+	if rc == "connected" {
+		st.RemoteControlURL = w.found(h, "url")
+		st.RemoteControlName = w.found(h, "name")
+	}
 	w.mu.Lock()
 	in := w.sessions[h.Name]
 	w.mu.Unlock()
@@ -96,6 +110,21 @@ func (w *Workspace) status(ctx context.Context, h Harness, rc string) HarnessSta
 		st.Login = &login
 	}
 	return st
+}
+
+// found reads what h's supervisor found in its session's output, from
+// .local/state/hatch/remote-control-<harness>.<kind>.
+func (w *Workspace) found(h Harness, kind string) string {
+	f, err := w.HomeFS.Open(path.Join(stateDir, "remote-control-"+h.Name+"."+kind))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxURL))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
 }
 
 // Start runs h's sign-in afresh, stopping one already waiting.

@@ -25,11 +25,17 @@ printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
 printf x >"$work/env/not-a-name"
 printf sk-api >"$work/env/ANTHROPIC_API_KEY"
 mkdir -p "$work/home/.local/bin" "$work/home/.claude" "$work/home/.codex"
+ready_claude='Code anywhere with the Claude mobile app or https://claude.ai/code?environment=env_smoke'
+ready_codex='This machine is available for remote control as smoke-box. Pairing code: SMOKE-1234'
 for harness in claude:12 codex:600; do
   seconds=${harness#*:} harness=${harness%:*}
-  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "Connected · work"\nsleep %s\n' "$harness" "$seconds" >"$work/home/.local/bin/$harness"
+  eval "ready=\$ready_$harness"
+  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "%s"\nsleep %s\n' "$harness" "$ready" "$seconds" >"$work/home/.local/bin/$harness"
   chmod +x "$work/home/.local/bin/$harness"
 done
+mkdir -p "$work/home/.opencode/bin"
+printf '#!/bin/sh\necho "$*" >>"$HOME/opencode-runs"\necho "server listening on http://127.0.0.1:49374"\nsleep 600\n' >"$work/home/.opencode/bin/opencode"
+chmod +x "$work/home/.opencode/bin/opencode"
 printf '#!/bin/sh\necho "$(pwd) $*" >>"$HOME/t3-runs"\necho "Relay client tunnel connection registered"\nsleep 600\n' >"$work/home/.local/bin/t3"
 chmod +x "$work/home/.local/bin/t3"
 mkdir -p "$work/home/.t3/userdata/secrets"
@@ -141,13 +147,23 @@ eventually() {
   done
   fail "$name"
 }
+expect_ok "the image ships every agent CLI, and a first run copies codex, t3 and OpenCode where their updaters look" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'export HOME=$(mktemp -d) PATH=/usr/local/bin:/usr/bin:/bin && . /etc/profile.d/hatch.sh && cd &&
+   claude --version && codex --version && t3 --version && opencode --version &&
+   test "$(command -v claude)" = /opt/hatch/cli/bin/claude && test "$(command -v codex)" = $HOME/.local/bin/codex &&
+   test "$(command -v t3)" = $HOME/.local/bin/t3 && test "$(command -v opencode)" = $HOME/.opencode/bin/opencode &&
+   test -x $HOME/.codex/packages/standalone/current/bin/codex && grep -q "/.t3/runtime/versions/" $HOME/.local/bin/t3 && rm -rf $HOME'
 eventually "Remote Control runs a logged-in claude in tmux session remote-control-claude" 20 'tmux has-session -t =remote-control-claude'
 expect_ok "claude runs remote-control in ~/work without the owner's API key" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'head -n 1 ~/claude-runs | grep -qx "/home/hatch/work unset remote-control --spawn=same-dir"'
-eventually "the supervisor reports claude connected once its session shows Connected" 25 \
+eventually "the supervisor reports claude connected once its session prints its environment link" 25 \
   'grep -qx connected ~/.local/state/hatch/remote-control-claude.state'
-expect_ok "the activity report carries the Remote Control states" sh -c \
-  "curl -fsS http://127.0.0.1:$activity_port/ | jq -e '.remoteControl.claude == \"connected\" and .remoteControl.codex == \"waiting-login\" and .remoteControl.opencode == \"waiting-install\" and (.remoteControl | has(\"bogus\") | not)'"
+expect_ok "the supervisor keeps the environment link claude printed" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'grep -qx "https://claude.ai/code?environment=env_smoke" ~/.local/state/hatch/remote-control-claude.url'
+expect_ok "the supervisor answers claude's first-run questions for ~/work" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'jq -e ".remoteDialogSeen == true and .projects[\"/home/hatch/work\"].hasTrustDialogAccepted == true" ~/.claude.json'
+eventually "the activity report carries the Remote Control states" 45 sh -c \
+  "curl -fsS http://127.0.0.1:$activity_port/ | jq -e '.remoteControl.claude == \"connected\" and .remoteControl.codex == \"waiting-login\" and .remoteControl.opencode == \"connected\" and (.remoteControl | has(\"bogus\") | not)'"
 eventually "the supervisor starts claude again after it exits" 30 'test "$(wc -l <~/claude-runs)" -ge 2'
 expect_ok "the supervisor logs each start" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -q "started .*/claude remote-control" ~/.local/state/hatch/remote-control-claude.log'
@@ -168,20 +184,24 @@ expect_ok "hatch-login --check exits 1 for a harness that isn't signed in" clien
 client -i "$work/upstream_key" hatch@127.0.0.1 'echo {} >~/.codex/auth.json'
 expect_ok "a login made over SSH shows on the sign-in server" signins '.harnesses[] | select(.harness == "codex") | .signedIn == "yes"'
 eventually "codex starts once it is logged in" 45 'grep -qx "/home/hatch/work sk-api remote-control --no-daemon" ~/codex-runs'
-expect_ok "codex, which has no connected marker, reports starting" client -i "$work/upstream_key" hatch@127.0.0.1 \
-  'grep -qx starting ~/.local/state/hatch/remote-control-codex.state && ! test -e ~/.local/state/hatch/remote-control-bogus.state'
+eventually "codex reports connected with the name it gives this machine" 25 \
+  'grep -qx connected ~/.local/state/hatch/remote-control-codex.state && grep -qx smoke-box ~/.local/state/hatch/remote-control-codex.name &&
+   ! test -e ~/.local/state/hatch/remote-control-bogus.state'
+expect_ok "the sign-in server reports the link and name, and never codex's pairing code" signins \
+  '(.harnesses[] | select(.harness == "claude") | .remoteControlUrl == "https://claude.ai/code?environment=env_smoke") and
+   (.harnesses[] | select(.harness == "codex") | .remoteControlName == "smoke-box") and (tostring | contains("SMOKE-1234") | not)'
 client -i "$work/upstream_key" hatch@127.0.0.1 ': >~/.codex/auth.json'
 eventually "the supervisor stops codex once its login is removed" 45 \
   '! tmux has-session -t =remote-control-codex 2>/dev/null && grep -q "stopped tmux session remote-control-codex" ~/.local/state/hatch/remote-control-codex.log'
+client -i "$work/upstream_key" hatch@127.0.0.1 'printf "#!/bin/sh\necho exiting >&2\n" >~/.local/bin/codex && echo {} >~/.codex/auth.json'
+eventually "codex reports failed once its session ends before connecting three times in a row" 90 \
+  'grep -qx failed ~/.local/state/hatch/remote-control-codex.state && grep -q "ended before codex connected (3 in a row)" ~/.local/state/hatch/remote-control-codex.log'
+client -i "$work/upstream_key" hatch@127.0.0.1 ': >~/.codex/auth.json'
 eventually "a signed-in t3 runs t3 serve --no-lan in tmux session remote-control-t3" 20 \
   'tmux has-session -t =remote-control-t3 && head -n 1 ~/t3-runs | grep -qx "/home/hatch/work serve --no-lan"'
 eventually "the supervisor reports t3 connected once its relay tunnel registers" 25 \
   'grep -qx connected ~/.local/state/hatch/remote-control-t3.state'
-expect_ok "opencode, which has no login file, waits only for its CLI" client -i "$work/upstream_key" hatch@127.0.0.1 \
-  'grep -qx waiting-install ~/.local/state/hatch/remote-control-opencode.state &&
-   grep -q "waiting: opencode is not installed" ~/.local/state/hatch/remote-control-opencode.log'
-client -i "$work/upstream_key" hatch@127.0.0.1 'mkdir -p ~/.opencode/bin && printf "#!/bin/sh\necho \"\$*\" >>\"\$HOME/opencode-runs\"\necho \"server listening on http://127.0.0.1:49374\"\nsleep 600\n" >~/.opencode/bin/opencode && chmod +x ~/.opencode/bin/opencode'
-eventually "opencode runs opencode serve --service from ~/.opencode/bin once installed" 45 \
+expect_ok "opencode runs opencode serve --service from ~/.opencode/bin, which wins over the image's" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'tmux has-session -t =remote-control-opencode && grep -qx "serve --service" ~/opencode-runs'
 eventually "the supervisor reports opencode connected once its server listens" 25 \
   'grep -qx connected ~/.local/state/hatch/remote-control-opencode.state'

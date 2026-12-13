@@ -27,12 +27,15 @@ var (
 // once. Web is set when hatch can run its sign-in from the web; otherwise
 // the owner signs in over SSH or sets a provider key.
 type SignIn struct {
-	Harness       string         `json:"harness"`
-	SignedIn      login.SignedIn `json:"signedIn"`
-	RemoteControl string         `json:"remoteControl,omitempty"`
-	Login         *login.Status  `json:"login,omitempty"`
-	Shared        bool           `json:"shared"`
-	Web           bool           `json:"web"`
+	Harness           string         `json:"harness"`
+	SignedIn          login.SignedIn `json:"signedIn"`
+	RemoteControl     string         `json:"remoteControl,omitempty"`
+	RemoteControlURL  string         `json:"remoteControlUrl,omitempty"`
+	RemoteControlName string         `json:"remoteControlName,omitempty"`
+	App               string         `json:"app,omitempty"`
+	Login             *login.Status  `json:"login,omitempty"`
+	Shared            bool           `json:"shared"`
+	Web               bool           `json:"web"`
 }
 
 type SignIns struct {
@@ -200,7 +203,10 @@ func (s *Service) harnessSignIn(ctx context.Context, caller workspace.Name, t si
 // sign-in runs in the User's login pod, so its URL comes from there.
 func (s *Service) signIn(ctx context.Context, caller workspace.Name, h login.HarnessStatus) (SignIn, error) {
 	harness, _ := login.HarnessNamed(h.Harness)
-	v := SignIn{Harness: h.Harness, SignedIn: h.SignedIn, RemoteControl: h.RemoteControl, Login: h.Login, Web: harness.Login != nil}
+	v := SignIn{
+		Harness: h.Harness, SignedIn: h.SignedIn, Login: h.Login, Web: harness.Login != nil,
+		RemoteControl: h.RemoteControl, RemoteControlURL: h.RemoteControlURL, RemoteControlName: h.RemoteControlName, App: harness.App,
+	}
 	if !s.shared(control.Harness(h.Harness)) {
 		return v, nil
 	}

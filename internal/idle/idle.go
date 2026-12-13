@@ -19,8 +19,9 @@ const (
 )
 
 // RemoteControlStates are the states a workspace's Remote Control supervisor
-// reports for its harness, in the order it reaches them.
-var RemoteControlStates = []string{"waiting-install", "waiting-login", "starting", "connected"}
+// reports for its harness: the first three in the order it reaches them, and
+// failed when its CLI is missing or keeps exiting before it connects.
+var RemoteControlStates = []string{"waiting-login", "starting", "connected", "failed"}
 
 var ErrStat = errors.New("not a /proc/<pid>/stat line")
 
