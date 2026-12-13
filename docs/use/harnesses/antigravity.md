@@ -72,9 +72,9 @@ hatch doesn't run `agy remote-control start`. That headless daemon registers a s
 
 | Step | Status |
 |---|---|
-| The supervisor installs agy 1.5.30 with its installer and waits at `agy login --status` | Tested on a kind cluster. agy ran in the workspace container |
-| `agy login --no-browser` prints a Google sign-in URL and waits for a pasted code | Tested in the workspace image with agy 1.5.30. No code was pasted: no Google account |
-| `agy --remote-control` runs in `tmux` and, signed out, waits at its sign-in menu | Tested in the workspace image with agy 1.5.30 |
+| The supervisor installs agy 1.5.30 with its installer and waits while `agy login --status` exits 1 | Tested on a kind cluster, whose workspaces run under runc rather than a VM |
+| **Sign in to Antigravity** on the workspace page shows the Google URL `agy login --no-browser` prints, and passes on agy's answer to a pasted code | Tested through the hatch API on a kind cluster with agy 1.5.30: a made-up code got Google's `invalid_grant` back. No real code was pasted: no Google account |
+| `agy --remote-control` runs in `tmux` and, signed out, waits at its sign-in menu | Tested by hand in a workspace on a kind cluster with agy 1.5.30 |
 | The supervisor reports `connected` at `Remote control on for this session.` and keeps it until the session ends | Tested by `scripts/workspace-smoke.sh` with a stand-in `agy`. The line comes from agy 1.5.30's own strings and changelog |
 | The instance appears at antigravity.google.com and takes prompts | Not tested: no Google account with Remote Control |
 
