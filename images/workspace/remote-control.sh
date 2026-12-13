@@ -17,7 +17,8 @@ case $harness in
     # An API key or token outranks the browser login, and Remote Control refuses to start with one.
     run="env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN"
     args="remote-control --spawn=same-dir"
-    ready="(Code anywhere|Continue coding) with the Claude mobile app or "
+    # Claude Code prints its environment's name, then a claude.ai/code?environment= link, once it is connected.
+    ready="https://claude\.ai/code\?environment="
     ;;
   codex)
     cli=codex
@@ -130,7 +131,11 @@ answer_claude() {
 
 found() {
   case $harness in
-    claude) write url "$(echo "$1" | grep -Eo 'https://claude\.ai/code[A-Za-z0-9._~:/?#=&%-]*' | head -n 1)" ;;
+    claude)
+      write url "$(echo "$1" | grep -Eo 'https://claude\.ai/code[A-Za-z0-9._~:/?#=&%-]*' | head -n 1)"
+      write name "$(echo "$1" | awk '/claude\.ai\/code\?environment=/ { print prev; exit } NF { prev = $0 }' |
+        sed -n 's/^ *\([a-z0-9][a-z0-9-]\{0,62\}\) *$/\1/p')"
+      ;;
     codex) write name "$(echo "$1" | sed -n "s/.*$ready\([A-Za-z0-9._-]\{1,64\}\)\..*/\1/p" | head -n 1)" ;;
   esac
 }
