@@ -81,6 +81,7 @@ jobs:
           path: ${{ matrix.arch }}.json
 
   e2e:
+    if: github.ref_type != 'tag'
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -97,7 +98,9 @@ jobs:
       - run: test/e2e/run.sh
 
   publish:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    if: >-
+      !cancelled() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') &&
+      needs.build.result == 'success' && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
     needs: [build, e2e]
     runs-on: ubuntu-latest
     permissions:
