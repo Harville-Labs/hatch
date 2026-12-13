@@ -1,10 +1,11 @@
 # shellcheck shell=sh
 # Sourced by run.sh after http.sh, whose test issuer and HTTP endpoint it reuses. Turns on the web app and drives it
 # with curl and a cookie jar per person: ada signs in through the issuer's /authorize, lists, creates, sleeps, wakes
-# and deletes a workspace; other can't see or delete it; an unmapped subject is sent back with signin=unmapped; and a
-# cross-origin write is refused. prove_web_self_service then has ada add an SSH key in the browser and log in with
-# it, set a credential with a bearer token from a script and read it in a session, and shows admission and RBAC
-# keep the API's ServiceAccount to sshKeys and hatch-env-* Secrets, unable to read any Secret.
+# and deletes a workspace; other can't see or delete it; an unmapped subject is sent back with signin=unmapped; a
+# cross-origin write is refused; and prove_web_desktop streams ada's desktop to her browser only.
+# prove_web_self_service then has ada add an SSH key in the browser and log in with it, set a credential with a
+# bearer token from a script and read it in a session, and shows admission and RBAC keep the API's ServiceAccount
+# to sshKeys and hatch-env-* Secrets, unable to read any Secret.
 
 web_url=http://127.0.0.1:$http_port
 
@@ -26,6 +27,14 @@ web_call() {
   else
     curl -s -b "$jar" -c "$jar" -X "$2" -w '\n%{http_code}' "$web_url$3"
   fi
+}
+
+# web_stream who workspace origin opens a desktop stream's WebSocket for 3 seconds, keeps what came through in
+# $work/web-stream, and prints the handshake's status.
+web_stream() {
+  curl -s --http1.1 -b "$work/web-$1.jar" --max-time 3 -o "$work/web-stream" -w '%{http_code}' \
+    -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+    -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H "Origin: $3" "$web_url/api/workspaces/$2/desktop" || true
 }
 
 expect_web() {
@@ -103,6 +112,7 @@ prove_web() {
   expect_web "ada deletes the workspace" 200 '"deleted":"webapp"' ada DELETE '/api/workspaces/webapp?confirm=webapp'
   kubectl -n "$namespace" wait --for=delete sandbox/webapp --timeout=60s >/dev/null &&
     pass "the Sandbox deleted in the browser is gone" || fail "sandbox/webapp still exists"
+  prove_web_desktop
   prove_web_self_service
   expect_web "signing out ends the session" 204 '' ada POST /auth/logout
   expect_web "the signed-out jar gets 401" 401 '"error"' ada GET /api/session
@@ -206,4 +216,22 @@ prove_web_self_service() {
     [ "$(kubectl -n "$namespace" auth can-i "$verb" secrets --as="system:serviceaccount:$namespace:hatch-api")" = no ] &&
       pass "the API's ServiceAccount can't $verb secrets" || fail "the API's ServiceAccount can $verb secrets"
   done
+}
+
+# prove_web_desktop streams ada's desktop through the API, as the web app's noVNC client does, and sees the VNC
+# server's banner come back. It uses examples/workspace-desktop.yaml, since the chart's template names the
+# published desktop image, not this run's.
+prove_web_desktop() {
+  if ! start_desktop; then
+    fail "the desktop workspace for the stream becomes ready"
+    return
+  fi
+  [ "$(web_stream ada "$desktop" "$web_url")" = 101 ] && grep -q 'RFB 003' "$work/web-stream" &&
+    pass "ada's browser streams her desktop through the API to its VNC server" ||
+    fail "ada's stream: $(od -c "$work/web-stream" | head -2)"
+  [ "$(web_stream ada "$desktop" https://evil.example.com)" = 403 ] && pass "a desktop stream from another site is refused" ||
+    fail "a cross-origin desktop stream wasn't refused"
+  [ "$(web_stream other "$desktop" "$web_url")" = 404 ] && pass "other can't stream ada's desktop" ||
+    fail "other's stream of ada's desktop wasn't refused"
+  kubectl -n "$namespace" delete sandbox "$desktop" --wait >/dev/null
 }

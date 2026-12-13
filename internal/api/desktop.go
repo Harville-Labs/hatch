@@ -36,21 +36,31 @@ type Screens interface {
 
 // Screenshot returns the PNG of the caller's workspace desktop.
 func (s *Service) Screenshot(ctx context.Context, caller workspace.Name, in control.NameInput) ([]byte, error) {
-	sb, err := s.owned(ctx, caller, in.Name)
+	addr, err := s.Desktop(ctx, caller, in)
 	if err != nil {
 		return nil, err
 	}
+	return s.Screens.Screenshot(ctx, addr)
+}
+
+// Desktop returns where the desktop sidecar of the caller's running
+// workspace serves screenshots and its VNC stream.
+func (s *Service) Desktop(ctx context.Context, caller workspace.Name, in control.NameInput) (netip.AddrPort, error) {
+	sb, err := s.owned(ctx, caller, in.Name)
+	if err != nil {
+		return netip.AddrPort{}, err
+	}
 	if !control.Desktop.In(sb) {
-		return nil, fmt.Errorf("workspace %s: %w", sb.Name, ErrNoDesktop)
+		return netip.AddrPort{}, fmt.Errorf("workspace %s: %w", sb.Name, ErrNoDesktop)
 	}
 	if sb.Spec.OperatingMode == agentsv1beta1.SandboxOperatingModeSuspended {
-		return nil, fmt.Errorf("workspace %s: %w", sb.Name, ErrNotRunning)
+		return netip.AddrPort{}, fmt.Errorf("workspace %s: %w", sb.Name, ErrNotRunning)
 	}
 	ip, err := s.Fleet.PodIP(ctx, sb)
 	if err != nil {
-		return nil, err
+		return netip.AddrPort{}, err
 	}
-	return s.Screens.Screenshot(ctx, netip.AddrPortFrom(ip, screen.Port))
+	return netip.AddrPortFrom(ip, screen.Port), nil
 }
 
 // HTTPScreens reads screenshots from the desktop sidecar. The workspace is

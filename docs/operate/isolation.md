@@ -19,7 +19,7 @@ The NetworkPolicy `hatch-workspaces` selects every workspace pod.
 
 | Direction | Allowed |
 |---|---|
-| In | The gateway, on port 2222, for SSH. The idler, on port 8222, for the activity report. The hatch API, on port 8223, for a desktop's screenshots. |
+| In | The gateway, on port 2222, for SSH. The idler, on port 8222, for the activity report. The hatch API, on port 8223, for a desktop's screenshots and the web app's live stream. |
 | Out | DNS on port 53 to the pods matching `isolation.dns.podLabels` in `isolation.dns.namespace`. The gateway's pods on port 2222, for the [MCP server from inside a workspace](../use/mcp.md#from-inside-a-workspace). Any IPv4 address except `isolation.deniedCIDRs` and the metadata address `169.254.169.254`. The model servers in `isolation.modelEndpoints`, on their listed ports only. |
 
 Nothing else gets in, so one workspace can't reach another. IPv6 egress is denied, because the policy allows only `0.0.0.0/0`.
@@ -113,7 +113,7 @@ The daemon keeps its images on the workspace's `docker` volume claim, which has 
 
 ## Desktop workspaces
 
-A desktop workspace's display runs in an unprivileged `desktop` sidecar that drops every capability, so it needs no VM runtime. The X server listens only on a socket in an `emptyDir` that the workspace container and the sidecar share. VNC and noVNC listen only on the pod's loopback, so they are reached through an SSH port forward and through nothing else. The sidecar serves screenshots on port 8223, which the NetworkPolicy opens to the hatch API alone. A workspace can serve anything on that port, so the API takes at most 16 MiB, waits at most 10 seconds, follows no redirect, and accepts only a PNG no larger than 4096 pixels on a side.
+A desktop workspace's display runs in an unprivileged `desktop` sidecar that drops every capability, so it needs no VM runtime. The X server listens only on a socket in an `emptyDir` that the workspace container and the sidecar share. VNC and noVNC listen only on the pod's loopback. They are reached through an SSH port forward, or through the web app's stream, which the API carries to the sidecar's `hatch-desktop` on port 8223 and which it hands to websockify on loopback. The sidecar serves screenshots and that stream on port 8223, which the NetworkPolicy opens to the hatch API alone. A workspace can serve anything on that port, so the API takes at most 16 MiB, waits at most 10 seconds, follows no redirect, and accepts only a PNG no larger than 4096 pixels on a side.
 
 ## Testing without a VM runtime
 

@@ -1,8 +1,11 @@
 package api_test
 
 import (
+	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -53,6 +56,8 @@ type webHarness struct {
 	sandbox *fake.Clientset
 	service *api.Service
 	logs    *lockedBuffer
+	// dialDesktop stands in for the network to desktop sidecars.
+	dialDesktop func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // lockedBuffer collects the server's log at debug level.
@@ -75,6 +80,9 @@ func (b *lockedBuffer) String() string {
 
 func newWebHarness(t *testing.T, secret string) *webHarness {
 	t.Helper()
+	h := &webHarness{dialDesktop: func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("no desktop in this test")
+	}}
 	clock := &fakeClock{now: time.Now()}
 	var issuer *oidctest.Issuer
 	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { issuer.Handler().ServeHTTP(w, r) }))
@@ -112,12 +120,16 @@ func newWebHarness(t *testing.T, secret string) *webHarness {
 		Service:  service,
 		Version:  "test",
 		Log:      slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-		Web:      &api.Web{Dir: dir, ClientID: audience, ClientSecret: []byte(secret), Provider: provider, Client: idp.Client()},
+		Web: &api.Web{Dir: dir, ClientID: audience, ClientSecret: []byte(secret), Provider: provider, Client: idp.Client(),
+			DialDesktop: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				return h.dialDesktop(ctx, network, addr)
+			}},
 	}
 	if handler, err = server.Handler(); err != nil {
 		t.Fatal(err)
 	}
-	return &webHarness{url: srv.URL, issuer: issuer, clock: clock, kube: kube, sandbox: sandboxes, service: service, logs: logs}
+	h.url, h.issuer, h.clock, h.kube, h.sandbox, h.service, h.logs = srv.URL, issuer, clock, kube, sandboxes, service, logs
+	return h
 }
 
 // browser keeps cookies and stops at every redirect, so each step of the

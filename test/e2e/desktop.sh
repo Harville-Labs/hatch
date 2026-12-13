@@ -50,11 +50,16 @@ listens_off_loopback() {
     awk -v port="$1" '$4 == "0A" { split($2, a, ":"); if (a[2] == port && a[1] != "0100007F" && a[1] != "00000000000000000000000001000000") found = 1 } END { exit !found }'
 }
 
-prove_desktop() {
-  step "prove a desktop workspace"
+# start_desktop applies examples/workspace-desktop.yaml with this run's images and waits until it is ready.
+start_desktop() {
   sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e "s#ghcr.io/harville-labs/hatch/desktop:latest#$desktop_image#" \
     -e '/runtimeClassName: kata/d' examples/workspace-desktop.yaml | kubectl -n "$namespace" apply -f - >/dev/null
-  if ! kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$desktop" --timeout=180s >/dev/null; then
+  kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$desktop" --timeout=180s >/dev/null
+}
+
+prove_desktop() {
+  step "prove a desktop workspace"
+  if ! start_desktop; then
     fail "the desktop workspace becomes ready"
     kubectl -n "$namespace" logs "$desktop" -c desktop --tail=50 >&2 || true
     return
