@@ -103,9 +103,8 @@ func (s *SSHServer) handle(ctx context.Context, conn net.Conn, config *ssh.Serve
 // subsystems.
 func (s *SSHServer) session(ctx context.Context, caller workspace.Caller, channel ssh.Channel, reqs <-chan *ssh.Request) {
 	defer channel.Close()
-	started := false
 	for req := range reqs {
-		ok := req.Type == "shell" && !started
+		ok := req.Type == "shell"
 		if req.WantReply {
 			_ = req.Reply(ok, nil)
 		}
@@ -117,7 +116,6 @@ func (s *SSHServer) session(ctx context.Context, caller workspace.Caller, channe
 			}
 			continue
 		}
-		started = true
 		go func() {
 			for req := range reqs {
 				if req.WantReply {

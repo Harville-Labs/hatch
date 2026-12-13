@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh after http.sh, whose test issuer and HTTP endpoint it reuses. Turns on the web app and drives it
 # with curl and a cookie jar per person: ada signs in through the issuer's /authorize, lists, creates, sleeps, wakes
 # and deletes a workspace; other can't see or delete it; an unmapped subject is sent back with signin=unmapped; a

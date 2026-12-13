@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh after isolation.sh and agents.sh. Proves isolation.modelEndpoints opens the workspace
 # NetworkPolicy to the listed model servers on the listed ports only: by pod selector for one in the cluster and
 # by CIDR for one outside it. OpenCode in the workspace then answers from the in-cluster stand-in, with the API

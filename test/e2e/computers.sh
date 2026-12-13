@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh. Drives what an agent does for "connect me to my hatch workspace": create_workspace with only
 # Remote Control, wait_workspace, then connect_computer from a computer with no key, whose answer alone gets it in.
 # Then proves the gateway records the computer's last login and cuts its open session when its key expires or is

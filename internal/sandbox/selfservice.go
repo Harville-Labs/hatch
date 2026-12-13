@@ -127,7 +127,7 @@ func envError(owner workspace.Name, err error) error {
 	case apierrors.IsRequestEntityTooLargeError(err), apierrors.HasStatusCause(err, metav1.CauseType(field.ErrorTypeTooLong)):
 		return fmt.Errorf("secret %s: %w", secret, ErrEnvTooLarge)
 	case apierrors.IsInvalid(err):
-		return fmt.Errorf("Kubernetes refused the change to secret %s; ask your administrator: %s", secret, err.Error())
+		return fmt.Errorf("Kubernetes refused the change to secret %s; ask your administrator: %s", secret, err.Error()) //nolint:staticcheck // ST1005: Kubernetes is a proper noun
 	}
 	return fmt.Errorf("write secret %s: %w", secret, err)
 }

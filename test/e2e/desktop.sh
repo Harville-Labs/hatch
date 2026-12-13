@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154,SC2016 # run.sh sets the variables this file reads, then sources it; single-quoted strings are commands for the workspace's shell
 # Sourced by run.sh after isolation.sh and mcp.sh. Proves the desktop workspace in
 # examples/workspace-desktop.yaml: the display alone doesn't keep it awake, VNC listens only on loopback
 # and is reached through an SSH port forward, only the hatch API reaches its screenshot port, every
@@ -102,20 +102,20 @@ prove_desktop() {
   else
     fail "zoom returns the region: got $(png_size "$shot")"
   fi
-  expect_computer "mouse_move moves the pointer" done '{"action":"mouse_move","coordinate":[300,250]}'
+  expect_computer "mouse_move moves the pointer" "done" '{"action":"mouse_move","coordinate":[300,250]}'
   expect_computer "cursor_position reports it" '"x":300,"y":250' '{"action":"cursor_position"}'
   for action in left_click right_click middle_click double_click triple_click; do
-    expect_computer "$action" done "{\"action\":\"$action\",\"coordinate\":[300,250]}"
+    expect_computer "$action" "done" "{\"action\":\"$action\",\"coordinate\":[300,250]}"
   done
   for direction in up down left right; do
-    expect_computer "scroll $direction" done "{\"action\":\"scroll\",\"coordinate\":[300,250],\"scroll_direction\":\"$direction\",\"scroll_amount\":2}"
+    expect_computer "scroll $direction" "done" "{\"action\":\"scroll\",\"coordinate\":[300,250],\"scroll_direction\":\"$direction\",\"scroll_amount\":2}"
   done
-  expect_computer "left_mouse_down" done '{"action":"left_mouse_down"}'
-  expect_computer "left_mouse_up" done '{"action":"left_mouse_up"}'
-  expect_computer "key presses a chord" done '{"action":"key","text":"ctrl+shift+t"}'
-  expect_computer "hold_key holds a key" done '{"action":"hold_key","text":"alt","duration":1}'
-  expect_computer "type types text" done '{"action":"type","text":"hatch"}'
-  expect_computer "wait waits" done '{"action":"wait","duration":0.5}'
+  expect_computer "left_mouse_down" "done" '{"action":"left_mouse_down"}'
+  expect_computer "left_mouse_up" "done" '{"action":"left_mouse_up"}'
+  expect_computer "key presses a chord" "done" '{"action":"key","text":"ctrl+shift+t"}'
+  expect_computer "hold_key holds a key" "done" '{"action":"hold_key","text":"alt","duration":1}'
+  expect_computer "type types text" "done" '{"action":"type","text":"hatch"}'
+  expect_computer "wait waits" "done" '{"action":"wait","duration":0.5}'
   sleep 1
   expect_events "left, double, triple clicks and the held button press button 1 seven times" 7 ButtonPress 'button 1,'
   expect_events "the held button is released" 7 ButtonRelease 'button 1,'
@@ -135,7 +135,7 @@ prove_desktop() {
   [ "$typed" = 2111 ] && pass "type sends each character" || fail "type sends each character: h a t c counted $typed"
 
   before=$(window_origin probe || true)
-  expect_computer "left_click_drag drags a window by its title bar" done \
+  expect_computer "left_click_drag drags a window by its title bar" "done" \
     '{"action":"left_click_drag","start_coordinate":[300,110],"coordinate":[500,310]}'
   sleep 1
   after=$(window_origin probe || true)
@@ -145,11 +145,11 @@ prove_desktop() {
   expect_ok "a text editor opens on the desktop" desktop_ssh \
     'rm -f ~/typed.txt; nohup xterm -geometry 60x8+700+500 -title editor -e sh -c "cat >~/typed.txt" >/dev/null 2>&1 </dev/null & for i in $(seq 50); do xwininfo -name editor >/dev/null 2>&1 && exit; sleep 0.2; done; exit 1'
   HATCH_MCP_IMAGE=$work/editor-before.png computer '{"action":"zoom","region":[700,500,1100,620]}' >/dev/null || true
-  expect_computer "left_click focuses the editor" done '{"action":"left_click","coordinate":[900,560]}'
-  expect_computer "type types into the editor" done '{"action":"type","text":"Typed by hatch-computer: 42!"}'
-  expect_computer "key presses Return" done '{"action":"key","text":"Return"}'
+  expect_computer "left_click focuses the editor" "done" '{"action":"left_click","coordinate":[900,560]}'
+  expect_computer "type types into the editor" "done" '{"action":"type","text":"Typed by hatch-computer: 42!"}'
+  expect_computer "key presses Return" "done" '{"action":"key","text":"Return"}'
   HATCH_MCP_IMAGE=$work/editor-after.png computer '{"action":"zoom","region":[700,500,1100,620]}' >/dev/null || true
-  expect_computer "a ctrl+d chord ends the input" done '{"action":"key","text":"ctrl+d"}'
+  expect_computer "a ctrl+d chord ends the input" "done" '{"action":"key","text":"ctrl+d"}'
   sleep 1
   saved=$(desktop_ssh 'cat ~/typed.txt' 2>&1 || true)
   [ "$saved" = "Typed by hatch-computer: 42!" ] && pass "the editor saved exactly what was typed" || fail "the editor saved '$saved'"

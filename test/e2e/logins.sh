@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh, which runs it last because it turns logins on. Proves two of ada's workspaces share one
 # ~/.claude/.credentials.json through hatch-login-ada, that update_workspace gives an existing workspace the shared
 # login and moves its own login there, and that admission keeps the claim to ada's pods and the API to login claims,

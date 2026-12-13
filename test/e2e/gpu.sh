@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh after docker.sh, which leaves isolation.runtimeClassName at e2e-vm. Proves GPU sizes: admission
 # allows a GPU RuntimeClass only for pods that request a GPU and keeps privileged containers out of a runc one, the
 # default RuntimeClass still holds for every other workspace, and a GPU workspace schedules and counts against the

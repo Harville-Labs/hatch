@@ -56,6 +56,7 @@ installer=${HATCH_INSTALLER_URL:-$installer}
 backoff=${HATCH_INSTALL_BACKOFF:-20}
 tries_max=5
 
+# shellcheck source=images/workspace/profile.sh
 . /etc/profile.d/hatch.sh
 session=remote-control-$harness
 state=$HOME/.local/state/hatch
@@ -162,6 +163,7 @@ while :; do
       log "tmux session $session ended before $harness connected ($exits in a row)"
     fi
     [ "$harness" = claude ] && answer_claude
+    # shellcheck disable=SC2086 # $run and $args are word lists from the harness table
     if tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" $run "$path" $args; then
       log "started $path $args in tmux session $session"
       seen=started

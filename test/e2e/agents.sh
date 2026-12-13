@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh. Proves coding-agent CLIs install into a workspace's home with their official installers and
 # run from a non-interactive `ssh ws cmd`, the way remote launchers start them, and that tmux outlives a session.
 

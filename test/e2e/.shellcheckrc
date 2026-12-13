@@ -1,0 +1,2 @@
+# `check && pass ... || fail ...` is the test idiom: pass only echoes, so fail never follows a pass.
+disable=SC2015

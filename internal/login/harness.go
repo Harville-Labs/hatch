@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"io/fs"
-	"os"
 	"os/exec"
 	"path"
 	"regexp"
@@ -118,7 +117,7 @@ func (h Harness) RemoveLogin(home string) error {
 func Shell(ctx context.Context, home string, args []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "bash", append([]string{"-lc", `exec "$0" "$@"`}, args...)...)
 	cmd.Dir = home
-	cmd.Env = append(os.Environ(), "HOME="+home)
+	cmd.Env = append(cmd.Environ(), "HOME="+home)
 	return cmd
 }
 

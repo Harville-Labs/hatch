@@ -120,5 +120,5 @@ func (s *Service) DisconnectComputer(ctx context.Context, caller workspace.Calle
 		return Disconnected{}, ErrComputersFromWorkspace
 	}
 	_, err := s.changeKeys(ctx, caller.User, func(k workspace.Keys) (workspace.Keys, error) { return k.Disconnect(in.Computer) })
-	return Disconnected{Computer: in.Computer}, err
+	return Disconnected{Computer: in.Computer}, err //nolint:staticcheck // S1016: the tool's input and answer are separate types that may grow apart
 }

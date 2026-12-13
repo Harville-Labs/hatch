@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh after isolation.sh. Proves the Docker workspace in examples/workspace-docker.yaml:
 # admission refuses its privileged daemon without the VM runtime, and with it the workspace builds and
 # runs containers on a daemon of its own, not the node's container runtime.
@@ -100,6 +100,7 @@ RC
     'docker run --rm mirror.gcr.io/library/hello-world | grep -q "Hello from Docker"'
   expect_ok "the Docker workspace builds an image" docker_client dev-docker \
     'printf "FROM mirror.gcr.io/library/hello-world\n" | docker build -q -t e2e-build - && docker image inspect e2e-build >/dev/null'
+  # shellcheck disable=SC2016 # an awk program
   source=$(kubectl -n "$namespace" exec dev-docker -c docker -- awk '$2 == "/var/lib/docker" { print $1 }' /proc/mounts | tail -1)
   [ "$source" = /dev/hatch-docker ] && pass "the daemon keeps its images on the workspace's block volume" ||
     fail "the daemon keeps its images on the workspace's block volume: /var/lib/docker is mounted from '$source'"
