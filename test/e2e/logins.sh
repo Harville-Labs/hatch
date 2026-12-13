@@ -123,5 +123,6 @@ PV
   [ "$(kubectl -n "$namespace" auth can-i delete jobs --as="$api")" = yes ] &&
     pass "the API may delete the login Jobs it replaces" || fail "the API may delete the login Jobs it replaces"
 
-  mcp "$work/client" delete_workspace '{"name":"login-b","confirm":"login-b"}' >/dev/null
+  expect_mcp "ada deletes the second login workspace" '"deleted":"login-b"' "$work/client" delete_workspace \
+    '{"name":"login-b","confirm":"login-b"}'
 }
