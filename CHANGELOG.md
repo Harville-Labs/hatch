@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- Claude Remote Control reads `connected` once Claude Code is. Claude Code 2.1.346 prints "Continue coding in the Claude mobile app", which hatch didn't match, so a connected workspace stayed `starting`. hatch now looks for the `claude.ai/code?environment=` link it prints, and shows the environment's own name, such as `dev-crispy-grove`, as the one to pick in the Claude app.
+
 ## [0.1.3] - 2026-12-13
 
 ### Added

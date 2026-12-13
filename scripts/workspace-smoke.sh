@@ -27,7 +27,9 @@ printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
 printf x >"$work/env/not-a-name"
 printf sk-api >"$work/env/ANTHROPIC_API_KEY"
 mkdir -p "$work/home/.local/bin" "$work/home/.claude" "$work/home/.codex"
-ready_claude='Code anywhere with the Claude mobile app or https://claude.ai/code?environment=env_smoke'
+ready_claude='·✔︎· Connected · work
+    smoke-crispy-grove
+Continue coding in the Claude mobile app or https://claude.ai/code?environment=env_smoke'
 ready_codex='This machine is available for remote control as smoke-box. Pairing code: SMOKE-1234'
 for harness in claude:12 codex:600; do
   seconds=${harness#*:} harness=${harness%:*}
@@ -159,7 +161,8 @@ expect_ok "claude runs remote-control in ~/work without the owner's API key" cli
 eventually "the supervisor reports claude connected once its session prints its environment link" 25 \
   'grep -qx connected ~/.local/state/hatch/remote-control-claude.state'
 expect_ok "the supervisor keeps the environment link claude printed" client -i "$work/upstream_key" hatch@127.0.0.1 \
-  'grep -qx "https://claude.ai/code?environment=env_smoke" ~/.local/state/hatch/remote-control-claude.url'
+  'grep -qx "https://claude.ai/code?environment=env_smoke" ~/.local/state/hatch/remote-control-claude.url &&
+   grep -qx smoke-crispy-grove ~/.local/state/hatch/remote-control-claude.name'
 expect_ok "the supervisor answers claude's first-run questions for ~/work" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'jq -e ".remoteDialogSeen == true and .projects[\"/home/hatch/work\"].hasTrustDialogAccepted == true" ~/.claude.json'
 expect_ok "the activity report carries the Remote Control states" sh -c \
@@ -190,7 +193,7 @@ eventually "codex reports connected with the name it gives this machine" 25 \
   'grep -qx connected ~/.local/state/hatch/remote-control-codex.state && grep -qx smoke-box ~/.local/state/hatch/remote-control-codex.name &&
    ! test -e ~/.local/state/hatch/remote-control-bogus.state'
 expect_ok "the sign-in server reports the link and name, and never codex's pairing code" signins \
-  '(.harnesses[] | select(.harness == "claude") | .remoteControlUrl == "https://claude.ai/code?environment=env_smoke") and
+  '(.harnesses[] | select(.harness == "claude") | .remoteControlUrl == "https://claude.ai/code?environment=env_smoke" and .remoteControlName == "smoke-crispy-grove") and
    (.harnesses[] | select(.harness == "codex") | .remoteControlName == "smoke-box") and (tostring | contains("SMOKE-1234") | not)'
 client -i "$work/upstream_key" hatch@127.0.0.1 ': >~/.codex/auth.json'
 eventually "the supervisor stops codex once its login is removed" 45 \
@@ -243,7 +246,7 @@ cat >"$work/installer/install.sh" <<'INSTALL'
 #!/bin/sh
 echo "stand-in installer ran"
 mkdir -p "$HOME/.local/bin"
-printf '#!/bin/sh\necho "Code anywhere with the Claude mobile app or https://claude.ai/code?environment=env_install"\nsleep 600\n' >"$HOME/.local/bin/claude"
+printf '#!/bin/sh\necho "Continue coding in the Claude mobile app or https://claude.ai/code?environment=env_install"\nsleep 600\n' >"$HOME/.local/bin/claude"
 chmod +x "$HOME/.local/bin/claude"
 INSTALL
 expect_ok "Retry install on the sign-in server starts the install again" sh -c \
