@@ -4,6 +4,7 @@
 # component's metrics, and GPU sizes against a fake GPU. Needs docker, kind, kubectl, helm, go,
 # jq, ssh and sftp.
 # HATCH_E2E_KEEP=1 keeps the cluster afterwards.
+# HATCH_E2E_SKIP_BUILD=1 uses the images already loaded as :$HATCH_E2E_TAG instead of building them.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -62,7 +63,7 @@ step() { echo "--- $1"; }
 . test/e2e/logins.sh
 
 step "build images"
-TAGS=$tag docker buildx bake --load --progress=quiet
+[ "${HATCH_E2E_SKIP_BUILD:-}" = 1 ] || TAGS=$tag docker buildx bake --load --progress=quiet
 docker tag "$workspace_image" "${workspace_image%:*}:$tag-next"
 go build -o "$work/mcp" ./test/e2e/mcp
 
