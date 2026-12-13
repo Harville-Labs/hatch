@@ -13,6 +13,21 @@ COPY internal/login ./internal/login
 ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/hatch-activity ./cmd/hatch-computer ./cmd/hatch-login
 
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS clis
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates jq openssl \
+ && rm -rf /var/lib/apt/lists/*
+# renovate: datasource=npm depName=@anthropic-ai/claude-code
+ARG CLAUDE_VERSION=2.1.332
+# renovate: datasource=github-releases depName=openai/codex extractVersion=^rust-v(?<version>.+)$
+ARG CODEX_VERSION=0.177.4
+# renovate: datasource=github-releases depName=pingdotgg/t3code extractVersion=^v(?<version>.+)$
+ARG T3_VERSION=0.1.16
+# renovate: datasource=npm depName=@opencode/cli
+ARG OPENCODE_VERSION=2.5.1
+ARG TARGETARCH
+RUN --mount=type=bind,source=images/workspace/bake-clis.sh,target=/bake-clis.sh sh /bake-clis.sh
+
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.opencontainers.image.source=https://github.com/Harville-Labs/hatch \
       org.opencontainers.image.licenses=Apache-2.0
@@ -35,10 +50,12 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
  && echo 'prefix=${HOME}/.local' >/usr/local/lib/node_modules/npm/npmrc
 COPY --from=ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 /uv /uvx /usr/local/bin/
+COPY --from=clis /opt/hatch/cli /opt/hatch/cli
 COPY --chmod=0644 images/workspace/profile.sh /etc/profile.d/hatch.sh
 COPY --from=build /out/hatch-activity /out/hatch-computer /out/hatch-login /usr/local/bin/
 COPY --chmod=0755 images/workspace/start.sh /usr/local/bin/hatch-workspace-start
 COPY --chmod=0755 images/workspace/remote-control.sh /usr/local/bin/hatch-remote-control
+COPY --chmod=0755 images/workspace/cli.sh /usr/local/bin/hatch-cli
 USER 1000:1000
 WORKDIR /home/hatch
 EXPOSE 2222 8222 8224

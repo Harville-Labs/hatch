@@ -4,5 +4,7 @@ images
 !images/workspace/start.sh
 !images/workspace/profile.sh
 !images/workspace/remote-control.sh
+!images/workspace/bake-clis.sh
+!images/workspace/cli.sh
 !images/desktop/start.sh
 !images/docker/start.sh
