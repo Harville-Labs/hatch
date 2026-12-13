@@ -128,8 +128,8 @@ async function submit(event: SubmitEvent) {
 				{#if warnRestart}
 					<Alert.Root variant="warning">
 						<Alert.Description class="text-sm text-foreground">
-							Saving restarts <span class="font-mono">{shown?.name}</span>. Open SSH sessions and running agents
-							stop; the home directory stays.
+							Saving restarts <span class="font-mono">{shown?.name}</span> now{body.image ? " on the new image" : ""}.
+							Running processes, agents and SSH sessions in it stop; its home volume persists.
 						</Alert.Description>
 					</Alert.Root>
 				{/if}

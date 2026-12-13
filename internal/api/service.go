@@ -195,15 +195,23 @@ func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.
 	if err != nil || !restart {
 		return s.detail(saved, err)
 	}
+	return s.detail(s.restart(context.WithoutCancel(ctx), saved))
+}
+
+// restart resumes a workspace once the controller has stopped the pod of the
+// generation that suspended it. It outlives the caller's request, so a client
+// that gives up mid-restart can't leave the workspace suspended.
+func (s *Service) restart(ctx context.Context, suspended *agentsv1beta1.Sandbox) (*agentsv1beta1.Sandbox, error) {
+	name := workspace.Name(suspended.Name)
 	wait, cancel := context.WithTimeout(ctx, s.RestartTimeout)
 	defer cancel()
-	if err := s.Fleet.AwaitSandbox(wait, u.Name, control.Stopped); err != nil {
-		if wait.Err() != nil && ctx.Err() == nil {
-			return control.Workspace{}, fmt.Errorf("workspace %s: %w", u.Name, ErrRestartTimeout)
+	if err := s.Fleet.AwaitSandbox(wait, name, control.StoppedSince(suspended.Generation)); err != nil {
+		if wait.Err() != nil {
+			return nil, fmt.Errorf("workspace %s: %w", name, ErrRestartTimeout)
 		}
-		return control.Workspace{}, err
+		return nil, err
 	}
-	return s.detail(s.Fleet.SetMode(ctx, u.Name, agentsv1beta1.SandboxOperatingModeRunning))
+	return s.Fleet.SetMode(ctx, name, agentsv1beta1.SandboxOperatingModeRunning)
 }
 
 func (s *Service) Sleep(ctx context.Context, caller workspace.Name, in control.NameInput) (control.Workspace, error) {
