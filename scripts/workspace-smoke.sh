@@ -148,8 +148,8 @@ eventually() {
   fail "$name"
 }
 expect_ok "the image ships every agent CLI, and a first run copies codex, t3 and OpenCode where their updaters look" client -i "$work/upstream_key" hatch@127.0.0.1 \
-  'export HOME=$(mktemp -d) PATH=/usr/local/bin:/usr/bin:/bin && . /etc/profile.d/hatch.sh && cd &&
-   claude --version && codex --version && t3 --version && opencode --version &&
+  'export HOME=$(mktemp -d /home/hatch/cli.XXXX) PATH=/usr/local/bin:/usr/bin:/bin && . /etc/profile.d/hatch.sh && cd &&
+   claude --version && codex --version && t3 --version && opencode --version && hash -r &&
    test "$(command -v claude)" = /opt/hatch/cli/bin/claude && test "$(command -v codex)" = $HOME/.local/bin/codex &&
    test "$(command -v t3)" = $HOME/.local/bin/t3 && test "$(command -v opencode)" = $HOME/.opencode/bin/opencode &&
    test -x $HOME/.codex/packages/standalone/current/bin/codex && grep -q "/.t3/runtime/versions/" $HOME/.local/bin/t3 && rm -rf $HOME'
@@ -162,8 +162,8 @@ expect_ok "the supervisor keeps the environment link claude printed" client -i "
   'grep -qx "https://claude.ai/code?environment=env_smoke" ~/.local/state/hatch/remote-control-claude.url'
 expect_ok "the supervisor answers claude's first-run questions for ~/work" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'jq -e ".remoteDialogSeen == true and .projects[\"/home/hatch/work\"].hasTrustDialogAccepted == true" ~/.claude.json'
-eventually "the activity report carries the Remote Control states" 45 sh -c \
-  "curl -fsS http://127.0.0.1:$activity_port/ | jq -e '.remoteControl.claude == \"connected\" and .remoteControl.codex == \"waiting-login\" and .remoteControl.opencode == \"connected\" and (.remoteControl | has(\"bogus\") | not)'"
+expect_ok "the activity report carries the Remote Control states" sh -c \
+  "for _ in \$(seq 45); do curl -fsS http://127.0.0.1:$activity_port/ | jq -e '.remoteControl.claude == \"connected\" and .remoteControl.codex == \"waiting-login\" and .remoteControl.opencode == \"connected\" and (.remoteControl | has(\"bogus\") | not)' && exit; sleep 1; done; exit 1"
 eventually "the supervisor starts claude again after it exits" 30 'test "$(wc -l <~/claude-runs)" -ge 2'
 expect_ok "the supervisor logs each start" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -q "started .*/claude remote-control" ~/.local/state/hatch/remote-control-claude.log'
