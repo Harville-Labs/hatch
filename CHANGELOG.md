@@ -4,13 +4,14 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-13
+
 ### Added
 
 - `connect_computer` connects the computer an agent runs on. The agent makes a key there and sends only its public half and a name for the computer. hatch answers a `~/.ssh/config` entry for every workspace, pointing at that key. The key expires after 30 days, and connecting again renews it. Reconnecting a computer replaces its key. `disconnect_computer` removes it, as does **Revoke** in the web app. The gateway refuses an expired key. A session from inside a workspace can't connect or disconnect computers unless the chart's new `api.computersFromWorkspaces` is set. The `User` CRD gains `spec.computers`.
 - The **Account** page shows when each computer's key last logged in. The gateway records it in the User's new `status.keysLastUsed`, at most once an hour per key, so the time can be up to an hour old. The `User` CRD gains a status subresource, and the gateway's Role may `patch` `users/status`. Apply the new CRD before upgrading the chart, as `docs/operate/upgrading.md` says; under the old one the gateway logs a warning at each login it can't record.
 - `wait_workspace` waits until a workspace runs and each Remote Control harness is connected, or until one needs a sign-in or failed. It answers with the ssh command and config entry, each harness's state, Claude Code's link to its environment, Codex's machine name, and what to do next.
 - The web app has an **Account** page with agent logins, computers and SSH keys, credentials and quota, a page per workspace, and **Add machine**. **Add machine** asks first whether you want Remote Control or SSH, and then shows each harness's progress until it connects, with a button that opens its app.
-
 - `GET /api/session` answers `mcpUrl`, the MCP endpoint's URL. The web app shows it with a copy button wherever it says to add the hatch MCP server to your agent: **Add machine**'s SSH path, the workspace page and **Account**.
 
 ### Changed
@@ -164,7 +165,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/Harville-Labs/hatch/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Harville-Labs/hatch/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Harville-Labs/hatch/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Harville-Labs/hatch/compare/v0.1.0-rc.6...v0.1.0
