@@ -16,6 +16,7 @@ COPY cmd ./cmd
 COPY charts/hatch ./charts/hatch
 COPY examples ./examples
 COPY internal ./internal
+COPY images/workspace/remote-control.sh ./images/workspace/remote-control.sh
 RUN go vet ./... && go test ./...
 ARG VERSION=dev TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/hatch-api ./cmd/hatch-api

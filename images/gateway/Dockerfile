@@ -7,6 +7,7 @@ COPY cmd ./cmd
 COPY charts/hatch ./charts/hatch
 COPY examples ./examples
 COPY internal ./internal
+COPY images/workspace/remote-control.sh ./images/workspace/remote-control.sh
 RUN go vet ./... && go test ./...
 ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch ./cmd/hatch-plugin \
