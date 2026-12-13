@@ -3,12 +3,14 @@ import Monitor from "@lucide/svelte/icons/monitor";
 import Pencil from "@lucide/svelte/icons/pencil";
 import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Trash from "@lucide/svelte/icons/trash-2";
+import X from "@lucide/svelte/icons/x";
 import { Badge } from "@sivir-ui/svelte/components/badge";
 import { Button } from "@sivir-ui/svelte/components/button";
 import * as Collapsible from "@sivir-ui/svelte/components/collapsible";
 import * as Tabs from "@sivir-ui/svelte/components/tabs";
 import * as Tooltip from "@sivir-ui/svelte/components/tooltip";
 import { sleepWorkspace, type Workspace, wakeWorkspace } from "../api.ts";
+import type { Restart } from "../edit.ts";
 import { describeExpiry, describeLimits } from "../format.ts";
 import { remoteControlEntries } from "../harnesses.ts";
 import ConnectPanel from "./ConnectPanel.svelte";
@@ -20,6 +22,8 @@ import StateBadge, { toneVariant } from "./StateBadge.svelte";
 let {
 	workspace,
 	now,
+	restart,
+	onDismissRestart,
 	loginsShown,
 	onChanged,
 	onEdit,
@@ -27,6 +31,8 @@ let {
 }: {
 	workspace: Workspace;
 	now: Date;
+	restart?: Restart;
+	onDismissRestart: () => void;
 	loginsShown: boolean;
 	onChanged: () => void;
 	onEdit: (workspace: Workspace) => void;
@@ -91,6 +97,21 @@ async function run(action: (name: string) => Promise<Workspace>) {
 					<span class="font-mono"> · {describeLimits(workspace)} · {workspace.disk} disk</span>
 					<span> · {describeExpiry(workspace.expiresAt, now)}</span>
 				</p>
+				{#if restart}
+					<div class="mt-1.5 flex items-center gap-2 text-xs" role="status">
+						{#if restart.done}
+							<span class="text-success">Restarted: now running <span class="font-mono">{restart.image}</span>.</span>
+							<Button variant="ghost" size="icon" class="size-5" aria-label="Dismiss" onclick={onDismissRestart}>
+								<X aria-hidden="true" />
+							</Button>
+						{:else}
+							<span class="text-foreground-muted">
+								Restarting on <span class="font-mono">{restart.image}</span>. Its processes and SSH sessions stopped; the
+								home volume is kept.
+							</span>
+						{/if}
+					</div>
+				{/if}
 				{#if remote.length > 0}
 					<div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
 						<span>Remote Control</span>

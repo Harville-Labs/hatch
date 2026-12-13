@@ -27,6 +27,8 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 | Add and remove your SSH keys | None |
 | Set and remove your provider credentials | None |
 
+Changing a running workspace's image, size or Remote Control restarts it: the edit form says so before you save. Its processes, agents and SSH sessions stop, and its home volume stays. The workspace's row reads **Restarting on** the image until the new pod is ready, then **Restarted: now running** it.
+
 The create form offers the images and sizes your administrator allows. An image listed without a tag accepts any tag or digest of it. A create past your quota is refused with the same message `create_workspace` gives. You see only your own workspaces. Another User's workspace is reported as missing, as over MCP.
 
 Requesting a workspace from a warm pool, screenshots, and image builds are MCP only. The web app streams a desktop workspace's screen live instead: see [Watch a desktop](#watch-a-desktop). See [The MCP server](mcp.md).

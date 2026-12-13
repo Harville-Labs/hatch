@@ -39,3 +39,12 @@ export function updateBody(workspace: Workspace, form: EditForm, choices: string
 export function restartsPod(body: UpdateInput): boolean {
 	return body.image !== undefined || body.size !== undefined || body.remoteControl !== undefined;
 }
+
+export type Restart = { image: string; done: boolean };
+
+export function restartFinished(restart: Restart, workspace: Workspace): Restart {
+	return {
+		...restart,
+		done: restart.done || (workspace.state === "running" && workspace.image === restart.image),
+	};
+}

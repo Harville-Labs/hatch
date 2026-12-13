@@ -16,7 +16,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Fixed
 
-- A new image, size or Remote Control setting on a running workspace restarts it on the change. `update_workspace` and the web app's edit form resumed the workspace as soon as the Sandbox's Suspended condition read true, even when that condition was older than the change, so the controller could keep the old pod running. They now wait for a stop the controller observed at the saved generation. The restart also finishes when the browser or MCP client stops waiting for it.
+- A new image, size or Remote Control setting on a running workspace restarts it on the change. `update_workspace` and the web app's edit form resumed the workspace as soon as the Sandbox's Suspended condition read true, even when that condition was older than the change, so the controller could keep the old pod running. They now wait for a stop the controller observed at the saved generation. The restart also finishes when the browser or MCP client stops waiting for it. The web app's edit form says before Save that saving restarts the workspace, and its row then reads "Restarting on <image>" until the workspace runs the new image, then "Restarted: now running <image>".
 
 ## [0.1.1] - 2026-12-13
 
