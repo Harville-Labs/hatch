@@ -91,6 +91,14 @@ type Settings struct {
 	// ComputersFromWorkspaces lets an MCP session from inside a workspace
 	// connect and disconnect computers, which adds and removes the User's keys.
 	ComputersFromWorkspaces bool `json:"computersFromWorkspaces"`
+	// Operators are the Users who may see every User and workspace and
+	// sleep, wake or delete any workspace.
+	Operators []string `json:"operators"`
+}
+
+// Operator reports whether the User named may act as an operator.
+func (c Config) Operator(name workspace.Name) bool {
+	return slices.Contains(c.Operators, string(name))
 }
 
 // GPU is how GPU sizes reach a GPU: the extended resource that counts them,
@@ -203,6 +211,11 @@ func (c Config) validate() error {
 	}
 	if spec.PodTemplate.ObjectMeta.Labels[workspace.Label] != "true" {
 		errs = append(errs, fmt.Errorf("the workspace template's pod must be labeled %s=true", workspace.Label))
+	}
+	for _, name := range c.Operators {
+		if _, err := workspace.ParseName(name); err != nil {
+			errs = append(errs, fmt.Errorf("operators: %q isn't a User name: %w", name, err))
+		}
 	}
 	errs = append(errs, c.Logins.validate()...)
 	return errors.Join(append(errs, c.validateBuilds()...)...)

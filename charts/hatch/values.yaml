@@ -52,6 +52,9 @@ api:
   # Lets an MCP session from inside a workspace call connect_computer and disconnect_computer, which add and remove
   # its owner's SSH keys. Off, a process in a workspace can't give itself, or anyone, a key to the others.
   computersFromWorkspaces: false
+  # Users who may see every User and workspace in the web app's Operator page and the /api/admin routes, and sleep,
+  # wake or delete any workspace. Each action is logged at info level with the operator's name.
+  operators: []
   # The MCP server over Streamable HTTP with OAuth, for clients that can't run ssh, such as claude.ai. hatch checks
   # tokens from one OpenID Connect issuer and maps each to the User whose spec.oidc names its issuer and subject.
   http:
