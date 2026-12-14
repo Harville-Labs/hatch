@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- An operator view. Users named in the chart's new `api.operators` get an **Operator** page in the web app, at `/admin`, with every workspace (owner, state, size, image, Remote Control, when its state last changed) and every User (quota and use, keys, computers, last key use), filterable by User and state. They can sleep, wake or delete any workspace, and the API logs each action with the operator's name. The same lists and actions are `/api/admin` routes, which refuse everyone else with `403`.
+
 ## [0.1.5] - 2026-12-14
 
 ### Added
