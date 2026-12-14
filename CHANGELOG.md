@@ -4,6 +4,8 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-14
+
 ### Added
 
 - An operator view. Users named in the chart's new `api.operators` get an **Operator** page in the web app, at `/admin`, with every workspace (owner, state, size, image, Remote Control, when its state last changed) and every User (quota and use, keys, computers, last key use), filterable by User and state. They can sleep, wake or delete any workspace, and the API logs each action with the operator's name. The same lists and actions are `/api/admin` routes, which refuse everyone else with `403`.
@@ -197,7 +199,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/Harville-Labs/hatch/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/Harville-Labs/hatch/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/Harville-Labs/hatch/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Harville-Labs/hatch/compare/v0.1.2...v0.1.3
