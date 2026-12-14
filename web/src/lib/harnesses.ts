@@ -7,7 +7,7 @@ const known: Record<string, Harness> = {
 	claude: { label: "Claude", app: "Claude", where: "claude.ai/code and the Claude apps" },
 	codex: { label: "Codex", app: "ChatGPT", where: "Codex in ChatGPT" },
 	t3: { label: "T3 Code", app: "T3 Code", where: "the T3 Code app" },
-	opencode: { label: "OpenCode", where: "the OpenCode app, paired over SSH" },
+	opencode: { label: "OpenCode", where: "the OpenCode app, paired from the workspace page" },
 	antigravity: {
 		label: "Antigravity",
 		app: "Antigravity",
@@ -105,7 +105,7 @@ export function sshSignIn(harness: string, alias: string): string[] {
 		case "opencode":
 			return [
 				`\`ssh -t ${alias} opencode auth login\` signs in to a model provider. A provider key under Credentials, such as \`ANTHROPIC_API_KEY\`, counts too.`,
-				`Pair each phone or browser once: \`ssh ${alias} 'opencode pair --remote --yes'\` prints a one-time link to open in the OpenCode app.`,
+				"Once it is connected, pair each phone or browser with Pair a device on this page.",
 			];
 		case "antigravity":
 			return [

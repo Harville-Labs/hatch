@@ -12,6 +12,7 @@ import type { WorkspaceSignIns } from "../signins.svelte.ts";
 import { signInStatus } from "../signins.ts";
 import DeviceSignIn from "./DeviceSignIn.svelte";
 import ErrorNotice from "./ErrorNotice.svelte";
+import PairDevice from "./PairDevice.svelte";
 import SignInSteps from "./SignInSteps.svelte";
 import { toneVariant } from "./StateBadge.svelte";
 import StepList from "./StepList.svelte";
@@ -53,6 +54,7 @@ const pending = $derived(signIn?.login?.state === "pending");
 const shared = $derived(logins.flow(harness));
 const sharedController = $derived(logins.controller(harness));
 const failure = $derived(signIns?.failures[harness] ?? "");
+const pairs = $derived(state === "connected" && signIn?.pairs === true && signIns !== undefined);
 </script>
 
 <li class="grid gap-x-8 gap-y-4 px-5 py-4 md:grid-cols-[minmax(0,1fr)_14rem]" aria-label={`${label} Remote Control`}>
@@ -73,6 +75,15 @@ const failure = $derived(signIns?.failures[harness] ?? "");
 				{#if link}
 					<Button href={link.href} target="_blank" rel="noopener noreferrer" size="sm" class="gap-1">
 						{link.label}<ArrowUpRight class="size-3.5" aria-hidden="true" />
+					</Button>
+				{:else if pairs && !signIns?.pairings[harness]}
+					<Button
+						size="sm"
+						loading={signIns?.busy[harness] === "pair"}
+						loadingLabel="Asking OpenCode"
+						onclick={() => signIns?.pair(harness)}
+					>
+						Pair a device
 					</Button>
 				{:else if state === "install-failed" && signIn && signIns}
 					<Button
@@ -124,9 +135,8 @@ const failure = $derived(signIns?.failures[harness] ?? "");
 				<span class="rounded-sm bg-secondary px-1 py-px font-mono text-xs text-foreground">{link.lookFor}</span>
 				{harness === "codex" ? "as the machine." : "from your environments."}
 			</p>
-		{:else if state === "connected" && harness === "opencode"}
-			<p class="text-sm text-foreground-muted">Connected. Pair each phone or browser once over SSH:</p>
-			<StepList steps={sshSignIn("opencode", name).slice(1)} />
+		{:else if pairs && signIns}
+			<PairDevice {name} pairing={signIns.pairings[harness]} onDone={() => signIns?.clearPairing(harness)} />
 		{:else if needsSignIn && signIn}
 			{#if destination === "account"}
 				{#if shared && sharedController && shared.login.state !== "loggedIn"}

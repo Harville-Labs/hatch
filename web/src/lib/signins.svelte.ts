@@ -1,5 +1,7 @@
 import {
 	listSignIns,
+	type Pairing,
+	pairDevice,
 	retryInstall,
 	type SignIn,
 	sendSignInCode,
@@ -11,14 +13,16 @@ import { signInPending } from "./signins.ts";
 const quick = 2000;
 const slow = 10000;
 
-export type SignInAction = "start" | "code" | "retry";
+export type SignInAction = "start" | "code" | "retry" | "pair";
 
 export class WorkspaceSignIns {
 	list = $state<SignIn[] | null>(null);
 	error = $state("");
 	busy = $state<Record<string, SignInAction | undefined>>({});
 	failures = $state<Record<string, string>>({});
+	pairings = $state<Record<string, Pairing | undefined>>({});
 	readonly #name: string;
+	readonly #expiries: Record<string, ReturnType<typeof setTimeout>> = {};
 	readonly #onChange: () => void;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#stopped = false;
@@ -33,6 +37,7 @@ export class WorkspaceSignIns {
 		return () => {
 			this.#stopped = true;
 			clearTimeout(this.#timer);
+			for (const harness of Object.keys(this.#expiries)) this.clearPairing(harness);
 		};
 	}
 
@@ -58,6 +63,31 @@ export class WorkspaceSignIns {
 
 	retryInstall(harness: string): Promise<void> {
 		return this.#act(harness, "retry", () => retryInstall(this.#name, harness));
+	}
+
+	async pair(harness: string): Promise<void> {
+		this.clearPairing(harness);
+		this.busy[harness] = "pair";
+		this.failures[harness] = "";
+		try {
+			const pairing = await pairDevice(this.#name, harness);
+			if (this.#stopped) return;
+			this.pairings[harness] = pairing;
+			this.#expiries[harness] = setTimeout(
+				() => this.clearPairing(harness),
+				pairing.expiresIn * 1000,
+			);
+		} catch (err) {
+			this.failures[harness] = err instanceof Error ? err.message : String(err);
+		} finally {
+			this.busy[harness] = undefined;
+		}
+	}
+
+	clearPairing(harness: string) {
+		clearTimeout(this.#expiries[harness]);
+		delete this.#expiries[harness];
+		this.pairings[harness] = undefined;
 	}
 
 	async signOut(harness: string): Promise<void> {
