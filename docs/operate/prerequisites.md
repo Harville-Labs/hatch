@@ -48,6 +48,7 @@ hatch's images are published for `linux/amd64` and `linux/arm64`, so the gateway
 - **KVM.** Kata releases ship arm64 builds, and kata-deploy installs them, but a VM runtime needs hardware virtualization. Each node that runs workspaces needs `/dev/kvm`. Bare-metal arm64 servers have it. Many cloud arm64 virtual machines don't, because they don't offer nested virtualization; use a bare-metal instance type there.
 - **The RuntimeClass name.** Not every Kata handler exists on arm64; the confidential computing ones are x86 only. After installing Kata, run `kubectl get runtimeclass` and set `isolation.runtimeClassName` to one that exists.
 - **Workspace images.** Every image in `images.allowed` needs an arm64 variant. `build_image` builds for the architecture of the node its Job runs on, so in a cluster that mixes amd64 and arm64 nodes a built image may not run on the node a workspace lands on.
+- **Choosing an architecture.** A workspace runs on any node unless its creator sets `arch` to `amd64` or `arm64`, which adds a `kubernetes.io/arch` node selector to its pod. The API lists nodes to find which architectures can run workspaces, through ClusterRole `hatch-api-nodes.<namespace>`, which grants only `list` on nodes. The web app offers the choice only when both have nodes.
 
 !!! note "Not tested on arm64"
     CI's end-to-end test runs on amd64 only. The arm64 images were built, their binaries started, and `scripts/workspace-smoke.sh` passed on an arm64 machine, but hatch hasn't run on an arm64 cluster, under Kata or runc.

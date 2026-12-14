@@ -39,7 +39,8 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 			"To give someone a machine for an agent app: create_workspace with remoteControl set to the harness (claude, codex, t3, opencode or antigravity), then wait_workspace until it reports connected, and pass on its remoteControlUrl or remoteControlName. " +
 			"To connect this computer over SSH (\"connect me to my hatch machine\"): if it has no key for hatch, generate one with `ssh-keygen -t ed25519 -N '' -f ~/.ssh/hatch_<computer>`, " +
 			"call connect_computer with the .pub line, the computer's name and that path, write the sshConfig it answers into ~/.ssh/config, replacing Host blocks of the same name, then `ssh <workspace>` works. " +
-			"Never send a private key; the key expires after 30 days unless you connect again.",
+			"Never send a private key; the key expires after 30 days unless you connect again. " +
+			"To run on a CPU architecture, set create_workspace's arch to amd64 or arm64, one of those get_quota lists as having nodes; it can't change later.",
 	})
 	known := map[string]bool{}
 	server.AddReceivingMiddleware(s.Metrics.countToolCalls(known))
@@ -56,7 +57,8 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	}, tool(user, s.Get))
 	addTool(server, known, &mcp.Tool{
 		Name: "get_quota", Annotations: readOnly,
-		Description: "Show your quota and what your workspaces count against it now: workspaces, CPU and memory limits, and volume storage. create_workspace, request_workspace and update_workspace refuse a change that raises a total past the quota.",
+		Description: "Show your quota and what your workspaces count against it now: workspaces, CPU and memory limits, and volume storage. create_workspace, request_workspace and update_workspace refuse a change that raises a total past the quota. " +
+			"Also lists the CPU architectures create_workspace's arch may name: those with a node ready to run workspaces.",
 	}, tool(user, s.Quota))
 	addTool(server, known, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
@@ -91,7 +93,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	}, tool(user, s.Request))
 	addTool(server, known, &mcp.Tool{
 		Name: "update_workspace", Annotations: destructive,
-		Description: "Change a workspace's image, size, ttl or Remote Control harnesses. A new image, size or set of Remote Control harnesses restarts a running workspace's pod, ending its processes, and takes effect when it starts again; the home directory stays. " + s.Config.SizeGuide(),
+		Description: "Change a workspace's image, size, ttl or Remote Control harnesses. Its arch, disk, docker and desktop are set at creation and can't change. A new image, size or set of Remote Control harnesses restarts a running workspace's pod, ending its processes, and takes effect when it starts again; the home directory stays. " + s.Config.SizeGuide(),
 	}, tool(user, s.Update))
 	addTool(server, known, &mcp.Tool{
 		Name: "sleep_workspace", Annotations: idempotent,

@@ -157,7 +157,7 @@ func (s *webServer) byName(op func(context.Context, workspace.Name, control.Name
 func (s *webServer) create(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 	var in control.CreateInput
 	if err := decode(r, &in); err != nil {
-		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with name, image and optionally size, disk, ttl, docker and desktop: %v", err))
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with name, image and optionally size, disk, ttl, docker, desktop, arch and remoteControl: %v", err))
 		return
 	}
 	view, err := s.service.Create(r.Context(), user, in)

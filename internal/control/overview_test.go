@@ -2,6 +2,7 @@ package control_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func TestFleetUsersCountsUsageAsAdmitDoesAndShowsNoKey(t *testing.T) {
 	}
 	got := users[0]
 	admitted := control.UsageOf([]control.Resources{c.ResourcesOf(large.Spec.SandboxBlueprint)})
-	if want := control.Report(ada.Spec.Quota, admitted); got.Quota != want {
+	if want := control.Report(ada.Spec.Quota, admitted); !reflect.DeepEqual(got.Quota, want) {
 		t.Errorf("ada's quota = %+v, want what UsageOf counts: %+v", got.Quota, want)
 	}
 	if got.Keys != 2 || got.Computers != 1 || !got.Web || got.LastKeyUse == nil || !got.LastKeyUse.Equal(newer.Time) {

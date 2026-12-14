@@ -160,6 +160,7 @@ Every workspace tool except `delete_workspace` returns workspaces in this shape:
 | `disk` | The total size of the workspace's volumes. Your quota counts it. |
 | `gpu` | GPUs the workspace has, when its size has any. Your quota counts them. |
 | `since` | When it became `running`, `suspended` or `expired`. Absent while it starts, and for a moment after you put it to sleep. |
+| `arch` | The CPU architecture it is pinned to, `amd64` or `arm64`. Absent when it runs on any node. |
 | `expiresAt` | When the ttl ends, if it has one. |
 | `docker` | Whether it runs a Docker daemon of its own. |
 | `desktop` | Whether it runs a desktop. |
@@ -195,6 +196,7 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | `ttl` | no | A Go duration such as `8h`. At the ttl, the pod stops and the home volume stays. Empty means never. |
 | `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. Refused on a size that runs outside a VM, such as a GPU size under runc. |
 | `desktop` | no | `true` gives the workspace a desktop for GUI apps and computer use. See [Desktop in a workspace](desktop.md). It can't change later. |
+| `arch` | no | `amd64` or `arm64` pins the workspace to nodes of that CPU architecture. Empty means any node. It can't change later. Refused at once, before anything is created, when no node of that architecture can run workspaces; `get_quota` lists the ones that can. Another value is refused with the two allowed ones. |
 | `remoteControl` | no | A list of harnesses, from `claude`, `codex`, `t3` and `opencode`, whose Remote Control the workspace runs. The workspace installs each CLI that is missing, then waits for its sign-in. A Remote Control workspace is never suspended for idleness. See [Remote Control](remote-control.md). |
 
 The workspace counts against your quota. A name that is taken is refused. `{"remoteControl": ["claude"]}` alone is a whole request.
@@ -248,7 +250,7 @@ Claims a ready workspace from a `SandboxWarmPool` that your administrator set up
 {"name": "agent", "image": "ghcr.io/harville-labs/hatch/workspace:latest", "size": "medium", "ttl": "8h"}
 ```
 
-Only `name` is required. An empty field keeps its current value. A `ttl` of `0` removes the expiry. `remoteControl` replaces the list of [Remote Control](remote-control.md) harnesses; an empty list turns it off, and leaving it out keeps it.
+Only `name` is required. An empty field keeps its current value. A workspace's `arch`, `disk`, `docker` and `desktop` are set when it is created and can't change: create another workspace to run on the other architecture. A `ttl` of `0` removes the expiry. `remoteControl` replaces the list of [Remote Control](remote-control.md) harnesses; an empty list turns it off, and leaving it out keeps it.
 
 A new image, size, or set of Remote Control harnesses restarts a running workspace's pod, which ends every process in it. The home volume stays. The tool waits until the controller has stopped the old pod, so the new pod starts from the saved change, and it finishes the restart even if the client stops waiting. If the pod doesn't stop within 2 minutes, the tool leaves the workspace suspended with the change saved, and `wake_workspace` starts it.
 
@@ -283,9 +285,12 @@ Takes no arguments and returns your quota and what your workspaces count against
 ```json
 {
   "quota": {"workspaces": 3, "cpu": "8", "memory": "16Gi", "storage": "100Gi", "gpu": 0},
-  "used": {"workspaces": 2, "cpu": "3", "memory": "6Gi", "storage": "20Gi", "gpu": 0}
+  "used": {"workspaces": 2, "cpu": "3", "memory": "6Gi", "storage": "20Gi", "gpu": 0},
+  "architectures": ["amd64", "arm64"]
 }
 ```
+
+`architectures` lists the CPU architectures `create_workspace`'s `arch` may name now: those with at least one node that is ready, not cordoned, carries the workspace template's node selector labels, and has no `NoSchedule` or `NoExecute` taint the template doesn't tolerate.
 
 `used` counts every workspace you own, sleeping ones included: their CPU and memory limits, a Docker daemon's and a desktop's included, their GPUs, and their volume sizes. Builds don't count. `gpu` in `quota` is 0 unless your administrator gave you GPUs.
 

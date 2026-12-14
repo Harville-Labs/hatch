@@ -77,7 +77,7 @@ Both policies bind to the release namespace only.
 
 - Workspace pods mount no ServiceAccount token.
 - The gateway's Role grants `get`, `list`, `watch`, and `patch` on Sandboxes, `get`, `list`, and `watch` on Users, and `patch` on `users/status`, where it records when each key last logged in.
-- The hatch API's Role grants Sandbox reads and writes, SandboxClaim `get`, `list`, `create`, and `delete`, warm pool and template `get`, User `get`, `list`, and `patch`, Job `get`, `list`, and `create`, Secret `create` and `patch` (never `get`, `list`, or `watch`), pod `list`, and `pods/log` `get`. The ValidatingAdmissionPolicy `hatch-api-secrets.<namespace>` lets it create workspace MCP keys and create or change `hatch-env-<user>` Secrets of type `Opaque` labeled `hatch.harville.dev/owner=<user>`, and nothing else. `hatch-api-users.<namespace>` lets it change only a User's `spec.sshKeys`.
+- The hatch API's Role grants Sandbox reads and writes, SandboxClaim `get`, `list`, `create`, and `delete`, warm pool and template `get`, User `get`, `list`, and `patch`, Job `get`, `list`, and `create`, Secret `create` and `patch` (never `get`, `list`, or `watch`), pod `list`, and `pods/log` `get`. Its only cluster-wide grant, ClusterRole `hatch-api-nodes.<namespace>`, is `list` on nodes, to learn which CPU architectures can run workspaces. The ValidatingAdmissionPolicy `hatch-api-secrets.<namespace>` lets it create workspace MCP keys and create or change `hatch-env-<user>` Secrets of type `Opaque` labeled `hatch.harville.dev/owner=<user>`, and nothing else. `hatch-api-users.<namespace>` lets it change only a User's `spec.sshKeys`.
 - The idler's Role grants `list` and `patch` on Sandboxes and `list` on pods.
 
 Every Role is in the release namespace only.

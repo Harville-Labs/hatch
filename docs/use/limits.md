@@ -66,4 +66,10 @@ Clients that can't start a local command, such as claude.ai, reach the MCP serve
 
 hatch's own images run on `linux/amd64` and `linux/arm64` nodes. An image from `build_image` is built for the architecture of the node its build ran on. In a cluster with both kinds of node, a workspace on the other kind can't start it.
 
-**Workaround:** build the image yourself for both, with `docker buildx build --platform linux/amd64,linux/arm64 --push`, to a repository in `images.allowed`. See [arm64 nodes](../operate/prerequisites.md#arm64-nodes).
+**Workaround:** create the workspace with `arch` set to the architecture the build ran on, so it lands on a node of that kind. Or build the image yourself for both, with `docker buildx build --platform linux/amd64,linux/arm64 --push`, to a repository in `images.allowed`. See [arm64 nodes](../operate/prerequisites.md#arm64-nodes).
+
+## hatch can't check an image's architectures
+
+`arch` refuses an architecture no node can run, but hatch doesn't read registries, so it can't tell whether an image has a variant for that architecture. hatch's own workspace, Docker and desktop images have both. An image from `images.allowed` or `build_image` that lacks one fails to pull on that node, and the workspace doesn't start.
+
+**Workaround:** pin a workspace on an image with one architecture to that architecture.

@@ -30,6 +30,7 @@ type CreateInput struct {
 	TTL     string `json:"ttl,omitempty" jsonschema:"stop the workspace after this long, such as 8h; its home is kept; empty means never"`
 	Docker  bool   `json:"docker,omitempty" jsonschema:"run a Docker daemon of its own beside the workspace; counts against the quota; can't change later"`
 	Desktop bool   `json:"desktop,omitempty" jsonschema:"run a desktop beside the workspace: an X display GUI apps open on, for computer use and screenshot_workspace; counts against the quota; can't change later"`
+	Arch    string `json:"arch,omitempty" jsonschema:"CPU architecture to run on: amd64 or arm64; get_quota lists those the cluster has nodes for; empty means any node; can't change later"`
 
 	RemoteControl []string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, the OpenCode app or Antigravity can drive it from anywhere. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. Keeps the workspace awake: it is never suspended for idleness"`
 }
@@ -65,6 +66,7 @@ type Create struct {
 	Size          Size
 	Disk          resource.Quantity
 	TTL           time.Duration
+	Arch          Arch
 	RemoteControl []Harness
 	SignInToken   string
 }
@@ -117,6 +119,10 @@ func (c Config) ParseCreate(caller workspace.Name, in CreateInput) (Create, erro
 	if err != nil {
 		return Create{}, err
 	}
+	arch, err := ParseArch(in.Arch)
+	if err != nil {
+		return Create{}, err
+	}
 	var sidecars []Sidecar
 	if in.Docker {
 		sidecars = append(sidecars, Docker)
@@ -124,7 +130,7 @@ func (c Config) ParseCreate(caller workspace.Name, in CreateInput) (Create, erro
 	if in.Desktop {
 		sidecars = append(sidecars, Desktop)
 	}
-	return Create{Name: name, Image: image, PullSecret: c.pullSecret(caller, image), Size: size, Disk: disk, TTL: ttl, Sidecars: sidecars, RemoteControl: remote}, nil
+	return Create{Name: name, Image: image, PullSecret: c.pullSecret(caller, image), Size: size, Disk: disk, TTL: ttl, Arch: arch, Sidecars: sidecars, RemoteControl: remote}, nil
 }
 
 func (c Config) ParseUpdate(caller workspace.Name, in UpdateInput) (Update, error) {
