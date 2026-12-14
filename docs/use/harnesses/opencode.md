@@ -200,18 +200,15 @@ opencode run --auto "fix the failing test" >~/task.log
 opencode run --continue "now update the changelog"
 ```
 
-To drive OpenCode from another machine, run `opencode serve` in `tmux` and reach it through an SSH port forward, such as `ssh -L 4096:localhost:4096 dev`. The workspace accepts connections only from the gateway. `opencode pair --remote` goes through a public relay instead. Check that your organization allows it.
+To drive OpenCode from another machine without its relay, run `opencode serve` in `tmux` and reach it through an SSH port forward, such as `ssh -L 4096:localhost:4096 dev`. The workspace accepts connections only from the gateway. [Remote Control](#remote-control) goes through a public relay instead. Check that your organization allows it.
 
 ## Remote Control
 
-OpenCode pairs its mobile app and web app through a relay ([OpenCode docs](https://opencode.ai/docs/web/), [CLI](https://opencode.ai/docs/cli/)). Pass `"remoteControl": ["opencode"]` and the workspace runs `opencode serve --service`, the shared background service, in `tmux`. It needs the v2 CLI from `https://opencode.ai/v2/install`. OpenCode has no account login of its own; it uses your provider keys or `opencode providers` logins, so there is no login file to share or wait for. Pair each device once:
+OpenCode pairs its mobile app and web app through a relay ([OpenCode docs](https://opencode.ai/docs/web/), [CLI](https://opencode.ai/docs/cli/)). Pass `"remoteControl": ["opencode"]` and the workspace installs the v2 CLI, turns on its relay, and runs `opencode serve --service`, the shared background service, in `tmux`. OpenCode has no account login of its own; it uses your provider keys or `opencode providers` logins, so there is no login file to share or wait for.
 
-```sh
-ssh dev 'curl -fsSL https://opencode.ai/v2/install | bash'
-ssh dev '~/.opencode/bin/opencode pair --remote --yes'   # open a printed link within 5 minutes
-```
+Pair each phone or browser once with **Pair a device** on the workspace's page. It shows a one-time link and its QR code, which work once and expire in 5 minutes. Over SSH, `ssh dev opencode pair --remote --yes` prints the same kind of link.
 
-Tried by hand in a Kata pod with v2.5.1: pairing against the `tmux` server printed a link. See [Remote Control](../remote-control.md#opencode).
+Tried by hand with v2.5.1 in the workspace image: the page's link redeemed once through the relay. See [Remote Control](../remote-control.md#opencode) for what was tested and how to sign every device out.
 
 ## Limits
 
