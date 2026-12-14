@@ -2,13 +2,24 @@
 import { Button } from "@sivir-ui/svelte/components/button";
 import { page } from "$app/state";
 
-let { user, onSignOut, signingOut }: { user: string; onSignOut: () => void; signingOut: boolean } =
-	$props();
+let {
+	user,
+	operator = false,
+	onSignOut,
+	signingOut,
+}: { user: string; operator?: boolean; onSignOut: () => void; signingOut: boolean } = $props();
 
-const links = [
-	{ href: "/", label: "Workspaces", active: (path: string) => path !== "/account" },
+const links = $derived([
+	{
+		href: "/",
+		label: "Workspaces",
+		active: (path: string) => path !== "/account" && path !== "/admin",
+	},
 	{ href: "/account", label: "Account", active: (path: string) => path === "/account" },
-];
+	...(operator
+		? [{ href: "/admin", label: "Operator", active: (path: string) => path === "/admin" }]
+		: []),
+]);
 </script>
 
 <a
@@ -19,10 +30,10 @@ const links = [
 </a>
 <header class="border-b border-border">
 	<div class="mx-auto flex h-12 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-		<div class="flex min-w-0 items-center gap-6">
-			<a href="/" class="flex items-center gap-2 rounded-sm">
+		<div class="flex min-w-0 items-center gap-3 sm:gap-6">
+			<a href="/" class="flex shrink-0 items-center gap-2 rounded-sm">
 				<img src="/favicon.svg" alt="" class="size-5" />
-				<span class="text-lg font-semibold tracking-tight">hatch</span>
+				<span class="sr-only text-lg font-semibold tracking-tight sm:not-sr-only">hatch</span>
 			</a>
 			<nav aria-label="Main" class="flex h-12 items-stretch gap-1">
 				{#each links as link (link.href)}
@@ -30,7 +41,7 @@ const links = [
 					<a
 						href={link.href}
 						aria-current={active ? "page" : undefined}
-						class="relative flex items-center px-2 text-sm transition-colors duration-150 {active
+						class="relative flex items-center px-1.5 text-sm sm:px-2 transition-colors duration-150 {active
 							? 'text-foreground'
 							: 'text-foreground-muted hover:text-foreground'}"
 					>

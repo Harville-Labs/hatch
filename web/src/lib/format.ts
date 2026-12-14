@@ -115,7 +115,7 @@ export function describeSize(size: Size): string {
 	return `${size.name}: ${formatCPU(size.cpu)} CPU, ${formatBytes(size.memory)} memory${gpuSuffix(size.gpu)}`;
 }
 
-export function describeLimits(workspace: Workspace): string {
+export function describeLimits(workspace: Pick<Workspace, "limits" | "gpu">): string {
 	return `${formatCPU(workspace.limits.cpu)} CPU, ${formatBytes(workspace.limits.memory)} memory${gpuSuffix(workspace.gpu)}`;
 }
 
