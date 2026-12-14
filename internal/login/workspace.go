@@ -238,7 +238,8 @@ func (w *Workspace) RetryInstall(ctx context.Context, h Harness) (HarnessStatus,
 }
 
 // Handler serves w to the holder of token: GET / for every harness, and POST
-// /{harness}/login, /{harness}/code, /{harness}/logout and /{harness}/install.
+// /{harness}/login, /{harness}/code, /{harness}/logout, /{harness}/install and
+// /{harness}/pair. A pairing is sent with no-store and never logged.
 func (w *Workspace) Handler(token string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) {
@@ -282,6 +283,15 @@ func (w *Workspace) Handler(token string) http.Handler {
 			return
 		}
 		writeJSON(rw, st)
+	}))
+	mux.HandleFunc("POST /{harness}/pair", w.withHarness(func(rw http.ResponseWriter, r *http.Request, h Harness) {
+		p, err := w.Pair(r.Context(), h)
+		rw.Header().Set("Cache-Control", "no-store")
+		if err != nil {
+			http.Error(rw, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(rw, p)
 	}))
 	return bearer(token, mux)
 }

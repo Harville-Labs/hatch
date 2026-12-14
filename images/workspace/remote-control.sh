@@ -7,7 +7,8 @@
 # session shows the harness's ready line until it ends, or failed once its session ended before that line three
 # times in a row. Claude's ready line carries the link to its environment, which goes to
 # remote-control-<harness>.url, and codex's names this machine, which goes to .name. An install-failed harness tries
-# again once remote-control-<harness>.retry appears.
+# again once remote-control-<harness>.retry appears. OpenCode's pairing links are never read here: the sign-in server
+# asks the running service for one when the owner pairs a device.
 set -u
 
 harness=${1:-}
@@ -37,8 +38,9 @@ case $harness in
     ready="tunnel connection registered"
     ;;
   opencode)
-    # `opencode service start` detaches this same server; running it here keeps it supervised. Pairing is per device.
-    # It is signed in once a provider is: `opencode auth list` lists one, or a *_API_KEY credential is set.
+    # `opencode service start` detaches this same server; running it here keeps it supervised. Pairing is per device,
+    # through its relay, which answer_opencode turns on. It is signed in once a provider is: `opencode auth list` lists
+    # one, or a *_API_KEY credential is set.
     cli=opencode
     installer=https://opencode.ai/v2/install shell=bash
     run=""
@@ -140,6 +142,18 @@ answer_claude() {
   fi
 }
 
+# Turning Remote Control on in hatch is the answer to the question `opencode pair --remote` asks: whether to expose the
+# server through its relay. Setting it while the server runs would stop it, so it is set before the server starts.
+# `service get` prints the server's password, so its output goes only to jq.
+answer_opencode() {
+  timeout 30 "$path" service get 2>/dev/null </dev/null | jq -e 'has("remote")' >/dev/null 2>&1 && return
+  if timeout 120 "$path" service set remote true </dev/null >>"$state/$session.log" 2>&1; then
+    log "turned on opencode's relay for pairing"
+  else
+    log "could not turn on opencode's relay; pair over SSH with opencode pair --remote --yes"
+  fi
+}
+
 found() {
   case $harness in
     claude)
@@ -173,6 +187,7 @@ while :; do
       log "tmux session $session ended before $harness connected ($exits in a row)"
     fi
     [ "$harness" = claude ] && answer_claude
+    [ "$harness" = opencode ] && answer_opencode
     # shellcheck disable=SC2086 # $run and $args are word lists from the harness table
     if tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" $run "$path" $args; then
       log "started $path $args in tmux session $session"

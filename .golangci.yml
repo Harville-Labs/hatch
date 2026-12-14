@@ -107,6 +107,14 @@ linters:
           deny:
             - pkg: github.com/Harville-Labs/hatch/internal/oidctest
               desc: the test issuer must not ship in an image; use it only from _test.go files and test/e2e/oidc
+        logintest-in-tests-only:
+          files:
+            - "$all"
+            - "!$test"
+            - "!**/internal/login/logintest/*.go"
+          deny:
+            - pkg: github.com/Harville-Labs/hatch/internal/login/logintest
+              desc: the stand-in OpenCode must not ship in an image; use it only from _test.go files
   exclusions:
     presets:
       - std-error-handling

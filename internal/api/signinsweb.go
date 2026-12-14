@@ -33,6 +33,11 @@ func (s *webServer) signInRoutes(mux *http.ServeMux) {
 		v, err := s.service.RetryInstall(r.Context(), user, named(r), r.PathValue("harness"))
 		s.respond(w, http.StatusOK, v, err)
 	}))
+	mux.Handle("POST /api/workspaces/{name}/sign-ins/{harness}/pair", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		v, err := s.service.PairDevice(r.Context(), user, named(r), r.PathValue("harness"))
+		w.Header().Set("Cache-Control", "no-store")
+		s.respond(w, http.StatusOK, v, err)
+	}))
 	mux.Handle("DELETE /api/workspaces/{name}/sign-ins/{harness}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 		v, err := s.service.SignOut(r.Context(), user, named(r), r.PathValue("harness"))
 		s.respond(w, http.StatusOK, v, err)
