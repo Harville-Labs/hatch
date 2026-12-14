@@ -54,6 +54,7 @@ step() { echo "--- $1"; }
 . test/e2e/computers.sh
 . test/e2e/http.sh
 . test/e2e/web.sh
+. test/e2e/operator.sh
 . test/e2e/idle.sh
 . test/e2e/build.sh
 . test/e2e/agents.sh

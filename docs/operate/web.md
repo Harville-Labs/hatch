@@ -62,11 +62,39 @@ With the web app on, each person manages their own:
 
 The API's Role gains `patch` on Users and Secrets for this, and still can't `get`, `list`, or `watch` a Secret. Admission policy `hatch-api-secrets.<namespace>` refuses its writes to any other Secret. [Security](../security.md#a-stolen-session-cookie-or-token-adds-a-key) covers what a stolen session can do with this.
 
+## Operators
+
+An operator sees every User and workspace on the **Operator** page at `/admin`, and can sleep, wake or delete any workspace. List the Users who may in the chart:
+
+```yaml
+api:
+  operators: [ada]
+```
+
+An operator is a User, so they sign in as themselves, through the web app or with a bearer token. hatch reads no groups claim: the list of User names in the chart is the whole rule. The API refuses everyone else with `403` on every `/api/admin` route, and the page shows the link only to operators.
+
+| Route | What it does |
+|---|---|
+| `GET /api/admin/workspaces` | Every workspace: owner, state, image, size, limits, disk, Docker and desktop, Remote Control harnesses and their state, when it was created, when its state last changed, and when it expires. |
+| `GET /api/admin/users` | Every User: quota and what their workspaces count against it (the sum `create_workspace` checks), how many SSH keys and connected computers they have, when one of their keys last logged in, and whether they can sign in to the web app. |
+| `POST /api/admin/workspaces/<name>/sleep`, `.../wake` | Suspend or resume any workspace. |
+| `DELETE /api/admin/workspaces/<name>?confirm=<name>` | Delete any workspace and its home volume. `confirm` must repeat the name. |
+
+The answers never hold a key, a fingerprint, an OIDC identity, a sign-in token, an SSH config or a credential name. The workspace list shows when a workspace's state last changed, not when someone last used it: hatch records only when each key last logged in.
+
+The API logs each operator action at info level, done or refused, as `operator action` with `audit=true`, the operator's User name, the action, the workspace and its owner:
+
+```sh
+kubectl -n hatch logs deploy/hatch-api | grep '"msg":"operator action"'
+```
+
+Keep `logging.level` at `info` or `debug`, or these lines aren't written. They live as long as your cluster keeps the pod's logs; ship them to your log store to keep them longer.
+
 ## Check it
 
 Open `https://<host>/`. The app sends you to sign in. After you sign in, `GET /api/session` returns your User, your quota, and the create form's options.
 
 !!! note "What the end-to-end test runs"
-    `test/e2e/web.sh` turns the web app on against the test issuer, over plain HTTP through a port-forward. With curl and a cookie jar, it signs in as one User and lists, creates, sleeps, wakes, and deletes a workspace. It checks that a second User can't see or delete that workspace, that an unmapped subject comes back with `signin=unmapped`, and that a cross-origin write gets `403`. It adds an SSH key in the session, logs in to a workspace with it, removes it, and sees the next login refused. With a bearer token and no cookie, it sets a credential, reads it with `printenv` in a new session, and removes it. As the API's ServiceAccount, it checks that a patch of `hatch-gateway-keys` and a change to a User's quota are refused, with no key data in the answer, and that the ServiceAccount can't read Secrets. The Ingress, TLS, and a real browser weren't run.
+    `test/e2e/web.sh` turns the web app on against the test issuer, over plain HTTP through a port-forward. With curl and a cookie jar, it signs in as one User and lists, creates, sleeps, wakes, and deletes a workspace. It checks that a second User can't see or delete that workspace, that an unmapped subject comes back with `signin=unmapped`, and that a cross-origin write gets `403`. It adds an SSH key in the session, logs in to a workspace with it, removes it, and sees the next login refused. With a bearer token and no cookie, it sets a credential, reads it with `printenv` in a new session, and removes it. As the API's ServiceAccount, it checks that a patch of `hatch-gateway-keys` and a change to a User's quota are refused, with no key data in the answer, and that the ServiceAccount can't read Secrets. `test/e2e/operator.sh` then sets `api.operators` to the second User, checks that the first User gets `403` from every `/api/admin` route, that the operator lists her workspace and her quota with no key or OIDC subject in the answer, sleeps and deletes it, and that the API logged both actions with the operator's name. The Ingress, TLS, and a real browser weren't run.
 
 The API logs why it refused a sign-in or a session only at debug level, which `kubectl logs` doesn't show. It logs failures to reach the provider or Kubernetes at error level.

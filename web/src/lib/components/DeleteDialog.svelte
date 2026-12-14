@@ -9,7 +9,13 @@ let {
 	name,
 	onClose,
 	onDeleted,
-}: { name: string | null; onClose: () => void; onDeleted: (name: string) => void } = $props();
+	remove = deleteWorkspace,
+}: {
+	name: string | null;
+	onClose: () => void;
+	onDeleted: (name: string) => void;
+	remove?: (name: string) => Promise<void>;
+} = $props();
 
 let typed = $state("");
 let pending = $state(false);
@@ -33,7 +39,7 @@ async function submit(event: SubmitEvent) {
 	pending = true;
 	error = "";
 	try {
-		await deleteWorkspace(name);
+		await remove(name);
 		onDeleted(name);
 	} catch (err) {
 		error = err instanceof Error ? err.message : String(err);

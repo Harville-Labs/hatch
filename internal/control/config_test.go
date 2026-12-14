@@ -79,6 +79,7 @@ func TestParseConfigRefusesSettingsTheAPICantUse(t *testing.T) {
 		{"no build wait", "wait: 50s", "wait: 0s", "builds.wait"},
 		{"a build repository with a tag", "buildRepository: registry.example.com/hatch/built", "buildRepository: registry.example.com/hatch/built:x", "without a tag"},
 		{"a build repository without a push secret", "pushSecret: hatch-push", `pushSecret: ""`, "images.pushSecret"},
+		{"an operator who is no User name", "disk: 10Gi", "disk: 10Gi\noperators: [Ada]", `operators: "Ada" isn't a User name`},
 		{"a build repository without a base", "buildBase: ghcr.io/harville-labs/hatch/workspace", `buildBase: ""`, "images.buildBase"},
 	}
 	for _, tt := range tests {

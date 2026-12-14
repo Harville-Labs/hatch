@@ -17,6 +17,7 @@ This page describes who hatch trusts, what it protects against, and what it does
 | The OpenID Connect provider, when MCP over HTTPS is on | Sign people in and sign their tokens. Whoever controls the provider, or its signing key, can act as any User whose `spec.oidc` names it. |
 | The container runtime and Kata | Keep a workspace inside its VM. |
 | The network plugin | Enforce the NetworkPolicy. |
+| Operators | See every User and workspace, and sleep, wake or delete any workspace. |
 | Users | Nothing beyond their own workspaces, their own `spec.sshKeys`, and their own `hatch-env-<user>` Secret. |
 | Workspaces and everything in them | Nothing. Every workspace is treated as hostile, including the agent, its tools, and any image it builds. |
 
@@ -72,6 +73,12 @@ Every program in a User's workspaces can read and replace that User's login, as 
 ### Seeing or changing another User's workspaces through MCP
 
 Every MCP tool acts only on the caller's workspaces. A workspace another User owns is reported as missing, with the same error as one that doesn't exist. The caller is the one User whose `sshKeys` hold the client's key, or the owner of the one workspace whose MCP key it is. A key listed twice is refused. Enforced by `TestAnotherUsersWorkspaceIsInvisible`, `TestKeyCaller`, and `test/e2e/mcp.sh`.
+
+### Operators
+
+The Users named in the chart's `api.operators` see every User and workspace through `/api/admin`, and can sleep, wake or delete any workspace. Everyone else gets `403` from those routes, whatever the web app shows. An operator sees each User's quota and use, how many keys and computers they have and when a key last logged in, never a key, fingerprint, OIDC identity, sign-in token or credential. An operator can't open, log in to, or read the logs or desktop of another User's workspace, and can't change a User. The API logs every operator action, done or refused, with the operator's name at info level. Enforced by `TestOnlyAnOperatorSeesEveryWorkspaceAndUser`, `TestTheOperatorViewNeverReturnsASecret`, `TestFleetUsersCountsUsageAsAdmitDoesAndShowsNoKey`, `TestAnOperatorSleepsWakesAndDeletesAnotherUsersWorkspaceAndEachActionIsAudited` and `prove_web_operator` in `test/e2e/operator.sh`.
+
+An operator's session is as strong as their sign-in: a stolen operator cookie or token can delete anyone's workspace. Keep the list short.
 
 ### A workspace's MCP key
 
@@ -253,7 +260,7 @@ Every protection on this page assumes the [prerequisites](operate/prerequisites.
 - It doesn't record sessions or commands.
 - It doesn't issue SSH certificates. A computer's key is a plain key with an expiry hatch enforces at the gateway.
 - It doesn't rotate the gateway, upstream, or API keys. To rotate them, delete the three Secrets and rerun `scripts/create-keys.sh`. Clients must then pin the new gateway host key.
-- It has no audit log of MCP calls beyond the Kubernetes API server's own audit log of the changes they make.
+- It has no audit log of MCP calls or of a User's own web actions beyond the Kubernetes API server's own audit log of the changes they make.
 - It has no setting to print the API's debug log, which holds why a token, a sign-in, or a session was refused.
 
 ## Host keys

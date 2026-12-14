@@ -99,7 +99,7 @@ async function handleSignOut() {
 		</Card.Root>
 	</main>
 {:else if holder.app}
-	<AppHeader user={holder.app.session.user} onSignOut={handleSignOut} {signingOut} />
+	<AppHeader user={holder.app.session.user} operator={holder.app.session.operator} onSignOut={handleSignOut} {signingOut} />
 	{#if signOutError}
 		<div class="mx-auto max-w-5xl px-4 pt-4 sm:px-6"><ErrorNotice message={signOutError} /></div>
 	{/if}
