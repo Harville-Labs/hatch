@@ -159,6 +159,7 @@ Every workspace tool except `delete_workspace` returns workspaces in this shape:
 | `limits` | `{"cpu", "memory"}`: the most the workspace's containers may use, the Docker daemon and desktop included. Your quota counts these. |
 | `disk` | The total size of the workspace's volumes. Your quota counts it. |
 | `gpu` | GPUs the workspace has, when its size has any. Your quota counts them. |
+| `since` | When it became `running`, `suspended` or `expired`. Absent while it starts, and for a moment after you put it to sleep. |
 | `expiresAt` | When the ttl ends, if it has one. |
 | `docker` | Whether it runs a Docker daemon of its own. |
 | `desktop` | Whether it runs a desktop. |

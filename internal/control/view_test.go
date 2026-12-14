@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
@@ -92,5 +93,50 @@ func TestViewShowsTheRemoteControlStatusOfTheWorkspacesOwnHarnesses(t *testing.T
 	sb.Annotations[idle.RemoteControlStatusAnnotation] = "claude=connected,codex=connected,bogus"
 	if got := c.View(sb).RemoteControlStatus; !reflect.DeepEqual(got, map[string]string{"claude": "connected"}) {
 		t.Fatalf("RemoteControlStatus = %v, want only claude's", got)
+	}
+}
+
+func TestSinceIsWhenTheWorkspaceEnteredItsState(t *testing.T) {
+	ranAt := metav1.NewTime(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
+	sleptAt := metav1.NewTime(time.Date(2026, 12, 1, 17, 30, 0, 0, time.UTC))
+	cond := func(typ agentsv1beta1.ConditionType, status metav1.ConditionStatus, reason string, at metav1.Time) metav1.Condition {
+		return metav1.Condition{Type: string(typ), Status: status, Reason: reason, LastTransitionTime: at}
+	}
+	tests := []struct {
+		name       string
+		mode       agentsv1beta1.SandboxOperatingMode
+		conditions []metav1.Condition
+		want       *metav1.Time
+	}{
+		{"running since it became ready", agentsv1beta1.SandboxOperatingModeRunning, []metav1.Condition{
+			cond(agentsv1beta1.SandboxConditionReady, metav1.ConditionTrue, agentsv1beta1.SandboxReasonDependenciesReady, ranAt),
+		}, &ranAt},
+		{"suspended since its pod was gone", agentsv1beta1.SandboxOperatingModeSuspended, []metav1.Condition{
+			cond(agentsv1beta1.SandboxConditionReady, metav1.ConditionFalse, "SandboxSuspended", sleptAt),
+			cond(agentsv1beta1.SandboxConditionSuspended, metav1.ConditionTrue, agentsv1beta1.SandboxReasonSuspendedPodTerminated, sleptAt),
+		}, &sleptAt},
+		{"suspending with its pod still terminating has no time yet", agentsv1beta1.SandboxOperatingModeSuspended, []metav1.Condition{
+			cond(agentsv1beta1.SandboxConditionSuspended, metav1.ConditionFalse, agentsv1beta1.SandboxReasonSuspendedPodTerminating, ranAt),
+		}, nil},
+		{"starting has no time", agentsv1beta1.SandboxOperatingModeRunning, []metav1.Condition{
+			cond(agentsv1beta1.SandboxConditionReady, metav1.ConditionFalse, agentsv1beta1.SandboxReasonDependenciesNotReady, sleptAt),
+		}, nil},
+		{"expired since its ttl ended", agentsv1beta1.SandboxOperatingModeSuspended, []metav1.Condition{
+			cond(agentsv1beta1.SandboxConditionReady, metav1.ConditionFalse, agentsv1beta1.SandboxReasonExpired, sleptAt),
+		}, &sleptAt},
+		{"no status yet", agentsv1beta1.SandboxOperatingModeRunning, nil, nil},
+	}
+	c := newConfig(t)
+	for _, tt := range tests {
+		sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+		sb.Spec.OperatingMode = tt.mode
+		sb.Status.Conditions = tt.conditions
+		got := c.View(sb).Since
+		switch {
+		case tt.want == nil && got != nil:
+			t.Errorf("%s: since = %s, want none", tt.name, got)
+		case tt.want != nil && (got == nil || !got.Equal(tt.want.Time)):
+			t.Errorf("%s: since = %v, want %s", tt.name, got, tt.want.Time)
+		}
 	}
 }
