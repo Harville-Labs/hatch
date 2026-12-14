@@ -4,6 +4,8 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-14
+
 ### Added
 
 - Pair OpenCode from the web app. Once OpenCode's Remote Control is connected, **Pair a device** on the workspace page asks the workspace's OpenCode service for a fresh one-time link and shows it with a QR code to scan in the OpenCode app or open in a browser. The link works once, expires in 5 minutes, and leaves the page then, on **Done**, or when you leave. Only the workspace's owner gets it, uncached, and it never reaches a log, a state file or MCP. OpenCode can't list or remove paired devices; changing its server password signs them all out.
@@ -183,7 +185,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/Harville-Labs/hatch/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/Harville-Labs/hatch/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Harville-Labs/hatch/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Harville-Labs/hatch/compare/v0.1.1...v0.1.2
