@@ -49,6 +49,7 @@ type Fleet interface {
 	UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error)
 	EnsureVolumeClaim(ctx context.Context, claim *corev1.PersistentVolumeClaim) error
 	Logs(ctx context.Context, sb *agentsv1beta1.Sandbox, opts *corev1.PodLogOptions) ([]byte, error)
+	Nodes(ctx context.Context) ([]corev1.Node, error)
 }
 
 type Service struct {
@@ -116,6 +117,15 @@ func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.
 	c, err := s.Config.ParseCreate(caller, in)
 	if err != nil {
 		return control.Workspace{}, err
+	}
+	if c.Arch != "" {
+		available, err := s.architectures(ctx)
+		if err != nil {
+			return control.Workspace{}, err
+		}
+		if err := control.Placeable(c.Arch, available); err != nil {
+			return control.Workspace{}, err
+		}
 	}
 	c.SignInToken = rand.Text()
 	defer s.lock(caller)()
@@ -301,7 +311,17 @@ func (s *Service) Quota(ctx context.Context, caller workspace.Name, _ struct{}) 
 	for i := range owned {
 		used = append(used, s.Config.ResourcesOf(owned[i].Spec.SandboxBlueprint))
 	}
-	return control.Report(user.Spec.Quota, control.UsageOf(used)), nil
+	report := control.Report(user.Spec.Quota, control.UsageOf(used))
+	report.Architectures, err = s.architectures(ctx)
+	return report, err
+}
+
+func (s *Service) architectures(ctx context.Context) ([]control.Arch, error) {
+	nodes, err := s.Fleet.Nodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.Config.Available(nodes), nil
 }
 
 func (s *Service) holdings(ctx context.Context, caller workspace.Name) (*hatchv1alpha1.User, []agentsv1beta1.Sandbox, error) {

@@ -2,6 +2,7 @@ package control_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -71,7 +72,7 @@ func TestReportSumsWhatTheWorkspacesCountAgainstTheQuota(t *testing.T) {
 		Quota: control.Totals{Workspaces: 3, CPU: "8", Memory: "16Gi", Storage: "100Gi", GPU: 2},
 		Used:  control.Totals{Workspaces: 2, CPU: "2500m", Memory: "5Gi", Storage: "30Gi", GPU: 1},
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Report = %+v, want %+v", got, want)
 	}
 	if empty := control.Report(quota, control.UsageOf(nil)).Used; empty != (control.Totals{CPU: "0", Memory: "0", Storage: "0"}) {

@@ -40,6 +40,7 @@ var (
 type Fleet struct {
 	*Client
 	pods      corev1client.PodInterface
+	nodes     corev1client.NodeInterface
 	secrets   corev1client.SecretInterface
 	volumes   corev1client.PersistentVolumeClaimInterface
 	claims    extensionsv1.SandboxClaimInterface
@@ -52,6 +53,7 @@ func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interfa
 	return &Fleet{
 		Client:    New(clientset, users, namespace),
 		pods:      kube.CoreV1().Pods(namespace),
+		nodes:     kube.CoreV1().Nodes(),
 		secrets:   kube.CoreV1().Secrets(namespace),
 		volumes:   kube.CoreV1().PersistentVolumeClaims(namespace),
 		claims:    x.SandboxClaims(namespace),

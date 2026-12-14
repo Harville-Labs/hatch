@@ -101,8 +101,9 @@ func Admit(q hatchv1alpha1.Quota, before, after []Resources) error {
 
 // QuotaReport is what get_quota returns.
 type QuotaReport struct {
-	Quota Totals `json:"quota" jsonschema:"the most your workspaces may count, set by your administrator"`
-	Used  Totals `json:"used" jsonschema:"what your workspaces count now: CPU, memory and GPU limits, volume sizes, and every workspace, sleeping ones included"`
+	Quota         Totals `json:"quota" jsonschema:"the most your workspaces may count, set by your administrator"`
+	Used          Totals `json:"used" jsonschema:"what your workspaces count now: CPU, memory and GPU limits, volume sizes, and every workspace, sleeping ones included"`
+	Architectures []Arch `json:"architectures" jsonschema:"CPU architectures create_workspace's arch may name now: those with a node ready to run workspaces"`
 }
 
 type Totals struct {

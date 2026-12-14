@@ -17,6 +17,7 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 
 - **Workspaces** lists your workspaces with their state, how long they have run or slept, and each Remote Control harness's progress. Each opens its own page. With four or more, a search box finds them by name, image or harness, and **All**, **Running** and **Asleep** narrow the list. The list and each workspace's page refresh by themselves while the tab is open, and at once when you come back to it.
 - **Add machine** asks first how you'll use it. **Remote Control** creates a workspace for one agent app, the one you pick, and shows its progress until it connects. **SSH** shows the one line to tell your agent, which connects your computer with [`connect_computer`](connect.md#from-a-new-computer), and the URL of the hatch MCP server to add to it, each with a copy button. Below them are the SSH settings, guides for agent apps over SSH, and a form to paste a key by hand.
+- **New workspace** offers a **CPU architecture** under Options when the cluster has nodes of both `amd64` and `arm64` that can run workspaces. It is hidden otherwise, and **Any node** is the default.
 - A **workspace's page** shows its state, its Remote Control harnesses, how to connect over SSH (folded away on a Remote Control workspace), its logs, and its desktop if it has one. Edit, Sleep, Wake and Delete are at the top.
 - **Account** holds what serves all your workspaces: agent logins, your computers and SSH keys, your credentials, and your quota.
 
@@ -81,7 +82,7 @@ curl -sf -H "$auth" "$hatch/api/env"
 | `GET /api/session` | | Your User, quota, and the create form's options |
 | `GET /api/workspaces` | | `{"workspaces": [...]}` |
 | `GET /api/workspaces/<name>` | | One workspace, with its `sshConfig` |
-| `POST /api/workspaces` | `{"name", "image", "size", "disk", "ttl", "docker", "desktop"}`, as `create_workspace` takes | `201` and the workspace |
+| `POST /api/workspaces` | `{"name", "image", "size", "disk", "ttl", "docker", "desktop", "arch", "remoteControl"}`, as `create_workspace` takes | `201` and the workspace |
 | `PATCH /api/workspaces/<name>` | Any of `{"image", "size", "ttl"}`, as `update_workspace` takes; `"ttl": "0"` removes the expiry | The workspace. A new image or size restarts a running workspace's pod. |
 | `POST /api/workspaces/<name>/wake`, `/sleep` | | The workspace |
 | `GET /api/workspaces/<name>/desktop` | A WebSocket handshake from the web app's own origin | The desktop's VNC stream, which noVNC speaks. A request from another origin gets `403`, more than 2 streams `429`. |
