@@ -4,6 +4,14 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Pair OpenCode from the web app. Once OpenCode's Remote Control is connected, **Pair a device** on the workspace page asks the workspace's OpenCode service for a fresh one-time link and shows it with a QR code to scan in the OpenCode app or open in a browser. The link works once, expires in 5 minutes, and leaves the page then, on **Done**, or when you leave. Only the workspace's owner gets it, uncached, and it never reaches a log, a state file or MCP. OpenCode can't list or remove paired devices; changing its server password signs them all out.
+
+### Changed
+
+- Remote Control for OpenCode turns on OpenCode's relay at `opentunnel.xyz` before it first starts the server, answering the question `opencode pair --remote` asks. Before, the relay started at the first `opencode pair --remote` over SSH.
+
 ## [0.1.4] - 2026-12-13
 
 ### Added

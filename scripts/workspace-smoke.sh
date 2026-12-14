@@ -40,7 +40,51 @@ for harness in claude:12 codex:600; do
   chmod +x "$work/home/.local/bin/$harness"
 done
 mkdir -p "$work/home/.opencode/bin"
-printf '#!/bin/sh\necho "$*" >>"$HOME/opencode-runs"\necho "server listening on http://127.0.0.1:49374"\nsleep 600\n' >"$work/home/.opencode/bin/opencode"
+# A stand-in OpenCode v2.5.1: `service set remote true` turns its relay on, and `serve --service` writes the service
+# file and answers /api/info and /api/pair on loopback with Basic auth, as the real one does.
+cat >"$work/home/.opencode/bin/opencode" <<'OPENCODE'
+#!/usr/bin/env python3
+import base64, http.server, json, os, sys
+home = os.environ["HOME"]
+args = " ".join(sys.argv[1:])
+with open(f"{home}/opencode-runs", "a") as runs:
+    print(args, file=runs)
+remote = f"{home}/.opencode-remote"
+if args == "service get":
+    print(json.dumps({"password": "smoke-password", **({"remote": {}} if os.path.exists(remote) else {})}))
+elif args == "service set remote true":
+    print("Setting up remote access; this can take a minute...")
+    open(remote, "w").close()
+elif args == "serve --service":
+    pairs = 0
+    class Service(http.server.BaseHTTPRequestHandler):
+        def answer(self, body):
+            if self.headers.get("Authorization") != "Basic " + base64.b64encode(b"opencode:smoke-password").decode():
+                self.send_error(401)
+                return
+            data = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(data)
+        def do_GET(self):
+            if self.path == "/api/info":
+                relay = ["https://smoke.opentunnel.example"] if os.path.exists(remote) else []
+                self.answer({"urls": ["http://127.0.0.1:49374", *relay]})
+        def do_POST(self):
+            global pairs
+            if self.path == "/api/pair":
+                pairs += 1
+                self.answer({"code": f"SmokePairingCode_{pairs}", "expires_in": 300})
+        def log_message(self, *_):
+            pass
+    server = http.server.HTTPServer(("127.0.0.1", 49374), Service)
+    os.makedirs(f"{home}/.local/state/opencode", exist_ok=True)
+    with open(f"{home}/.local/state/opencode/service.json", "w") as f:
+        json.dump({"url": "http://127.0.0.1:49374", "password": "smoke-password"}, f)
+    print("server listening on http://127.0.0.1:49374", flush=True)
+    server.serve_forever()
+OPENCODE
 chmod +x "$work/home/.opencode/bin/opencode"
 printf '#!/bin/sh\necho "$(pwd) $*" >>"$HOME/t3-runs"\necho "Relay client tunnel connection registered"\nsleep 600\n' >"$work/home/.local/bin/t3"
 chmod +x "$work/home/.local/bin/t3"
@@ -223,6 +267,21 @@ expect_ok "opencode runs opencode serve --service from ~/.opencode/bin" client -
   'tmux has-session -t =remote-control-opencode && grep -qx "serve --service" ~/opencode-runs'
 eventually "the supervisor reports opencode connected once its server listens" 25 \
   'grep -qx connected ~/.local/state/hatch/remote-control-opencode.state'
+expect_ok "the supervisor turns on opencode's relay once, before it starts the server" client -i "$work/upstream_key" hatch@127.0.0.1 \
+  'test "$(grep -n -x -e "service set remote true" -e "serve --service" ~/opencode-runs | cut -d: -f2 | head -n 2 | paste -sd,)" = "service set remote true,serve --service"'
+# shellcheck disable=SC2329 # expect_ok runs it by name
+pair() {
+  curl -fsS -D "$work/pair-headers" -X POST -H 'Authorization: Bearer smoke-signin' "http://127.0.0.1:$signin_port/opencode/pair" >"$work/pairing" &&
+    jq -e --arg n "$1" '.url == "https://smoke.opentunnel.example/auth/connect/SmokePairingCode_\($n)" and .expiresIn == 300' "$work/pairing" >/dev/null &&
+    grep -qi '^cache-control: no-store' "$work/pair-headers"
+}
+expect_ok "the sign-in server refuses a pairing without its token" sh -c \
+  "test \"\$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:$signin_port/opencode/pair)\" = 401"
+expect_ok "the sign-in server asks opencode for a fresh one-time link on its relay, uncached" pair 1
+expect_ok "a second pairing gets a new link" pair 2
+expect_ok "a pairing link reaches no state file, log or sign-in status" sh -c \
+  "! docker logs $container 2>&1 | grep -q SmokePairingCode && ! curl -fsS -H 'Authorization: Bearer smoke-signin' http://127.0.0.1:$signin_port/ | grep -q SmokePairingCode &&
+   ! docker exec $container grep -rq SmokePairingCode /home/hatch/.local/state/hatch"
 expect_ok "antigravity waits while agy login --status exits 1" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -qx waiting-login ~/.local/state/hatch/remote-control-antigravity.state && ! test -e ~/agy-runs'
 client -i "$work/upstream_key" hatch@127.0.0.1 ': >~/.agy-signed-in'

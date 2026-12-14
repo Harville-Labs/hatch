@@ -211,7 +211,7 @@ func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error)
 	case errors.Is(err, workspace.ErrNotFound), errors.Is(err, workspace.ErrKeyNotFound),
 		errors.Is(err, control.ErrLoginsOff), errors.Is(err, control.ErrUnknownLogin):
 		writeJSONError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, ErrLoginPod), errors.Is(err, login.ErrStatus), errors.Is(err, ErrLogout), errors.Is(err, ErrSignInPeer):
+	case errors.Is(err, ErrLoginPod), errors.Is(err, login.ErrStatus), errors.Is(err, ErrLogout), errors.Is(err, ErrSignInPeer), errors.Is(err, login.ErrPairing):
 		s.log.Warn("a login pod or sign-in server failed", "err", err)
 		writeJSONError(w, http.StatusBadGateway, err.Error())
 	case errors.Is(err, ErrNotRunning), errors.Is(err, ErrNoSignInServer), errors.Is(err, ErrSignInStarting), errors.Is(err, ErrNoRemoteControl), errors.As(err, new(refusal)):

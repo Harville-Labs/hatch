@@ -25,7 +25,8 @@ var (
 // SignIn is one harness's sign-in in a workspace. Shared is set when its
 // login is the User's shared one, which signs every workspace in and out at
 // once. Web is set when hatch can run its sign-in from the web; otherwise
-// the owner signs in over SSH or sets a provider key.
+// the owner signs in over SSH or sets a provider key. Pairs is set when the
+// owner pairs each device with a one-time link from PairDevice.
 type SignIn struct {
 	Harness           string         `json:"harness"`
 	SignedIn          login.SignedIn `json:"signedIn"`
@@ -36,6 +37,7 @@ type SignIn struct {
 	Login             *login.Status  `json:"login,omitempty"`
 	Shared            bool           `json:"shared"`
 	Web               bool           `json:"web"`
+	Pairs             bool           `json:"pairs"`
 }
 
 type SignIns struct {
@@ -152,6 +154,18 @@ func (s *Service) RetryInstall(ctx context.Context, caller workspace.Name, in co
 	return s.answer(ctx, caller, harness, st, err)
 }
 
+// PairDevice asks harness's connected Remote Control server in the caller's
+// workspace for a fresh one-time link to pair a phone or browser. The link
+// is a credential: it goes only to the caller and is never logged.
+func (s *Service) PairDevice(ctx context.Context, caller workspace.Name, in control.NameInput, harness string) (login.Pairing, error) {
+	t, _, err := s.signInHarness(ctx, caller, in.Name, harness)
+	if err != nil {
+		return login.Pairing{}, err
+	}
+	p, err := s.SignInAgent.Pair(ctx, t.addr, t.token, harness)
+	return p, unreachable(err)
+}
+
 func (s *Service) shared(h control.Harness) bool {
 	return s.Config.Logins.Enabled && h.Shareable()
 }
@@ -215,7 +229,7 @@ func (s *Service) harnessSignIn(ctx context.Context, caller workspace.Name, t si
 func (s *Service) signIn(ctx context.Context, caller workspace.Name, h login.HarnessStatus) (SignIn, error) {
 	harness, _ := login.HarnessNamed(h.Harness)
 	v := SignIn{
-		Harness: h.Harness, SignedIn: h.SignedIn, Login: h.Login, Web: harness.Login != nil,
+		Harness: h.Harness, SignedIn: h.SignedIn, Login: h.Login, Web: harness.Login != nil, Pairs: harness.Pairs,
 		RemoteControl: h.RemoteControl, RemoteControlURL: h.RemoteControlURL, RemoteControlName: h.RemoteControlName, App: harness.App,
 	}
 	if !s.shared(control.Harness(h.Harness)) {

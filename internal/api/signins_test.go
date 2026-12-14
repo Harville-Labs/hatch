@@ -71,6 +71,11 @@ func (f *signInServer) RetryInstall(ctx context.Context, addr netip.AddrPort, to
 	return f.agent.RetryInstall(ctx, f.addr, token, harness)
 }
 
+func (f *signInServer) Pair(ctx context.Context, addr netip.AddrPort, token, harness string) (login.Pairing, error) {
+	f.record(addr, token)
+	return f.agent.Pair(ctx, f.addr, token, harness)
+}
+
 // serveSignIns runs a real sign-in server for codex and opencode with a
 // stand-in codex, behind the token of the workspace named name.
 func serveSignIns(t *testing.T, h *webHarness, name string) *signInServer {

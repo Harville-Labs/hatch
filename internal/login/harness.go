@@ -21,7 +21,8 @@ import (
 // UserCode finds the one-time code a device sign-in prints. Logout is the sign-out command, or
 // nil to empty File. Link is where the links its Remote Control prints to its
 // environment must start, or "" when hatch reads none. App is where its owner
-// opens the app that drives it.
+// opens the app that drives it. Pairs is set when its owner pairs each phone or
+// browser with a one-time link hatch asks its running server for.
 type Harness struct {
 	Name     string
 	CLI      string
@@ -32,6 +33,7 @@ type Harness struct {
 	Logout   []string
 	Link     string
 	App      string
+	Pairs    bool
 }
 
 var deviceCode = regexp.MustCompile(`(?:^|\s)([A-Z0-9]{4}-[A-Z0-9]{4,5})$`)
@@ -42,7 +44,7 @@ var Harnesses = []Harness{
 	{Name: "claude", CLI: "claude", File: ".claude/.credentials.json", Login: []string{"claude", "auth", "login"}, Link: "https://claude.ai/code", App: "https://claude.ai/code"},
 	{Name: "codex", CLI: "codex", File: ".codex/auth.json", Login: []string{"codex", "login", "--device-auth"}, UserCode: deviceCode, Logout: []string{"codex", "logout"}, App: "https://chatgpt.com/codex"},
 	{Name: "t3", CLI: "t3", File: ".t3/userdata/secrets/cloud-relay-environment-credential.bin", Login: []string{"t3", "up", "--connect", "--yes", "--headless"}, UserCode: deviceCode, App: "https://app.t3.codes"},
-	{Name: "opencode", CLI: "opencode"},
+	{Name: "opencode", CLI: "opencode", Pairs: true},
 	{Name: "antigravity", CLI: "agy", Status: []string{"login", "--status"}, Login: []string{"agy", "login", "--no-browser"}, Logout: []string{"agy", "logout"}, App: "https://antigravity.google.com"},
 }
 

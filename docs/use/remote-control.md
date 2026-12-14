@@ -14,7 +14,7 @@ When a workspace starts, hatch installs each harness you name whose CLI is missi
 | Grok Build | Not supported | | | | [Grok Build](harnesses/grok-build.md#remote-control) |
 | Pi | Not supported | | | | [Pi](harnesses/pi.md#remote-control) |
 
-In the web app, **Add machine** asks first whether you want Remote Control or SSH. Pick the harnesses, and the workspace page then shows each one's progress: workspace running, installed, signed in, connected. A harness that needs a sign-in links to where it happens: the **Account** page for a shared Claude Code login, a **Sign in** button on the workspace page for Codex, T3 Code and Antigravity, and the SSH steps for OpenCode. Once connected, it shows a button that opens the harness's app and the name to pick there.
+In the web app, **Add machine** asks first whether you want Remote Control or SSH. Pick the harnesses, and the workspace page then shows each one's progress: workspace running, installed, signed in, connected. A harness that needs a sign-in links to where it happens: the **Account** page for a shared Claude Code login, a **Sign in** button on the workspace page for Codex, T3 Code and Antigravity, and the provider steps for OpenCode. Once connected, it shows a button that opens the harness's app and the name to pick there, and for OpenCode a **Pair a device** button.
 
 An agent does the same with three MCP calls: `create_workspace` with `{"remoteControl": ["claude"]}`, then `wait_workspace`, which answers once each harness is connected or needs you, with its link or name.
 
@@ -34,7 +34,7 @@ The web app's `GET /api/session` lists the names in `options.remoteControl`, and
 | `codex remote-control --no-daemon` reaches ChatGPT from a workspace | Not tested: no ChatGPT login. The ready line hatch waits for, `This machine is available for remote control as <name>`, comes from the CLI's own strings |
 | The supervisor starts `t3 serve --no-lan` once its T3 Connect credential exists and `opencode serve --service` once it has a provider, and reports each connected on its line | Tested by `scripts/workspace-smoke.sh` with stand-in `t3` and `opencode` scripts |
 | `t3 up --connect --yes --headless` signs a workspace in to T3 Connect, and `t3 serve --no-lan` then registers its relay tunnel | Tried by hand on a cluster in a Kata pod with t3 v0.1.16: `t3 status` showed `T3 Connect on`. Not in CI, and hatch's supervisor didn't run it there. Driving Claude Code or Codex from the T3 mobile app wasn't tried |
-| `opencode serve --service` runs in `tmux` in a workspace, and `opencode pair --remote --yes` against it prints a one-time relay link | Tried by hand on a cluster in a Kata pod with opencode v2.5.1. Not in CI, and hatch's supervisor didn't run it there. Opening the link in the OpenCode app wasn't tried |
+| The supervisor turns on OpenCode's relay and starts `opencode serve --service`, and the sign-in server's pairing link is one-time | Tried by hand with opencode v2.5.1 in the workspace image under Docker: the supervisor installed it and turned on the relay, the sign-in server answered an `https://<id>.opentunnel.xyz/auth/connect/<code>` link, the link redeemed once through the relay for a session token, and a second use got `401`. The sign-in server's route and the API's are tested by `TestTheSignInServerPairsOpenCodeFreshForTheTokensHolderOnlyWithNoStore` and `TestAPairingLinkGoesOnlyToTheOwnerUncachedAndIsNeverLogged` with a stand-in service, and `scripts/workspace-smoke.sh` pairs through a stand-in. Opening the link in the OpenCode app wasn't tried |
 | The supervisor starts `agy --remote-control` once `agy login --status` exits 0, reports it connected on its line, and keeps it connected after the screen redraws | Tested by `scripts/workspace-smoke.sh` with a stand-in `agy`. The real agy 1.5.30 installed and waited for its sign-in on a kind cluster; no Google account signed it in, so it never connected |
 
 ## Turn it on
@@ -64,7 +64,7 @@ Open the workspace's page. Its **Remote Control** section lists each Remote Cont
 - **Codex** and **T3 Code**: **Sign in** runs `codex login --device-auth` or `t3 up --connect --yes --headless` in the workspace and shows the link and the code it prints, each with a copy button. Open the link, enter the code, and approve. The page shows `signed in` once the CLI writes its login, and Remote Control starts within 30 seconds. For Codex, turn on device code login in your ChatGPT security settings first.
 - **Claude Code**: **Sign in** runs `claude auth login` and shows its link; paste the code the page shows back.
 - **Antigravity**: **Sign in** runs `agy login --no-browser` and shows its Google link; sign in and paste the code the page shows back. With shared logins on, this is the same sign-in as on the **Account** page, and it signs in every workspace at once.
-- **OpenCode** has no sign-in of its own to run. It counts as signed in once `opencode auth list` lists a provider or your [credentials](harnesses/index.md#provider-credentials) set a provider key such as `ANTHROPIC_API_KEY`. The page shows the `opencode auth login` and pairing commands.
+- **OpenCode** has no sign-in of its own to run. It counts as signed in once `opencode auth list` lists a provider or your [credentials](harnesses/index.md#provider-credentials) set a provider key such as `ANTHROPIC_API_KEY`. Until then, the page shows the `opencode auth login` command. Once it is connected, **Pair a device** pairs a phone or browser; see [OpenCode](#opencode).
 
 **Sign out** runs `codex logout` or `agy logout`, empties T3 Code's or Claude Code's login file, and stops that harness's Remote Control. Signing out of a shared Claude Code login signs out every workspace, and the supervisor stops Remote Control in each within 30 seconds. **Start over** replaces a sign-in whose code expired. When hatch can't check a login, the page says `can't verify` rather than guessing. Signing in from the web app needs a workspace that runs; one whose Remote Control was turned on before this release has no sign-in server until you save its Remote Control again, which restarts it.
 
@@ -102,10 +102,10 @@ While the workspace runs, `get_workspace`, `list_workspaces` and the web app sho
 | `install-failed` | All five tries failed. The installer's output is in `~/.local/state/hatch/remote-control-<harness>.log`. **Retry install** on the workspace's page tries five more times, and so does a restart. Installing the CLI over SSH yourself works too: the supervisor picks it up. |
 | `waiting-login` | It isn't signed in: its login file is missing or empty, or OpenCode has no provider. A session that ran is stopped when its login goes. |
 | `starting` | Its `tmux` session runs, but hasn't printed its ready line yet. |
-| `connected` | Its session printed its ready line: Claude Code's `Code anywhere with the Claude mobile app or <link>`, Codex's `This machine is available for remote control as <name>`, T3 Code's `tunnel connection registered`, OpenCode's `server listening`, or Antigravity's `Remote control on for this session.` For OpenCode that means its server is up: the internet tunnel starts at the first `opencode pair --remote`. A harness stays `connected` until its session ends, even once its screen no longer shows the line. |
+| `connected` | Its session printed its ready line: Claude Code's `Code anywhere with the Claude mobile app or <link>`, Codex's `This machine is available for remote control as <name>`, T3 Code's `tunnel connection registered`, OpenCode's `server listening`, or Antigravity's `Remote control on for this session.` For OpenCode that means its server is up; its relay can take a minute more. A harness stays `connected` until its session ends, even once its screen no longer shows the line. |
 | `failed` | Its session ended before its ready line three times in a row. Its log says why. |
 
-When it is connected, the web app's sign-ins and `wait_workspace` carry `remoteControlUrl`, the link Claude Code printed to its environment under `https://claude.ai/code`, and `remoteControlName`, the machine name Codex shows in ChatGPT. Pick a Claude Code workspace by that link or by the workspace's name, which is also its host name. hatch never passes on a pairing code, token or one-time link: read those in the harness's session.
+When it is connected, the web app's sign-ins and `wait_workspace` carry `remoteControlUrl`, the link Claude Code printed to its environment under `https://claude.ai/code`, and `remoteControlName`, the machine name Codex shows in ChatGPT. Pick a Claude Code workspace by that link or by the workspace's name, which is also its host name. The supervisor never reads a pairing code, token or one-time link, and none reaches `wait_workspace`, MCP or a log. The one exception is OpenCode's pairing link, which the workspace page asks for when you pair a device; see [OpenCode](#opencode).
 
 The supervisor writes the state to `~/.local/state/hatch/remote-control-<harness>.state`, the workspace's activity report passes it on, and the idler records it on the Sandbox about once a minute. It can lag by that much, and a stopped workspace shows none.
 
@@ -152,10 +152,20 @@ Each workspace is its own T3 environment, with its own credential and key pair, 
 
 ## OpenCode
 
-OpenCode's Remote Control is its shared background service plus a pairing link per device. `opencode service start` runs the service as a detached `opencode serve --service` on `127.0.0.1:49374`. hatch runs that same command in `tmux` so it is started again when it exits, and `opencode service status` recognizes it. `pair` and `service` need the v2 CLI, which the installer gets. Set up a model provider as on [OpenCode](harnesses/opencode.md#authenticate-with-a-hosted-provider). Then, for each phone or browser:
+OpenCode's Remote Control is its shared background service plus a pairing per device ([OpenCode docs](https://opencode.ai/docs/web/)). `opencode service start` runs the service as a detached `opencode serve --service` on `127.0.0.1:49374`. hatch runs that same command in `tmux` so it is started again when it exits, and `opencode service status` recognizes it. `pair` and `service` need the v2 CLI, which the installer gets. Set up a model provider as on [OpenCode](harnesses/opencode.md#authenticate-with-a-hosted-provider).
+
+Before it first starts the service, the supervisor runs `opencode service set remote true`. That is the question `opencode pair --remote` asks on a terminal: whether to expose the server to the internet through the OpenTunnel relay at `opentunnel.xyz`, end to end encrypted and guarded by the server's password. Turning on Remote Control for OpenCode in hatch answers yes. The relay is `opentunnel.xyz` unless you set `OPENTUNNEL_API` in the service with `opencode service set env`; check that your organization allows it.
+
+### Pair a device
+
+On the workspace's page, once OpenCode is `connected`, **Pair a device** asks the workspace's OpenCode service for a fresh one-time link, as `opencode pair --remote` does, and shows it with a QR code. Scan the code with the OpenCode app, or open the link in a browser. The link works once and expires in 5 minutes. The page counts down and clears it then, when you press **Done**, or when you leave the page. Pair each phone or browser once; press **Pair a device** again for the next one.
+
+If the relay isn't up yet, the page says so; try again in a minute. Over SSH, `opencode pair --remote --yes` still works and prints the same kind of link.
+
+OpenCode can't list paired devices or remove one. Each paired browser or app stays signed in until the server's password changes, which signs out every device ([OpenCode docs](https://opencode.ai/docs/web/)). To do that:
 
 ```sh
-ssh dev opencode pair --remote --yes
+ssh dev opencode service set password "$(openssl rand -hex 24)"
 ```
 
-It warns that this exposes the server to the internet, end to end encrypted and guarded by the server's password, and prints one-time links at `https://<id>.opentunnel.xyz/auth/connect...`. Each works once and expires in 5 minutes. Open one in the OpenCode app, or scan its QR code. `--yes` accepts the warning, which `pair` otherwise asks on a terminal. The relay is `opentunnel.xyz` unless you set `OPENTUNNEL_API`; check that your organization allows it.
+That stops the service, and the supervisor starts it again with the new password within a few seconds.

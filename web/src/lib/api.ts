@@ -107,7 +107,9 @@ const signIn = z.object({
 	),
 	shared: z.boolean(),
 	web: z.boolean(),
+	pairs: z.optional(z.boolean()),
 });
+const pairing = z.object({ url: z.string(), expiresIn: z.number() });
 const signInList = z.object({ signIns: z.array(signIn) });
 
 const workspaceList = z.object({ workspaces: z.array(workspace) });
@@ -133,6 +135,7 @@ export type Login = z.infer<typeof login>;
 export type LoginState = Login["state"];
 export type WorkspaceLogs = z.infer<typeof workspaceLogs>;
 export type SignIn = z.infer<typeof signIn>;
+export type Pairing = z.infer<typeof pairing>;
 
 export type CreateInput = {
 	name?: string;
@@ -316,6 +319,13 @@ export function sendSignInCode(name: string, harness: string, code: string): Pro
 
 export function retryInstall(name: string, harness: string): Promise<SignIn> {
 	return call(signIn, signInPath(name, harness, "/install"), { method: "POST" }).catch(signInAgain);
+}
+
+export function pairDevice(name: string, harness: string): Promise<Pairing> {
+	return call(pairing, signInPath(name, harness, "/pair"), {
+		method: "POST",
+		cache: "no-store",
+	}).catch(signInAgain);
 }
 
 export function signOutOf(name: string, harness: string): Promise<SignIn> {

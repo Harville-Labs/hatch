@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SignIn } from "./api.ts";
 
-const api = vi.hoisted(() => ({ listSignIns: vi.fn(), startSignIn: vi.fn() }));
+const api = vi.hoisted(() => ({ listSignIns: vi.fn(), startSignIn: vi.fn(), pairDevice: vi.fn() }));
 vi.mock("./api.ts", () => api);
 
 const { WorkspaceSignIns } = await import("./signins.svelte.ts");
@@ -39,5 +39,68 @@ test("a device code leaves the screen within one quick poll of being used, not t
 
 	await vi.advanceTimersByTimeAsync(2000);
 	expect(signIns.list?.[0]?.login?.state).toBe("loggedIn");
+	stop();
+});
+
+const opencode: SignIn = {
+	harness: "opencode",
+	signedIn: "yes",
+	remoteControl: "connected",
+	shared: false,
+	web: false,
+	pairs: true,
+};
+const link = {
+	url: "https://abc.opentunnel.xyz/auth/connect/Cjh7pairingCode_Bx9-Q",
+	expiresIn: 300,
+};
+
+test("a pairing link leaves the page when it expires", async () => {
+	api.listSignIns.mockResolvedValue([opencode]);
+	api.pairDevice.mockResolvedValue(link);
+	const signIns = new WorkspaceSignIns("dev", () => {});
+	const stop = signIns.start();
+	await vi.advanceTimersByTimeAsync(0);
+
+	await signIns.pair("opencode");
+	expect(api.pairDevice).toHaveBeenCalledWith("dev", "opencode");
+	expect(signIns.pairings.opencode).toEqual(link);
+
+	await vi.advanceTimersByTimeAsync(299_000);
+	expect(signIns.pairings.opencode).toEqual(link);
+	await vi.advanceTimersByTimeAsync(1_000);
+	expect(signIns.pairings.opencode).toBeUndefined();
+	stop();
+});
+
+test("a pairing link leaves the page when the owner is done or leaves it", async () => {
+	api.listSignIns.mockResolvedValue([opencode]);
+	api.pairDevice.mockResolvedValue(link);
+	const signIns = new WorkspaceSignIns("dev", () => {});
+	const stop = signIns.start();
+	await vi.advanceTimersByTimeAsync(0);
+
+	await signIns.pair("opencode");
+	signIns.clearPairing("opencode");
+	expect(signIns.pairings.opencode).toBeUndefined();
+
+	await signIns.pair("opencode");
+	stop();
+	expect(signIns.pairings.opencode).toBeUndefined();
+});
+
+test("a refused pairing shows why and no link", async () => {
+	api.listSignIns.mockResolvedValue([opencode]);
+	api.pairDevice.mockRejectedValue(
+		new Error("OpenCode's relay isn't up yet; try again in a minute"),
+	);
+	const signIns = new WorkspaceSignIns("dev", () => {});
+	const stop = signIns.start();
+	await vi.advanceTimersByTimeAsync(0);
+
+	await signIns.pair("opencode");
+	expect(signIns.pairings.opencode).toBeUndefined();
+	expect(signIns.failures.opencode).toContain("relay isn't up");
+	expect(signIns.busy.opencode).toBeUndefined();
 	stop();
 });
