@@ -100,8 +100,8 @@ function clearFilter() {
 		<Card.Root class="mt-6 items-start gap-0 px-6 py-8">
 			<h2 class="text-lg font-semibold tracking-tight">No workspaces yet</h2>
 			<p class="mt-1 max-w-xl text-sm text-foreground-muted">
-				A workspace is a computer that keeps its home folder while it sleeps. Start one and open it from Claude,
-				ChatGPT or T3 Code, or connect your terminal over SSH.
+				A workspace is a computer that keeps its home folder while it sleeps. Start one and open it from an agent app
+				such as Claude, Codex or OpenCode, or connect your terminal over SSH.
 			</p>
 			<Button href="/new" class="mt-5"><Plus aria-hidden="true" />New workspace</Button>
 		</Card.Root>
