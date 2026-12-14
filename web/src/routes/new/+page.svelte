@@ -17,6 +17,7 @@ import StateBadge from "#lib/components/StateBadge.svelte";
 import { usableKeys } from "#lib/computers.ts";
 import { createBody, createFields } from "#lib/create.ts";
 import { remoteControlChoices, remoteControlField } from "#lib/harnesses.ts";
+import { poll } from "#lib/poll.ts";
 
 const app = useApp();
 const options = app.session.options;
@@ -24,13 +25,13 @@ const choices = remoteControlChoices(options.remoteControl);
 
 let mode = $state<Mode>(choices.length > 0 ? "remote" : "ssh");
 let fields = $state(createFields(options));
-let checked = $state<Record<string, boolean>>({});
+let harness = $state(choices.length === 1 ? (choices[0] ?? "") : "");
 let pending = $state(false);
 let error = $state("");
 let created = $state<Workspace | null>(null);
 let keys = $state<SshKey[] | null>(null);
 
-const harnesses = $derived(mode === "remote" ? remoteControlField(choices, checked) : undefined);
+const harnesses = $derived(mode === "remote" ? remoteControlField(choices, harness) : undefined);
 const canCreate = $derived(mode === "ssh" || harnesses !== undefined);
 const detailPath = $derived(created ? `/workspaces/${encodeURIComponent(created.name)}` : "/");
 
@@ -47,8 +48,7 @@ async function refresh() {
 
 $effect(() => {
 	if (created === null) return;
-	const timer = setInterval(refresh, 3000);
-	return () => clearInterval(timer);
+	return poll(refresh, 3000);
 });
 
 async function submit(event: SubmitEvent) {
@@ -135,7 +135,7 @@ async function submit(event: SubmitEvent) {
 							</p>
 						</div>
 					{:else}
-						<RemoteControlFields id="ws-remote" {choices} bind:checked logins={app.logins} />
+						<RemoteControlFields id="ws-remote" {choices} bind:value={harness} logins={app.logins} />
 					{/if}
 					<CreateOptions {options} bind:fields />
 				</div>
@@ -146,7 +146,7 @@ async function submit(event: SubmitEvent) {
 				</div>
 				<div class="flex items-center justify-end gap-3 border-t border-border px-5 py-3">
 					{#if !canCreate}
-						<span class="text-xs text-foreground-muted">Pick at least one app.</span>
+						<span class="text-xs text-foreground-muted">Pick an app.</span>
 					{/if}
 					<Button type="submit" disabled={!canCreate} loading={pending} loadingLabel="Creating">Create workspace</Button>
 				</div>

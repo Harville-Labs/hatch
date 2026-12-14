@@ -15,9 +15,9 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 
 ## Pages
 
-- **Workspaces** lists your workspaces with their state and each Remote Control harness's progress. Each opens its own page.
-- **Add machine** asks first how you'll use it. **Remote Control** creates a workspace for an agent app and shows each harness's progress until it connects. **SSH** shows the one line to tell your agent, which connects your computer with [`connect_computer`](connect.md#from-a-new-computer), and the URL of the hatch MCP server to add to it, each with a copy button. Below them are the SSH settings, guides for agent apps over SSH, and a form to paste a key by hand.
-- A **workspace's page** shows its state, its Remote Control harnesses, how to connect over SSH, its logs, and its desktop if it has one. Edit, Sleep, Wake and Delete are at the top.
+- **Workspaces** lists your workspaces with their state, how long they have run or slept, and each Remote Control harness's progress. Each opens its own page. With four or more, a search box finds them by name, image or harness, and **All**, **Running** and **Asleep** narrow the list. The list and each workspace's page refresh by themselves while the tab is open, and at once when you come back to it.
+- **Add machine** asks first how you'll use it. **Remote Control** creates a workspace for one agent app, the one you pick, and shows its progress until it connects. **SSH** shows the one line to tell your agent, which connects your computer with [`connect_computer`](connect.md#from-a-new-computer), and the URL of the hatch MCP server to add to it, each with a copy button. Below them are the SSH settings, guides for agent apps over SSH, and a form to paste a key by hand.
+- A **workspace's page** shows its state, its Remote Control harnesses, how to connect over SSH (folded away on a Remote Control workspace), its logs, and its desktop if it has one. Edit, Sleep, Wake and Delete are at the top.
 - **Account** holds what serves all your workspaces: agent logins, your computers and SSH keys, your credentials, and your quota.
 
 ## What you can do
@@ -34,7 +34,7 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 | Add and remove your SSH keys, and revoke a computer | `connect_computer`, `disconnect_computer` |
 | Set and remove your provider credentials | None |
 
-Changing a running workspace's image, size or Remote Control restarts it: the edit form says so before you save. Its processes, agents and SSH sessions stop, and its home volume stays. The workspace's page reads **Restarting on** the image until the new pod is ready, then **Restarted: now running** it.
+The edit form sets Remote Control to one harness or **Off**. A workspace that an agent gave several harnesses over MCP keeps them until you pick one, which replaces them all. Changing a running workspace's image, size or Remote Control restarts it: the edit form says so before you save. Its processes, agents and SSH sessions stop, and its home volume stays. The workspace's page reads **Restarting on** the image until the new pod is ready, then **Restarted: now running** it.
 
 **Add machine** offers the images and sizes your administrator allows. An image listed without a tag accepts any tag or digest of it. A create past your quota is refused with the same message `create_workspace` gives. You see only your own workspaces. Another User's workspace is reported as missing, as over MCP.
 

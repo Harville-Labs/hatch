@@ -6,6 +6,7 @@ import * as Alert from "@sivir-ui/svelte/components/alert";
 import { Badge } from "@sivir-ui/svelte/components/badge";
 import { Button } from "@sivir-ui/svelte/components/button";
 import * as Card from "@sivir-ui/svelte/components/card";
+import * as Collapsible from "@sivir-ui/svelte/components/collapsible";
 import { Skeleton } from "@sivir-ui/svelte/components/skeleton";
 import * as Tabs from "@sivir-ui/svelte/components/tabs";
 import { ApiError, getWorkspace, listKeys, sleepWorkspace, type Workspace, wakeWorkspace } from "#lib/api.ts";
@@ -21,6 +22,7 @@ import StateBadge from "#lib/components/StateBadge.svelte";
 import WorkspaceMeta from "#lib/components/WorkspaceMeta.svelte";
 import { usableKeys } from "#lib/computers.ts";
 import { type Restart, restartFinished } from "#lib/edit.ts";
+import { poll } from "#lib/poll.ts";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 
@@ -41,6 +43,7 @@ const extras = $derived(
 	workspace ? [workspace.docker && "Docker", workspace.desktop && "Desktop"].filter((x) => x !== false) : [],
 );
 const remote = $derived((workspace?.remoteControl ?? []).length > 0);
+const stopped = $derived(workspace?.state === "suspended" || workspace?.state === "expired");
 const busy = $derived(
 	workspace !== null &&
 		(workspace.state === "starting" ||
@@ -69,10 +72,7 @@ $effect(() => {
 		.catch(() => (keyCount = null));
 });
 
-$effect(() => {
-	const timer = setInterval(refresh, busy ? 3000 : 10000);
-	return () => clearInterval(timer);
-});
+$effect(() => poll(refresh, busy ? 3000 : 10000));
 
 async function run(action: (name: string) => Promise<Workspace>) {
 	pending = true;
@@ -125,18 +125,18 @@ function handleEdited(restarting: { name: string; image: string } | null) {
 			</div>
 			<div class="flex shrink-0 items-center gap-1.5">
 				{#if workspace.state === "suspended"}
-					<Button loading={pending} loadingLabel="Waking" onclick={() => run(wakeWorkspace)}>Wake</Button>
+					<Button class="max-sm:h-11" loading={pending} loadingLabel="Waking" onclick={() => run(wakeWorkspace)}>Wake</Button>
 				{:else if workspace.state === "running" || workspace.state === "starting"}
-					<Button variant="outline" size="sm" loading={pending} loadingLabel="Sleeping" onclick={() => run(sleepWorkspace)}>Sleep</Button>
+					<Button variant="outline" size="sm" class="max-sm:h-11" loading={pending} loadingLabel="Sleeping" onclick={() => run(sleepWorkspace)}>Sleep</Button>
 				{/if}
 				{#if !workspace.requested}
-					<Button variant="outline" size="sm" onclick={() => (editing = workspace)}><Pencil aria-hidden="true" />Edit</Button>
+					<Button variant="outline" size="sm" class="max-sm:h-11" onclick={() => (editing = workspace)}><Pencil aria-hidden="true" />Edit</Button>
 				{/if}
 				<Button
 					variant="ghost"
 					size="icon"
 					aria-label={`Delete ${workspace.name}`}
-					class="text-foreground-muted hover:text-error"
+					class="text-foreground-muted hover:text-error max-sm:size-11"
 					onclick={() => (deleting = workspace?.name ?? null)}
 				>
 					<Trash aria-hidden="true" />
@@ -185,15 +185,38 @@ function handleEdited(restarting: { name: string; image: string } | null) {
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
-			<Card.Root class="mt-4 gap-0 px-5 py-5">
-				<ConnectPanel {workspace} />
-			</Card.Root>
+			{#if remote}
+				<p class="mt-0.5 text-sm text-foreground-muted">
+					Optional for a Remote Control workspace: reach the same machine from a terminal or an editor.
+				</p>
+				<Card.Root class="mt-4 gap-0 px-5 py-3">
+					<Collapsible.Root>
+						<Collapsible.Trigger class="hover:no-underline">
+							<span class="font-medium text-foreground">SSH settings</span>
+							<span class="min-w-0 truncate font-mono text-xs font-normal text-foreground-muted">{workspace.ssh}</span>
+						</Collapsible.Trigger>
+						<Collapsible.Content class="[&>div]:p-0">
+							<div class="pt-4 pb-2"><ConnectPanel {workspace} /></div>
+						</Collapsible.Content>
+					</Collapsible.Root>
+				</Card.Root>
+			{:else}
+				<Card.Root class="mt-4 gap-0 px-5 py-5">
+					<ConnectPanel {workspace} />
+				</Card.Root>
+			{/if}
 		</section>
 
 		<section id="logs" aria-labelledby="activity-heading" class="mt-10 scroll-mt-6">
-			<h2 id="activity-heading" class="text-lg font-semibold tracking-tight">{workspace.desktop ? "Logs and desktop" : "Logs"}</h2>
+			<h2 id="activity-heading" class="text-lg font-semibold tracking-tight">{workspace.desktop && !stopped ? "Logs and desktop" : "Logs"}</h2>
 			<Card.Root class="mt-4 gap-0 overflow-hidden p-0">
-				{#if workspace.desktop}
+				{#if stopped}
+					<p class="px-5 py-5 text-sm text-foreground-muted">
+						{workspace.state === "expired"
+							? "It reached its stop time, so its pod and logs are gone."
+							: `It's asleep, so its pod and logs are gone. Wake it and they start again.`}
+					</p>
+				{:else if workspace.desktop}
 					<Tabs.Root bind:value={activity} variant="ghost">
 						<Tabs.List class="px-5 pt-3">
 							<Tabs.Trigger value="logs">Logs</Tabs.Trigger>

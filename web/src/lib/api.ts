@@ -13,6 +13,7 @@ const workspace = z.object({
 	limits: amounts,
 	disk: z.string(),
 	gpu: z.optional(z.number()),
+	since: z.optional(z.string()),
 	expiresAt: z.optional(z.string()),
 	docker: z.boolean(),
 	desktop: z.boolean(),

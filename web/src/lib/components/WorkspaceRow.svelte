@@ -80,11 +80,11 @@ async function run(action: (name: string) => Promise<Workspace>) {
 
 		<div class="relative z-10 flex shrink-0 items-center gap-1">
 			{#if canWake}
-				<Button variant="outline" size="sm" loading={pending} loadingLabel="Waking" onclick={() => run(wakeWorkspace)}>
+				<Button variant="outline" size="sm" class="max-sm:h-11" loading={pending} loadingLabel="Waking" onclick={() => run(wakeWorkspace)}>
 					Wake
 				</Button>
 			{:else if canSleep}
-				<Button variant="ghost" size="sm" class="text-foreground-muted" loading={pending} loadingLabel="Sleeping" onclick={() => run(sleepWorkspace)}>
+				<Button variant="ghost" size="sm" class="text-foreground-muted max-sm:h-11" loading={pending} loadingLabel="Sleeping" onclick={() => run(sleepWorkspace)}>
 					Sleep
 				</Button>
 			{/if}
