@@ -137,7 +137,7 @@ async function submit(event: SubmitEvent) {
 					{:else}
 						<RemoteControlFields id="ws-remote" {choices} bind:value={harness} logins={app.logins} />
 					{/if}
-					<CreateOptions {options} bind:fields />
+					<CreateOptions {options} architectures={app.session.quota.architectures} bind:fields />
 				</div>
 				<div aria-live="polite" class="px-5 empty:hidden">
 					{#if error}

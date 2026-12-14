@@ -14,6 +14,7 @@ const workspace = z.object({
 	disk: z.string(),
 	gpu: z.optional(z.number()),
 	since: z.optional(z.string()),
+	arch: z.optional(z.string()),
 	expiresAt: z.optional(z.string()),
 	docker: z.boolean(),
 	desktop: z.boolean(),
@@ -32,7 +33,11 @@ const totals = z.object({
 	gpu: z.number(),
 });
 
-const quotaReport = z.object({ quota: totals, used: totals });
+const quotaReport = z.object({
+	quota: totals,
+	used: totals,
+	architectures: z.optional(z.array(z.string())),
+});
 
 const size = z.object({
 	name: z.string(),
@@ -179,6 +184,7 @@ export type CreateInput = {
 	ttl?: string;
 	docker?: boolean;
 	desktop?: boolean;
+	arch?: string;
 	remoteControl?: string[];
 };
 

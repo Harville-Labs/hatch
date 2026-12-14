@@ -8,6 +8,7 @@ export type CreateFields = {
 	ttl: string;
 	docker: boolean;
 	desktop: boolean;
+	arch: string;
 };
 
 export function createFields(options: Session["options"]): CreateFields {
@@ -19,6 +20,7 @@ export function createFields(options: Session["options"]): CreateFields {
 		ttl: "",
 		docker: false,
 		desktop: false,
+		arch: "",
 	};
 }
 
@@ -32,6 +34,7 @@ export function createBody(fields: CreateFields, remoteControl: string[] | undef
 		ttl: text(fields.ttl),
 		docker: fields.docker || undefined,
 		desktop: fields.desktop || undefined,
+		arch: fields.arch || undefined,
 		remoteControl,
 	};
 }

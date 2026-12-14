@@ -9,7 +9,11 @@ let {
 	class: className = "",
 }: { workspace: Workspace; now: Date; disk?: boolean; class?: string } = $props();
 
-const specs = $derived([describeLimits(workspace), ...(disk ? [`${workspace.disk} disk`] : [])]);
+const specs = $derived([
+	describeLimits(workspace),
+	...(workspace.arch ? [workspace.arch] : []),
+	...(disk ? [`${workspace.disk} disk`] : []),
+]);
 const times = $derived(
 	[describeSince(workspace, now), workspace.expiresAt ? describeExpiry(workspace.expiresAt, now) : null].filter(
 		(t) => t !== null,
