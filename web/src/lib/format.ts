@@ -136,6 +136,29 @@ export function describeExpiry(expiresAt: string | undefined, now: Date): string
 	return `Stops in ${span(left)}`;
 }
 
+export const stateLabel: Record<WorkspaceState, string> = {
+	running: "running",
+	starting: "starting",
+	suspended: "asleep",
+	expired: "expired",
+};
+
+const sinceVerb: Partial<Record<WorkspaceState, string>> = {
+	running: "Running",
+	suspended: "Asleep",
+};
+
+export function describeSince(
+	workspace: Pick<Workspace, "state" | "since">,
+	now: Date,
+): string | null {
+	const verb = sinceVerb[workspace.state];
+	if (!verb || !workspace.since) return null;
+	const ago = now.getTime() - new Date(workspace.since).getTime();
+	if (Number.isNaN(ago)) return null;
+	return `${verb} for ${span(Math.max(ago, 0))}`;
+}
+
 export function describeUpdated(at: string | undefined, now: Date): string {
 	if (!at) return "Never signed in";
 	const ago = now.getTime() - new Date(at).getTime();

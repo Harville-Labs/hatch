@@ -7,6 +7,13 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 ### Added
 
 - An operator view. Users named in the chart's new `api.operators` get an **Operator** page in the web app, at `/admin`, with every workspace (owner, state, size, image, Remote Control, when its state last changed) and every User (quota and use, keys, computers, last key use), filterable by User and state. They can sleep, wake or delete any workspace, and the API logs each action with the operator's name. The same lists and actions are `/api/admin` routes, which refuse everyone else with `403`.
+- The web app's workspace list finds workspaces by name, image or harness once you have four or more, and narrows them to **Running** or **Asleep**.
+- Each workspace says how long it has run or slept, such as "Asleep for 3d". `list_workspaces`, `get_workspace` and the web API report it as `since`, the time the workspace became running, suspended or expired.
+
+### Changed
+
+- The web app picks one Remote Control harness per workspace. **New workspace** offers SSH or exactly one harness, and the edit form one harness or **Off**. The API and MCP still take a list: a workspace an agent gave several keeps them until you pick one in the app, which replaces them.
+- The web app calls a suspended workspace "asleep", to match **Sleep** and **Wake**. It stops refreshing in a hidden tab and refreshes as soon as you return. A Remote Control workspace's SSH settings are folded away, and an asleep workspace's page says why it has no logs instead of showing an error.
 
 ## [0.1.5] - 2026-12-14
 

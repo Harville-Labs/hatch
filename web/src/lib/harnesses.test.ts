@@ -28,20 +28,16 @@ describe("remote control choices", () => {
 });
 
 describe("remote control field in the create body", () => {
-	test("nothing checked leaves the field out, so a backend without it accepts the body", () => {
-		expect(remoteControlField(["claude", "codex"], {})).toBeUndefined();
-		expect(remoteControlField(["claude"], { claude: false })).toBeUndefined();
+	test("no pick leaves the field out, so a backend without it accepts the body", () => {
+		expect(remoteControlField(["claude", "codex"], "")).toBeUndefined();
 	});
 
-	test("checked harnesses are sent in the order offered", () => {
-		expect(remoteControlField(["claude", "codex"], { codex: true, claude: true })).toEqual([
-			"claude",
-			"codex",
-		]);
+	test("the one picked harness is sent alone", () => {
+		expect(remoteControlField(["claude", "codex"], "codex")).toEqual(["codex"]);
 	});
 
-	test("a checked harness the server no longer offers is not sent", () => {
-		expect(remoteControlField(["claude"], { claude: true, codex: true })).toEqual(["claude"]);
+	test("a pick the server no longer offers is not sent", () => {
+		expect(remoteControlField(["claude"], "codex")).toBeUndefined();
 	});
 });
 

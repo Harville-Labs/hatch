@@ -47,11 +47,11 @@ function pick(next: string) {
 </script>
 
 <div class="flex min-w-0 flex-col gap-3 px-5 py-5">
+	<p class="text-xs text-foreground-muted">
+		The last 500 lines each container of its pod wrote to stdout and stderr. Agents and Remote Control write
+		elsewhere: read those over SSH.
+	</p>
 	<div class="flex flex-wrap items-center gap-3">
-		<p class="mr-auto text-xs text-foreground-muted">
-			The last 500 lines each container of its pod wrote to stdout and stderr. Agents and Remote Control write
-			elsewhere: read those over SSH.
-		</p>
 		{#if logs && logs.containers.length > 1}
 			<Select.Root bind:value={() => container, pick}>
 				<Select.Trigger {...{ "aria-label": "Container" }} class="w-40 font-mono text-sm">{container}</Select.Trigger>
@@ -62,8 +62,10 @@ function pick(next: string) {
 				</Select.Content>
 			</Select.Root>
 		{/if}
-		<Switch bind:checked={follow} label="Follow" />
-		<Button variant="outline" size="sm" loading={pending} loadingLabel="Loading" onclick={load}>Refresh</Button>
+		<div class="ml-auto flex items-center gap-3">
+			<Switch bind:checked={follow} label="Follow" />
+			<Button variant="outline" size="sm" loading={pending} loadingLabel="Loading" onclick={load}>Refresh</Button>
+		</div>
 	</div>
 
 	<div aria-live="polite" class="empty:hidden">

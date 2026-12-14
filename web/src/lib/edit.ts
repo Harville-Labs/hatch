@@ -4,7 +4,7 @@ export type EditForm = {
 	image: string;
 	size: string;
 	ttl: string;
-	remoteControl: Record<string, boolean>;
+	remoteControl: string | null;
 };
 
 export function editForm(workspace: Workspace): EditForm {
@@ -12,8 +12,13 @@ export function editForm(workspace: Workspace): EditForm {
 		image: workspace.image,
 		size: workspace.size ?? "",
 		ttl: "",
-		remoteControl: Object.fromEntries((workspace.remoteControl ?? []).map((name) => [name, true])),
+		remoteControl: pickedHarness(workspace.remoteControl ?? []),
 	};
+}
+
+function pickedHarness(current: string[]): string | null {
+	if (current.length > 1) return null;
+	return current[0] ?? "";
 }
 
 function sameSet(a: string[], b: string[]): boolean {
@@ -27,10 +32,9 @@ export function updateBody(workspace: Workspace, form: EditForm, choices: string
 	if (form.size !== "" && form.size !== workspace.size) body.size = form.size;
 	const ttl = form.ttl.trim();
 	if (ttl !== "") body.ttl = ttl;
-	if (choices.length > 0) {
+	if (choices.length > 0 && form.remoteControl !== null) {
 		const current = workspace.remoteControl ?? [];
-		const kept = current.filter((name) => !choices.includes(name));
-		const chosen = [...kept, ...choices.filter((name) => form.remoteControl[name])];
+		const chosen = form.remoteControl === "" ? [] : [form.remoteControl];
 		if (!sameSet(chosen, current)) body.remoteControl = chosen;
 	}
 	return body;

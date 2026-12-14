@@ -36,12 +36,8 @@ export function remoteControlChoices(offered: string[] | undefined): string[] {
 	return [...new Set(offered ?? [])].filter((name) => name !== "");
 }
 
-export function remoteControlField(
-	choices: string[],
-	checked: Record<string, boolean>,
-): string[] | undefined {
-	const chosen = choices.filter((name) => checked[name]);
-	return chosen.length > 0 ? chosen : undefined;
+export function remoteControlField(choices: string[], picked: string): string[] | undefined {
+	return choices.includes(picked) ? [picked] : undefined;
 }
 
 export const loginStatus: Record<LoginState, { label: string; tone: Tone }> = {

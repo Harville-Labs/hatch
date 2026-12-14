@@ -42,32 +42,34 @@ describe("edit body", () => {
 		expect(restartsPod({ ttl: "8h" })).toBe(false);
 	});
 
-	test("unticking every harness turns remote control off with an empty list", () => {
-		const form = { ...editForm(workspace), remoteControl: { claude: false } };
+	test("picking Off turns remote control off with an empty list", () => {
+		const form = { ...editForm(workspace), remoteControl: "" };
 		expect(updateBody(workspace, form, both)).toEqual({ remoteControl: [] });
 	});
 
-	test("adding a harness sends the whole new list and restarts the pod", () => {
-		const form = { ...editForm(workspace), remoteControl: { claude: true, codex: true } };
+	test("picking another harness replaces the one it runs and restarts the pod", () => {
+		const form = { ...editForm(workspace), remoteControl: "codex" };
 		const body = updateBody(workspace, form, both);
-		expect(body).toEqual({ remoteControl: ["claude", "codex"] });
+		expect(body).toEqual({ remoteControl: ["codex"] });
 		expect(restartsPod(body)).toBe(true);
 	});
 
 	test("a server that offers no remote control never gets the field", () => {
-		const form = { ...editForm(workspace), remoteControl: {} };
+		const form = { ...editForm(workspace), remoteControl: "" };
 		expect(updateBody(workspace, form, [])).toEqual({});
 	});
 
-	test("a harness the server no longer offers is kept", () => {
-		const form = {
-			...editForm({ ...workspace, remoteControl: ["codex", "claude"] }),
-			remoteControl: { claude: false, codex: true },
-		};
-		expect(
-			updateBody({ ...workspace, remoteControl: ["codex", "claude"] }, form, ["claude"]),
-		).toEqual({
-			remoteControl: ["codex"],
+	describe("a workspace that already runs several harnesses", () => {
+		const several = { ...workspace, remoteControl: ["codex", "claude"] };
+
+		test("starts with no pick and keeps its list until one is picked", () => {
+			expect(editForm(several).remoteControl).toBeNull();
+			expect(updateBody(several, editForm(several), both)).toEqual({});
+		});
+
+		test("picking one replaces the whole list with it", () => {
+			const form = { ...editForm(several), remoteControl: "claude" };
+			expect(updateBody(several, form, both)).toEqual({ remoteControl: ["claude"] });
 		});
 	});
 });

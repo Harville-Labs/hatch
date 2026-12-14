@@ -32,7 +32,7 @@ let shown = $state<Workspace | null>(null);
 let image = $state("");
 let size = $state("");
 let ttl = $state("");
-let remoteControl = $state<Record<string, boolean>>({});
+let remoteControl = $state<string | null>(null);
 let pending = $state(false);
 let error = $state("");
 
@@ -118,7 +118,9 @@ async function submit(event: SubmitEvent) {
 						id="edit-remote"
 						class="sm:col-span-2"
 						{choices}
-						bind:checked={remoteControl}
+						bind:value={remoteControl}
+						current={shown.remoteControl}
+						off
 						{logins}
 					/>
 				{/if}

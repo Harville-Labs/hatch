@@ -1,5 +1,5 @@
 <script lang="ts">
-import { Checkbox } from "@sivir-ui/svelte/components/checkbox";
+import * as RadioGroup from "@sivir-ui/svelte/components/radio-group";
 import { harnessLabel, harnessWhere, signInNote } from "../harnesses.ts";
 import type { Logins } from "../logins.svelte.ts";
 import SignInSteps from "./SignInSteps.svelte";
@@ -7,16 +7,22 @@ import SignInSteps from "./SignInSteps.svelte";
 let {
 	id,
 	choices,
-	checked = $bindable({}),
+	value = $bindable(""),
+	current = [],
+	off = false,
 	logins,
 	class: className = "",
 }: {
 	id: string;
 	choices: string[];
-	checked?: Record<string, boolean>;
+	value?: string | null;
+	current?: string[];
+	off?: boolean;
 	logins: Logins;
 	class?: string;
 } = $props();
+
+const several = $derived(current.length > 1 && value === null);
 </script>
 
 <fieldset class="min-w-0 {className}" aria-describedby={`${id}-hint`}>
@@ -24,20 +30,30 @@ let {
 		Remote Control
 	</legend>
 	<p id={`${id}-hint`} class="mt-1.5 text-xs text-foreground-muted">
-		Pick the apps you'll drive it from. Remote Control keeps the workspace awake: hatch never puts it to
-		sleep for being idle.
+		Pick the app you'll drive it from. Remote Control keeps the workspace awake: hatch never puts it to sleep
+		for being idle.
 	</p>
-	<ul class="mt-3 divide-y divide-border rounded-lg border border-border bg-card">
+	{#if several}
+		<p class="mt-2 text-xs text-foreground" role="note">
+			It runs {current.map(harnessLabel).join(" and ")} today. Picking one replaces them.
+		</p>
+	{/if}
+	<RadioGroup.Root
+		name={id}
+		bind:value={() => value ?? undefined, (next) => (value = next ?? "")}
+		class="mt-3 gap-0 divide-y divide-border rounded-lg border border-border bg-card"
+	>
 		{#each choices as harness (harness)}
 			{@const shared = logins.flow(harness)}
 			{@const controller = logins.controller(harness)}
-			<li class="flex flex-col gap-3 px-4 py-3">
-				<Checkbox
-					bind:checked={() => checked[harness] ?? false, (on) => (checked[harness] = on)}
+			<div class="flex flex-col gap-3 px-4 py-3">
+				<RadioGroup.Item
+					id={`${id}-${harness}`}
+					value={harness}
 					label={harnessLabel(harness)}
 					description={`From ${harnessWhere(harness)}. ${signInNote(harness, shared?.login.state)}`}
 				/>
-				{#if checked[harness] && shared && controller && shared.login.state !== "loggedIn"}
+				{#if value === harness && shared && controller && shared.login.state !== "loggedIn"}
 					<div class="ml-6 flex flex-col gap-3 rounded-md bg-background px-3.5 py-3">
 						<p class="text-sm">
 							Link {harnessLabel(harness)} now, or later from your
@@ -47,7 +63,17 @@ let {
 						<SignInSteps id={`${id}-login-${harness}`} flow={shared} {controller} />
 					</div>
 				{/if}
-			</li>
+			</div>
 		{/each}
-	</ul>
+		{#if off}
+			<div class="px-4 py-3">
+				<RadioGroup.Item
+					id={`${id}-off`}
+					value=""
+					label="Off"
+					description="SSH only. hatch may put it to sleep when it's idle."
+				/>
+			</div>
+		{/if}
+	</RadioGroup.Root>
 </fieldset>

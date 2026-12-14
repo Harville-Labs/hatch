@@ -37,6 +37,11 @@ web_stream() {
     -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H "Origin: $3" "$web_url/api/workspaces/$2/desktop" || true
 }
 
+# web_asleep_since workspace succeeds once ada's asleep workspace reports when it fell asleep.
+web_asleep_since() {
+  web_call ada GET "/api/workspaces/$1" | grep -q '"state":"suspended".*"since":"20'
+}
+
 expect_web() {
   name=$1
   status=$2
@@ -71,6 +76,8 @@ prove_web() {
   [ "$to" = "$web_url/" ] && pass "ada signs in through the issuer and lands on the app" || fail "ada's sign-in ended at '$to'"
   expect_web "the session is ada's, with her quota and the sizes" 200 '"user":"ada".*"defaultSize"' ada GET /api/session
   expect_web "ada's list shows her workspace" 200 "\"name\":\"$workspace\"" ada GET /api/workspaces
+  expect_web "ada's running workspace says since when it runs" 200 '"state":"running".*"since":"20' ada GET \
+    "/api/workspaces/$workspace"
   expect_web "ada reads her running workspace's sshd log" 200 '"container":"workspace".*"log":".*Server listening' ada GET \
     "/api/workspaces/$workspace/logs?lines=5000"
   expect_web "a login Job's container is no log source" 400 'no such container' ada GET \
@@ -83,6 +90,7 @@ prove_web() {
   expect_web "ada puts it to sleep" 200 '"state":"suspended"' ada POST /api/workspaces/webapp/sleep
   [ "$(sandbox_field webapp '{.spec.operatingMode}')" = Suspended ] && pass "sleep suspends the Sandbox" ||
     fail "operatingMode after sleep: $(sandbox_field webapp '{.spec.operatingMode}')"
+  eventually "the asleep workspace says since when it slept" web_asleep_since webapp
   expect_web "ada wakes it" 200 '"name":"webapp"' ada POST /api/workspaces/webapp/wake
   [ "$(sandbox_field webapp '{.spec.operatingMode}')" = Running ] && pass "wake resumes the Sandbox" ||
     fail "operatingMode after wake: $(sandbox_field webapp '{.spec.operatingMode}')"
@@ -90,6 +98,10 @@ prove_web() {
     "$web_url/api/workspaces/webapp/sleep")
   [ "$(printf "%s\n" "$out" | tail -1)" = 403 ] && [ "$(sandbox_field webapp '{.spec.operatingMode}')" = Running ] &&
     pass "a cross-origin sleep is refused and changes nothing" || fail "cross-origin sleep: $out"
+  expect_web "ada gives it two Remote Control harnesses, as an agent can" 200 '"remoteControl":\["claude","codex"\]' \
+    ada PATCH /api/workspaces/webapp '{"remoteControl":["claude","codex"]}'
+  expect_web "picking one harness in the app replaces both" 200 '"remoteControl":\["codex"\]' \
+    ada PATCH /api/workspaces/webapp '{"remoteControl":["codex"]}'
 
   to=$(web_signin other other-sub)
   [ "$to" = "$web_url/" ] && pass "other signs in" || fail "other's sign-in ended at '$to'"

@@ -1,20 +1,33 @@
 <script lang="ts">
 import Plus from "@lucide/svelte/icons/plus";
+import Search from "@lucide/svelte/icons/search";
 import * as Alert from "@sivir-ui/svelte/components/alert";
 import { Button } from "@sivir-ui/svelte/components/button";
 import * as Card from "@sivir-ui/svelte/components/card";
+import { Input } from "@sivir-ui/svelte/components/input";
 import { Skeleton } from "@sivir-ui/svelte/components/skeleton";
+import * as ToggleGroup from "@sivir-ui/svelte/components/toggle-group";
 import { onMount } from "svelte";
 import { listWorkspaces, type Workspace } from "#lib/api.ts";
 import { useApp } from "#lib/app.svelte.ts";
 import ErrorNotice from "#lib/components/ErrorNotice.svelte";
 import WorkspaceRow from "#lib/components/WorkspaceRow.svelte";
+import { countByState, filterFrom, filterWorkspaces, type StateFilter, stateFilters } from "#lib/filter.ts";
 import { anyStarting } from "#lib/format.ts";
+import { poll } from "#lib/poll.ts";
 
 const app = useApp();
 
 let workspaces = $state<Workspace[] | null>(null);
 let error = $state("");
+let query = $state("");
+let stateFilter = $state<StateFilter>("all");
+
+const filterable = $derived((workspaces?.length ?? 0) >= filterFrom);
+const shown = $derived(
+	workspaces === null ? [] : filterable ? filterWorkspaces(workspaces, query, stateFilter) : workspaces,
+);
+const counts = $derived(countByState(workspaces ?? []));
 
 const busy = $derived(
 	workspaces !== null &&
@@ -42,10 +55,12 @@ onMount(() => {
 	refresh();
 });
 
-$effect(() => {
-	const timer = setInterval(refresh, busy ? 3000 : 15000);
-	return () => clearInterval(timer);
-});
+$effect(() => poll(refresh, busy ? 3000 : 15000));
+
+function clearFilter() {
+	query = "";
+	stateFilter = "all";
+}
 </script>
 
 <svelte:head><title>Workspaces · hatch</title></svelte:head>
@@ -85,18 +100,59 @@ $effect(() => {
 		<Card.Root class="mt-6 items-start gap-0 px-6 py-8">
 			<h2 class="text-lg font-semibold tracking-tight">No workspaces yet</h2>
 			<p class="mt-1 max-w-xl text-sm text-foreground-muted">
-				A workspace is a computer that keeps its home folder while it sleeps. Start one and open it from Claude,
-				ChatGPT or T3 Code, or connect your terminal over SSH.
+				A workspace is a computer that keeps its home folder while it sleeps. Start one and open it from an agent app
+				such as Claude, Codex or OpenCode, or connect your terminal over SSH.
 			</p>
 			<Button href="/new" class="mt-5"><Plus aria-hidden="true" />New workspace</Button>
 		</Card.Root>
 	{:else if workspaces}
-		<Card.Root class="mt-6 gap-0 overflow-hidden p-0">
-			<ul class="divide-y divide-border">
-				{#each workspaces as workspace (workspace.name)}
-					<WorkspaceRow {workspace} now={app.now} onChanged={refresh} />
-				{/each}
-			</ul>
-		</Card.Root>
+		{#if filterable}
+			<div class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+				<div class="relative min-w-0 flex-1 sm:max-w-xs">
+					<Search
+						class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-foreground-muted"
+						aria-hidden="true"
+					/>
+					<Input
+						type="search"
+						bind:value={query}
+						placeholder="Find by name, image or app"
+						aria-label="Find a workspace"
+						autocomplete="off"
+						spellcheck="false"
+						class="border-border-strong pl-8 text-sm max-sm:h-11"
+					/>
+				</div>
+				<ToggleGroup.Root
+					type="single"
+					bind:value={() => stateFilter, (next) => (stateFilter = (next as StateFilter | undefined) ?? "all")}
+					{...{ "aria-label": "Show" }}
+					class="self-start sm:self-auto"
+				>
+					{#each stateFilters as filter (filter.value)}
+						<ToggleGroup.Item value={filter.value} class="max-sm:h-11">
+							{filter.label}<span class="ml-1.5 text-xs text-foreground-muted tabular-nums">{counts[filter.value]}</span>
+						</ToggleGroup.Item>
+					{/each}
+				</ToggleGroup.Root>
+			</div>
+		{/if}
+		{#if shown.length === 0}
+			<Card.Root class="mt-4 items-start gap-0 px-6 py-8">
+				<h2 class="text-base font-medium">No workspaces match</h2>
+				<p class="mt-1 text-sm text-foreground-muted">
+					{query.trim() ? `Nothing ${stateFilter === "all" ? "" : `${stateFilter} `}matches “${query.trim()}”.` : `None of your workspaces is ${stateFilter}.`}
+				</p>
+				<Button variant="outline" size="sm" class="mt-4" onclick={clearFilter}>Show all workspaces</Button>
+			</Card.Root>
+		{:else}
+			<Card.Root class="{filterable ? 'mt-4' : 'mt-6'} gap-0 overflow-hidden p-0">
+				<ul class="divide-y divide-border">
+					{#each shown as workspace (workspace.name)}
+						<WorkspaceRow {workspace} now={app.now} onChanged={refresh} />
+					{/each}
+				</ul>
+			</Card.Root>
+		{/if}
 	{/if}
 </main>

@@ -13,7 +13,7 @@ export const toneVariant: Record<Tone, BadgeVariant> = {
 <script lang="ts">
 import { Badge } from "@sivir-ui/svelte/components/badge";
 import type { WorkspaceState } from "../api.ts";
-import { stateTone } from "../format.ts";
+import { stateLabel, stateTone } from "../format.ts";
 
 let { state }: { state: WorkspaceState } = $props();
 </script>
@@ -25,5 +25,5 @@ let { state }: { state: WorkspaceState } = $props();
 		? '[&_[data-badge-dot]]:animate-pulse'
 		: ''}"
 >
-	{state}
+	{stateLabel[state]}
 </Badge>

@@ -3,6 +3,7 @@ import type { QuotaReport, Workspace } from "./api.ts";
 import {
 	anyStarting,
 	describeExpiry,
+	describeSince,
 	describeSize,
 	describeUpdated,
 	formatBytes,
@@ -106,6 +107,33 @@ describe("expiry", () => {
 
 	test("a past expiry says how long ago it stopped", () => {
 		expect(describeExpiry("2026-12-10T10:00:00Z", now)).toBe("Stopped 2d ago");
+	});
+});
+
+describe("time in state", () => {
+	const now = new Date("2026-12-12T10:00:00Z");
+
+	test("a running workspace says how long it has run", () => {
+		expect(describeSince({ state: "running", since: "2026-12-12T07:55:00Z" }, now)).toBe(
+			"Running for 2h 5m",
+		);
+	});
+
+	test("an asleep workspace says how long it has slept", () => {
+		expect(describeSince({ state: "suspended", since: "2026-12-09T10:00:00Z" }, now)).toBe(
+			"Asleep for 3d",
+		);
+	});
+
+	test("a starting workspace or a missing time says nothing", () => {
+		expect(describeSince({ state: "starting", since: "2026-12-12T09:00:00Z" }, now)).toBeNull();
+		expect(describeSince({ state: "running" }, now)).toBeNull();
+	});
+
+	test("a clock behind the server never reads as negative", () => {
+		expect(describeSince({ state: "running", since: "2026-12-12T10:00:30Z" }, now)).toBe(
+			"Running for less than a minute",
+		);
 	});
 });
 

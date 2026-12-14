@@ -31,6 +31,7 @@ type Workspace struct {
 	Limits              Amounts           `json:"limits" jsonschema:"most CPU and memory the workspace's containers may use; your quota counts these"`
 	Disk                string            `json:"disk" jsonschema:"total size of the workspace's volumes; your quota counts this"`
 	GPU                 int64             `json:"gpu,omitempty" jsonschema:"GPUs the workspace has; your quota counts these"`
+	Since               *time.Time        `json:"since,omitempty" jsonschema:"when the workspace became running, suspended or expired; absent while it starts"`
 	ExpiresAt           *time.Time        `json:"expiresAt,omitempty"`
 	Docker              bool              `json:"docker" jsonschema:"runs a Docker daemon of its own"`
 	Desktop             bool              `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
@@ -56,6 +57,7 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 	w := Workspace{
 		Name:          sb.Name,
 		State:         State(sb),
+		Since:         Since(sb),
 		Requests:      amounts(containerTotal(sb.Spec.SandboxBlueprint, request)),
 		Limits:        Amounts{CPU: r.CPU.String(), Memory: r.Memory.String()},
 		Disk:          r.Storage.String(),
@@ -115,6 +117,26 @@ func State(sb *agentsv1beta1.Sandbox) string {
 	default:
 		return StateStarting
 	}
+}
+
+// Since is when sb entered the state State reports. A starting workspace has
+// none: its Ready condition last changed when it stopped.
+func Since(sb *agentsv1beta1.Sandbox) *time.Time {
+	var c *metav1.Condition
+	switch State(sb) {
+	case StateRunning, StateExpired:
+		c = meta.FindStatusCondition(sb.Status.Conditions, string(agentsv1beta1.SandboxConditionReady))
+	case StateSuspended:
+		c = meta.FindStatusCondition(sb.Status.Conditions, string(agentsv1beta1.SandboxConditionSuspended))
+		if c != nil && c.Status != metav1.ConditionTrue {
+			c = nil
+		}
+	}
+	if c == nil || c.LastTransitionTime.IsZero() {
+		return nil
+	}
+	at := c.LastTransitionTime.UTC()
+	return &at
 }
 
 // StoppedSince reports whether the controller has seen generation of a
