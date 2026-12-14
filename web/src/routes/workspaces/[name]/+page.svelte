@@ -170,7 +170,7 @@ function handleEdited(restarting: { name: string; image: string } | null) {
 							type="button"
 							class="cursor-pointer font-medium text-foreground underline underline-offset-2"
 							onclick={() => (editing = workspace)}>Turn it on</button
-						> to drive this workspace from Claude, ChatGPT or T3 Code.{/if}
+						> to drive this workspace from an agent app such as Claude, Codex or OpenCode.{/if}
 				</p>
 			{/if}
 		</section>
