@@ -51,6 +51,17 @@
         "github\\.com/(?<depName>kubernetes-sigs/agent-sandbox)/releases/download/(?<currentValue>v[0-9.]+)"
       ],
       "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "gh and glab, which the workspace image downloads and checks against each architecture's sha256",
+      "managerFilePatterns": [
+        "/^images/workspace/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) extractVersion=(?<extractVersion>\\S+)\\nARG [A-Z_]+_VERSION=(?<currentValue>\\S+)"
+      ],
+      "extractVersionTemplate": "{{{extractVersion}}}"
     }
   ],
   "packageRules": [
@@ -85,6 +96,16 @@
         "indirect"
       ],
       "enabled": true
+    },
+    {
+      "description": "gh and glab: the workspace image checks each tarball against a pinned sha256",
+      "matchPackageNames": [
+        "cli/cli",
+        "gitlab-org/cli"
+      ],
+      "prBodyNotes": [
+        "Replace the two `ADD --checksum=sha256:` values for this CLI in images/workspace/Dockerfile with the amd64 and arm64 tarballs' sums from the release's checksums file. The image build fails until they match."
+      ]
     }
   ]
 }
