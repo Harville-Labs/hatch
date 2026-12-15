@@ -36,14 +36,15 @@ type Harness struct {
 	Pairs    bool
 }
 
-var deviceCode = regexp.MustCompile(`(?:^|\s)([A-Z0-9]{4}-[A-Z0-9]{4,5})$`)
+// DeviceCode is the one-time code a device sign-in prints at the end of a line.
+var DeviceCode = regexp.MustCompile(`(?:^|\s)([A-Z0-9]{4}-[A-Z0-9]{4,5})$`)
 
 // Harnesses are the harnesses a workspace signs in to, in the order the API
 // accepts them for Remote Control.
 var Harnesses = []Harness{
 	{Name: "claude", CLI: "claude", File: ".claude/.credentials.json", Login: []string{"claude", "auth", "login"}, Link: "https://claude.ai/code", App: "https://claude.ai/code"},
-	{Name: "codex", CLI: "codex", File: ".codex/auth.json", Login: []string{"codex", "login", "--device-auth"}, UserCode: deviceCode, Logout: []string{"codex", "logout"}, App: "https://chatgpt.com/codex"},
-	{Name: "t3", CLI: "t3", File: ".t3/userdata/secrets/cloud-relay-environment-credential.bin", Login: []string{"t3", "up", "--connect", "--yes", "--headless"}, UserCode: deviceCode, App: "https://app.t3.codes"},
+	{Name: "codex", CLI: "codex", File: ".codex/auth.json", Login: []string{"codex", "login", "--device-auth"}, UserCode: DeviceCode, Logout: []string{"codex", "logout"}, App: "https://chatgpt.com/codex"},
+	{Name: "t3", CLI: "t3", File: ".t3/userdata/secrets/cloud-relay-environment-credential.bin", Login: []string{"t3", "up", "--connect", "--yes", "--headless"}, UserCode: DeviceCode, App: "https://app.t3.codes"},
 	{Name: "opencode", CLI: "opencode", Pairs: true},
 	{Name: "antigravity", CLI: "agy", Status: []string{"login", "--status"}, Login: []string{"agy", "login", "--no-browser"}, Logout: []string{"agy", "logout"}, App: "https://antigravity.google.com"},
 }

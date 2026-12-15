@@ -11,31 +11,49 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
+	"github.com/Harville-Labs/hatch/internal/login"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-// A Login is an agent CLI's login file that every workspace of a User shares:
-// the file at Home under the home directory is bound to Key on the User's
-// login volume. A CLI that refreshes its login by rewriting that file then
-// refreshes it for all of them. Command logs the harness in from a login pod,
-// after Install installs it there.
+// A Login is a login that every workspace of a User shares: the file, or with
+// Dir the directory, at Home under the home directory is bound to Key on the
+// User's login volume. A CLI that refreshes its login by rewriting it there
+// then refreshes it for all of them. An agent CLI's Command logs it in from a
+// login pod, after Install installs it there; a Forge's own commands link and
+// unlink it at a host.
 type Login struct {
-	Harness Harness
+	Name    string
 	Home    string
 	Key     string
+	Dir     bool
 	Command []string
 	Install string
+	Forge   login.Forge
 }
 
-// SharedLogins are the login files a User's workspaces share. Codex isn't one:
-// its docs forbid sharing auth.json between machines that run at once.
-var SharedLogins = []Login{{
-	Harness: Claude,
+// IsForge reports whether l links a git forge rather than an agent CLI.
+func (l Login) IsForge() bool {
+	return l.Forge.Name != ""
+}
+
+// SharedLogins are the logins a User's workspaces share. Codex isn't one: its
+// docs forbid sharing auth.json between machines that run at once. A forge's
+// whole config directory is shared, since gh and glab may replace its files.
+var SharedLogins = append([]Login{{
+	Name:    string(Claude),
 	Home:    ".claude/.credentials.json",
 	Key:     "claude/.credentials.json",
 	Command: []string{"claude", "auth", "login"},
 	Install: "curl -fsSL https://claude.ai/install.sh | bash",
-}}
+}}, forgeLogins()...)
+
+func forgeLogins() []Login {
+	logins := make([]Login, len(login.Forges))
+	for i, f := range login.Forges {
+		logins[i] = Login{Name: f.Name, Home: f.Dir, Key: f.Name, Dir: true, Forge: f}
+	}
+	return logins
+}
 
 const (
 	LoginVolume       = "login"
@@ -96,10 +114,11 @@ func (c Config) LoginVolumeClaim(user *hatchv1alpha1.User) *corev1.PersistentVol
 }
 
 // loginScript takes the login volume's mount, the home directory, and then
-// each login's Home and Key. It creates the shared file empty, which a CLI
-// reads as logged out, and the home file and its directory as the workspace
-// user, because kubelet would create a missing bind target as root. A login
-// the workspace already had moves to an empty shared file.
+// each login's Home and Key, with a directory's Home ending in a slash. It
+// creates the shared file empty, which a CLI reads as logged out, and the home
+// file and its directory as the workspace user, because kubelet would create a
+// missing bind target as root. A login the workspace already had moves to an
+// empty shared file or directory.
 const loginScript = `set -eu
 umask 077
 volume=$1 home=$2
@@ -107,6 +126,14 @@ shift 2
 while [ "$#" -gt 1 ]; do
   file=$home/$1 shared=$volume/$2
   shift 2
+  case $file in
+  */)
+    file=${file%/}
+    mkdir -p "$file" "$shared"
+    if [ -z "$(ls -A "$shared")" ]; then cp -a "$file/." "$shared/"; fi
+    continue
+    ;;
+  esac
   mkdir -p "${file%/*}" "${shared%/*}"
   [ -e "$shared" ] || : >"$shared"
   if [ ! -s "$shared" ] && [ -s "$file" ]; then cat "$file" >"$shared"; fi
@@ -143,7 +170,11 @@ func bindLogins(pod *corev1.PodSpec, ct *corev1.Container, homeDir string, owner
 	}})
 	args := []string{"sh", "-c", loginScript, LoginContainer, loginMount, homeDir}
 	for _, l := range logins {
-		args = append(args, l.Home, l.Key)
+		home := l.Home
+		if l.Dir {
+			home += "/"
+		}
+		args = append(args, home, l.Key)
 		ct.VolumeMounts = append(ct.VolumeMounts, corev1.VolumeMount{Name: LoginVolume, MountPath: path.Join(homeDir, l.Home), SubPath: l.Key})
 	}
 	limits := corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m"), corev1.ResourceMemory: resource.MustParse("64Mi")}

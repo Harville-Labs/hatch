@@ -61,6 +61,11 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 			"Also lists the CPU architectures create_workspace's arch may name: those with a node ready to run workspaces.",
 	}, tool(user, s.Quota))
 	addTool(server, known, &mcp.Tool{
+		Name: "git_logins", Annotations: readOnly,
+		Description: "Report whether GitHub and GitLab are linked for your workspaces, and as which account on which host. A linked forge's gh or glab and git over HTTPS work in every workspace. " +
+			"Only the owner links a forge, on the Account page of the hatch web app: when one you need isn't linked, ask them to link it. This tool never starts a sign-in.",
+	}, tool(user, s.GitLogins))
+	addTool(server, known, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
 		Description: "Create a persistent workspace. Every input is optional: {} makes one from hatch's own image at the default size, with a generated name. Counts against your quota. Its home directory survives sleep, restarts and image changes. " +
 			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, OpenCode or Antigravity can drive it from anywhere, and it is never suspended for idleness. " +

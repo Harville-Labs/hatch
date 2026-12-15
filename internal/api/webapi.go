@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -84,7 +85,13 @@ func (s *webServer) routes(mux *http.ServeMux) {
 		s.respond(w, http.StatusOK, logins, err)
 	}))
 	mux.Handle("POST /api/logins/{harness}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
-		view, err := s.service.StartLogin(r.Context(), user, r.PathValue("harness"))
+		var in LoginStartInput
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
+		if err := decode(r, &in); err != nil && !errors.Is(err, io.EOF) {
+			writeJSONError(w, http.StatusBadRequest, `the body must be empty or {"host": "<hostname>"}`)
+			return
+		}
+		view, err := s.service.StartLogin(r.Context(), user, r.PathValue("harness"), in)
 		s.respond(w, http.StatusCreated, view, err)
 	}))
 	mux.Handle("POST /api/logins/{harness}/code", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {

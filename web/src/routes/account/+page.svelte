@@ -4,6 +4,7 @@ import { useApp } from "#lib/app.svelte.ts";
 import AccountLogins from "#lib/components/AccountLogins.svelte";
 import ComputersSection from "#lib/components/ComputersSection.svelte";
 import CredentialsSection from "#lib/components/CredentialsSection.svelte";
+import GitForges from "#lib/components/GitForges.svelte";
 import QuotaSummary from "#lib/components/QuotaSummary.svelte";
 
 const app = useApp();
@@ -19,11 +20,12 @@ onMount(() => {
 	<div>
 		<h1 class="text-xl font-semibold tracking-tight">Account</h1>
 		<p class="mt-0.5 text-sm text-foreground-muted">
-			Logins, computers and credentials shared by all of <span class="font-mono text-foreground">{app.session.user}</span>'s
+			Logins, forges, computers and credentials shared by all of <span class="font-mono text-foreground">{app.session.user}</span>'s
 			workspaces.
 		</p>
 	</div>
 	<AccountLogins logins={app.logins} offered={app.session.options.remoteControl} now={app.now} />
+	<GitForges logins={app.logins} now={app.now} />
 	<ComputersSection now={app.now} />
 	<CredentialsSection />
 	<QuotaSummary quota={app.session.quota} />

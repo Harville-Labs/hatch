@@ -106,7 +106,7 @@ The MCP server builds every workspace from one template, [charts/hatch/files/wor
 
 | Value | Default | Meaning |
 |---|---|---|
-| `logins.enabled` | `false` | Share each User's Claude Code login across their workspaces. The API makes PersistentVolumeClaim `hatch-login-<user>`, owned by the User, and each workspace binds `~/.claude/.credentials.json` from it. A workspace gets it when it's created, or at its next start after an `update_workspace`. See [Shared logins](../use/logins.md). |
+| `logins.enabled` | `false` | Share each User's Claude Code login, and their linked [GitHub and GitLab](../use/github-gitlab.md) accounts, across their workspaces. The API makes PersistentVolumeClaim `hatch-login-<user>`, owned by the User, and each workspace binds `~/.claude/.credentials.json`, `~/.config/gh` and `~/.config/glab-cli` from it. A workspace gets it when it's created, or at its next start after an `update_workspace`. See [Shared logins](../use/logins.md). |
 | `logins.storageClassName` | `""` | StorageClass for the claims. It must provision ReadWriteMany volumes, such as Longhorn's with NFS, because a User's workspaces run on any node. Required when `logins.enabled` is true: the chart refuses to render without it. |
 | `logins.size` | `64Mi` | Size of each claim. A login file is a few KiB. |
 

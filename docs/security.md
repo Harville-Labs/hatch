@@ -70,6 +70,19 @@ A ReadWriteMany volume such as Longhorn's is served over NFS on the cluster netw
 
 Every program in a User's workspaces can read and replace that User's login, as it can their credentials.
 
+### Your GitHub and GitLab tokens
+
+With `logins.enabled`, a forge you link on the Account page leaves its token on your login volume, `hatch-login-<you>`, in `~/.config/gh/hosts.yml` or `~/.config/glab-cli/config.yml`, in plain text: workspaces have no keyring. Every workspace you own binds those directories, so **anyone with a shell in any of your workspaces, every agent included, can read the token and act as you** on that forge until you revoke it.
+
+| Forge | Token | Scopes |
+|---|---|---|
+| GitHub | GitHub CLI's OAuth token, asked for with `--expiring=false` so it never refreshes | `repo`, `read:org`, `gist`, `workflow`: every repository you can reach, private ones included, your organizations and teams, your gists, and Actions workflow files |
+| GitLab | A personal access token you make and paste in | `api`, `write_repository`: the whole API as you, and pulling and pushing over HTTPS. hatch refuses a token without both |
+
+The token never leaves the volume and the login pod. The API, the web app and MCP see only the account name and host. A pasted GitLab token passes through the API to `glab`'s stdin and is never logged or returned, even in an error, and gh's one-time code goes only to the owner's web app, never to a log, a state file or MCP. The `git_logins` tool reports whether each forge is linked and can't start a sign-in. Enforced by `TestAGitHubLinkShowsTheDeviceCodeOnlyToTheOwnerAndRecordsTheAccountAndHost`, `TestAGitLabTokenLinksThroughTheLoginPodAndIsNeverLoggedOrReturned`, `TestAnAgentLearnsOnlyWhetherEachForgeIsLinkedAndNeverStartsASignIn` and `scripts/workspace-smoke.sh`.
+
+To revoke a token, select **Sign out** on the Account page: it runs `gh auth logout`, which revokes the GitHub CLI token, or deletes the GitLab token through `DELETE /personal_access_tokens/self`, and removes the link from every workspace. You can also revoke it yourself, which works even if hatch is down: on GitHub, **Settings → Applications → Authorized OAuth Apps → GitHub CLI → Revoke**; on GitLab, **Preferences → Access tokens**, then revoke the `hatch` token. A **Re-link** doesn't revoke the token it replaces.
+
 ### Seeing or changing another User's workspaces through MCP
 
 Every MCP tool acts only on the caller's workspaces. A workspace another User owns is reported as missing, with the same error as one that doesn't exist. The caller is the one User whose `sshKeys` hold the client's key, or the owner of the one workspace whose MCP key it is. A key listed twice is refused. Enforced by `TestAnotherUsersWorkspaceIsInvisible`, `TestKeyCaller`, and `test/e2e/mcp.sh`.

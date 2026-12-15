@@ -83,7 +83,7 @@ func runLoginPod(t *testing.T, h *webHarness, job *batchv1.Job, ip string) {
 
 func loginJob(t *testing.T, h *webHarness, user workspace.Name) *batchv1.Job {
 	t.Helper()
-	job, err := h.kube.BatchV1().Jobs(namespace).Get(context.Background(), control.LoginJobName(user, control.Claude), metav1.GetOptions{})
+	job, err := h.kube.BatchV1().Jobs(namespace).Get(context.Background(), control.LoginJobName(user, string(control.Claude)), metav1.GetOptions{})
 	if err != nil {
 		return nil
 	}
@@ -121,7 +121,7 @@ func TestABrowserLogsInThroughALoginPodAndTheCodeIsNeverLoggedOrReturned(t *test
 		return status, answer
 	}
 
-	if status, body := call(http.MethodGet, "/api/logins", ""); status != http.StatusOK || body != `{"logins":[{"harness":"claude","state":"none"}]}`+"\n" {
+	if status, body := call(http.MethodGet, "/api/logins", ""); status != http.StatusOK || !strings.HasPrefix(body, `{"logins":[{"harness":"claude","state":"none"},`) {
 		t.Fatalf("GET /api/logins before a login: %d %s", status, body)
 	}
 	status, body := call(http.MethodPost, "/api/logins/claude", "")

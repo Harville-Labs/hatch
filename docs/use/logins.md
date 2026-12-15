@@ -1,6 +1,6 @@
 # Shared logins
 
-When your operator turns on `logins`, you log in to Claude Code once and every workspace you own uses that login. Without it, each workspace needs its own login.
+When your operator turns on `logins`, you log in to Claude Code once and every workspace you own uses that login. Without it, each workspace needs its own login. GitHub and GitLab links are shared the same way; see [GitHub and GitLab](github-gitlab.md).
 
 | Step | Status |
 |---|---|

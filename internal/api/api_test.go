@@ -53,6 +53,7 @@ func TestToolsCarryAnnotations(t *testing.T) {
 		"list_workspaces":      {readOnly: true},
 		"get_workspace":        {readOnly: true},
 		"get_quota":            {readOnly: true},
+		"git_logins":           {readOnly: true},
 		"create_workspace":     {},
 		"wait_workspace":       {readOnly: true},
 		"connect_computer":     {},
