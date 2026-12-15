@@ -95,6 +95,33 @@ describe("login controller", () => {
 		expect(api.list).toHaveBeenCalledTimes(2);
 	});
 
+	test("linking a forge sends its host and polls until the device code is approved", async () => {
+		const device = login("pending", {
+			harness: "github",
+			url: "https://ghes.example.com/login/device",
+			userCode: "4F2A-9C1B",
+		});
+		const linked = login("loggedIn", {
+			harness: "github",
+			account: "octo",
+			host: "ghes.example.com",
+		});
+		const api = fakeApi();
+		api.start.mockResolvedValue(login("pending", { harness: "github", host: "ghes.example.com" }));
+		api.list.mockResolvedValueOnce([device]).mockResolvedValue([linked]);
+		const { controller } = setup(login("none", { harness: "github", host: "github.com" }), api);
+
+		await controller.start("ghes.example.com");
+		expect(api.start).toHaveBeenCalledWith("github", "ghes.example.com");
+		await vi.advanceTimersByTimeAsync(pollInterval);
+		expect(controller.flow.login.userCode).toBe("4F2A-9C1B");
+		await vi.advanceTimersByTimeAsync(pollInterval);
+		expect(controller.flow).toMatchObject({
+			login: { state: "loggedIn", account: "octo" },
+			polling: false,
+		});
+	});
+
 	test("a failed login stops polling", async () => {
 		const api = fakeApi();
 		api.list.mockResolvedValue([login("failed")]);

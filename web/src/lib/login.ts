@@ -45,7 +45,7 @@ export function reduce(flow: LoginFlow, event: LoginEvent): LoginFlow {
 
 export type LoginApi = {
 	list: () => Promise<Login[] | null>;
-	start: (harness: string) => Promise<Login>;
+	start: (harness: string, host?: string) => Promise<Login>;
 	sendCode: (harness: string, code: string) => Promise<Login>;
 	end: (harness: string) => Promise<Login>;
 };
@@ -68,8 +68,8 @@ export class LoginController {
 		return this.#flow;
 	}
 
-	start(): Promise<void> {
-		return this.#act("start", () => this.#api.start(this.#flow.login.harness), true);
+	start(host?: string): Promise<void> {
+		return this.#act("start", () => this.#api.start(this.#flow.login.harness, host), true);
 	}
 
 	sendCode(code: string): Promise<void> {

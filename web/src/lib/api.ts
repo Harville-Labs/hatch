@@ -83,6 +83,10 @@ const login = z.object({
 	harness: z.string(),
 	state: z.enum(loginStates),
 	url: z.optional(z.string()),
+	userCode: z.optional(z.string()),
+	host: z.optional(z.string()),
+	account: z.optional(z.string()),
+	scopes: z.optional(z.array(z.string())),
 	updatedAt: z.optional(z.string()),
 });
 
@@ -326,8 +330,9 @@ export async function listLogins(): Promise<Login[] | null> {
 	}
 }
 
-export function startLogin(harness: string): Promise<Login> {
-	return call(login, loginPath(harness), { method: "POST" }).catch(signInAgain);
+export function startLogin(harness: string, host?: string): Promise<Login> {
+	const init = host === undefined ? { method: "POST" } : jsonBody("POST", { host });
+	return call(login, loginPath(harness), init).catch(signInAgain);
 }
 
 export function sendLoginCode(harness: string, code: string): Promise<Login> {
