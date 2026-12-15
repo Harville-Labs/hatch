@@ -28,6 +28,7 @@ func main() {
 	logout := flag.String("logout", "", "empty this login file in place and exit, instead of logging in")
 	check := flag.String("check", "", "exit 0 if this harness is signed in, 1 if it isn't, and 3 if that can't be told")
 	envDir := flag.String("env-dir", "/etc/hatch/env", "directory of the User's credentials, for --check")
+	forge := flag.String("forge", "", "the forge the command links: show its device code and the account it links")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: hatch-login [flags] -- command [args...]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --logout <file>")
@@ -58,6 +59,17 @@ func main() {
 	defer stop()
 
 	session := login.NewSession(codeWait, grace)
+	if *forge != "" {
+		f, ok := login.ForgeNamed(*forge)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "hatch-login: unknown forge %q\n", *forge)
+			os.Exit(2)
+		}
+		session.FindAccount(login.LinkedAccount)
+		if f.DeviceCode {
+			session.FindUserCode(login.DeviceCode)
+		}
+	}
 	server := &http.Server{Addr: *listen, Handler: login.Handler(session, token), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {

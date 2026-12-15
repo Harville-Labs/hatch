@@ -39,7 +39,7 @@ func TestParseLoginNeedsLoginsOnAndAHarnessHatchLogsIn(t *testing.T) {
 
 func TestALoginJobIsIsolatedLikeAWorkspaceAndBindsOnlyItsOwnersLogin(t *testing.T) {
 	c := withLogins(newConfig(t))
-	job, err := c.LoginJob("ada", claudeLogin(t, c), control.LogIn, "tok")
+	job, err := c.LoginJob("ada", claudeLogin(t, c), control.LogIn, "", "tok")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestALoginJobIsIsolatedLikeAWorkspaceAndBindsOnlyItsOwnersLogin(t *testing.
 		}
 	}
 
-	out, err := c.LoginJob("ada", claudeLogin(t, c), control.LogOut, "tok")
+	out, err := c.LoginJob("ada", claudeLogin(t, c), control.LogOut, "", "tok")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestALoginJobIsIsolatedLikeAWorkspaceAndBindsOnlyItsOwnersLogin(t *testing.
 func TestALoginJobNamesEachContainerOnceSoKubernetesAcceptsIt(t *testing.T) {
 	c := withLogins(newConfig(t))
 	for _, action := range []control.LoginAction{control.LogIn, control.LogOut} {
-		job, err := c.LoginJob("ada", claudeLogin(t, c), action, "tok")
+		job, err := c.LoginJob("ada", claudeLogin(t, c), action, "", "tok")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,15 +111,16 @@ func TestALoginJobNamesEachContainerOnceSoKubernetesAcceptsIt(t *testing.T) {
 
 func TestALoginJobNeedsANameKubernetesAccepts(t *testing.T) {
 	c := withLogins(newConfig(t))
-	if _, err := c.LoginJob(workspace.Name(strings.Repeat("a", 60)), claudeLogin(t, c), control.LogIn, "tok"); err == nil {
+	if _, err := c.LoginJob(workspace.Name(strings.Repeat("a", 60)), claudeLogin(t, c), control.LogIn, "", "tok"); err == nil {
 		t.Fatal("LoginJob accepted a name over 63 characters")
 	}
 }
 
 func TestViewLogin(t *testing.T) {
 	started := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	claude := claudeLogin(t, withLogins(newConfig(t)))
 	claim := func(state string, at time.Time) *corev1.PersistentVolumeClaim {
-		return &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Annotations: control.LoginRecord(control.Claude, state, at)}}
+		return &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Annotations: control.LoginRecord(claude, control.LoginOutcome{State: state}, at)}}
 	}
 	job := func(action control.LoginAction, finished bool) *batchv1.Job {
 		j := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{CreationTimestamp: metav1.NewTime(started), Labels: map[string]string{workspace.LoginActionLabel: string(action)}}}
@@ -149,7 +150,7 @@ func TestViewLogin(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := control.ViewLogin(control.Claude, tt.claim, tt.job, tt.live)
+			got := control.ViewLogin(claude, tt.claim, tt.job, tt.live)
 			if got.Harness != "claude" || got.State != tt.want || (got.URL != "") != tt.url {
 				t.Fatalf("ViewLogin = %+v, want state %s with URL %v", got, tt.want, tt.url)
 			}

@@ -26,6 +26,7 @@ var (
 type Session struct {
 	wait, grace time.Duration
 	userCode    *regexp.Regexp
+	account     *regexp.Regexp
 
 	mu     sync.Mutex
 	status Status
@@ -45,9 +46,17 @@ func NewSession(wait, grace time.Duration) *Session {
 }
 
 // FindUserCode makes s show the first match of code's first group in a line
-// after the URL: the one-time code of a device sign-in.
+// that isn't the URL's: the one-time code of a device sign-in, which gh prints
+// before its URL and Codex after.
 func (s *Session) FindUserCode(code *regexp.Regexp) *Session {
 	s.userCode = code
+	return s
+}
+
+// FindAccount makes s show the first match of account's first group: the
+// account a forge was linked as.
+func (s *Session) FindAccount(account *regexp.Regexp) *Session {
+	s.account = account
 	return s
 }
 
@@ -73,7 +82,11 @@ func (s *Session) finish(state State, message string) {
 	if s.status.State != Pending {
 		return
 	}
+	account := s.status.Account
 	s.status = Status{State: state, Message: shorten(Redact(message, s.codes...))}
+	if state == LoggedIn {
+		s.status.Account = account
+	}
 	close(s.done)
 }
 
@@ -137,9 +150,16 @@ func (s *Session) saw(line string) {
 			s.status.URL = u
 			return
 		}
-	} else if s.userCode != nil && s.status.UserCode == "" {
+	}
+	if s.userCode != nil && s.status.UserCode == "" {
 		if m := s.userCode.FindStringSubmatch(line); m != nil {
 			s.status.UserCode = m[1]
+			return
+		}
+	}
+	if s.account != nil && s.status.Account == "" {
+		if m := s.account.FindStringSubmatch(line); m != nil {
+			s.status.Account = m[1]
 			return
 		}
 	}

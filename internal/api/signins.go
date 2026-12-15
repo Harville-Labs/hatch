@@ -85,7 +85,7 @@ func (s *Service) StartSignIn(ctx context.Context, caller workspace.Name, in con
 		return SignIn{}, err
 	}
 	if s.shared(h) {
-		if _, err := s.StartLogin(ctx, caller, harness); err != nil {
+		if _, err := s.StartLogin(ctx, caller, harness, LoginStartInput{}); err != nil {
 			return SignIn{}, err
 		}
 		return s.harnessSignIn(ctx, caller, t, harness)

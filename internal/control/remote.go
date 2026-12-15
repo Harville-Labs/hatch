@@ -51,7 +51,7 @@ func parseRemoteControl(names []string) ([]Harness, error) {
 // Shareable reports whether h's login may serve all of a User's workspaces at
 // once, which holds only for a harness in SharedLogins.
 func (h Harness) Shareable() bool {
-	return slices.ContainsFunc(SharedLogins, func(l Login) bool { return l.Harness == h })
+	return slices.ContainsFunc(SharedLogins, func(l Login) bool { return l.Name == string(h) })
 }
 
 func joinHarnesses(hs []Harness, sep string) string {

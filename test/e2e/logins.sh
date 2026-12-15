@@ -33,6 +33,26 @@ spec: {accessModes: [ReadWriteMany], storageClassName: hatch-e2e-rwx, resources:
 PVC
 }
 
+# A real GitHub sign-in can't run here, so dev writes what a link leaves in the shared ~/.config/gh: gh's hosts.yml
+# with a stand-in token, and the hatch.gitconfig hatch-forge writes. login-b must then have a working gh and git.
+# shellcheck disable=SC2016 # the single-quoted strings are scripts for the workspace's shell
+prove_forge_links() {
+  client "$work/client" 'printf "github.com:\n    users:\n        octo-e2e:\n            oauth_token: gho_e2e_standin\n    git_protocol: https\n    oauth_token: gho_e2e_standin\n    user: octo-e2e\n" >~/.config/gh/hosts.yml &&
+    f=~/.config/gh/hatch.gitconfig && git config --file $f credential.https://github.com.helper "" &&
+    git config --file $f --add credential.https://github.com.helper "!/usr/local/bin/gh auth git-credential" &&
+    git config --file $f user.name octo-e2e && git config --file $f user.email 7+octo-e2e@users.noreply.github.com'
+  got=$(ssh_as "$work/client" login-b 'gh auth token --hostname github.com' 2>&1 || true)
+  [ "$got" = gho_e2e_standin ] && pass "a GitHub link made in one workspace signs gh in in another" ||
+    fail "login-b's gh token is '$got', want the shared stand-in"
+  got=$(ssh_as "$work/client" login-b 'printf "protocol=https\nhost=github.com\n\n" | git credential fill | grep ^password=' 2>&1 || true)
+  [ "$got" = password=gho_e2e_standin ] && pass "and git over HTTPS to github.com gets it from gh's credential helper" ||
+    fail "login-b's git credential for github.com is '$got'"
+  got=$(ssh_as "$work/client" login-b 'git config user.email' 2>&1 || true)
+  [ "$got" = 7+octo-e2e@users.noreply.github.com ] && pass "and commits carry the linked account's identity" ||
+    fail "login-b's commit email is '$got'"
+  client "$work/client" 'rm -f ~/.config/gh/hosts.yml ~/.config/gh/hatch.gitconfig'
+}
+
 prove_logins() {
   step "prove a User's workspaces share one Claude Code login"
   set_runtime_class ''
@@ -80,6 +100,8 @@ PV
   client "$work/client" 'printf refreshed-in-dev >~/.claude/.credentials.json'
   got=$(ssh_as "$work/client" login-b 'cat ~/.claude/.credentials.json' 2>&1 || true)
   [ "$got" = refreshed-in-dev ] && pass "and back" || fail "login-b reads '$got', want refreshed-in-dev"
+
+  prove_forge_links
 
   login_pod ada | expect_admission_admits "a pod of ada's that mounts hatch-login-ada"
   login_pod other | expect_admission_refuses "another user's pod that mounts hatch-login-ada" 'hatch-login-<user>'

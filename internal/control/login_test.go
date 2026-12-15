@@ -68,7 +68,11 @@ func TestAWorkspaceBindsEachSharedLoginFromItsOwnersVolume(t *testing.T) {
 			}
 			want := []corev1.VolumeMount(nil)
 			if ct.Name == control.Container {
-				want = []corev1.VolumeMount{{Name: control.LoginVolume, MountPath: "/home/hatch/.claude/.credentials.json", SubPath: "claude/.credentials.json"}}
+				want = []corev1.VolumeMount{
+					{Name: control.LoginVolume, MountPath: "/home/hatch/.claude/.credentials.json", SubPath: "claude/.credentials.json"},
+					{Name: control.LoginVolume, MountPath: "/home/hatch/.config/gh", SubPath: "github"},
+					{Name: control.LoginVolume, MountPath: "/home/hatch/.config/glab-cli", SubPath: "gitlab"},
+				}
 			}
 			if !reflect.DeepEqual(mounts, want) {
 				t.Errorf("container %s mounts the login volume as %+v, want %+v", ct.Name, mounts, want)

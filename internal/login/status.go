@@ -33,12 +33,14 @@ const (
 
 // Status is what hatch-login answers on Port. URL is the authorize URL, once
 // the CLI has printed it; UserCode is the one-time code a device sign-in
-// shows, to enter at URL; Message is the CLI's answer to a code it refused.
+// shows, to enter at URL; Message is the CLI's answer to a code it refused;
+// Account is the account a forge was linked as.
 type Status struct {
 	State    State  `json:"state"`
 	URL      string `json:"url,omitempty"`
 	UserCode string `json:"userCode,omitempty"`
 	Message  string `json:"message,omitempty"`
+	Account  string `json:"account,omitempty"`
 }
 
 type CodeInput struct {
@@ -78,6 +80,9 @@ func ParseStatus(s Status) (Status, error) {
 	}
 	if s.UserCode != "" && !userCode.MatchString(s.UserCode) {
 		return Status{}, fmt.Errorf("%w: the user code isn't a short code", ErrStatus)
+	}
+	if s.Account != "" && !ValidAccount(s.Account) {
+		return Status{}, fmt.Errorf("%w: the account isn't a username", ErrStatus)
 	}
 	if len(s.Message) > maxMessage || strings.IndexFunc(s.Message, unicode.IsControl) >= 0 {
 		return Status{}, fmt.Errorf("%w: the message isn't one short line", ErrStatus)

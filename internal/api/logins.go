@@ -10,6 +10,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/login"
@@ -19,8 +20,9 @@ import (
 const logoutWait = 2 * time.Minute
 
 var (
-	ErrNoPendingLogin = errors.New("no login is waiting for a code: start one, open its URL, and send the code the sign-in page shows")
-	ErrLogout         = errors.New("the logout pod didn't finish; try again")
+	ErrNoPendingLogin  = errors.New("no login is waiting for a code: start one, open its URL, and send the code the sign-in page shows")
+	ErrLogout          = errors.New("the logout pod didn't finish; try again")
+	ErrLinkedElsewhere = errors.New("it is linked at another host; sign out first, then link the new host")
 )
 
 // LoginPods runs the caller's login Jobs and records their outcome on the
@@ -41,6 +43,11 @@ type LoginList struct {
 
 type LoginCodeInput struct {
 	Code string `json:"code"`
+}
+
+// LoginStartInput names the host a forge links at; empty means its default.
+type LoginStartInput struct {
+	Host string `json:"host"`
 }
 
 // codeRefused is the CLI's own answer to a code it didn't accept.
@@ -67,25 +74,39 @@ func (s *Service) Logins(ctx context.Context, caller workspace.Name) (LoginList,
 	return list, nil
 }
 
-// StartLogin starts a login pod for the caller, or returns the pending one.
-func (s *Service) StartLogin(ctx context.Context, caller workspace.Name, harness string) (control.LoginView, error) {
+// StartLogin starts a login pod for the caller, or returns the pending one. A
+// forge links at in.Host, or at the host it is already linked at.
+func (s *Service) StartLogin(ctx context.Context, caller workspace.Name, harness string, in LoginStartInput) (control.LoginView, error) {
 	l, err := s.Config.ParseLogin(harness)
 	if err != nil {
 		return control.LoginView{}, err
+	}
+	var host string
+	if l.IsForge() {
+		if host, err = l.Forge.ParseHost(in.Host); err != nil {
+			return control.LoginView{}, err
+		}
 	}
 	defer s.lock(caller)()
 	job, err := s.loginJob(ctx, caller, l)
 	if err != nil {
 		return control.LoginView{}, err
 	}
-	if pending(job, control.LogIn) {
+	if pending(job, control.LogIn) && control.LoginHost(job) == host {
 		return s.viewLogin(ctx, caller, l, nil)
 	}
-	created, err := s.replaceLoginJob(ctx, caller, l, job, control.LogIn)
+	claim, err := s.LoginPods.Claim(ctx, control.LoginClaim(caller))
 	if err != nil {
 		return control.LoginView{}, err
 	}
-	return control.ViewLogin(l.Harness, nil, created, nil), nil
+	if linked := control.LinkedHost(l, claim); linked != "" && linked != host && control.ViewLogin(l, claim, nil, nil).State != control.LoginNone {
+		return control.LoginView{}, fmt.Errorf("%s: %w", l.Forge.Label, ErrLinkedElsewhere)
+	}
+	created, err := s.replaceLoginJob(ctx, caller, l, job, control.LogIn, host)
+	if err != nil {
+		return control.LoginView{}, err
+	}
+	return control.ViewLogin(l, claim, created, nil), nil
 }
 
 // SendLoginCode gives the caller's pending login the code the sign-in page
@@ -119,19 +140,19 @@ func (s *Service) SendLoginCode(ctx context.Context, caller workspace.Name, harn
 	}
 	if st.State == login.Pending {
 		if st.Message == "" {
-			return control.ViewLogin(l.Harness, nil, job, &st), nil
+			return control.ViewLogin(l, nil, job, &st), nil
 		}
 		return control.LoginView{}, codeRefused(login.Redact(st.Message, code))
 	}
-	v, err := s.settleLogin(ctx, caller, l, job, string(st.State))
+	v, err := s.settleLogin(ctx, caller, l, job, st)
 	if err != nil || st.State == login.LoggedIn {
 		return v, err
 	}
 	return control.LoginView{}, codeRefused(login.Redact(st.Message, code))
 }
 
-// Logout empties the caller's shared login file with a logout pod, and
-// waits for it.
+// Logout empties the caller's shared login file with a logout pod, or signs
+// a forge out of the host it is linked at, and waits for it.
 func (s *Service) Logout(ctx context.Context, caller workspace.Name, harness string) (control.LoginView, error) {
 	l, err := s.Config.ParseLogin(harness)
 	if err != nil {
@@ -142,7 +163,17 @@ func (s *Service) Logout(ctx context.Context, caller workspace.Name, harness str
 	if err != nil {
 		return control.LoginView{}, err
 	}
-	created, err := s.replaceLoginJob(ctx, caller, l, job, control.LogOut)
+	var host string
+	if l.IsForge() {
+		claim, err := s.LoginPods.Claim(ctx, control.LoginClaim(caller))
+		if err != nil {
+			return control.LoginView{}, err
+		}
+		if host = control.LinkedHost(l, claim); host == "" {
+			host = l.Forge.DefaultHost
+		}
+	}
+	created, err := s.replaceLoginJob(ctx, caller, l, job, control.LogOut, host)
 	if err != nil {
 		return control.LoginView{}, err
 	}
@@ -158,7 +189,7 @@ func (s *Service) Logout(ctx context.Context, caller workspace.Name, harness str
 	if done == nil || done.UID != created.UID || done.Status.Succeeded == 0 {
 		return control.LoginView{}, ErrLogout
 	}
-	return s.settleLogin(ctx, caller, l, done, control.LoginNone)
+	return s.settleLogin(ctx, caller, l, done, login.Status{})
 }
 
 func (s *Service) viewLogin(ctx context.Context, caller workspace.Name, l control.Login, claim *corev1.PersistentVolumeClaim) (control.LoginView, error) {
@@ -176,9 +207,9 @@ func (s *Service) viewLogin(ctx context.Context, caller workspace.Name, l contro
 		live = s.probeLogin(ctx, job)
 	}
 	if live != nil && live.State != login.Pending {
-		return s.settleLogin(ctx, caller, l, job, string(live.State))
+		return s.settleLogin(ctx, caller, l, job, *live)
 	}
-	return control.ViewLogin(l.Harness, claim, job, live), nil
+	return control.ViewLogin(l, claim, job, live), nil
 }
 
 func (s *Service) probeLogin(ctx context.Context, job *batchv1.Job) *login.Status {
@@ -193,27 +224,36 @@ func (s *Service) probeLogin(ctx context.Context, job *batchv1.Job) *login.Statu
 	return &st
 }
 
-// settleLogin records a login's outcome on the caller's claim, where it
-// outlives the Job, and then deletes the Job.
-func (s *Service) settleLogin(ctx context.Context, caller workspace.Name, l control.Login, job *batchv1.Job, state string) (control.LoginView, error) {
+// settleLogin records how a login Job ended on the caller's claim, where it
+// outlives the Job, and then deletes the Job. A logout Job ended with the
+// zero Status: no login, no account, no host.
+func (s *Service) settleLogin(ctx context.Context, caller workspace.Name, l control.Login, job *batchv1.Job, ended login.Status) (control.LoginView, error) {
 	at := s.Now().UTC().Truncate(time.Second)
-	if err := s.LoginPods.Record(ctx, control.LoginClaim(caller), control.LoginRecord(l.Harness, state, at)); err != nil {
+	outcome := control.LoginOutcome{State: string(ended.State)}
+	switch ended.State {
+	case "":
+		outcome.State = control.LoginNone
+	case login.LoggedIn:
+		outcome.Account, outcome.Host = ended.Account, control.LoginHost(job)
+	}
+	record := control.LoginRecord(l, outcome, at)
+	if err := s.LoginPods.Record(ctx, control.LoginClaim(caller), record); err != nil {
 		return control.LoginView{}, err
 	}
 	if err := s.LoginPods.DeleteJob(ctx, job); err != nil {
 		return control.LoginView{}, err
 	}
-	return control.LoginView{Harness: string(l.Harness), State: state, UpdatedAt: &at}, nil
+	return control.ViewLogin(l, &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Annotations: record}}, nil, nil), nil
 }
 
 // loginJob returns the caller's login Job for l, or nil.
 func (s *Service) loginJob(ctx context.Context, caller workspace.Name, l control.Login) (*batchv1.Job, error) {
-	job, err := s.LoginPods.Job(ctx, control.LoginJobName(caller, l.Harness))
+	job, err := s.LoginPods.Job(ctx, control.LoginJobName(caller, l.Name))
 	if err != nil || job == nil {
 		return nil, err
 	}
-	if job.Labels[workspace.OwnerLabel] != string(caller) || job.Labels[workspace.LoginLabel] != string(l.Harness) {
-		return nil, fmt.Errorf("job %s isn't %s's %s login job; ask your hatch administrator to delete it", job.Name, caller, l.Harness)
+	if job.Labels[workspace.OwnerLabel] != string(caller) || job.Labels[workspace.LoginLabel] != l.Name {
+		return nil, fmt.Errorf("job %s isn't %s's %s login job; ask your hatch administrator to delete it", job.Name, caller, l.Name)
 	}
 	return job, nil
 }
@@ -222,7 +262,7 @@ func pending(job *batchv1.Job, action control.LoginAction) bool {
 	return job != nil && job.Labels[workspace.LoginActionLabel] == string(action) && !control.JobFinished(job)
 }
 
-func (s *Service) replaceLoginJob(ctx context.Context, caller workspace.Name, l control.Login, old *batchv1.Job, action control.LoginAction) (*batchv1.Job, error) {
+func (s *Service) replaceLoginJob(ctx context.Context, caller workspace.Name, l control.Login, old *batchv1.Job, action control.LoginAction, host string) (*batchv1.Job, error) {
 	if err := s.ensureLogins(ctx, caller); err != nil {
 		return nil, err
 	}
@@ -232,7 +272,7 @@ func (s *Service) replaceLoginJob(ctx context.Context, caller workspace.Name, l 
 		}
 	}
 	token := rand.Text()
-	job, err := s.Config.LoginJob(caller, l, action, token)
+	job, err := s.Config.LoginJob(caller, l, action, host, token)
 	if err != nil {
 		return nil, err
 	}
