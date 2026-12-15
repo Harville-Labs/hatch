@@ -31,7 +31,7 @@ github_login() {
   GIT_CONFIG_GLOBAL=$gitconfig gh auth setup-git --hostname "$host" >/dev/null
   user=$(gh api --hostname "$host" user)
   identity "$(jq -r 'if (.name // "") != "" then .name else .login end' <<<"$user")" \
-    "$(jq -r --arg host "$host" 'if (.email // "") != "" then .email else "\(.id)+\(.login)@users.noreply.\($host)" end' <<<"$user")"
+    "$(jq -r --arg host "$host" 'if (.email // "") != "" then .email else "\(.id)+\(.login)@users.noreply.\($host | sub(":[0-9]+$"; ""))" end' <<<"$user")"
   echo "Linked as @$(jq -r .login <<<"$user") on $host."
 }
 
@@ -59,7 +59,7 @@ gitlab_login() {
   glab config set --global check_update false >/dev/null 2>&1 || true
   identity "$(jq -r 'if (.name // "") != "" then .name else .username end' <<<"$user")" \
     "$(jq -r --arg host "$host" '. as $u | [.commit_email, .public_email] | map(select((. // "") != "")) |
-      first // "\($u.id)-\($u.username)@users.noreply.\($host)"' <<<"$user")"
+      first // "\($u.id)-\($u.username)@users.noreply.\($host | sub(":[0-9]+$"; ""))"' <<<"$user")"
   echo "Linked as @$(jq -r .username <<<"$user") on $host."
 }
 

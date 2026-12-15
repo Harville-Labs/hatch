@@ -143,6 +143,10 @@ func TestAGitHubLinkShowsTheDeviceCodeOnlyToTheOwnerAndRecordsTheAccountAndHost(
 	if status, body, _ := ada.do(http.MethodPost, "/api/logins/github", `{"host":"github.com"}`); status != http.StatusBadRequest || !strings.Contains(body, "sign out first") {
 		t.Fatalf("linking another host while linked: %d %s, want 400 sign out first", status, body)
 	}
+	status, body, _ = ada.do(http.MethodPost, "/api/logins/github", "")
+	if v := decodeLogin(t, body); status != http.StatusCreated || v.State != control.LoginPending || v.Host != "ghes.example.com" {
+		t.Fatalf("re-linking with no host: %d %s, want 201 pending at the linked ghes.example.com", status, body)
+	}
 
 	finishJobs(t, h, "github")
 	status, body, _ = ada.do(http.MethodDelete, "/api/logins/github", "")

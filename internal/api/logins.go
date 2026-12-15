@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strings"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -75,7 +76,7 @@ func (s *Service) Logins(ctx context.Context, caller workspace.Name) (LoginList,
 }
 
 // StartLogin starts a login pod for the caller, or returns the pending one. A
-// forge links at in.Host, or at the host it is already linked at.
+// forge links at in.Host, or with no host at the one it is linked at.
 func (s *Service) StartLogin(ctx context.Context, caller workspace.Name, harness string, in LoginStartInput) (control.LoginView, error) {
 	l, err := s.Config.ParseLogin(harness)
 	if err != nil {
@@ -92,14 +93,21 @@ func (s *Service) StartLogin(ctx context.Context, caller workspace.Name, harness
 	if err != nil {
 		return control.LoginView{}, err
 	}
-	if pending(job, control.LogIn) && control.LoginHost(job) == host {
-		return s.viewLogin(ctx, caller, l, nil)
-	}
 	claim, err := s.LoginPods.Claim(ctx, control.LoginClaim(caller))
 	if err != nil {
 		return control.LoginView{}, err
 	}
-	if linked := control.LinkedHost(l, claim); linked != "" && linked != host && control.ViewLogin(l, claim, nil, nil).State != control.LoginNone {
+	linked := ""
+	if control.ViewLogin(l, claim, nil, nil).State != control.LoginNone {
+		linked = control.LinkedHost(l, claim)
+	}
+	if linked != "" && strings.TrimSpace(in.Host) == "" {
+		host = linked
+	}
+	if pending(job, control.LogIn) && control.LoginHost(job) == host {
+		return s.viewLogin(ctx, caller, l, claim)
+	}
+	if linked != "" && linked != host {
 		return control.LoginView{}, fmt.Errorf("%s: %w", l.Forge.Label, ErrLinkedElsewhere)
 	}
 	created, err := s.replaceLoginJob(ctx, caller, l, job, control.LogIn, host)

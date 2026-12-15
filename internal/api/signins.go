@@ -236,15 +236,15 @@ func (s *Service) signIn(ctx context.Context, caller workspace.Name, h login.Har
 		return v, nil
 	}
 	v.Shared = true
-	list, err := s.Logins(ctx, caller)
+	l, err := s.Config.ParseLogin(h.Harness)
 	if err != nil {
 		return SignIn{}, err
 	}
-	for _, l := range list.Logins {
-		if l.Harness == h.Harness {
-			v.Login = sharedStatus(l)
-		}
+	shared, err := s.viewLogin(ctx, caller, l, nil)
+	if err != nil {
+		return SignIn{}, err
 	}
+	v.Login = sharedStatus(shared)
 	return v, nil
 }
 

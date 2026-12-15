@@ -97,6 +97,12 @@ function sendToken() {
 				{step.failed ? `Link ${forge.label} again` : `Link ${forge.label}`}
 			</Button>
 		</form>
+		{#if step.failed}
+			<div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+				<span>An earlier link to <span class="font-mono">{flow.login.host}</span> may still work. Sign out to remove it, or to link another host.</span>
+				<Button variant="outline" size="sm" onclick={onSignOut}>Sign out</Button>
+			</div>
+		{/if}
 	{:else if step.step === "starting"}
 		<p class="text-xs">Starting {forge.cli} for <span class="font-mono">{flow.login.host}</span>. This takes a few seconds.</p>
 	{:else if step.step === "device"}
