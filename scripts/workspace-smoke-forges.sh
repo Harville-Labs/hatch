@@ -56,7 +56,7 @@ case "$*" in
 esac
 GLAB
   chmod +x "$work/forge/bin/gh" "$work/forge/bin/glab"
-  docker run --rm -u 0 -v "$work:/w" --entrypoint chown "$image" -R 1000:1000 /w/forge
+  docker run --rm -u 0 -v "$work:/w" --entrypoint sh "$image" -c 'chown -R 1000:1000 /w/forge && chmod 0777 /w/forge/state'
 }
 
 # forge_run runs the image with the stand-ins first on PATH and forge's shared directory as its config directory.
