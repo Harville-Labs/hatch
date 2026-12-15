@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Link GitHub and GitLab once for every workspace. The workspace image now has `gh` 2.107.0 and `glab` 1.139.0. With `logins.enabled`, the Account page links GitHub with `gh auth login`'s one-time code, or GitLab with a personal access token you make on a prefilled token page; github.com, GitHub Enterprise Server, gitlab.com and self-managed GitLab all work. Every workspace you own then has a signed-in `gh` or `glab`, git over HTTPS through the CLI's credential helper, and your commit identity, with your noreply email when your address is private. **Sign out** revokes the token. The token stays on your login volume, where any program in your workspaces can read it; the API, the web app and MCP see only the account and host. The new MCP tool `git_logins` tells an agent whether each forge is linked. See [GitHub and GitLab](docs/use/github-gitlab.md).
+
 ## [0.1.6] - 2026-12-14
 
 ### Added
