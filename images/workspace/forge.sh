@@ -1,9 +1,6 @@
 #!/bin/bash
 # hatch-forge login github|gitlab <host> <scopes>
 # hatch-forge logout github|gitlab <host>
-# Runs in a User's login pod, where ~/.config/gh and ~/.config/glab-cli are the User's shared login directories, so a
-# link reaches every workspace. Login leaves the CLI's token there and hatch.gitconfig beside it, which the image's
-# /etc/gitconfig includes: the CLI as git's credential helper for the host, and the account's commit identity.
 # hatch-login reads what login prints: gh's device code and URL, or GitLab's token page, and last
 # `Linked as @<user> on <host>.` A GitLab token is the one line on stdin, never printed or passed as an argument.
 set -euo pipefail
