@@ -73,6 +73,7 @@ git ls-files -z '*.sh' | xargs -0 uv run --locked --group lint shellcheck -x
 go tool govulncheck ./...
 go test ./...
 helm lint --strict charts/hatch
+scripts/check-rbac.sh
 git_chart=$(mktemp -d)
 cp -R charts/hatch "$git_chart/hatch"
 sed -i.bak 's/^version: .*/&+0123abcd/' "$git_chart/hatch/Chart.yaml"
