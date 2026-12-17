@@ -37,7 +37,7 @@ Run the check command before every commit. CI runs the same script:
 scripts/check.sh
 ```
 
-It checks file length, the test names `AGENTS.md` cites, `gofmt`, that the CRDs match `api/`, `go vet`, `go test`, the chart with `helm lint` and `helm template`, and the strict docs build.
+It runs the linters, the Go tests, the chart and RBAC checks, the web app's checks and the strict docs build. Each failure names its fix.
 
 Run the end-to-end test when you change the gateway, the API, the idler, the chart, the images, or anything in `examples/`:
 
