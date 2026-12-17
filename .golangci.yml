@@ -11,9 +11,13 @@ linters:
     - forbidigo
     - govet
     - ineffassign
+    - nolintlint
     - staticcheck
     - unused
   settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
     forbidigo:
       forbid:
         - pattern: ^os\.(Getenv|LookupEnv|Environ|ExpandEnv)$

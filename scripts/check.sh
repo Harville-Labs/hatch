@@ -24,6 +24,13 @@ if [ -n "$unpinned" ]; then
   exit 1
 fi
 
+unexplained=$(git grep -nE '^[[:space:]]*#[[:space:]]*shellcheck[[:space:]]+disable=' -- '*.sh' | grep -vE ':[[:space:]]*# shellcheck disable=SC[0-9]+(,SC[0-9]+)* # [^[:space:]]' || true)
+if [ -n "$unexplained" ]; then
+  echo "error: give each shellcheck suppression its reason on the same line, like \`# shellcheck disable=SC2086 # \$ssh_opts is a word list\`:" >&2
+  echo "$unexplained" >&2
+  exit 1
+fi
+
 unformatted=$(gofmt -l .)
 if [ -n "$unformatted" ]; then
   echo "error: gofmt would change these files; run \`gofmt -w .\`:" >&2

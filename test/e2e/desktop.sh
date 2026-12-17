@@ -8,13 +8,13 @@
 desktop=dev-desktop
 
 desktop_ssh() {
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
   ssh $ssh_opts -p "$port" -i "$work/client" "$desktop@127.0.0.1" "$@"
 }
 
 # computer calls the computer tool of hatch-computer, run in the workspace over ssh as a stdio MCP server.
 computer() {
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
   "$work/mcp" computer "$1" -- ssh $ssh_opts -T -p "$port" -i "$work/client" "$desktop@127.0.0.1" hatch-computer
 }
 

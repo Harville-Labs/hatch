@@ -26,7 +26,7 @@ forward=
 # shellcheck disable=SC2329 # trap runs it
 cleanup() {
   status=$?
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # $forward is a list of port-forward PIDs
   if [ -n "$forward" ]; then kill $forward 2>/dev/null || true; wait $forward 2>/dev/null || true; fi
   if [ "$status" != 0 ]; then
     kubectl -n "$namespace" get sandbox,pod,pvc -o wide >&2 || true
@@ -114,7 +114,7 @@ ssh_opts="-F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyCh
 client() {
   key=$1
   shift
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
   ssh $ssh_opts -p "$port" -i "$key" "$workspace@127.0.0.1" "$@"
 }
 
@@ -129,7 +129,7 @@ expect_ok() {
 
 step "prove SSH through the gateway"
 expect_ok "ssh through the gateway runs a command" client "$work/client" true
-# shellcheck disable=SC2086
+# shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
 if out=$(ssh $ssh_opts -o UpdateHostKeys=yes -p "$port" -i "$work/client" "$workspace@127.0.0.1" true 2>&1); then
   echo "$out" | grep -q 'bad signature' && fail "a login with UpdateHostKeys warns: $out" ||
     pass "a login with UpdateHostKeys shows no host key warning"
@@ -137,7 +137,7 @@ else
   fail "a login with UpdateHostKeys failed: $out"
 fi
 expect_ok "a file written in the home directory" client "$work/client" 'echo kept >~/e2e-marker'
-# shellcheck disable=SC2086
+# shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
 expect_ok "sftp lists the home directory" sh -c "echo ls | sftp -q $ssh_opts -P $port -i $work/client $workspace@127.0.0.1 | grep -q e2e-marker"
 expect_refused() {
   name=$1

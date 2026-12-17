@@ -6,7 +6,7 @@ mcp() {
   mcp_key=$1
   mcp_tool=$2
   mcp_args=${3:-'{}'}
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
   "$work/mcp" "$mcp_tool" "$mcp_args" -- ssh $ssh_opts -T -p "$port" -i "$mcp_key" hatch@127.0.0.1
 }
 
@@ -34,7 +34,7 @@ ssh_as() {
   ssh_as_key=$1
   ssh_as_user=$2
   shift 2
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
   ssh $ssh_opts -p "$port" -i "$ssh_as_key" "$ssh_as_user@127.0.0.1" "$@"
 }
 
