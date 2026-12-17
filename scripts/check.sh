@@ -24,6 +24,27 @@ if [ -n "$unpinned" ]; then
   exit 1
 fi
 
+unpinned_images=$(awk '
+  FNR == 1 { delete stages }
+  toupper($1) == "FROM" {
+    i = 2; while ($i ~ /^--/) i++
+    ref = $i
+    if (toupper($(i + 1)) == "AS") stages[$(i + 2)] = 1
+  }
+  toupper($1) == "COPY" { ref = ""; for (i = 2; i <= NF; i++) if ($i ~ /^--from=/) ref = substr($i, 8) }
+  (toupper($1) == "FROM" || toupper($1) == "COPY") && ref != "" {
+    stage = ref; sub(/\$\{[^}]*\}.*/, "", stage)
+    known = (ref == "scratch" || ref in stages)
+    for (s in stages) if (stage != ref && index(s, stage) == 1) known = 1
+    if (!known && ref !~ /^[^@]+:[^@]+@sha256:[0-9a-f]{64}$/) print FILENAME ":" FNR ": " ref
+    ref = ""
+  }' images/*/Dockerfile)
+if [ -n "$unpinned_images" ]; then
+  echo "error: pin each base image by tag and digest, like \`debian:trixie-slim@sha256:<64 hex>\`, so Renovate can bump both:" >&2
+  echo "$unpinned_images" >&2
+  exit 1
+fi
+
 unexplained=$(git grep -nE '^[[:space:]]*#[[:space:]]*shellcheck[[:space:]]+disable=' -- '*.sh' | grep -vE ':[[:space:]]*# shellcheck disable=SC[0-9]+(,SC[0-9]+)* # [^[:space:]]' || true)
 if [ -n "$unexplained" ]; then
   echo "error: give each shellcheck suppression its reason on the same line, like \`# shellcheck disable=SC2086 # \$ssh_opts is a word list\`:" >&2
