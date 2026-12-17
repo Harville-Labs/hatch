@@ -22,6 +22,9 @@ linters:
       forbid:
         - pattern: ^os\.(Getenv|LookupEnv|Environ|ExpandEnv)$
           msg: only cmd/ reads the environment; read it in the command's flags and pass the value in
+        - pattern: ^fake\.NewClientset$
+          pkg: ^sigs\.k8s\.io/agent-sandbox/
+          msg: agent-sandbox's fake.NewClientset can't map the sandboxes resource; use fake.NewSimpleClientset, as internal/sandbox/sandbox_test.go does
       analyze-types: true
     depguard:
       rules:
@@ -126,6 +129,8 @@ linters:
       - path-except: ^(internal|api)/
         linters:
           - forbidigo
+        text: only cmd/ reads the environment
       - path: _test\.go$
         linters:
           - forbidigo
+        text: only cmd/ reads the environment
