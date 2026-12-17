@@ -8,6 +8,7 @@ COPY charts/hatch ./charts/hatch
 COPY examples ./examples
 COPY internal ./internal
 COPY images/workspace/remote-control.sh ./images/workspace/remote-control.sh
+COPY images/gateway/Dockerfile ./images/gateway/Dockerfile
 RUN --mount=type=cache,target=/root/.cache/go-build go vet ./... && go test ./...
 ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch ./cmd/hatch-plugin \
