@@ -17,6 +17,7 @@ nav = [
     "use/remote-control.md",
     "use/logins.md",
     "use/github-gitlab.md",
+    "use/templates.md",
     { "Agent harnesses" = [
       "use/harnesses/index.md",
       "use/harnesses/leave-running.md",

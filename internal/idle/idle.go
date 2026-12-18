@@ -15,6 +15,7 @@ const (
 	TimeoutAnnotation             = "hatch.harville.dev/idle-timeout"
 	RemoteControlStatusAnnotation = "hatch.harville.dev/remote-control-status"
 	InUseAnnotation               = "hatch.harville.dev/in-use"
+	SetupStatusAnnotation         = "hatch.harville.dev/setup-status"
 	Never                         = "never"
 	Port                          = 8222
 )
@@ -25,6 +26,11 @@ const (
 // waiting-login, starting, connected, and failed when its session keeps
 // ending before it connects.
 var RemoteControlStates = []string{"installing", "install-failed", "waiting-login", "starting", "connected", "failed"}
+
+// SetupStates are the states hatch-setup reports while it prepares a
+// workspace's repo and setup command: cloning, clone-failed, setting-up,
+// setup-failed, and ready once both are done.
+var SetupStates = []string{"cloning", "clone-failed", "setting-up", "setup-failed", "ready"}
 
 var ErrStat = errors.New("not a /proc/<pid>/stat line")
 
@@ -45,13 +51,15 @@ type Report struct {
 	IdleSeconds   int64             `json:"idleSeconds"`
 	InUse         []Use             `json:"inUse,omitempty"`
 	RemoteControl map[string]string `json:"remoteControl,omitempty"`
+	Setup         string            `json:"setup,omitempty"`
 }
 
 // Workspace is what the idler knows about one workspace Sandbox. PodIP is the
 // IP of the running pod the Sandbox controls, and is invalid when there is none.
 // RemoteControl lists the harnesses whose Remote Control it runs, and
 // RemoteControlStatus is its RemoteControlStatusAnnotation, and InUse its
-// InUseAnnotation.
+// InUseAnnotation. Setup is whether it prepares a repo or setup command, and
+// SetupStatus is its SetupStatusAnnotation.
 type Workspace struct {
 	Name                string
 	Running             bool
@@ -60,6 +68,8 @@ type Workspace struct {
 	RemoteControl       []string
 	RemoteControlStatus string
 	InUse               string
+	Setup               bool
+	SetupStatus         string
 }
 
 func ParseStat(stat []byte) (Process, error) {
@@ -156,4 +166,13 @@ func ParseRemoteControlStatus(harnesses []string, value string) map[string]strin
 		}
 	}
 	return RemoteControlStatus(harnesses, report)
+}
+
+// ParseSetupStatus keeps a setup state hatch-setup may report, and drops any
+// other value. The report comes from inside the workspace.
+func ParseSetupStatus(state string) string {
+	if slices.Contains(SetupStates, state) {
+		return state
+	}
+	return ""
 }

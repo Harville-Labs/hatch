@@ -55,6 +55,8 @@ func (f *IdleFleet) Workspaces(ctx context.Context) ([]idle.Workspace, error) {
 			RemoteControl:       control.RemoteControlOf(&sb),
 			RemoteControlStatus: sb.Annotations[idle.RemoteControlStatusAnnotation],
 			InUse:               sb.Annotations[idle.InUseAnnotation],
+			Setup:               control.SetupOf(&sb).Prepares(),
+			SetupStatus:         sb.Annotations[idle.SetupStatusAnnotation],
 		})
 	}
 	return workspaces, nil

@@ -149,6 +149,12 @@ func TestAnAPITokenActsAsItsUserOnMCPAndTheAPIUntilRevoked(t *testing.T) {
 	if res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "get_quota", Arguments: map[string]any{}}); err != nil || res.IsError {
 		t.Fatalf("get_quota with the token: %v %+v", err, res)
 	}
+	if res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "save_template", Arguments: map[string]any{"name": "bot", "size": "small"}}); err != nil || res.IsError {
+		t.Fatalf("save_template with the token: %v %+v", err, res)
+	}
+	if _, body, _ := ada.do(http.MethodGet, "/api/templates", ""); !strings.Contains(body, `"bot"`) {
+		t.Errorf("the token's template isn't ada's: %s", body)
+	}
 	if strings.Contains(h.logs.String(), created.Token) {
 		t.Error("the token reached the log")
 	}

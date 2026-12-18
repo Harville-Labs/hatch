@@ -97,12 +97,13 @@ func (i *Idler) Stalled(since time.Time, stall time.Duration) func(context.Conte
 }
 
 // check reads a running workspace's report, records its Remote Control
-// status and what it is in use by, and suspends it once it has been idle past
-// its limit. A workspace that isn't running loses both records.
+// status, its setup status and what it is in use by, and suspends it once it
+// has been idle past its limit. A workspace that isn't running loses all three
+// records.
 func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 	log := i.Log.With("workspace", w.Name)
 	if !w.Running || !w.PodIP.IsValid() {
-		i.record(ctx, log, w, "", "")
+		i.record(ctx, log, w, records{})
 		return
 	}
 	limit, err := idle.Limit(w, i.Timeout)
@@ -115,7 +116,14 @@ func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 		log.Debug("no activity report; leaving the workspace running", "err", err)
 		return
 	}
-	i.record(ctx, log, w, idle.FormatRemoteControlStatus(idle.RemoteControlStatus(w.RemoteControl, report.RemoteControl)), idle.FormatUses(report.InUse))
+	recorded := records{
+		status: idle.FormatRemoteControlStatus(idle.RemoteControlStatus(w.RemoteControl, report.RemoteControl)),
+		inUse:  idle.FormatUses(report.InUse),
+	}
+	if w.Setup {
+		recorded.setup = idle.ParseSetupStatus(report.Setup)
+	}
+	i.record(ctx, log, w, recorded)
 	idleFor := time.Duration(report.IdleSeconds) * time.Second
 	if limit == 0 || idleFor < limit {
 		return
@@ -129,19 +137,26 @@ func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 	log.Info("suspended idle workspace", "idle", idleFor, "limit", limit)
 }
 
-func (i *Idler) record(ctx context.Context, log *slog.Logger, w idle.Workspace, status, inUse string) {
+type records struct {
+	status, inUse, setup string
+}
+
+func (i *Idler) record(ctx context.Context, log *slog.Logger, w idle.Workspace, r records) {
 	changed := map[string]string{}
-	if status != w.RemoteControlStatus {
-		changed[idle.RemoteControlStatusAnnotation] = status
+	if r.status != w.RemoteControlStatus {
+		changed[idle.RemoteControlStatusAnnotation] = r.status
 	}
-	if inUse != w.InUse {
-		changed[idle.InUseAnnotation] = inUse
+	if r.inUse != w.InUse {
+		changed[idle.InUseAnnotation] = r.inUse
+	}
+	if r.setup != w.SetupStatus {
+		changed[idle.SetupStatusAnnotation] = r.setup
 	}
 	if len(changed) == 0 {
 		return
 	}
 	if err := i.Fleet.Annotate(ctx, w.Name, changed); err != nil {
-		log.Error("record Remote Control status and use", "err", err)
+		log.Error("record Remote Control status, setup status and use", "err", err)
 	}
 }
 

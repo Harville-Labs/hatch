@@ -5,6 +5,7 @@ images
 !images/workspace/profile.sh
 !images/workspace/remote-control.sh
 !images/workspace/forge.sh
+!images/workspace/setup.sh
 !images/workspace/gitconfig
 !images/desktop/start.sh
 !images/docker/start.sh

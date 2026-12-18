@@ -6,16 +6,17 @@ import (
 	"slices"
 	"testing"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
 func TestLogSourcesAreTheContainersOfTheWorkspacesOwnPod(t *testing.T) {
 	c := newConfig(t)
-	plain := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	plain := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
 	if got := control.LogSources(plain); !reflect.DeepEqual(got, []string{control.Container}) {
 		t.Errorf("a plain workspace's sources = %v, want only the workspace container", got)
 	}
-	desk := create(t, c, control.CreateInput{Name: "desk", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Desktop: true, Docker: true})
+	desk := create(t, c, control.CreateInput{Name: "desk", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Desktop: true, Docker: true}})
 	got := control.LogSources(desk)
 	for _, want := range []string{control.Container, control.Docker.Container, control.Desktop.Container} {
 		if !slices.Contains(got, want) {
@@ -29,7 +30,7 @@ func TestLogSourcesAreTheContainersOfTheWorkspacesOwnPod(t *testing.T) {
 
 func TestParseLogs(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true}})
 	tests := []struct {
 		name string
 		in   control.LogsInput

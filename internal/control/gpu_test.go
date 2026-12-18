@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
@@ -31,7 +32,7 @@ func newGPUConfig(t *testing.T) control.Config {
 
 func TestAGPUSizeRequestsItsGPUsUnderItsRuntimeClass(t *testing.T) {
 	c := newGPUConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "train", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "shared"})
+	sb := create(t, c, control.CreateInput{Name: "train", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "shared"}})
 	ct := workspaceContainer(t, sb)
 	if got, want := ct.Resources.Limits["nvidia.com/gpu"], ct.Resources.Requests["nvidia.com/gpu"]; got.String() != "2" || want.String() != "2" {
 		t.Fatalf("nvidia.com/gpu limit %s request %s, want 2 and 2", got.String(), want.String())
@@ -49,7 +50,7 @@ func TestAGPUSizeRequestsItsGPUsUnderItsRuntimeClass(t *testing.T) {
 
 func TestResizingAwayFromAGPUSizeDropsTheGPUAndItsRuntimeClass(t *testing.T) {
 	c := newGPUConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "train", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "passthrough"})
+	sb := create(t, c, control.CreateInput{Name: "train", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "passthrough"}})
 	large := c.Sizes["large"]
 	resized := c.Apply(sb, control.Update{Name: "train", Size: &large}, now)
 	ct := workspaceContainer(t, resized)
@@ -96,12 +97,12 @@ func TestDockerRunsOnlyWhereAdmissionAllowsItsPrivilege(t *testing.T) {
 		{"passthrough", nil},
 		{"shared", control.ErrPrivileged},
 	} {
-		sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: tt.size, Docker: true})
+		sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: tt.size, Docker: true}})
 		if err := c.Runnable(sb); !errors.Is(err, tt.want) {
 			t.Errorf("Runnable(docker on %s) = %v, want %v", tt.size, err, tt.want)
 		}
 	}
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "shared", Desktop: true})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "shared", Desktop: true}})
 	if err := c.Runnable(sb); err != nil {
 		t.Errorf("Runnable(desktop on shared) = %v, want nil: the desktop runs unprivileged", err)
 	}

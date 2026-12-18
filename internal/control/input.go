@@ -9,6 +9,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/resource"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -23,16 +24,10 @@ var (
 )
 
 type CreateInput struct {
-	Name    string `json:"name,omitempty" jsonschema:"workspace name and SSH user: a DNS label of at most 63 lowercase letters, digits or '-'; empty picks one such as ws-k3v9q2"`
-	Image   string `json:"image,omitempty" jsonschema:"container image; must be in the allowed list; empty means hatch's own workspace image, which ships every Remote Control harness"`
-	Size    string `json:"size,omitempty" jsonschema:"size name; empty means the default size"`
-	Disk    string `json:"disk,omitempty" jsonschema:"home volume size such as 20Gi; empty means the default; can't change later"`
-	TTL     string `json:"ttl,omitempty" jsonschema:"stop the workspace after this long, such as 8h; its home is kept; empty means never"`
-	Docker  bool   `json:"docker,omitempty" jsonschema:"run a Docker daemon of its own beside the workspace; counts against the quota; can't change later"`
-	Desktop bool   `json:"desktop,omitempty" jsonschema:"run a desktop beside the workspace: an X display GUI apps open on, for computer use and screenshot_workspace; counts against the quota; can't change later"`
-	Arch    string `json:"arch,omitempty" jsonschema:"CPU architecture to run on: amd64 or arm64; get_quota lists those the cluster has nodes for; empty means any node; can't change later"`
+	Name     string `json:"name,omitempty" jsonschema:"workspace name and SSH user: a DNS label of at most 63 lowercase letters, digits or '-'; empty picks one such as ws-k3v9q2"`
+	Template string `json:"template,omitempty" jsonschema:"name of one of your saved templates, as list_templates shows them, to make the workspace from; any other non-empty input you give here replaces the template's"`
 
-	RemoteControl []string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, the OpenCode app or Antigravity can drive it from anywhere. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"`
+	hatchv1alpha1.WorkspaceSettings
 }
 
 type UpdateInput struct {
@@ -68,6 +63,7 @@ type Create struct {
 	TTL           time.Duration
 	Arch          Arch
 	RemoteControl []Harness
+	Setup         Setup
 	SignInToken   string
 }
 
@@ -97,6 +93,14 @@ func (c Config) ParseCreate(caller workspace.Name, in CreateInput) (Create, erro
 	if err != nil {
 		return Create{}, err
 	}
+	create, err := c.parseSettings(caller, in.WorkspaceSettings)
+	create.Name = name
+	return create, err
+}
+
+// parseSettings checks the settings a create and a template share, and
+// returns a Create without its name.
+func (c Config) parseSettings(caller workspace.Name, in hatchv1alpha1.WorkspaceSettings) (Create, error) {
 	image := defaultTo(in.Image, c.TemplateImage())
 	if err := c.allowImage(caller, image); err != nil {
 		return Create{}, err
@@ -123,6 +127,10 @@ func (c Config) ParseCreate(caller workspace.Name, in CreateInput) (Create, erro
 	if err != nil {
 		return Create{}, err
 	}
+	setup, err := ParseSetup(in.Repo, in.Branch, in.Setup)
+	if err != nil {
+		return Create{}, err
+	}
 	var sidecars []Sidecar
 	if in.Docker {
 		sidecars = append(sidecars, Docker)
@@ -130,7 +138,7 @@ func (c Config) ParseCreate(caller workspace.Name, in CreateInput) (Create, erro
 	if in.Desktop {
 		sidecars = append(sidecars, Desktop)
 	}
-	return Create{Name: name, Image: image, PullSecret: c.pullSecret(caller, image), Size: size, Disk: disk, TTL: ttl, Arch: arch, Sidecars: sidecars, RemoteControl: remote}, nil
+	return Create{Image: image, PullSecret: c.pullSecret(caller, image), Size: size, Disk: disk, TTL: ttl, Arch: arch, Sidecars: sidecars, RemoteControl: remote, Setup: setup}, nil
 }
 
 func (c Config) ParseUpdate(caller workspace.Name, in UpdateInput) (Update, error) {

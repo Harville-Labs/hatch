@@ -9,6 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/idle"
 )
@@ -41,7 +42,7 @@ func TestState(t *testing.T) {
 
 func TestDetailGivesAnSSHConfigThatCanWakeTheWorkspace(t *testing.T) {
 	c := newConfig(t)
-	w := c.Detail(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "large", TTL: "1h"}))
+	w := c.Detail(create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "large", TTL: "1h"}}))
 	for _, line := range []string{"Host dev\n", "HostName hatch.example.com\n", "Port 22\n", "User dev\n", "IdentitiesOnly yes\n", "IdentityFile ~/.ssh/id_ed25519\n"} {
 		if !strings.Contains(w.SSHConfig, line) {
 			t.Errorf("sshConfig lacks %q:\n%s", line, w.SSHConfig)
@@ -53,18 +54,18 @@ func TestDetailGivesAnSSHConfigThatCanWakeTheWorkspace(t *testing.T) {
 	if w.Size != "large" || w.SSH != "ssh -p 22 dev@hatch.example.com" || w.ExpiresAt == nil || w.Requested {
 		t.Errorf("Detail = %+v", w)
 	}
-	if c.View(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})).SSHConfig != "" {
+	if c.View(create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})).SSHConfig != "" {
 		t.Error("View includes the sshConfig; only get_workspace should")
 	}
 }
 
 func TestViewReportsTheWorkspacesRequestsLimitsAndDisk(t *testing.T) {
 	c := newConfig(t)
-	plain := c.View(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Disk: "20Gi"}))
+	plain := c.View(create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Disk: "20Gi"}}))
 	if plain.Size != "small" || plain.Requests != (control.Amounts{CPU: "500m", Memory: "2Gi"}) || plain.Limits != (control.Amounts{CPU: "1", Memory: "2Gi"}) || plain.Disk != "20Gi" {
 		t.Errorf("View = size %s requests %+v limits %+v disk %s, want small's 500m/2Gi requested, 1/2Gi limits, 20Gi", plain.Size, plain.Requests, plain.Limits, plain.Disk)
 	}
-	docker := c.View(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true}))
+	docker := c.View(create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true}}))
 	if docker.Requests != (control.Amounts{CPU: "750m", Memory: "2304Mi"}) || docker.Limits != (control.Amounts{CPU: "3", Memory: "6Gi"}) || docker.Disk != "30Gi" {
 		t.Errorf("a Docker workspace's View = requests %+v limits %+v disk %s, want the daemon's counted too", docker.Requests, docker.Limits, docker.Disk)
 	}
@@ -86,7 +87,7 @@ func TestSizeGuideListsEverySizesRequestsAndLimits(t *testing.T) {
 
 func TestViewShowsTheRemoteControlStatusOfTheWorkspacesOwnHarnesses(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"claude"}})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"claude"}}})
 	if got := c.View(sb).RemoteControlStatus; got != nil {
 		t.Fatalf("RemoteControlStatus = %v before the idler recorded any", got)
 	}
@@ -145,7 +146,7 @@ func TestSinceIsWhenTheWorkspaceEnteredItsState(t *testing.T) {
 	}
 	c := newConfig(t)
 	for _, tt := range tests {
-		sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+		sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
 		sb.Spec.OperatingMode = tt.mode
 		sb.Status.Conditions = tt.conditions
 		got := c.View(sb).Since

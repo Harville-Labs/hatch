@@ -28,6 +28,7 @@ type fleet struct {
 	suspended []string
 	statuses  map[string]string
 	uses      map[string]string
+	setups    map[string]string
 }
 
 func (f *fleet) Workspaces(context.Context) ([]idle.Workspace, error) {
@@ -44,7 +45,7 @@ func (f *fleet) Suspend(_ context.Context, name string) error {
 func (f *fleet) Annotate(_ context.Context, name string, annotations map[string]string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for key, records := range map[string]*map[string]string{idle.RemoteControlStatusAnnotation: &f.statuses, idle.InUseAnnotation: &f.uses} {
+	for key, records := range map[string]*map[string]string{idle.RemoteControlStatusAnnotation: &f.statuses, idle.InUseAnnotation: &f.uses, idle.SetupStatusAnnotation: &f.setups} {
 		if v, ok := annotations[key]; ok {
 			if *records == nil {
 				*records = map[string]string{}
@@ -59,6 +60,7 @@ type report struct {
 	idle          time.Duration
 	remoteControl map[string]string
 	inUse         []idle.Use
+	setup         string
 	err           error
 }
 
@@ -69,7 +71,7 @@ func probeOf(reports map[netip.Addr]report, probed *sync.Map) idler.Probe {
 		if !ok {
 			return idle.Report{}, errors.New("connection refused")
 		}
-		return idle.Report{IdleSeconds: int64(r.idle / time.Second), RemoteControl: r.remoteControl, InUse: r.inUse}, r.err
+		return idle.Report{IdleSeconds: int64(r.idle / time.Second), RemoteControl: r.remoteControl, InUse: r.inUse, Setup: r.setup}, r.err
 	}
 }
 
@@ -304,5 +306,43 @@ func TestRoundReportsAListError(t *testing.T) {
 	i := &idler.Idler{Fleet: f, Probe: probeOf(nil, &sync.Map{}), Timeout: limit, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: idler.NewMetrics(prometheus.NewRegistry())}
 	if err := i.Round(context.Background()); err == nil {
 		t.Fatal("Round succeeded although listing workspaces failed")
+	}
+}
+
+func preparing(status string) idle.Workspace {
+	w := running("dev", 1, "never")
+	w.Setup, w.SetupStatus = true, status
+	return w
+}
+
+func TestRoundRecordsSetupStatus(t *testing.T) {
+	tests := []struct {
+		name       string
+		workspace  idle.Workspace
+		report     *report
+		wantSetups map[string]string
+	}{
+		{"a workspace that never sleeps is probed for its setup", preparing(""), &report{setup: "cloning"}, map[string]string{"dev": "cloning"}},
+		{"an unchanged status isn't patched", preparing("ready"), &report{setup: "ready"}, nil},
+		{"an unknown state from the workspace clears the status", preparing("cloning"), &report{setup: "pwned"}, map[string]string{"dev": ""}},
+		{"a workspace that doesn't answer keeps its status", preparing("setting-up"), nil, nil},
+		{"a suspended workspace loses its status", idle.Workspace{Name: "dev", Setup: true, SetupStatus: "clone-failed"}, nil, map[string]string{"dev": ""}},
+		{"a workspace without setup is never asked", running("dev", 1, "never"), &report{setup: "ready"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fleet{workspaces: []idle.Workspace{tt.workspace}}
+			reports := map[netip.Addr]report{}
+			if tt.report != nil {
+				reports[ip(1)] = *tt.report
+			}
+			i := &idler.Idler{Fleet: f, Probe: probeOf(reports, &sync.Map{}), Timeout: limit, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: idler.NewMetrics(prometheus.NewRegistry())}
+			if err := i.Round(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(f.setups, tt.wantSetups) {
+				t.Errorf("setup statuses %v, want %v", f.setups, tt.wantSetups)
+			}
+		})
 	}
 }

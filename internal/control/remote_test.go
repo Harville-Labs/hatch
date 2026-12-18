@@ -8,6 +8,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/workspace"
@@ -51,16 +52,16 @@ func expectRemoteControl(t *testing.T, sb *agentsv1beta1.Sandbox, annotation, en
 
 func TestRenderRecordsRemoteControlInTheAnnotationAndTheWorkspaceEnvironment(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true, RemoteControl: []string{"codex", "claude"}})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true, RemoteControl: []string{"codex", "claude"}}})
 	expectRemoteControl(t, sb, "claude,codex", "claude codex")
 
-	plain := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	plain := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
 	expectRemoteControl(t, plain, "", "")
 }
 
 func TestApplyTurnsRemoteControlOnChangesItAndTurnsItOff(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
 
 	on := c.Apply(sb, control.Update{Name: "dev", RemoteControl: []control.Harness{control.Codex}, SetRemoteControl: true}, now)
 	expectRemoteControl(t, on, "codex", "codex")
@@ -82,18 +83,18 @@ func TestApplyTurnsRemoteControlOnChangesItAndTurnsItOff(t *testing.T) {
 
 func TestViewReportsTheRemoteControlHarnesses(t *testing.T) {
 	c := newConfig(t)
-	w := c.View(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"codex", "claude"}}))
+	w := c.View(create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"codex", "claude"}}}))
 	if want := []string{"claude", "codex"}; !reflect.DeepEqual(w.RemoteControl, want) {
 		t.Fatalf("View RemoteControl = %v, want %v", w.RemoteControl, want)
 	}
-	if plain := c.View(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})); plain.RemoteControl != nil {
+	if plain := c.View(create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})); plain.RemoteControl != nil {
 		t.Fatalf("View RemoteControl = %v for a workspace without it, want none", plain.RemoteControl)
 	}
 }
 
 func TestEveryWorkspaceGetsASignInTokenThatOutlivesUpdates(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
 	if got := control.SignInToken(c.Apply(sb, control.Update{Name: "dev", SignInToken: "t0"}, now)); got != "t0" {
 		t.Fatalf("a workspace without Remote Control got sign-in token %q, want t0 for its task server", got)
 	}

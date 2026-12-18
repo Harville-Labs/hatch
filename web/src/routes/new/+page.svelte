@@ -3,7 +3,15 @@ import ArrowLeft from "@lucide/svelte/icons/arrow-left";
 import { Button } from "@sivir-ui/svelte/components/button";
 import * as Card from "@sivir-ui/svelte/components/card";
 import { onMount } from "svelte";
-import { createWorkspace, getWorkspace, listKeys, type SshKey, type Workspace } from "#lib/api.ts";
+import {
+	createWorkspace,
+	getWorkspace,
+	listKeys,
+	listTemplates,
+	type SshKey,
+	type Template,
+	type Workspace,
+} from "#lib/api.ts";
 import { useApp } from "#lib/app.svelte.ts";
 import AddKeyForm from "#lib/components/AddKeyForm.svelte";
 import AskAgent from "#lib/components/AskAgent.svelte";
@@ -13,11 +21,15 @@ import ErrorNotice from "#lib/components/ErrorNotice.svelte";
 import ModeChoice, { type Mode } from "#lib/components/ModeChoice.svelte";
 import RemoteControlFields from "#lib/components/RemoteControlFields.svelte";
 import RemoteControlPanel from "#lib/components/RemoteControlPanel.svelte";
+import RepoFields from "#lib/components/RepoFields.svelte";
+import SaveTemplate from "#lib/components/SaveTemplate.svelte";
 import StateBadge from "#lib/components/StateBadge.svelte";
+import TemplateSelect from "#lib/components/TemplateSelect.svelte";
 import { usableKeys } from "#lib/computers.ts";
-import { createBody, createFields } from "#lib/create.ts";
+import { createBody, createFields, fromTemplate, keepTemplateHarnesses, settingsBody } from "#lib/create.ts";
 import { remoteControlChoices, remoteControlField } from "#lib/harnesses.ts";
 import { poll } from "#lib/poll.ts";
+import { page } from "$app/state";
 
 const app = useApp();
 const options = app.session.options;
@@ -30,8 +42,14 @@ let pending = $state(false);
 let error = $state("");
 let created = $state<Workspace | null>(null);
 let keys = $state<SshKey[] | null>(null);
+let templates = $state<Template[]>([]);
+let picked = $state("");
+let templateName = $state("");
+let savedHarnesses = $state<string[] | undefined>(undefined);
 
-const harnesses = $derived(mode === "remote" ? remoteControlField(choices, harness) : undefined);
+const harnesses = $derived(
+	mode === "remote" ? keepTemplateHarnesses(remoteControlField(choices, harness), savedHarnesses) : undefined,
+);
 const canCreate = $derived(mode === "ssh" || harnesses !== undefined);
 const detailPath = $derived(created ? `/workspaces/${encodeURIComponent(created.name)}` : "/");
 
@@ -39,7 +57,32 @@ onMount(() => {
 	listKeys()
 		.then((list) => (keys = list))
 		.catch(() => (keys = null));
+	listTemplates()
+		.then((list) => {
+			templates = list;
+			const asked = list.find((t) => t.name === page.url.searchParams.get("template"));
+			if (asked) {
+				picked = asked.name;
+				startFrom(asked);
+			}
+		})
+		.catch(() => (templates = []));
 });
+
+function startFrom(template: Template | undefined) {
+	if (template === undefined) {
+		fields = createFields(options);
+		templateName = "";
+		savedHarnesses = undefined;
+		return;
+	}
+	const filled = fromTemplate(options, template);
+	fields = filled.fields;
+	harness = choices.includes(filled.harness) ? filled.harness : harness;
+	mode = filled.harness !== "" && choices.includes(filled.harness) ? "remote" : "ssh";
+	templateName = template.name;
+	savedHarnesses = template.remoteControl;
+}
 
 async function refresh() {
 	if (created === null) return;
@@ -127,6 +170,9 @@ async function submit(event: SubmitEvent) {
 		<form onsubmit={submit} novalidate class="mt-6">
 			<Card.Root class="gap-0 p-0">
 				<div class="flex flex-col gap-5 px-5 py-5">
+					{#if templates.length > 0}
+						<TemplateSelect {templates} bind:value={picked} onPick={startFrom} />
+					{/if}
 					{#if mode === "ssh"}
 						<div>
 							<h2 class="text-base font-medium">Or create one by hand</h2>
@@ -138,6 +184,7 @@ async function submit(event: SubmitEvent) {
 						<RemoteControlFields id="ws-remote" {choices} bind:value={harness} logins={app.logins} />
 					{/if}
 					<CreateOptions {options} architectures={app.session.quota.architectures} bind:fields />
+					<RepoFields bind:fields />
 				</div>
 				<div aria-live="polite" class="px-5 empty:hidden">
 					{#if error}
@@ -152,5 +199,13 @@ async function submit(event: SubmitEvent) {
 				</div>
 			</Card.Root>
 		</form>
+
+		<Card.Root class="mt-6 gap-0 px-5 py-5">
+			<SaveTemplate
+				bind:name={templateName}
+				settings={() => settingsBody(fields, harnesses)}
+				onSaved={(next) => (templates = next)}
+			/>
+		</Card.Root>
 	{/if}
 </main>

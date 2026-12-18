@@ -8,9 +8,10 @@ import { Input } from "@sivir-ui/svelte/components/input";
 import { Skeleton } from "@sivir-ui/svelte/components/skeleton";
 import * as ToggleGroup from "@sivir-ui/svelte/components/toggle-group";
 import { onMount } from "svelte";
-import { listWorkspaces, type Workspace } from "#lib/api.ts";
+import { listTemplates, listWorkspaces, type Template, type Workspace } from "#lib/api.ts";
 import { useApp } from "#lib/app.svelte.ts";
 import ErrorNotice from "#lib/components/ErrorNotice.svelte";
+import TemplatesSection from "#lib/components/TemplatesSection.svelte";
 import WorkspaceRow from "#lib/components/WorkspaceRow.svelte";
 import { countByState, filterFrom, filterWorkspaces, type StateFilter, stateFilters } from "#lib/filter.ts";
 import { anyStarting } from "#lib/format.ts";
@@ -22,6 +23,7 @@ let workspaces = $state<Workspace[] | null>(null);
 let error = $state("");
 let query = $state("");
 let stateFilter = $state<StateFilter>("all");
+let templates = $state<Template[]>([]);
 
 const filterable = $derived((workspaces?.length ?? 0) >= filterFrom);
 const shown = $derived(
@@ -53,6 +55,9 @@ async function refresh() {
 
 onMount(() => {
 	refresh();
+	listTemplates()
+		.then((list) => (templates = list))
+		.catch(() => (templates = []));
 });
 
 $effect(() => poll(refresh, busy ? 3000 : 15000));
@@ -154,5 +159,9 @@ function clearFilter() {
 				</ul>
 			</Card.Root>
 		{/if}
+	{/if}
+
+	{#if templates.length > 0}
+		<TemplatesSection bind:templates />
 	{/if}
 </main>

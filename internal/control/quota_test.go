@@ -88,7 +88,7 @@ func TestResourcesOfCountsEveryContainerAndVolume(t *testing.T) {
 		t.Fatalf("ResourcesOf(chart template with docker and desktop) = cpu %s memory %s storage %s, want the three containers' limits 5, 9Gi and both volumes' 30Gi",
 			got.CPU.String(), got.Memory.String(), got.Storage.String())
 	}
-	sb = create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "medium"})
+	sb = create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "medium"}})
 	sidecar := sb.Spec.PodTemplate.Spec.Containers[0].DeepCopy()
 	sidecar.Name = "docker"
 	sidecar.Resources.Limits = nil

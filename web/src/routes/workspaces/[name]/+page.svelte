@@ -18,12 +18,14 @@ import EditDialog from "#lib/components/EditDialog.svelte";
 import ErrorNotice from "#lib/components/ErrorNotice.svelte";
 import LogsPanel from "#lib/components/LogsPanel.svelte";
 import RemoteControlPanel from "#lib/components/RemoteControlPanel.svelte";
+import SetupPanel from "#lib/components/SetupPanel.svelte";
 import StateBadge from "#lib/components/StateBadge.svelte";
 import TasksSection from "#lib/components/TasksSection.svelte";
 import WorkspaceMeta from "#lib/components/WorkspaceMeta.svelte";
 import { usableKeys } from "#lib/computers.ts";
 import { type Applied, restartFinished, pending as restarting } from "#lib/edit.ts";
 import { poll } from "#lib/poll.ts";
+import { prepares, preparing } from "#lib/setup.ts";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 
@@ -49,6 +51,7 @@ const busy = $derived(
 	workspace !== null &&
 		(workspace.state === "starting" ||
 			Object.values(workspace.remoteControlStatus ?? {}).includes("starting") ||
+			preparing(workspace) ||
 			restarting(change)),
 );
 
@@ -162,6 +165,14 @@ function handleEdited(applied: Applied | null) {
 				<ErrorNotice class="mt-4" message={error} />
 			{/if}
 		</div>
+
+		{#if prepares(workspace)}
+			<section aria-labelledby="setup-heading" class="mt-10">
+				<h2 id="setup-heading" class="text-lg font-semibold tracking-tight">Repository and setup</h2>
+				<p class="mt-0.5 text-sm text-foreground-muted">Prepared when it first starts, and again on a later start until it succeeds.</p>
+				<SetupPanel {workspace} />
+			</section>
+		{/if}
 
 		<section aria-labelledby="remote-heading" class="mt-10">
 			<h2 id="remote-heading" class="text-lg font-semibold tracking-tight">Remote Control</h2>

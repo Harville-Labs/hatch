@@ -17,7 +17,7 @@ import (
 
 func TestFleetUsersCountsUsageAsAdmitDoesAndShowsNoKey(t *testing.T) {
 	c := newConfig(t)
-	large := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "large"})
+	large := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "large"}})
 	older, newer := metav1.NewTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), metav1.NewTime(time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
 	ada := censusUser("ada", 2)
 	ada.Spec.SSHKeys = []string{"ssh-ed25519 AAAAsecretkey ada@laptop", "ssh-ed25519 AAAAother ada@phone"}
@@ -51,8 +51,8 @@ func TestFleetUsersCountsUsageAsAdmitDoesAndShowsNoKey(t *testing.T) {
 
 func TestFleetWorkspacesShowsEveryOwnersWorkspaceWithoutItsKeys(t *testing.T) {
 	c := newConfig(t)
-	dev := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
-	stray := create(t, c, control.CreateInput{Name: "box", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	dev := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
+	stray := create(t, c, control.CreateInput{Name: "box", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
 	stray.Labels[workspace.OwnerLabel] = "bob"
 	stray.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeSuspended
 	changed := metav1.NewTime(time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC))

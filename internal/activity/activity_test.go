@@ -200,3 +200,23 @@ func TestRemoteControlProcessesReadsEachSupervisorsPIDs(t *testing.T) {
 		t.Fatalf("RemoteControlProcesses = %+v, want %+v", got, want)
 	}
 }
+
+func TestTrackerReportsTheSetupState(t *testing.T) {
+	report := func(dir fstest.MapFS) idle.Report {
+		tracker := activity.New(fstest.MapFS{}, fstest.MapFS{}, idle.Baseline{}, nil, 10*time.Second, time.Now)
+		tracker.Setup = activity.SetupState(dir)
+		rec := httptest.NewRecorder()
+		tracker.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		var r idle.Report
+		if err := json.NewDecoder(rec.Body).Decode(&r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if got := report(fstest.MapFS{"setup.state": {Data: []byte("clone-failed\n")}}).Setup; got != "clone-failed" {
+		t.Errorf("setup = %q, want clone-failed", got)
+	}
+	if got := report(fstest.MapFS{}).Setup; got != "" {
+		t.Errorf("setup before hatch-setup wrote a state = %q, want empty", got)
+	}
+}

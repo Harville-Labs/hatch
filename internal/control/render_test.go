@@ -10,6 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
@@ -38,7 +39,7 @@ func create(t *testing.T, c control.Config, in control.CreateInput) *agentsv1bet
 
 func TestRenderBuildsAnOwnedWorkspaceFromTheTemplate(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "large", Disk: "20Gi", TTL: "8h"})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "large", Disk: "20Gi", TTL: "8h"}})
 
 	if sb.Name != "dev" || !control.Owns(sb, "ada") || control.Owns(sb, "bob") {
 		t.Fatalf("rendered %s with labels %v, want dev owned by ada only", sb.Name, sb.Labels)
@@ -72,8 +73,8 @@ func TestRenderBuildsAnOwnedWorkspaceFromTheTemplate(t *testing.T) {
 
 func TestDockerAddsTheDaemonAndItsVolumes(t *testing.T) {
 	c := newConfig(t)
-	plain := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
-	docker := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true})
+	plain := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
+	docker := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true}})
 	if control.Docker.In(plain) || !control.Docker.In(docker) || control.Desktop.In(docker) {
 		t.Fatalf("Docker.In: plain %v, docker %v", control.Docker.In(plain), control.Docker.In(docker))
 	}
@@ -93,8 +94,8 @@ func TestDockerAddsTheDaemonAndItsVolumes(t *testing.T) {
 
 func TestDesktopAddsTheDisplayAndSharesItsSocketWithTheWorkspace(t *testing.T) {
 	c := newConfig(t)
-	plain := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
-	desktop := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Desktop: true})
+	plain := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
+	desktop := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Desktop: true}})
 	if control.Desktop.In(plain) || !control.Desktop.In(desktop) || control.Docker.In(desktop) {
 		t.Fatalf("Desktop.In: plain %v, desktop %v", control.Desktop.In(plain), control.Desktop.In(desktop))
 	}
@@ -129,7 +130,7 @@ func TestDesktopAddsTheDisplayAndSharesItsSocketWithTheWorkspace(t *testing.T) {
 
 func TestRenderWithoutTTLNeverExpires(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
 	if sb.Spec.ShutdownTime != nil || sb.Spec.ShutdownPolicy != nil {
 		t.Fatalf("lifecycle = %+v, want none", sb.Spec.Lifecycle)
 	}
@@ -143,7 +144,7 @@ func TestEverySizeSetsTheWorkspacesRequestsAndLimits(t *testing.T) {
 		"large":  {"4", "8Gi", "4", "8Gi"},
 	}
 	for _, name := range c.SizeNames() {
-		r := workspaceContainer(t, create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: name})).Resources
+		r := workspaceContainer(t, create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: name}})).Resources
 		got := [4]string{r.Requests.Cpu().String(), r.Requests.Memory().String(), r.Limits.Cpu().String(), r.Limits.Memory().String()}
 		if got != want[name] {
 			t.Errorf("%s: requests cpu, memory and limits cpu, memory = %v, want %v", name, got, want[name])
@@ -152,7 +153,7 @@ func TestEverySizeSetsTheWorkspacesRequestsAndLimits(t *testing.T) {
 			t.Errorf("%s: ephemeral storage %v / %v, want the template's kept", name, r.Requests, r.Limits)
 		}
 	}
-	shrunk := c.Apply(create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "large"}),
+	shrunk := c.Apply(create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Size: "large"}}),
 		control.Update{Name: "dev", Size: ptr(c.Sizes["small"])}, now)
 	if r := workspaceContainer(t, shrunk).Resources; r.Requests.Cpu().String() != "500m" || r.Limits.Memory().String() != "2Gi" {
 		t.Fatalf("a large workspace updated to small has %v / %v", r.Requests, r.Limits)
@@ -163,7 +164,7 @@ func ptr[T any](v T) *T { return &v }
 
 func TestApplyChangesOnlyTheGivenFields(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", TTL: "1h"})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", TTL: "1h"}})
 	later := now.Add(time.Hour)
 
 	same := c.Apply(sb, control.Update{Name: "dev"}, later)
@@ -201,7 +202,7 @@ func TestClaimDeletesTheWorkspaceAtItsTTL(t *testing.T) {
 func TestAWorkspaceMountsOnlyItsOwnersEnvironmentSecret(t *testing.T) {
 	c := newConfig(t)
 	for _, owner := range []workspace.Name{"ada", "bob"} {
-		in, err := c.ParseCreate(owner, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true})
+		in, err := c.ParseCreate(owner, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -238,7 +239,7 @@ func TestAWorkspaceMountsOnlyItsOwnersEnvironmentSecret(t *testing.T) {
 
 func TestSocketVolumesAreMemoryBackedSoTheyWorkInsideAVM(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true, Desktop: true})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true, Desktop: true}})
 	found := 0
 	for _, v := range sb.Spec.PodTemplate.Spec.Volumes {
 		if v.Name != "docker-socket" && v.Name != "x11" {
@@ -256,7 +257,7 @@ func TestSocketVolumesAreMemoryBackedSoTheyWorkInsideAVM(t *testing.T) {
 
 func TestDockerKeepsItsImagesOnABlockVolumeSoOverlayfsWorksInsideAVM(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true}})
 	claims := 0
 	for _, v := range sb.Spec.VolumeClaimTemplates {
 		if v.Name != "docker" {

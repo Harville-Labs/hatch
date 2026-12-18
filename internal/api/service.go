@@ -48,6 +48,7 @@ type Fleet interface {
 	SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys workspace.Keys) (*hatchv1alpha1.User, error)
 	SetAPITokens(ctx context.Context, name workspace.Name, resourceVersion string, tokens []workspace.APIToken) (*hatchv1alpha1.User, error)
 	TokenOwner(ctx context.Context, hash string, now time.Time) (workspace.Name, error)
+	SetTemplates(ctx context.Context, name workspace.Name, resourceVersion string, templates []hatchv1alpha1.WorkspaceTemplate) (*hatchv1alpha1.User, error)
 	EnvNames(ctx context.Context, owner workspace.Name) ([]string, error)
 	SetEnv(ctx context.Context, owner workspace.Name, name, value string) ([]string, error)
 	UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error)
@@ -119,6 +120,10 @@ func (s *Service) Get(ctx context.Context, caller workspace.Name, in control.Nam
 }
 
 func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.CreateInput) (control.Workspace, error) {
+	in, err := s.fromTemplate(ctx, caller, in)
+	if err != nil {
+		return control.Workspace{}, err
+	}
 	if in.Name == "" {
 		in.Name = newName()
 	}

@@ -8,6 +8,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
@@ -78,7 +79,7 @@ func TestWithoutLoginsNoClaimIsMade(t *testing.T) {
 
 func TestUpdateGivesAnExistingWorkspaceTheSharedLogin(t *testing.T) {
 	h := newHarness(t)
-	if _, err := h.service.Create(context.Background(), "ada", control.CreateInput{Name: "dev", Image: image}); err != nil {
+	if _, err := h.service.Create(context.Background(), "ada", control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: image}}); err != nil {
 		t.Fatal(err)
 	}
 	enableLogins(h)

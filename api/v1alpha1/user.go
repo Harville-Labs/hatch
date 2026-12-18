@@ -6,8 +6,8 @@ import (
 )
 
 // User is a person who may open workspaces. An administrator manages Users,
-// and the person may change only their own sshKeys through the hatch API;
-// a workspace belongs to the User named in its hatch.harville.dev/owner label.
+// and the person may change only their own sshKeys, computers and templates through
+// the hatch API; a workspace belongs to the User named in its hatch.harville.dev/owner label.
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced
 // +kubebuilder:subresource:status
@@ -75,6 +75,15 @@ type UserSpec struct {
 	// over SSH only.
 	// +optional
 	OIDC *OIDCIdentity `json:"oidc,omitempty"`
+
+	// Templates are the user's saved workspace settings, from which
+	// create_workspace and the web app make new workspaces by name. The user
+	// saves and deletes them through the hatch API.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=32
+	Templates []WorkspaceTemplate `json:"templates,omitempty"`
 }
 
 // Computer is one computer the user connected with its own key.

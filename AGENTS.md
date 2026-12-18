@@ -2,7 +2,7 @@
 
 hatch gives AI agents persistent Kubernetes workspaces that they reach over SSH through an sshpiper gateway.
 
-Check everything CI checks: `scripts/check.sh`. End to end on a throwaway kind cluster: `test/e2e/run.sh`.
+Check everything CI checks: `scripts/check.sh`. End to end on a throwaway kind cluster: `test/e2e/run.sh`. The workspace image's scripts (`images/workspace/`) in Docker: `scripts/workspace-smoke.sh`, with `HATCH_SMOKE_TAG` set when another run may share the `smoke` tag.
 
 ## Layout
 

@@ -45,7 +45,7 @@ func loginVolumes(sb *agentsv1beta1.Sandbox) []corev1.Volume {
 func TestAWorkspaceBindsEachSharedLoginFromItsOwnersVolume(t *testing.T) {
 	c := withLogins(newConfig(t))
 	for _, owner := range []workspace.Name{"ada", "bob"} {
-		in, err := c.ParseCreate(owner, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true, Desktop: true})
+		in, err := c.ParseCreate(owner, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", Docker: true, Desktop: true}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +82,7 @@ func TestAWorkspaceBindsEachSharedLoginFromItsOwnersVolume(t *testing.T) {
 }
 
 func TestRenderWithoutLoginsAddsNoLoginVolume(t *testing.T) {
-	sb := create(t, newConfig(t), control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	sb := create(t, newConfig(t), control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
 	if len(loginVolumes(sb)) != 0 || len(sb.Spec.PodTemplate.Spec.InitContainers) != 0 {
 		t.Fatalf("volumes %v and init containers %v, want no login volume or init container", sb.Spec.PodTemplate.Spec.Volumes, sb.Spec.PodTemplate.Spec.InitContainers)
 	}
@@ -91,7 +91,7 @@ func TestRenderWithoutLoginsAddsNoLoginVolume(t *testing.T) {
 func TestApplyAddsLoginsOnceFollowsTheImageAndRemovesThemWhenTurnedOff(t *testing.T) {
 	plain := newConfig(t)
 	c := withLogins(plain)
-	sb := create(t, plain, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	sb := create(t, plain, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
 
 	adopted := c.Apply(sb, control.Update{}, now)
 	if len(loginVolumes(adopted)) != 1 || loginInit(t, adopted).Name != control.LoginContainer {
@@ -144,7 +144,7 @@ func runLoginInit(t *testing.T, sb *agentsv1beta1.Sandbox, volume, home string) 
 }
 
 func TestTheLoginInitCreatesTheFilesAndMovesAnExistingLoginToTheVolume(t *testing.T) {
-	sb := create(t, withLogins(newConfig(t)), control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	sb := create(t, withLogins(newConfig(t)), control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}})
 	read := func(path string) string {
 		t.Helper()
 		data, err := os.ReadFile(path)

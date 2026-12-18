@@ -15,6 +15,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/login"
 	"github.com/Harville-Labs/hatch/internal/workspace"
@@ -47,6 +48,23 @@ func (s *webServer) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/workspaces/{name}/logs", s.authedCI(s.logs))
 	mux.Handle("GET /api/workspaces/{name}/wait", s.authedCI(s.wait))
 	mux.Handle("GET /api/workspaces/{name}/desktop", s.authed(s.desktopStream))
+	mux.Handle("GET /api/templates", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		list, err := s.service.Templates(r.Context(), user, struct{}{})
+		s.respond(w, http.StatusOK, list, err)
+	}))
+	mux.Handle("PUT /api/templates/{name}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		var in hatchv1alpha1.WorkspaceSettings
+		if err := decode(r, &in); err != nil {
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with any of create's settings: image, size, disk, ttl, docker, desktop, arch, remoteControl, repo, branch and setup: %v", err))
+			return
+		}
+		list, err := s.service.SaveTemplate(r.Context(), user, hatchv1alpha1.WorkspaceTemplate{Name: r.PathValue("name"), WorkspaceSettings: in})
+		s.respond(w, http.StatusOK, list, err)
+	}))
+	mux.Handle("DELETE /api/templates/{name}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+		list, err := s.service.DeleteTemplate(r.Context(), user, control.TemplateNameInput{Name: r.PathValue("name")})
+		s.respond(w, http.StatusOK, list, err)
+	}))
 	mux.Handle("GET /api/keys", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 		keys, err := s.service.Keys(r.Context(), user)
 		s.respond(w, http.StatusOK, keys, err)
@@ -201,7 +219,7 @@ func (s *webServer) byName(op func(context.Context, workspace.Name, control.Name
 func (s *webServer) create(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 	var in control.CreateInput
 	if err := decode(r, &in); err != nil {
-		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with name, image and optionally size, disk, ttl, docker, desktop, arch and remoteControl: %v", err))
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with any of name, template, image, size, disk, ttl, docker, desktop, arch, remoteControl, repo, branch and setup: %v", err))
 		return
 	}
 	view, err := s.service.Create(r.Context(), user, in)
@@ -252,7 +270,7 @@ func decode(r *http.Request, v any) error {
 }
 
 // respond writes v, or the error a Service method returned: 404 for a
-// workspace, key or login the caller doesn't have, 403 for a caller who isn't
+// workspace, key, login or template the caller doesn't have, 403 for a caller who isn't
 // an operator on an operator route, 502 for a login pod that
 // failed, 500 for a failure to reach Kubernetes, and 400 with the message as
 // the MCP tools show it for the rest.
@@ -266,7 +284,7 @@ func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error)
 	case errors.Is(err, ErrNotOperator):
 		writeJSONError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, workspace.ErrNotFound), errors.Is(err, workspace.ErrKeyNotFound), errors.Is(err, workspace.ErrNoToken),
-		errors.Is(err, control.ErrLoginsOff), errors.Is(err, control.ErrUnknownLogin):
+		errors.Is(err, control.ErrLoginsOff), errors.Is(err, control.ErrUnknownLogin), errors.Is(err, control.ErrUnknownTemplate):
 		writeJSONError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrLoginPod), errors.Is(err, login.ErrStatus), errors.Is(err, ErrLogout), errors.Is(err, ErrSignInPeer), errors.Is(err, login.ErrPairing):
 		s.log.Warn("a login pod or sign-in server failed", "err", err)
