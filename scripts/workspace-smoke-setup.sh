@@ -22,7 +22,7 @@ prove_setup() {
     git -c user.name=smoke -c user.email=smoke@example.com commit -q --allow-empty -m first &&
     git checkout -q -b feature && touch feature-only &&
     git add feature-only && git -c user.name=smoke -c user.email=smoke@example.com commit -q -m feature &&
-    git clone -q --bare /tmp/app /w/upstream/app.git && chown -R 1000:1000 /w/ok /w/missing /w/failing /w/background /w/taken'
+    git clone -q --bare /tmp/app /w/upstream/app.git && chown -R 1000:1000 /w/upstream /w/ok /w/missing /w/failing /w/background /w/taken'
   repo="-e HATCH_REPO=/srv/upstream/app.git -e HATCH_BRANCH=feature"
 
   # shellcheck disable=SC2086 # $repo is a word list of docker options
