@@ -28,6 +28,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 - Each Remote Control harness starts with the owner's credentials as they are then, not as they were when the workspace started, and OpenCode's service restarts when the model servers change.
 - The Account page's Credentials list leaves out the variables hatch keeps there, whose names start with `HATCH_`.
 
+### Fixed
+
+- Checking whether OpenCode is signed in no longer starts OpenCode's background service, which then kept the workspace from going to sleep. hatch now runs `opencode auth list --standalone`.
+
 ## [0.1.6] - 2026-12-14
 
 ### Added

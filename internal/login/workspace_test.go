@@ -254,6 +254,9 @@ func TestCheckReadsTheWorkspacesOwnLogin(t *testing.T) {
 	}
 	opencodeWith := func(models string, err error) login.Run {
 		return func(_ context.Context, _ string, args ...string) ([]byte, error) {
+			if !slices.Contains(args, "--standalone") {
+				t.Errorf("opencode %v would start OpenCode's background service, which keeps the workspace awake", args)
+			}
 			if args[0] == "auth" {
 				return []byte("No authenticated integrations\n"), nil
 			}

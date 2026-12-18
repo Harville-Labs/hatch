@@ -93,7 +93,7 @@ func (h Harness) Check(ctx context.Context, home fs.FS, env fs.FS, run Run) Sign
 			return Yes
 		}
 	}
-	out, err := run(ctx, h.CLI, "auth", "list")
+	out, err := run(ctx, h.CLI, "auth", "list", "--standalone")
 	switch {
 	case err != nil:
 		return Unknown
