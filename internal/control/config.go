@@ -14,6 +14,7 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 	"sigs.k8s.io/yaml"
 
+	"github.com/Harville-Labs/hatch/internal/ci"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -94,6 +95,12 @@ type Settings struct {
 	// Operators are the Users who may see every User and workspace and
 	// sleep, wake or delete any workspace.
 	Operators []string `json:"operators"`
+	CI        CI       `json:"ci"`
+}
+
+// CI is who may call the API from a CI job with the job's identity token.
+type CI struct {
+	Rules []ci.Rule `json:"rules"`
 }
 
 // Operator reports whether the User named may act as an operator.
@@ -217,6 +224,7 @@ func (c Config) validate() error {
 			errs = append(errs, fmt.Errorf("operators: %q isn't a User name: %w", name, err))
 		}
 	}
+	errs = append(errs, ci.Validate(c.CI.Rules)...)
 	errs = append(errs, c.Logins.validate()...)
 	return errors.Join(append(errs, c.validateBuilds()...)...)
 }

@@ -83,10 +83,16 @@ func (i *Issuer) Handler() http.Handler {
 
 // Mint signs a token from this issuer.
 func (i *Issuer) Mint(subject, audience string, expiry time.Time) (string, error) {
-	return i.mint(subject, audience, "", expiry)
+	return i.MintClaims(subject, audience, expiry, nil)
 }
 
-func (i *Issuer) mint(subject, audience, nonce string, expiry time.Time) (string, error) {
+// MintClaims signs a token that also carries extra, such as the repository
+// and ref claims of a CI job's identity token.
+func (i *Issuer) MintClaims(subject, audience string, expiry time.Time, extra map[string]any) (string, error) {
+	return i.mint(subject, audience, "", expiry, extra)
+}
+
+func (i *Issuer) mint(subject, audience, nonce string, expiry time.Time, extra map[string]any) (string, error) {
 	claims := jwt.Claims{
 		Issuer:   i.URL,
 		Subject:  subject,
@@ -97,6 +103,9 @@ func (i *Issuer) mint(subject, audience, nonce string, expiry time.Time) (string
 	builder := jwt.Signed(i.signer).Claims(claims)
 	if nonce != "" {
 		builder = builder.Claims(map[string]any{"nonce": nonce})
+	}
+	if extra != nil {
+		builder = builder.Claims(extra)
 	}
 	token, err := builder.Serialize()
 	if err != nil {

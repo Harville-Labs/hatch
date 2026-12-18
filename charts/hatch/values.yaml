@@ -75,6 +75,21 @@ api:
         enabled: true
         # Secret holding the certificate for host. Empty uses the ingress controller's default certificate.
         secretName: ""
+  # CI jobs on GitHub Actions or GitLab CI that may create and delete workspaces with their job's identity token,
+  # with no secret stored anywhere. Each rule maps an issuer and claims to the User the job acts as; the first rule
+  # whose claims the token all holds wins, and a token no rule matches is refused. Every rule pins one of
+  # repository, repository_id, repository_owner, repository_owner_id, project_path, project_id, namespace_path,
+  # namespace_id or sub. Tokens must carry the origin of api.http.url, such as https://hatch.example.com, as their
+  # audience. A job's token reaches only the workspace routes of the web API, so this needs api.web.enabled. See
+  # docs/use/ci.md.
+  #   - issuer: https://token.actions.githubusercontent.com
+  #     claims: {repository: my-org/my-repo, ref: refs/heads/main}
+  #     user: ada
+  #   - issuer: https://gitlab.com
+  #     claims: {project_path: my-group/my-project, ref_protected: "true"}
+  #     user: ada
+  ci:
+    rules: []
   # The web app: people sign in with api.http's issuer and create and manage their workspaces in a browser. It is
   # served on api.http's port and host, so it needs api.http.enabled. Register https://<host>/auth/callback as a
   # redirect URI on the OAuth client.

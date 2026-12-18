@@ -21,6 +21,7 @@ import (
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/fake"
 
 	"github.com/Harville-Labs/hatch/internal/api"
+	"github.com/Harville-Labs/hatch/internal/ci"
 	"github.com/Harville-Labs/hatch/internal/oidctest"
 )
 
@@ -48,14 +49,17 @@ func (c *fakeClock) Advance(d time.Duration) {
 
 // webHarness serves the API with the web app on, signing in through a test
 // issuer that maps ada-sub to ada and bob-sub to bob. carol has no spec.oidc.
+// A second test issuer stands in for a CI platform, whose tokens for the
+// repository acme/app on refs/heads/main act as ada.
 type webHarness struct {
-	url     string
-	issuer  *oidctest.Issuer
-	clock   *fakeClock
-	kube    *kubefake.Clientset
-	sandbox *fake.Clientset
-	service *api.Service
-	logs    *lockedBuffer
+	url      string
+	issuer   *oidctest.Issuer
+	ciIssuer *oidctest.Issuer
+	clock    *fakeClock
+	kube     *kubefake.Clientset
+	sandbox  *fake.Clientset
+	service  *api.Service
+	logs     *lockedBuffer
 	// dialDesktop stands in for the network to desktop sidecars.
 	dialDesktop func(ctx context.Context, network, addr string) (net.Conn, error)
 }
@@ -93,6 +97,13 @@ func newWebHarness(t *testing.T, secret string) *webHarness {
 	}
 	issuer.Clients[audience] = secret
 	issuer.Now = clock.Now
+	var ciIssuer *oidctest.Issuer
+	ciIdp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { ciIssuer.Handler().ServeHTTP(w, r) }))
+	t.Cleanup(ciIdp.Close)
+	if ciIssuer, err = oidctest.New(ciIdp.URL); err != nil {
+		t.Fatal(err)
+	}
+	ciIssuer.Now = clock.Now
 
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "_app", "immutable"), 0o755); err != nil {
@@ -125,9 +136,13 @@ func newWebHarness(t *testing.T, secret string) *webHarness {
 				return h.dialDesktop(ctx, network, addr)
 			}},
 	}
+	server.Web.CI = api.NewFederation(ciIdp.Client(), srv.URL, []ci.Rule{
+		{Issuer: ciIdp.URL, Claims: map[string]string{"repository": "acme/app", "ref": "refs/heads/main"}, User: "ada"},
+	})
 	if handler, err = server.Handler(); err != nil {
 		t.Fatal(err)
 	}
+	h.ciIssuer = ciIssuer
 	h.url, h.issuer, h.clock, h.kube, h.sandbox, h.service, h.logs = srv.URL, issuer, clock, kube, sandboxes, service, logs
 	return h
 }

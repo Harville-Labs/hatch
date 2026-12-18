@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -23,6 +24,7 @@ import (
 	"github.com/Harville-Labs/hatch/cmd/internal/flags"
 	"github.com/Harville-Labs/hatch/cmd/internal/kubeconfig"
 	"github.com/Harville-Labs/hatch/internal/api"
+	"github.com/Harville-Labs/hatch/internal/ci"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/sandbox"
 	"github.com/Harville-Labs/hatch/internal/telemetry"
@@ -130,7 +132,7 @@ func run(c *cli.Context) error {
 	}
 	registry.MustRegister(api.Inventory{Service: service, Log: log})
 	sshServer := &api.SSHServer{HostKey: hostKey, Gateway: gatewayKey, Service: service, Version: version, Log: log}
-	httpServer, err := newHTTPServer(c, service, log)
+	httpServer, err := newHTTPServer(c, service, cfg.CI.Rules, log)
 	if err != nil {
 		return err
 	}
@@ -163,10 +165,13 @@ func run(c *cli.Context) error {
 
 // newHTTPServer returns the MCP Streamable HTTP server, with the web app
 // when --web-dir is set, or nil when --http-listen is empty.
-func newHTTPServer(c *cli.Context, service *api.Service, log *slog.Logger) (*api.HTTPServer, error) {
+func newHTTPServer(c *cli.Context, service *api.Service, rules []ci.Rule, log *slog.Logger) (*api.HTTPServer, error) {
 	if c.String("http-listen") == "" {
 		if c.Path("web-dir") != "" {
 			return nil, errors.New("--web-dir needs --http-listen: the web app is served by the MCP HTTP server; in the chart, api.web.enabled needs api.http.enabled")
+		}
+		if len(rules) > 0 {
+			return nil, errors.New("ci.rules need the web API, which the HTTP server serves; in the chart, api.ci.rules needs api.http.enabled and api.web.enabled")
 		}
 		return nil, nil
 	}
@@ -180,6 +185,14 @@ func newHTTPServer(c *cli.Context, service *api.Service, log *slog.Logger) (*api
 	if err != nil {
 		return nil, err
 	}
+	if len(rules) > 0 {
+		if web == nil {
+			return nil, errors.New("ci.rules need the web API's workspace routes; in the chart, api.ci.rules needs api.web.enabled")
+		}
+		if web.CI, err = newFederation(c, client, rules); err != nil {
+			return nil, err
+		}
+	}
 	return &api.HTTPServer{
 		Resource: c.String("mcp-url"),
 		Issuer:   c.String("oidc-issuer"),
@@ -189,6 +202,21 @@ func newHTTPServer(c *cli.Context, service *api.Service, log *slog.Logger) (*api
 		Log:      log,
 		Web:      web,
 	}, nil
+}
+
+// newFederation trusts the CI identity tokens rules match. Each token's
+// audience must be the origin of --mcp-url, such as https://hatch.example.com.
+func newFederation(c *cli.Context, client *http.Client, rules []ci.Rule) (*api.Federation, error) {
+	for _, issuer := range ci.Issuers(rules) {
+		if issuer == c.String("oidc-issuer") {
+			return nil, fmt.Errorf("ci.rules trust %s, the issuer people sign in with; a CI rule must name a CI platform's issuer, such as https://token.actions.githubusercontent.com", issuer)
+		}
+	}
+	resource, err := url.Parse(c.String("mcp-url"))
+	if err != nil || resource.Scheme == "" || resource.Host == "" {
+		return nil, fmt.Errorf("the MCP endpoint URL %q must be absolute, such as https://hatch.example.com/mcp; CI tokens must carry its origin as their audience", c.String("mcp-url"))
+	}
+	return api.NewFederation(client, resource.Scheme+"://"+resource.Host, rules), nil
 }
 
 // newWeb returns the web app, or nil when --web-dir is empty.

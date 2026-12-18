@@ -11,7 +11,7 @@ import (
 
 func (s *webServer) signInRoutes(mux *http.ServeMux) {
 	named := func(r *http.Request) control.NameInput { return control.NameInput{Name: r.PathValue("name")} }
-	mux.Handle("GET /api/workspaces/{name}/sign-ins", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+	mux.Handle("GET /api/workspaces/{name}/sign-ins", s.authedCI(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 		list, err := s.service.SignIns(r.Context(), user, named(r))
 		s.respond(w, http.StatusOK, list, err)
 	}))

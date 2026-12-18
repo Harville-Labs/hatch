@@ -57,6 +57,9 @@ type Web struct {
 	Client *http.Client
 	// DialDesktop connects to a desktop sidecar; nil dials it directly.
 	DialDesktop func(ctx context.Context, network, addr string) (net.Conn, error)
+	// CI, when set, lets CI jobs call the workspace routes with their
+	// identity tokens.
+	CI *Federation
 }
 
 type webSession struct {

@@ -97,6 +97,10 @@ fi
 helm template hatch charts/hatch --set isolation.allowRunc=true --set api.http.enabled=true \
   --set api.http.issuer=https://auth.example.com/ --set api.http.audience=hatch --set api.http.ingress.host=hatch.example.com \
   --set api.web.enabled=true --set api.web.clientSecret.name=hatch-web | grep -q -- '- path: /$'
+if helm template hatch charts/hatch --set isolation.allowRunc=true --set 'api.ci.rules[0].user=ada' >/dev/null 2>&1; then
+  echo "error: the chart rendered api.ci.rules without api.http and api.web; it must refuse" >&2
+  exit 1
+fi
 if helm template hatch charts/hatch --set isolation.allowRunc=true --set logins.enabled=true >/dev/null 2>&1; then
   echo "error: the chart rendered logins.enabled without a logins.storageClassName; it must refuse" >&2
   exit 1
@@ -118,5 +122,5 @@ if [ -n "$stale" ]; then
   echo "$stale" >&2
   exit 1
 fi
-(cd web && npm ci && npm run check)
+(cd web && npm ci && npm run check && npx biome ci --config-path=. ../action/hatch.mts)
 uv run --locked --group docs zensical build --strict --clean
