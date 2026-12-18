@@ -10,6 +10,10 @@ setup_run() {
     -e HATCH_REPO_DIR=app -e HATCH_SETUP_BACKOFF=0 "$@" --entrypoint hatch-setup "$image"
 }
 
+setup_touch() {
+  docker run --rm -u 1000:1000 -v "$work/setup:/w" --entrypoint touch "$image" "/w/$1"
+}
+
 setup_state() {
   cat "$work/setup/$1/.local/state/hatch/setup.state"
 }
@@ -31,7 +35,7 @@ prove_setup() {
   [ -f "$work/setup/ok/work/app/feature-only" ] && [ "$(cat "$work/setup/ok/setup-runs")" = /home/hatch/work/app ] &&
     [ "$(setup_state ok)" = ready ] && pass "the clone has the branch, the command ran in it, and the state is ready" ||
     fail "after the first run: state $(setup_state ok), runs '$(cat "$work/setup/ok/setup-runs" 2>&1)'"
-  echo kept >"$work/setup/ok/work/app/local-change"
+  setup_touch ok/work/app/local-change
   # shellcheck disable=SC2086 # $repo is a word list of docker options
   setup_run ok $repo -e 'HATCH_SETUP=pwd >>~/setup-runs' >/dev/null 2>&1
   [ -f "$work/setup/ok/work/app/local-change" ] && [ "$(wc -l <"$work/setup/ok/setup-runs")" -eq 1 ] &&
@@ -55,7 +59,7 @@ prove_setup() {
     [ "$(setup_state failing)" = setup-failed ] && pass "a failing setup command reports setup-failed" ||
       fail "a failing setup command reports $(setup_state failing)"
   fi
-  : >"$work/setup/failing/allowed"
+  setup_touch failing/allowed
   # shellcheck disable=SC2086 # $repo is a word list of docker options
   setup_run failing $repo -e 'HATCH_SETUP=test -f ~/allowed' >/dev/null 2>&1 && [ "$(setup_state failing)" = ready ] &&
     pass "the setup command runs again on the next start until it succeeds" || fail "a fixed setup command reports $(setup_state failing)"
