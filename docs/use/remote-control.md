@@ -52,7 +52,7 @@ To change it on an existing workspace, call `update_workspace` with the new list
 {"name": "dev", "remoteControl": []}
 ```
 
-A change restarts a running workspace's pod, as a new image or size does, and takes effect when it starts again. The home volume stays. `get_workspace` and `list_workspaces` show the list as `remoteControl`.
+A change restarts a running workspace's pod, as a new image does, and takes effect when it starts again. The home volume stays. `get_workspace` and `list_workspaces` show the list as `remoteControl`.
 
 ## Sign in once
 

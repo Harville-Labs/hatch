@@ -42,6 +42,8 @@ type Workspace struct {
 	InUse               []idle.Use        `json:"inUse,omitempty" jsonschema:"what kept the running workspace from sleeping when the idler last looked, about a minute ago: ssh, process, remote-control (someone drives an agent through it) or task; empty when idle"`
 	SSH                 string            `json:"ssh" jsonschema:"command that opens a shell in the workspace"`
 	SSHConfig           string            `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
+	Change              Change            `json:"change,omitempty" jsonschema:"what update_workspace did to the running pod: resized (CPU and memory changed in place; processes kept running) or restarted (the pod started again with the change). Absent when the pod was left alone"`
+	RestartReason       string            `json:"restartReason,omitempty" jsonschema:"why update_workspace restarted the pod for a new size instead of resizing it in place"`
 }
 
 type Amounts struct {

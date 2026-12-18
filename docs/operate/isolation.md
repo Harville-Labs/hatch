@@ -13,6 +13,16 @@ A workspace pod is one labeled `hatch.harville.dev/workspace: "true"` in its San
 
 Every workspace pod must set `runtimeClassName` to `isolation.runtimeClassName`, `kata` by default. Under Kata, each workspace runs in its own VM with its own kernel, so a kernel exploit in a workspace reaches that VM, not the node. A workspace that requests a GPU may instead use a GPU RuntimeClass. One under runc runs on the node's kernel. See [GPU workspaces](gpu.md).
 
+### Resizing a running workspace
+
+`update_workspace` resizes a running workspace's pod in place through the pod's `resize` subresource, so the API's Role can `patch` `pods/resize` and `get` pods and nodes. The agent-sandbox controller doesn't change a running pod's spec, so the resize sticks, and the Sandbox's pod template carries the new size for the next pod.
+
+Under runc, more CPU or memory and less CPU resize in place. Less memory restarts the pod: a running container can't be made to give memory back.
+
+Under `isolation.runtimeClassName`, hatch assumes Kata's Go runtime on Cloud Hypervisor, as the Talos `kata-containers` extension and Kata's default `configuration-clh.toml` set it up. On amd64, `static_sandbox_resource_mgmt` is `false`, so the runtime hot-plugs vCPUs and memory into the running VM when the kubelet raises a container's limits. Cloud Hypervisor hot-adds CPUs on x86 only, and Kata's arm64 build sets `static_sandbox_resource_mgmt = true`, which sizes the VM once at boot. Kata never takes memory back from a running VM. So under Kata only growth on an amd64 node resizes in place; a lower limit, an arm64 node, or a GPU RuntimeClass restarts the pod. Cloud Hypervisor before v54.0 (Kata before 4.3.0) could corrupt virtio-blk writes after a memory hot-plug, so run Kata 4.3.0 or later.
+
+A resize the node can't fit, or that the kubelet doesn't finish within `HATCH_API_RESTART_TIMEOUT`, falls back to a restart. `update_workspace` reports which happened as `change`, and why it restarted as `restartReason`.
+
 ## Network
 
 The NetworkPolicy `hatch-workspaces` selects every workspace pod.
