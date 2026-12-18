@@ -79,6 +79,8 @@ func workspaceWith(t *testing.T, harnesses ...string) (*login.Workspace, string,
 		States: func() map[string]string { return map[string]string{"codex": "waiting-login"} },
 		Run:    r.run,
 		Command: func(ctx context.Context, args []string) *exec.Cmd {
+			ctx, cancel := context.WithCancel(ctx)
+			context.AfterFunc(t.Context(), cancel)
 			cmd := exec.CommandContext(ctx, filepath.Join(bin, args[0]), args[1:]...)
 			cmd.Env = append(os.Environ(), "HOME="+home)
 			return cmd
