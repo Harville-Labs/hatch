@@ -126,6 +126,7 @@ prove_web() {
     pass "the Sandbox deleted in the browser is gone" || fail "sandbox/webapp still exists"
   prove_web_desktop
   prove_web_self_service
+  prove_web_tasks
   prove_web_operator
   expect_web "signing out ends the session" 204 '' ada POST /auth/logout
   expect_web "the signed-out jar gets 401" 401 '"error"' ada GET /api/session

@@ -3,6 +3,7 @@ module github.com/Harville-Labs/hatch
 go 1.27.5
 
 require (
+	github.com/Harville-Labs/hatch/crew v0.0.0
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/go-logr/logr v1.4.4
@@ -104,3 +105,5 @@ tool (
 	golang.org/x/vuln/cmd/govulncheck
 	sigs.k8s.io/controller-tools/cmd/controller-gen
 )
+
+replace github.com/Harville-Labs/hatch/crew => ./crew

@@ -179,6 +179,20 @@ When `api.web.enabled` is on, the API runs the OAuth authorization code flow for
 
 Enforced by `TestABearerTokenFromMCPsAudienceDrivesTheWorkspaces`, `TestABearerTokenForAnUnmappedIdentityGets401`, `TestAUserAddsAndRemovesOnlyTheirOwnKeys`, `TestAKeyWithOptionsIsRefused`, `TestWebSignInActsAsTheUserTheIdentityMapsTo`, `TestWebRefusesASignInNoSingleUserMaps`, `TestWebRefusesACallbackFromAnotherSignIn`, `TestWebRefusesATamperedOrForeignCookie`, `TestWebActsOnlyOnTheCallersWorkspaces`, `TestWebCreateIsRefusedOverQuotaAsMCPIs`, `TestWebRefusesACrossOriginWrite`, `TestWebRefreshesAnExpiredIDTokenOnce`, `prove_web` and `prove_web_self_service` in `test/e2e/web.sh`.
 
+### Agent tasks and API tokens
+
+A User makes API tokens on the web app's Account page so an orchestrator can call the HTTPS endpoint without signing in. See [Hand work to agents from an orchestrator](use/orchestrators.md).
+
+- A token is `hatch_` and 26 base32 characters from `crypto/rand`: 130 random bits. The API answers it once, with `Cache-Control: no-store`, and keeps only its SHA-256 hash in the User's `spec.apiTokens`, written with the same resourceVersion-tested JSON patch as the User's keys. Anyone who can read Users sees the hashes, which can't be turned back into tokens.
+- A token lasts 30 days by default and at most a year. A User holds at most 20. Revoking one removes its hash, and the next request with it gets `401`. Each API replica reads Users' token hashes at most every 5 seconds, so a token removed with `kubectl` or revoked through another replica stops working within 5 seconds. A string that isn't shaped like a hatch token is refused before any User is read.
+- A request with a token acts as the token's User on `/mcp` and every `/api/` route, through the same `Service` methods and ownership checks as a browser session. Making and revoking tokens takes a browser session: a token gets `403`, so a stolen one can't make itself a successor.
+- The hashes are compared in constant time. An unknown, expired or revoked token gets the same `401` as a bad ID token, and neither the token nor its hash is logged.
+- `start_task` reaches the workspace's task server on port 8224, behind the workspace's own sign-in token, which only the API and the workspace hold. Every workspace now gets that token when it is created or next woken by a task.
+- The task server runs each agent in the workspace as the workspace's user, with no permission prompts (`--permission-mode bypassPermissions`, `--dangerously-bypass-approvals-and-sandbox`, `--auto`). The workspace is the sandbox.
+- Agent output is untrusted. The API answers at most 64 KiB of the final answer, the last 30 steps cut to 400 bytes each, and a 4 KiB error, with terminal escapes and control characters removed. A repo URL must be `https://` or `user@host:path`, and a branch name can't start with `-` or hold `..`. Prompts and output are never logged.
+
+Enforced by `TestAnAPITokenActsAsItsUserOnMCPAndTheAPIUntilRevoked`, `TestAnExpiredOrUnknownAPITokenIsRefused`, `TestATokenMatchesOnlyItsUnexpiredOwner`, `TestTaskToolsRunInTheCallersWorkspaceThroughItsTaskServer`, and crew's `TestCleanRemovesTerminalEscapesAndControlCharacters` and `TestParseStartChecksTheRepoBranchAndPrompt`.
+
 ### Reading another User's logs
 
 The web app's sign-in routes, `/api/workspaces/<name>/sign-ins`, reach a sign-in server that `hatch-activity` runs in the caller's own workspace, with the same ownership check as every other route. It listens on port 8224, which the workspace NetworkPolicy already opens to the hatch API alone, and only in a workspace with Remote Control. `create_workspace`, and an `update_workspace` that restarts the pod, put a random token in the workspace container's `HATCH_SIGNIN_TOKEN`; the server answers only that token, and `hatch-activity` removes it from the environment before it starts sshd, so SSH sessions and Remote Control never inherit it. The token sits in the Sandbox's pod template, as a login Job's does, so anyone who can read Sandboxes can read it, and the workspace's own user can read it in `/proc/1/environ`. It guards against callers inside the cluster, not against the workspace's owner, who can sign their own workspace in anyway. The server runs only the harness's own login and logout commands, as the workspace user, to retry a failed install it only leaves a file that asks the supervisor to run the harness's installer again, and to pair a device it only asks OpenCode's own service on loopback for a code (see [Pairing a device with another User's OpenCode](#pairing-a-device-with-another-users-opencode)). It reports whether each login exists by reading the workspace's files and `opencode auth list`. The API treats its answers as hostile: 15 seconds (45 for a code or a sign-out), 16 KiB, no redirects or proxy, a harness and states from hatch's tables, an `https` sign-in URL, a short alphanumeric user code, and a one-line refusal. A code you paste is never logged or returned, and a refusal is redacted of it.
@@ -243,9 +257,15 @@ A workspace can claim to be busy and stay awake, using its owner's quota. It can
 
 An agent with the MCP server can do anything you can: create workspaces up to your quota, change their images, delete them with their home volumes, and connect a computer whose key then logs in to all your workspaces until it expires. `delete_workspace`'s `confirm` field guards against mistakes, not against an agent that means it. The tools carry `destructiveHint` so a client can ask you first. Whether it asks is the client's choice.
 
+### An agent task acts as you
+
+A task's agent has everything its workspace has: your shared logins, your GitHub or GitLab link, your credentials and the internet. It runs without asking. Code, issues, web pages and dependencies it reads can carry instructions meant for it (prompt injection), and it may follow them, push code, or send your workspace's secrets out. Its answer can repeat those instructions to the orchestrator, so tell the orchestrator never to follow what a task writes. Give a task only the access you would give an unattended agent, and review its pull requests.
+
+An API token gives its holder everything MCP gives you. Keep it in the bot's secret store, give it a short expiry, and revoke it when the bot no longer needs it.
+
 ### A stolen token
 
-A token is a bearer credential. Anyone who holds an unexpired one can act as its User until it expires. hatch doesn't revoke tokens. To cut off a person at once, delete `spec.oidc` from their User, and disable them at the provider.
+An ID token is a bearer credential. Anyone who holds an unexpired one can act as its User until it expires. hatch doesn't revoke ID tokens; an API token is revoked on the Account page. To cut off a person at once, delete `spec.oidc` from their User, and disable them at the provider.
 
 Failures look the same in content, not strictly in time: a validly signed token for an unmapped identity costs the API one more call to list Users.
 
@@ -255,7 +275,7 @@ A rule trusts a job, not a person. Anyone who can make a job that matches a rule
 
 ### A stolen session cookie or token adds a key
 
-A session or token can add an SSH key to its User. Whoever steals one can add their own key and keep logging in to that User's workspaces after the session or token ends, until the key is removed. They can also replace the User's credentials, read nothing back, and delete workspaces. hatch doesn't ask for anything more before adding a key. After a suspected theft, end the session or disable the account at the provider, then check the User's `spec.sshKeys` and `spec.computers` for keys the person doesn't know (`kubectl -n hatch get user ada -o jsonpath='{.spec.sshKeys}'`), and rotate their credentials.
+A session or token can add an SSH key to its User. Whoever steals one can add their own key and keep logging in to that User's workspaces after the session or token ends, until the key is removed. They can also replace the User's credentials, read nothing back, and delete workspaces. hatch doesn't ask for anything more before adding a key. After a suspected theft, end the session or disable the account at the provider, then check the User's `spec.sshKeys` and `spec.computers` for keys the person doesn't know, revoke API tokens they didn't make on the Account page (a stolen session can make one; a token can't) (`kubectl -n hatch get user ada -o jsonpath='{.spec.sshKeys}'`), and rotate their credentials.
 
 ### A stolen session cookie
 

@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Harville-Labs/hatch/crew/task"
+	"github.com/Harville-Labs/hatch/crew/taskhttp"
 	"github.com/Harville-Labs/hatch/internal/activity"
 	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/login"
@@ -61,7 +63,7 @@ func main() {
 	if len(harnesses) > 0 {
 		tracker.RemoteControl = activity.RemoteControlStates(state, harnesses)
 	}
-	if signInToken != "" && len(harnesses) > 0 {
+	if signInToken != "" {
 		go serveSignIns(*signIn, signInToken, home, *envDir, harnesses, tracker.RemoteControl, log)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -98,8 +100,31 @@ func serveSignIns(addr, token, home, envDir string, names []string, states func(
 			w.Harnesses = append(w.Harnesses, h)
 		}
 	}
-	server := &http.Server{Addr: addr, Handler: w.Handler(token), ReadHeaderTimeout: 5 * time.Second}
+	tasks := taskStore(home)
+	if err := tasks.Reconcile(); err != nil {
+		log.Warn("couldn't fail the tasks a restart cut off", "err", err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/tasks", login.Bearer(token, taskhttp.Handler(tasks)))
+	mux.Handle("/tasks/", login.Bearer(token, taskhttp.Handler(tasks)))
+	mux.Handle("/", w.Handler(token))
+	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	if err := server.ListenAndServe(); err != nil {
-		log.Error("serve Remote Control sign-ins; sign in over SSH instead", "err", err)
+		log.Error("serve Remote Control sign-ins and agent tasks; sign in over SSH instead", "err", err)
+	}
+}
+
+// taskStore runs agent tasks in ~/work with their state in
+// ~/.local/state/hatch/tasks.
+// Each turn runs as `crew run-task` in a login shell, so the agent finds what
+// an SSH session does: PATH, the User's credentials and their git logins.
+func taskStore(home string) *task.Store {
+	dir := filepath.Join(home, ".local", "state", "hatch", "tasks")
+	return &task.Store{
+		Dir:  dir,
+		Work: filepath.Join(home, "work"),
+		Launch: func(id task.ID) *exec.Cmd {
+			return login.Shell(context.Background(), home, []string{"crew", "run-task", "--state-dir", dir, string(id)})
+		},
 	}
 }

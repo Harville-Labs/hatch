@@ -12,4 +12,5 @@ Check everything CI checks: `scripts/check.sh`. End to end on a throwaway kind c
 - `internal/login/`, `internal/idler/`, `internal/activity/`, `internal/screen/`, `internal/computer/`: the other components.
 - `web/`: the SvelteKit app. `images/`: Dockerfiles. `charts/hatch/`: the Helm chart.
 - `action/`: the GitHub Action, and `hatch.sh`, the CI client it and `gitlab/hatch.yml` both run.
+- `crew/`: the standalone agent-task runner, its own Go module; it must not import hatch (depguard in `crew/.golangci.yml`). hatch's task tools and the in-workspace runner use it.
 - `docs/`: the docs site. `test/e2e/`: the kind test.

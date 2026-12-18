@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/Harville-Labs/hatch/crew/tools"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
@@ -40,7 +41,8 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 			"To connect this computer over SSH (\"connect me to my hatch machine\"): if it has no key for hatch, generate one with `ssh-keygen -t ed25519 -N '' -f ~/.ssh/hatch_<computer>`, " +
 			"call connect_computer with the .pub line, the computer's name and that path, write the sshConfig it answers into ~/.ssh/config, replacing Host blocks of the same name, then `ssh <workspace>` works. " +
 			"Never send a private key; the key expires after 30 days unless you connect again. " +
-			"To run on a CPU architecture, set create_workspace's arch to amd64 or arm64, one of those get_quota lists as having nodes; it can't change later.",
+			"To run on a CPU architecture, set create_workspace's arch to amd64 or arm64, one of those get_quota lists as having nodes; it can't change later. " +
+			"To hand coding work to an agent on the owner's subscriptions: start_task with a workspace, harness (claude, codex or opencode) and prompt, then get_task with wait until it finishes. " + tools.Instructions,
 	})
 	known := map[string]bool{}
 	server.AddReceivingMiddleware(s.Metrics.countToolCalls(known))
@@ -140,6 +142,9 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 		Name: "build_status", Annotations: watching,
 		Description: fmt.Sprintf("Wait up to %s for a build from build_image, then report its state, the image it pushed and the end of its log.", s.Config.Builds.Wait.Duration),
 	}, tool(user, s.BuildStatus))
+	for _, name := range tools.Add(server, s.Tasks(user), true) {
+		known[name] = true
+	}
 	return server
 }
 

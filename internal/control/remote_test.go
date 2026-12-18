@@ -91,11 +91,11 @@ func TestViewReportsTheRemoteControlHarnesses(t *testing.T) {
 	}
 }
 
-func TestASignInTokenComesWithRemoteControlAndOutlivesUpdates(t *testing.T) {
+func TestEveryWorkspaceGetsASignInTokenThatOutlivesUpdates(t *testing.T) {
 	c := newConfig(t)
 	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
-	if got := control.SignInToken(c.Apply(sb, control.Update{Name: "dev", SignInToken: "t1"}, now)); got != "" {
-		t.Fatalf("a workspace without Remote Control got sign-in token %q", got)
+	if got := control.SignInToken(c.Apply(sb, control.Update{Name: "dev", SignInToken: "t0"}, now)); got != "t0" {
+		t.Fatalf("a workspace without Remote Control got sign-in token %q, want t0 for its task server", got)
 	}
 
 	on := c.Apply(sb, control.Update{Name: "dev", RemoteControl: []control.Harness{control.Codex}, SetRemoteControl: true, SignInToken: "t1"}, now)
@@ -119,7 +119,7 @@ func TestASignInTokenComesWithRemoteControlAndOutlivesUpdates(t *testing.T) {
 		t.Fatalf("a Remote Control workspace without a token got %q on restart, want t3", got)
 	}
 
-	if got := control.SignInToken(c.Apply(on, control.Update{Name: "dev", SetRemoteControl: true}, now)); got != "" {
-		t.Fatalf("turning Remote Control off kept token %q", got)
+	if got := control.SignInToken(c.Apply(on, control.Update{Name: "dev", SetRemoteControl: true}, now)); got != "t1" {
+		t.Fatalf("turning Remote Control off left token %q, want t1 kept for the task server", got)
 	}
 }

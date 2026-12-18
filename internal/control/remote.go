@@ -96,22 +96,16 @@ func RemoteControlOf(sb *agentsv1beta1.Sandbox) []string {
 	return strings.Split(value, remoteControlJoiner)
 }
 
-// withSignIn gives the workspace container of a workspace with Remote Control
-// the token its sign-in server takes, keeping one it has, and takes it from
-// a workspace without. The token is set only when given, so an update that
-// doesn't restart the workspace leaves its pod template alone.
+// withSignIn gives the workspace container the token its sign-in and task
+// server takes, keeping one it has. The token is set only when given, so an
+// update that doesn't restart the workspace leaves its pod template alone.
 func withSignIn(sb *agentsv1beta1.Sandbox, token string) {
-	on := len(RemoteControlOf(sb)) > 0
+	if token == "" {
+		return
+	}
 	for i := range sb.Spec.PodTemplate.Spec.Containers {
 		ct := &sb.Spec.PodTemplate.Spec.Containers[i]
-		if ct.Name != Container {
-			continue
-		}
-		has := slices.ContainsFunc(ct.Env, func(e corev1.EnvVar) bool { return e.Name == login.SignInTokenEnv })
-		switch {
-		case !on:
-			ct.Env = slices.DeleteFunc(ct.Env, func(e corev1.EnvVar) bool { return e.Name == login.SignInTokenEnv })
-		case !has && token != "":
+		if ct.Name == Container && !slices.ContainsFunc(ct.Env, func(e corev1.EnvVar) bool { return e.Name == login.SignInTokenEnv }) {
 			ct.Env = append(ct.Env, corev1.EnvVar{Name: login.SignInTokenEnv, Value: token})
 		}
 	}

@@ -25,6 +25,7 @@ FROM glab-${TARGETARCH} AS glab
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
+COPY crew/go.mod crew/go.sum ./crew/
 RUN go mod download
 COPY cmd/hatch-activity ./cmd/hatch-activity
 COPY internal/activity ./internal/activity
@@ -34,8 +35,10 @@ COPY internal/computer ./internal/computer
 COPY internal/screen ./internal/screen
 COPY cmd/hatch-login ./cmd/hatch-login
 COPY internal/login ./internal/login
-ARG TARGETOS TARGETARCH
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/hatch-activity ./cmd/hatch-computer ./cmd/hatch-login
+COPY crew ./crew
+ARG VERSION=dev TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/hatch-activity ./cmd/hatch-computer ./cmd/hatch-login \
+ && cd crew && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/crew ./cmd/crew
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.opencontainers.image.source=https://github.com/Harville-Labs/hatch \
@@ -64,7 +67,7 @@ RUN --mount=from=gh,target=/mnt/gh --mount=from=glab,target=/mnt/glab \
  && tar -xzf /mnt/glab/glab.tar.gz -C /usr/local/bin --strip-components=1 bin/glab
 COPY --chmod=0644 images/workspace/gitconfig /etc/gitconfig
 COPY --chmod=0644 images/workspace/profile.sh /etc/profile.d/hatch.sh
-COPY --from=build /out/hatch-activity /out/hatch-computer /out/hatch-login /usr/local/bin/
+COPY --from=build /out/hatch-activity /out/hatch-computer /out/hatch-login /out/crew /usr/local/bin/
 COPY --chmod=0755 images/workspace/start.sh /usr/local/bin/hatch-workspace-start
 COPY --chmod=0755 images/workspace/remote-control.sh /usr/local/bin/hatch-remote-control
 COPY --chmod=0755 images/workspace/forge.sh /usr/local/bin/hatch-forge

@@ -66,6 +66,11 @@ func TestToolsCarryAnnotations(t *testing.T) {
 		"build_image":          {},
 		"build_status":         {readOnly: true},
 		"screenshot_workspace": {readOnly: true},
+		"start_task":           {},
+		"get_task":             {readOnly: true},
+		"list_tasks":           {readOnly: true},
+		"send_task_message":    {},
+		"cancel_task":          {destructive: true},
 	}
 	for _, tool := range res.Tools {
 		w, ok := want[tool.Name]

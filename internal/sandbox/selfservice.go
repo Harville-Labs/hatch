@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -19,7 +21,7 @@ import (
 )
 
 var (
-	ErrUserChanged = errors.New("your User changed while hatch saved your keys, or Kubernetes refused them; reload and try again")
+	ErrUserChanged = errors.New("your User changed while hatch saved it, or Kubernetes refused the change; reload and try again")
 	ErrEnvTooLarge = errors.New("your credentials don't fit: a Secret holds at most 1 MiB in all; remove a variable or shorten a value")
 )
 
@@ -139,4 +141,74 @@ func keyNames(secret *corev1.Secret) []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// SetAPITokens replaces the User's spec.apiTokens, only if the User is still
+// at resourceVersion.
+func (c *Client) SetAPITokens(ctx context.Context, name workspace.Name, resourceVersion string, tokens []workspace.APIToken) (*hatchv1alpha1.User, error) {
+	list := make([]hatchv1alpha1.APIToken, 0, len(tokens))
+	for _, t := range tokens {
+		list = append(list, hatchv1alpha1.APIToken{Name: t.Name, Hash: t.Hash, CreatedAt: metav1.NewTime(t.CreatedAt), ExpiresAt: metav1.NewTime(t.ExpiresAt)})
+	}
+	patch, err := json.Marshal([]map[string]any{
+		{"op": "test", "path": "/metadata/resourceVersion", "value": resourceVersion},
+		{"op": "add", "path": "/spec/apiTokens", "value": list},
+	})
+	if err != nil {
+		return nil, err
+	}
+	obj, err := c.userClient.Patch(ctx, string(name), types.JSONPatchType, patch, metav1.PatchOptions{})
+	c.tokens.forget()
+	if apierrors.IsInvalid(err) || apierrors.IsConflict(err) {
+		return nil, fmt.Errorf("user %s: %w: %s", name, ErrUserChanged, err.Error())
+	}
+	if err != nil {
+		return nil, fmt.Errorf("patch the apiTokens of user %s: %w", name, err)
+	}
+	return decodeUser(obj.UnstructuredContent())
+}
+
+// TokensOf reads a User's API tokens.
+func TokensOf(user *hatchv1alpha1.User) []workspace.APIToken {
+	tokens := make([]workspace.APIToken, 0, len(user.Spec.APITokens))
+	for _, t := range user.Spec.APITokens {
+		tokens = append(tokens, workspace.APIToken{Name: t.Name, Hash: t.Hash, CreatedAt: t.CreatedAt.Time, ExpiresAt: t.ExpiresAt.Time})
+	}
+	return tokens
+}
+
+// tokenTTL bounds how long another replica's revocation takes to apply.
+const tokenTTL = 5 * time.Second
+
+// tokenCache keeps every User's API tokens for tokenTTL, so a stream of
+// tokens costs one list of Users each tokenTTL, not one per request.
+type tokenCache struct {
+	mu      sync.Mutex
+	holders []workspace.TokenHolder
+	read    time.Time
+}
+
+func (t *tokenCache) forget() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.holders = nil
+}
+
+// TokenOwner names the one User holding an unexpired API token with hash.
+func (c *Client) TokenOwner(ctx context.Context, hash string, now time.Time) (workspace.Name, error) {
+	c.tokens.mu.Lock()
+	defer c.tokens.mu.Unlock()
+	if c.tokens.holders == nil || time.Since(c.tokens.read) > tokenTTL {
+		users, err := c.Users(ctx)
+		if err != nil {
+			return "", err
+		}
+		holders := make([]workspace.TokenHolder, 0, len(users))
+		for _, u := range users {
+			holders = append(holders, workspace.TokenHolder{Name: workspace.Name(u.Name), Tokens: TokensOf(u)})
+		}
+		c.tokens.holders, c.tokens.read = holders, time.Now()
+	}
+	name, _, err := workspace.TokenOwner(c.tokens.holders, hash, now)
+	return name, err
 }

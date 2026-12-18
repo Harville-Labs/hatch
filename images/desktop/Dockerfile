@@ -1,6 +1,7 @@
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
+COPY crew/go.mod crew/go.sum ./crew/
 RUN go mod download
 COPY cmd/hatch-desktop ./cmd/hatch-desktop
 COPY internal/screen ./internal/screen

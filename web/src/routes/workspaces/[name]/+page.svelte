@@ -19,6 +19,7 @@ import ErrorNotice from "#lib/components/ErrorNotice.svelte";
 import LogsPanel from "#lib/components/LogsPanel.svelte";
 import RemoteControlPanel from "#lib/components/RemoteControlPanel.svelte";
 import StateBadge from "#lib/components/StateBadge.svelte";
+import TasksSection from "#lib/components/TasksSection.svelte";
 import WorkspaceMeta from "#lib/components/WorkspaceMeta.svelte";
 import { usableKeys } from "#lib/computers.ts";
 import { type Applied, restartFinished, pending as restarting } from "#lib/edit.ts";
@@ -211,6 +212,8 @@ function handleEdited(applied: Applied | null) {
 				</Card.Root>
 			{/if}
 		</section>
+
+		<TasksSection {name} running={workspace.state === "running"} now={app.now} />
 
 		<section id="logs" aria-labelledby="activity-heading" class="mt-10 scroll-mt-6">
 			<h2 id="activity-heading" class="text-lg font-semibold tracking-tight">{workspace.desktop && !stopped ? "Logs and desktop" : "Logs"}</h2>

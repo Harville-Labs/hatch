@@ -168,6 +168,29 @@ const fleetWorkspaceList = z.object({ workspaces: z.array(fleetWorkspace) });
 const fleetUserList = z.object({ users: z.array(fleetUser) });
 const operatorAction = z.object({ action: z.string(), workspace: z.string(), owner: z.string() });
 
+const apiToken = z.object({
+	name: z.string(),
+	createdAt: z.string(),
+	expiresAt: z.string(),
+	expired: z.boolean(),
+});
+const createdToken = z.object({ ...apiToken.shape, token: z.string() });
+const tokenList = z.object({ tokens: z.array(apiToken) });
+
+export const taskStates = ["queued", "running", "succeeded", "failed", "cancelled"] as const;
+
+const task = z.object({
+	id: z.string(),
+	workspace: z.optional(z.string()),
+	harness: z.string(),
+	state: z.enum(taskStates),
+	created: z.string(),
+	updated: z.string(),
+	repo: z.optional(z.string()),
+	result: z.optional(z.string()),
+});
+const taskList = z.object({ tasks: z.nullable(z.array(task)) });
+
 export type Workspace = z.infer<typeof workspace>;
 export type WorkspaceState = Workspace["state"];
 export type QuotaReport = z.infer<typeof quotaReport>;
@@ -182,6 +205,10 @@ export type SignIn = z.infer<typeof signIn>;
 export type Pairing = z.infer<typeof pairing>;
 export type FleetWorkspace = z.infer<typeof fleetWorkspace>;
 export type FleetUser = z.infer<typeof fleetUser>;
+export type ApiToken = z.infer<typeof apiToken>;
+export type CreatedToken = z.infer<typeof createdToken>;
+export type Task = z.infer<typeof task>;
+export type TaskState = Task["state"];
 
 export type CreateInput = {
 	name?: string;
@@ -318,6 +345,26 @@ export async function setEnv(name: string, value: string): Promise<string[]> {
 
 export async function clearEnv(name: string): Promise<string[]> {
 	return (await call(envNames, envPath(name), { method: "DELETE" }).catch(signInAgain)).names;
+}
+
+export async function listTokens(): Promise<ApiToken[]> {
+	return (await call(tokenList, "/api/tokens").catch(signInAgain)).tokens;
+}
+
+export function createToken(name: string, expiresIn: string): Promise<CreatedToken> {
+	return call(createdToken, "/api/tokens", {
+		...jsonBody("POST", { name, expiresIn }),
+		cache: "no-store",
+	}).catch(signInAgain);
+}
+
+export async function revokeToken(name: string): Promise<ApiToken[]> {
+	const path = `/api/tokens/${encodeURIComponent(name)}`;
+	return (await call(tokenList, path, { method: "DELETE" }).catch(signInAgain)).tokens;
+}
+
+export async function listTasks(name: string): Promise<Task[]> {
+	return (await call(taskList, workspacePath(name, "/tasks")).catch(signInAgain)).tasks ?? [];
 }
 
 function loginPath(harness: string, action = ""): string {

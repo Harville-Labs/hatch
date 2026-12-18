@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
+	"github.com/Harville-Labs/hatch/crew/install"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -69,7 +71,10 @@ func (s *HTTPServer) Handler() (http.Handler, error) {
 	}, &mcp.StreamableHTTPOptions{SessionTimeout: sessionTimeout})
 	bearer := auth.RequireBearerToken(s.verify, &auth.RequireBearerTokenOptions{ResourceMetadataURL: metadataURL})
 
+	script := installScript(s.Version, resource.Scheme+"://"+resource.Host, s.Log)
 	mux := http.NewServeMux()
+	mux.Handle("GET /install", script)
+	mux.Handle("GET /grok", script)
 	mux.Handle(metadataPath, metadata)
 	mux.Handle(metadataPath+resource.Path, metadata)
 	mux.Handle(resource.Path, bearer(mcpHandler))
@@ -84,6 +89,25 @@ func (s *HTTPServer) Handler() (http.Handler, error) {
 		r.Body = http.MaxBytesReader(w, r.Body, MaxRequestBody)
 		mux.ServeHTTP(w, r)
 	}), nil
+}
+
+// installScript serves crew's install script, pinned to this hatch's version
+// and pointed at it, to anyone: it holds nothing per User or secret.
+// When it can't be pinned, it answers 503 and the rest of the API still runs.
+func installScript(version, origin string, log *slog.Logger) http.Handler {
+	script, err := install.Render(version, origin)
+	if err != nil {
+		log.Warn("not serving crew's install script", "err", err)
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "this hatch can't serve crew's install script: "+err.Error(), http.StatusServiceUnavailable)
+		})
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = io.WriteString(w, script)
+	})
 }
 
 // identify verifies raw and maps its identity to the one User it names. It
@@ -105,9 +129,12 @@ func identify(ctx context.Context, v Verifier, fleet Fleet, raw string) (workspa
 // same answer, so it can't tell a bad signature from an unmapped identity;
 // the reason goes to the debug log, without the token.
 func (s *HTTPServer) verify(ctx context.Context, raw string, _ *http.Request) (*auth.TokenInfo, error) {
-	name, token, err := identify(ctx, s.Verifier, s.Service.Fleet, raw)
+	name, expiry, err := s.Service.bearerCaller(ctx, s.Verifier, raw)
 	if err == nil {
-		return &auth.TokenInfo{UserID: string(name), Expiration: token.Expiry}, nil
+		if expiry.IsZero() {
+			expiry = s.Service.Now().Add(sessionTimeout)
+		}
+		return &auth.TokenInfo{UserID: string(name), Expiration: expiry}, nil
 	}
 	s.Service.Metrics.refusedToken(err)
 	if errors.Is(err, auth.ErrInvalidToken) {

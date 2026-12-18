@@ -55,6 +55,16 @@ type UserSpec struct {
 	// +kubebuilder:validation:MaxItems=32
 	Computers []Computer `json:"computers,omitempty"`
 
+	// APITokens are the tokens the user made on the web app's Account page to
+	// call the hatch API's HTTPS endpoint as themselves without signing in,
+	// such as from an orchestrator bot. Only each token's SHA-256 hash is
+	// kept.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=20
+	APITokens []APIToken `json:"apiTokens,omitempty"`
+
 	// Quota limits what the user's workspaces may claim in total. The MCP
 	// server enforces it when it creates or changes a workspace.
 	// +required
@@ -90,6 +100,28 @@ type Computer struct {
 	ConnectedAt metav1.Time `json:"connectedAt"`
 
 	// ExpiresAt is when the gateway stops accepting the key.
+	// +required
+	ExpiresAt metav1.Time `json:"expiresAt"`
+}
+
+// APIToken is one API token the user made. The token itself is shown once
+// and never stored.
+type APIToken struct {
+	// Name is what the user called the token.
+	// +required
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._ -]{0,62}$`
+	Name string `json:"name"`
+
+	// Hash is the hex SHA-256 of the token.
+	// +required
+	// +kubebuilder:validation:Pattern=`^[0-9a-f]{64}$`
+	Hash string `json:"hash"`
+
+	// CreatedAt is when the user made it.
+	// +required
+	CreatedAt metav1.Time `json:"createdAt"`
+
+	// ExpiresAt is when the API stops accepting it.
 	// +required
 	ExpiresAt metav1.Time `json:"expiresAt"`
 }
