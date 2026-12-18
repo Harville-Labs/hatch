@@ -12,5 +12,5 @@ Closes #
 - [ ] Tests cover the change
 - [ ] Docs updated in this PR (README, docs/, config reference, as relevant)
 - [ ] `CHANGELOG.md` has a line under `## [Unreleased]` for a user-visible change, starting **Breaking:** if it breaks compatibility
-- [ ] No invariant in AGENTS.md changed, or AGENTS.md and its check changed with it
+- [ ] A test or check that a rule rests on changed only with the rule
 - [ ] New dependencies are justified above

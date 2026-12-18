@@ -10,7 +10,7 @@ Report a security problem privately, as [SECURITY.md](SECURITY.md) describes, no
 - For a feature or a change in behavior, open an issue with the [feature request form](https://github.com/Harville-Labs/hatch/issues/new?template=feature_request.yml) first, so we can agree on the approach before you write it.
 - A typo or a small docs fix needs no issue.
 
-Read [AGENTS.md](AGENTS.md) before you change code. It has the layout, what each directory may and may not do, and the invariants each change must keep with the test or check that enforces each one. It applies to people as much as to coding agents.
+Read [AGENTS.md](AGENTS.md) for the layout. The rules each change must keep are enforced by `scripts/check.sh`, whose failures name the fix.
 
 ## Set up
 
@@ -59,9 +59,9 @@ uv run --group docs zensical serve    # preview the docs at http://localhost:800
 
 - Make one logical change per pull request. Put an unrelated fix in its own pull request.
 - Add or change a test for every behavior change. Name the test after the behavior, for example `TestConnectRefusesWithoutWaking`.
-- If your change breaks an invariant in `AGENTS.md`, change the invariant and the check that enforces it in the same pull request.
+- If your change breaks a rule a test or check enforces, change the check in the same pull request.
 - Update `docs/` in the same pull request when behavior, a chart value, or a command changes.
-- Add a line to `CHANGELOG.md` under `## [Unreleased]` for a change users will notice. Start it with **Breaking:** if it breaks chart values, the `User` CRD, or a client.
+- Add a line to `CHANGELOG.md` under `## [Unreleased]` for a change users will notice. Start it with **Breaking:** if it breaks chart values, the `User` CRD, or a client. If users won't notice it, end the last commit message with `Changelog: none`.
 - Keep files under 500 lines. Split a file by responsibility before it passes that.
 - Leave out comments the code can say itself.
 

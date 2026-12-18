@@ -78,7 +78,7 @@
         "farmer1992/sshpiperd"
       ],
       "prBodyNotes": [
-        "Recheck the sshpiperd behavior the wake rule rests on (one-entry key cache, plugin errors become partial success) before merging; see AGENTS.md."
+        "Recheck the sshpiperd behavior the wake rule rests on (one-entry key cache, plugin errors become partial success) before merging: TestConnectWakesOnlyAfterTheSameKeyIsOfferedTwiceInARow and the session revocation tests in internal/gateway rest on it."
       ]
     },
     {

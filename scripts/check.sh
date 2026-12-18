@@ -5,19 +5,6 @@ cd "$(dirname "$0")/.."
 scripts/check-file-length.sh
 scripts/check-changelog.sh
 
-missing=$(grep -o 'Test[A-Za-z0-9_]*\**' AGENTS.md | sort -u | while IFS= read -r cited; do
-  case $cited in
-    (*\*) pattern="^func ${cited%\*}[A-Za-z0-9_]*\(" ;;
-    (*) pattern="^func $cited\(" ;;
-  esac
-  grep -rqE --include='*_test.go' "$pattern" . || echo "$cited"
-done)
-if [ -n "$missing" ]; then
-  echo "error: AGENTS.md cites tests that don't exist; rename the citation or the test:" >&2
-  echo "$missing" >&2
-  exit 1
-fi
-
 unpinned=$(grep -nE '^[[:space:]-]*uses:' .github/workflows/*.yml | grep -vE 'uses: [^@[:space:]]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' || true)
 if [ -n "$unpinned" ]; then
   echo "error: pin each action by its full commit SHA with the release as a comment, like \`uses: actions/checkout@<40-hex sha> # v4.4.0\`:" >&2
