@@ -6,7 +6,7 @@ A sleeping workspace has no pod. Its home directory, `/home/hatch`, stays on its
 
 A workspace sleeps when one of these happens:
 
-- Nothing has used it for its idle timeout. The chart's default is 30 minutes. A workspace with [Remote Control](remote-control.md) sleeps too once nobody drives it.
+- Nothing has used it for its idle timeout. The chart's default is `never`, so a workspace sleeps only after you set `idler.timeout` (for example `30m`) or the workspace's `hatch.harville.dev/idle-timeout`. A workspace with [Remote Control](remote-control.md) sleeps too once nobody drives it.
 - You or an agent call `sleep_workspace`.
 - An administrator sets the Sandbox's `spec.operatingMode` to `Suspended`.
 

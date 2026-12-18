@@ -43,7 +43,7 @@ func main() {
 				Name:    "idle-timeout",
 				Usage:   "idle timeout for workspaces without the " + idle.TimeoutAnnotation + " annotation; 0 or never disables it",
 				EnvVars: []string{"HATCH_IDLE_TIMEOUT"},
-				Value:   "30m",
+				Value:   idle.Never,
 			},
 			&cli.DurationFlag{
 				Name:    "interval",
