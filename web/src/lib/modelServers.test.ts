@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import type { ModelCheck, ModelServer } from "./api.ts";
 import {
 	baseURLProblem,
 	initialPicks,
@@ -9,6 +8,7 @@ import {
 	serverNameProblem,
 	serverStatus,
 } from "./modelServers.ts";
+import type { ModelCheck, ModelServer } from "./modelServersApi.ts";
 
 function server(models: string[] = [], name = "lab"): ModelServer {
 	return { name, baseURL: "http://vllm:8000/v1", models, key: false };

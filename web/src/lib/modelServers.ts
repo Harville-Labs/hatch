@@ -1,5 +1,5 @@
-import type { ModelCheck, ModelServer } from "./api.ts";
 import type { Tone } from "./format.ts";
+import type { ModelCheck, ModelServer } from "./modelServersApi.ts";
 
 export const maxServerModels = 64;
 

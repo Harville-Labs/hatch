@@ -151,34 +151,6 @@ const workspaceList = z.object({ workspaces: z.array(workspace) });
 const keyList = z.object({ keys: z.array(sshKey) });
 const envNames = z.object({ names: z.array(z.string()) });
 
-export const checkStates = [
-	"checking",
-	"reachable",
-	"unreachable",
-	"refused",
-	"invalid",
-	"failed",
-] as const;
-
-const modelServer = z.object({
-	name: z.string(),
-	baseURL: z.string(),
-	models: z.array(z.string()),
-	key: z.boolean(),
-});
-
-const modelCheck = z.object({
-	server: z.string(),
-	state: z.enum(checkStates),
-	models: z.optional(z.array(z.string())),
-	more: z.optional(z.number()),
-	message: z.optional(z.string()),
-});
-
-const modelServerList = z.object({
-	servers: z.array(modelServer),
-	check: z.optional(modelCheck),
-});
 const loginList = z.object({ logins: z.array(login) });
 const deleted = z.object({ deleted: z.string() });
 const workspaceLogs = z.object({
@@ -295,7 +267,11 @@ async function errorMessage(response: Response): Promise<string> {
 	return `hatch answered ${response.status} ${response.statusText}. Try again, or ask your administrator to check the hatch-api logs.`;
 }
 
-async function call<T>(schema: z.ZodMiniType<T>, path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(
+	schema: z.ZodMiniType<T>,
+	path: string,
+	init?: RequestInit,
+): Promise<T> {
 	const response = await fetch(path, {
 		...init,
 		credentials: "same-origin",
@@ -305,11 +281,11 @@ async function call<T>(schema: z.ZodMiniType<T>, path: string, init?: RequestIni
 	return schema.parse(await response.json());
 }
 
-function jsonBody(method: string, body: unknown): RequestInit {
+export function jsonBody(method: string, body: unknown): RequestInit {
 	return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-function signInAgain(err: unknown): never {
+export function signInAgain(err: unknown): never {
 	if (err instanceof ApiError && err.status === 401) window.location.assign("/auth/login");
 	throw err;
 }
@@ -433,39 +409,6 @@ export async function revokeToken(name: string): Promise<ApiToken[]> {
 
 export async function listTasks(name: string): Promise<Task[]> {
 	return (await call(taskList, workspacePath(name, "/tasks")).catch(signInAgain)).tasks ?? [];
-}
-
-export type ModelServer = z.infer<typeof modelServer>;
-export type ModelCheck = z.infer<typeof modelCheck>;
-export type ModelServerList = z.infer<typeof modelServerList>;
-export type ModelServerInput = { name: string; baseURL: string; apiKey: string };
-
-function modelServerPath(name: string, action = ""): string {
-	return `/api/model-servers/${encodeURIComponent(name)}${action}`;
-}
-
-export function listModelServers(): Promise<ModelServerList> {
-	return call(modelServerList, "/api/model-servers").catch(signInAgain);
-}
-
-export function addModelServer(input: ModelServerInput): Promise<ModelServerList> {
-	return call(modelServerList, "/api/model-servers", jsonBody("POST", input)).catch(signInAgain);
-}
-
-export function setServerModels(name: string, models: string[]): Promise<ModelServerList> {
-	return call(modelServerList, modelServerPath(name, "/models"), jsonBody("PUT", { models })).catch(
-		signInAgain,
-	);
-}
-
-export function checkModelServer(name: string): Promise<ModelServerList> {
-	return call(modelServerList, modelServerPath(name, "/check"), { method: "POST" }).catch(
-		signInAgain,
-	);
-}
-
-export function removeModelServer(name: string): Promise<ModelServerList> {
-	return call(modelServerList, modelServerPath(name), { method: "DELETE" }).catch(signInAgain);
 }
 
 function loginPath(harness: string, action = ""): string {

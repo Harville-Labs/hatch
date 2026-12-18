@@ -1,8 +1,6 @@
 <script lang="ts">
 import { Button } from "@sivir-ui/svelte/components/button";
 import { Checkbox } from "@sivir-ui/svelte/components/checkbox";
-import type { ModelCheck, ModelServer, ModelServerList } from "../api.ts";
-import { checkModelServer, setServerModels } from "../api.ts";
 import {
 	initialPicks,
 	maxServerModels,
@@ -11,6 +9,8 @@ import {
 	samePicks,
 	serverStatus,
 } from "../modelServers.ts";
+import type { ModelCheck, ModelServer, ModelServerList } from "../modelServersApi.ts";
+import { checkModelServer, setServerModels } from "../modelServersApi.ts";
 import ErrorNotice from "./ErrorNotice.svelte";
 import ProviderCard from "./ProviderCard.svelte";
 import TextField from "./TextField.svelte";
