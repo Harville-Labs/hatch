@@ -85,6 +85,7 @@ curl -sf -H "$auth" "$hatch/api/env"
 | `POST /api/workspaces` | `{"name", "image", "size", "disk", "ttl", "docker", "desktop", "arch", "remoteControl"}`, as `create_workspace` takes | `201` and the workspace |
 | `PATCH /api/workspaces/<name>` | Any of `{"image", "size", "ttl"}`, as `update_workspace` takes; `"ttl": "0"` removes the expiry | The workspace. A new image or size restarts a running workspace's pod. |
 | `POST /api/workspaces/<name>/wake`, `/sleep` | | The workspace |
+| `GET /api/workspaces/<name>/wait?timeout=<d>` | | `{"workspace", "ready", "remoteControl", "next"}`, as `wait_workspace` answers, once the workspace runs and each Remote Control harness is connected or needs you, or after `timeout` (default 5m, at most 15m). Keep `timeout` under your proxies' read timeout and call it again while `next` starts with `still not ready`. |
 | `GET /api/workspaces/<name>/desktop` | A WebSocket handshake from the web app's own origin | The desktop's VNC stream, which noVNC speaks. A request from another origin gets `403`, more than 2 streams `429`. |
 | `GET /api/workspaces/<name>/logs?container=<c>&lines=<n>` | | `{"container", "containers", "log"}`: the last `lines` (default 500, at most 5,000, and at most 1 MiB) of one container's log. `container` defaults to `workspace`; `containers` lists the ones you can read. |
 | `DELETE /api/workspaces/<name>?confirm=<name>` | | `{"deleted": "<name>"}` |

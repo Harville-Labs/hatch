@@ -55,6 +55,14 @@ See [Web app](web.md) for the setup.
 | `api.web.clientSecret.name` | `""` | Secret in the release namespace holding the client's secret, at least 32 bytes. The API also derives its cookie key from it. Required with `enabled`. |
 | `api.web.clientSecret.key` | `client-secret` | Key in that Secret. |
 
+## CI jobs
+
+See [CI jobs](../use/ci.md) for the setup.
+
+| Value | Default | Meaning |
+|---|---|---|
+| `api.ci.rules` | `[]` | Trust rules for CI identity tokens, each with `issuer`, `claims` and `user`. A token acts as the `user` of the first rule whose `issuer` matches its `iss` exactly and whose `claims` its claims all hold. A token no rule matches is refused. Each rule must pin one of `repository`, `repository_id`, `repository_owner`, `repository_owner_id`, `project_path`, `project_id`, `namespace_path`, `namespace_id` or `sub`, and may not name `api.http.issuer`. Tokens must carry the origin of `api.http.url` as their audience. Needs `api.http.enabled` and `api.web.enabled`. |
+
 ## Images
 
 | Value | Default | Meaning |

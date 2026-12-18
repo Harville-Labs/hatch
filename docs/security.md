@@ -15,6 +15,7 @@ This page describes who hatch trusts, what it protects against, and what it does
 | The gateway | Authenticate every login. It holds the upstream private key, which signs in to every workspace and to the hatch API. |
 | The hatch API | Act for whichever User the gateway names, or the token maps to. It trusts the gateway's choice completely. |
 | The OpenID Connect provider, when MCP over HTTPS is on | Sign people in and sign their tokens. Whoever controls the provider, or its signing key, can act as any User whose `spec.oidc` names it. |
+| The CI platforms in `api.ci.rules`, such as GitHub Actions and GitLab | Sign their jobs' identity tokens truthfully. Whoever controls such an issuer, or its signing key, can act as any User a rule for that issuer names, on the workspace routes. |
 | The container runtime and Kata | Keep a workspace inside its VM. |
 | The network plugin | Enforce the NetworkPolicy. |
 | Operators | See every User and workspace, and sleep, wake or delete any workspace. |
@@ -147,6 +148,18 @@ Enforced by `TestHTTPRefusesEveryBadTokenAlike`, `TestHTTPActsAsTheUserTheTokenM
 
 The end-to-end test uses a test issuer over plain HTTP. TLS comes from the Ingress, and hatch doesn't check that the endpoint is served over HTTPS. The CRD accepts an `http://` issuer so the test can run. Use HTTPS for both in production.
 
+### CI jobs' identity tokens
+
+With `api.ci.rules`, the web API also takes the identity token a GitHub Actions or GitLab CI job gets from its platform. No hatch secret is stored in the repository or the CI settings.
+
+- The API chooses the issuer by the token's unverified `iss` claim, then checks the signature against that issuer's published keys, the issuer, the audience, and the expiry, as it checks any token. The audience must be the origin of `api.http.url`, so a token a job asked for another service doesn't work on hatch.
+- The token acts as the User of the first rule whose issuer and claims it matches. Each claim must be a string equal to the rule's value. A token no rule matches gets `401`, and the reason goes only to the debug log. The chart's default is no rules, which trusts no job.
+- Every rule must pin a repository, project, owner, group, or subject claim, so no rule trusts every job that GitHub or GitLab signs for. A rule can't name `api.http.issuer`.
+- A job's token reaches only the workspace routes: list, create, read, change, wake, sleep, wait for, and delete workspaces, and read their logs and Remote Control state. Keys, credentials, logins, sign-ins, the desktop stream, the operator routes, and MCP all refuse it, even when its User is an operator. A job therefore can't give itself an SSH key that outlives its token.
+- The API logs every request a job's token makes at info level, allowed or refused, with the User, method, path, issuer, and the job's repository or project, ref, environment, workflow, run, and job claims. It never logs the token or the actor's name.
+
+Enforced by `TestMatch`, `TestValidate`, `TestACIJobsTokenDrivesItsUsersWorkspaces`, `TestCITokensNoRuleMatchesGet401`, `TestACIJobsTokenCantChangeKeysCredentialsOrOtherUsers`, `TestTheMCPEndpointRefusesACIJobsToken`, and `prove_ci` in `test/e2e/ci.sh`.
+
 ### The web app's session
 
 When `api.web.enabled` is on, the API runs the OAuth authorization code flow for the browser as a confidential client, with PKCE (S256), a `state`, and a `nonce`. It still issues no tokens: the session is the provider's own ID token and refresh token.
@@ -235,6 +248,10 @@ An agent with the MCP server can do anything you can: create workspaces up to yo
 A token is a bearer credential. Anyone who holds an unexpired one can act as its User until it expires. hatch doesn't revoke tokens. To cut off a person at once, delete `spec.oidc` from their User, and disable them at the provider.
 
 Failures look the same in content, not strictly in time: a validly signed token for an unmapped identity costs the API one more call to list Users.
+
+### Anyone who can run a trusted job
+
+A rule trusts a job, not a person. Anyone who can make a job that matches a rule acts as the rule's User on the workspace routes: they can create workspaces up to that User's quota and delete that User's workspaces. With a rule that pins only `repository`, that is anyone who can push a branch or edit a workflow in the repository. Pin `ref` to a protected branch, or `environment` to an environment with required reviewers, and give CI a User of its own when its quota should stay apart from a person's. A job's token is a bearer credential until it expires. GitHub's tokens are short-lived, and a GitLab token lasts as long as the job's timeout.
 
 ### A stolen session cookie or token adds a key
 

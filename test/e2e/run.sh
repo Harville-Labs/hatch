@@ -2,7 +2,7 @@
 # Installs agent-sandbox and the chart on a kind cluster and proves SSH through the gateway reaches a
 # workspace, including waking a suspended one, runs agent CLIs installed in it, drives the MCP server, and scrapes each
 # component's metrics, and GPU sizes against a fake GPU. Needs docker, kind, kubectl, helm, go,
-# jq, ssh and sftp.
+# node, jq, ssh and sftp.
 # HATCH_E2E_KEEP=1 keeps the cluster afterwards.
 # HATCH_E2E_SKIP_BUILD=1 uses the images already loaded as :$HATCH_E2E_TAG instead of building them.
 set -eu
@@ -55,6 +55,7 @@ step() { echo "--- $1"; }
 . test/e2e/computers.sh
 . test/e2e/http.sh
 . test/e2e/web.sh
+. test/e2e/ci.sh
 . test/e2e/operator.sh
 . test/e2e/idle.sh
 . test/e2e/build.sh
@@ -200,6 +201,7 @@ prove_http
 prove_desktop
 prove_metrics
 prove_web
+prove_ci
 prove_build
 
 prove_idle

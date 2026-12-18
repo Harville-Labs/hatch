@@ -4,7 +4,10 @@
 // ttl mints an expired token. It also runs the authorization code flow for
 // the client OIDC_CLIENT_ID with secret OIDC_CLIENT_SECRET, when both are set:
 // /authorize takes any subject. It is a test fixture: anyone who reaches it
-// can mint tokens.
+// can mint tokens. /mint also takes claims, a JSON object of extra claims
+// such as a CI job's repository, and format=actions, which answers as GitHub
+// Actions' token endpoint does, {"value": "<token>"}, reading the audience
+// from audience as GitHub's client sends it.
 //
 // Usage: oidc <issuer-url> <listen-address> [<authorize-base-url>]
 //
@@ -13,6 +16,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -40,14 +44,31 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("/", issuer.Handler())
 	mux.HandleFunc("GET /mint", func(w http.ResponseWriter, r *http.Request) {
-		ttl, err := time.ParseDuration(r.URL.Query().Get("ttl"))
+		q := r.URL.Query()
+		ttl, err := time.ParseDuration(q.Get("ttl"))
 		if err != nil {
 			http.Error(w, "ttl must be a Go duration such as 1h or -1h", http.StatusBadRequest)
 			return
 		}
-		token, err := issuer.Mint(r.URL.Query().Get("sub"), r.URL.Query().Get("aud"), time.Now().Add(ttl))
+		var claims map[string]any
+		if raw := q.Get("claims"); raw != "" {
+			if err := json.Unmarshal([]byte(raw), &claims); err != nil {
+				http.Error(w, "claims must be a JSON object", http.StatusBadRequest)
+				return
+			}
+		}
+		audience := q.Get("aud")
+		if audience == "" {
+			audience = q.Get("audience")
+		}
+		token, err := issuer.MintClaims(q.Get("sub"), audience, time.Now().Add(ttl), claims)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if q.Get("format") == "actions" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]string{"value": token})
 			return
 		}
 		fmt.Fprint(w, token)

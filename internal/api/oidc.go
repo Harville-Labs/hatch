@@ -43,14 +43,22 @@ type OIDCVerifier struct {
 // Verify returns an error wrapping auth.ErrInvalidToken for a token it
 // refuses, and ErrIssuerUnavailable when it can't check tokens at all.
 func (v *OIDCVerifier) Verify(ctx context.Context, raw string) (Token, error) {
-	if err := v.load(ctx); err != nil {
+	t, err := v.idToken(ctx, raw)
+	if err != nil {
 		return Token{}, err
+	}
+	return Token{Identity: workspace.Identity{Issuer: t.Issuer, Subject: t.Subject}, Expiry: t.Expiry, Nonce: t.Nonce}, nil
+}
+
+func (v *OIDCVerifier) idToken(ctx context.Context, raw string) (*oidc.IDToken, error) {
+	if err := v.load(ctx); err != nil {
+		return nil, err
 	}
 	t, err := v.verifier.Verify(ctx, raw)
 	if err != nil {
-		return Token{}, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
+		return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
 	}
-	return Token{Identity: workspace.Identity{Issuer: t.Issuer, Subject: t.Subject}, Expiry: t.Expiry, Nonce: t.Nonce}, nil
+	return t, nil
 }
 
 // Endpoint returns the issuer's authorization and token endpoints from its

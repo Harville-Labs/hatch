@@ -1,0 +1,90 @@
+# A GitLab CI template that gives a job a hatch workspace, authenticated by the job's ID token, so no secret is
+# stored in GitLab. Include it from GitHub, pinned to a hatch release, then extend .hatch:
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/Harville-Labs/hatch/<tag>/gitlab/hatch.yml
+#       inputs:
+#         url: https://hatch.example.com
+#         ref: <tag>
+#   agent:
+#     extends: .hatch
+#     script:
+#       - echo "$HATCH_NAME $HATCH_PAGE"
+#
+# The job needs curl and jq. See docs/use/ci.md.
+spec:
+  inputs:
+    url:
+      description: The hatch API's URL, such as https://hatch.example.com. It is also the ID token's audience.
+    ref:
+      description: The hatch tag or commit to run action/hatch.sh from; use the same one as the include's URL.
+    name:
+      description: Workspace name; empty picks one such as ws-k3v9q2.
+      default: ''
+    image:
+      description: Container image, from the chart's images.allowed; empty means hatch's own workspace image.
+      default: ''
+    size:
+      description: Size name; empty means the chart's default size.
+      default: ''
+    disk:
+      description: Home volume size, such as 20Gi; empty means the chart's default.
+      default: ''
+    ttl:
+      description: Stop the workspace after this long, such as 8h; its home is kept. Empty means never.
+      default: ''
+    arch:
+      description: CPU architecture, amd64 or arm64; empty means any node.
+      default: ''
+    docker:
+      description: Run a Docker daemon of its own beside the workspace.
+      type: boolean
+      default: false
+    desktop:
+      description: Run a desktop beside the workspace.
+      type: boolean
+      default: false
+    remote-control:
+      description: Comma-separated harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity.
+      default: ''
+    wait:
+      description: Wait until the workspace runs and each Remote Control harness connects or needs its owner.
+      type: boolean
+      default: true
+    wait-minutes:
+      description: How long to wait, in minutes.
+      type: number
+      default: 10
+    keep:
+      description: Keep the workspace when the job ends, to hand it off. Otherwise after_script deletes it, even when the job fails.
+      type: boolean
+      default: false
+---
+.hatch:
+  id_tokens:
+    HATCH_ID_TOKEN:
+      aud: $[[ inputs.url ]]
+  variables:
+    HATCH_URL: $[[ inputs.url ]]
+    HATCH_NAME: $[[ inputs.name ]]
+    HATCH_IMAGE: $[[ inputs.image ]]
+    HATCH_SIZE: $[[ inputs.size ]]
+    HATCH_DISK: $[[ inputs.disk ]]
+    HATCH_TTL: $[[ inputs.ttl ]]
+    HATCH_ARCH: $[[ inputs.arch ]]
+    HATCH_DOCKER: "$[[ inputs.docker ]]"
+    HATCH_DESKTOP: "$[[ inputs.desktop ]]"
+    HATCH_REMOTE_CONTROL: $[[ inputs.remote-control ]]
+    HATCH_WAIT: "$[[ inputs.wait ]]"
+    HATCH_WAIT_MINUTES: "$[[ inputs.wait-minutes ]]"
+    HATCH_KEEP: "$[[ inputs.keep ]]"
+  before_script:
+    - curl -fsSL "https://raw.githubusercontent.com/Harville-Labs/hatch/$[[ inputs.ref ]]/action/hatch.sh" -o "$CI_PROJECT_DIR/.hatch.sh"
+    - sh "$CI_PROJECT_DIR/.hatch.sh" create >"$CI_PROJECT_DIR/.hatch.env"
+    - . "$CI_PROJECT_DIR/.hatch.env"
+  after_script:
+    - |
+      if [ "$HATCH_KEEP" != true ] && [ -s "$CI_PROJECT_DIR/.hatch.env" ]; then
+        . "$CI_PROJECT_DIR/.hatch.env"
+        sh "$CI_PROJECT_DIR/.hatch.sh" delete
+      fi

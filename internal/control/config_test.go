@@ -80,6 +80,7 @@ func TestParseConfigRefusesSettingsTheAPICantUse(t *testing.T) {
 		{"a build repository with a tag", "buildRepository: registry.example.com/hatch/built", "buildRepository: registry.example.com/hatch/built:x", "without a tag"},
 		{"a build repository without a push secret", "pushSecret: hatch-push", `pushSecret: ""`, "images.pushSecret"},
 		{"an operator who is no User name", "disk: 10Gi", "disk: 10Gi\noperators: [Ada]", `operators: "Ada" isn't a User name`},
+		{"a CI rule that trusts every repository", "disk: 10Gi", "disk: 10Gi\nci: {rules: [{issuer: https://token.actions.githubusercontent.com, claims: {ref: refs/heads/main}, user: ada}]}", "ci.rules[0].claims must pin one of"},
 		{"a build repository without a base", "buildBase: ghcr.io/harville-labs/hatch/workspace", `buildBase: ""`, "images.buildBase"},
 	}
 	for _, tt := range tests {

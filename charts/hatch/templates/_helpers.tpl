@@ -78,6 +78,11 @@ logins:
   size: {{ .Values.logins.size | quote }}
 computersFromWorkspaces: {{ .Values.api.computersFromWorkspaces }}
 operators: {{ .Values.api.operators | default list | toJson }}
+{{- if and .Values.api.ci.rules (not (and .Values.api.http.enabled .Values.api.web.enabled)) }}
+{{- fail "api.ci.rules needs api.http.enabled and api.web.enabled: CI jobs call the web API's workspace routes." }}
+{{- end }}
+ci:
+  rules: {{ .Values.api.ci.rules | default list | toJson }}
 {{- end }}
 
 {{- define "hatch.idlerSelector" -}}

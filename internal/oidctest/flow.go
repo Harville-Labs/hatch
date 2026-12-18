@@ -88,7 +88,7 @@ func (i *Issuer) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	expiry := i.now().Add(i.ttl())
-	idToken, err := i.mint(g.subject, clientID, g.nonce, expiry)
+	idToken, err := i.mint(g.subject, clientID, g.nonce, expiry, nil)
 	if err != nil {
 		oauthError(w, http.StatusInternalServerError, "server_error")
 		return

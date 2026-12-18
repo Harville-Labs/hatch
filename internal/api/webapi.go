@@ -34,17 +34,18 @@ type webHandler func(w http.ResponseWriter, r *http.Request, user workspace.Name
 
 func (s *webServer) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/session", s.authed(s.session))
-	mux.Handle("GET /api/workspaces", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+	mux.Handle("GET /api/workspaces", s.authedCI(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 		views, err := s.service.List(r.Context(), user)
 		s.respond(w, http.StatusOK, WorkspaceList{Workspaces: views}, err)
 	}))
-	mux.Handle("GET /api/workspaces/{name}", s.authed(s.byName(s.service.Get)))
-	mux.Handle("POST /api/workspaces", s.authed(s.create))
-	mux.Handle("PATCH /api/workspaces/{name}", s.authed(s.update))
-	mux.Handle("POST /api/workspaces/{name}/wake", s.authed(s.byName(s.service.Wake)))
-	mux.Handle("POST /api/workspaces/{name}/sleep", s.authed(s.byName(s.service.Sleep)))
-	mux.Handle("DELETE /api/workspaces/{name}", s.authed(s.delete))
-	mux.Handle("GET /api/workspaces/{name}/logs", s.authed(s.logs))
+	mux.Handle("GET /api/workspaces/{name}", s.authedCI(s.byName(s.service.Get)))
+	mux.Handle("POST /api/workspaces", s.authedCI(s.create))
+	mux.Handle("PATCH /api/workspaces/{name}", s.authedCI(s.update))
+	mux.Handle("POST /api/workspaces/{name}/wake", s.authedCI(s.byName(s.service.Wake)))
+	mux.Handle("POST /api/workspaces/{name}/sleep", s.authedCI(s.byName(s.service.Sleep)))
+	mux.Handle("DELETE /api/workspaces/{name}", s.authedCI(s.delete))
+	mux.Handle("GET /api/workspaces/{name}/logs", s.authedCI(s.logs))
+	mux.Handle("GET /api/workspaces/{name}/wait", s.authedCI(s.wait))
 	mux.Handle("GET /api/workspaces/{name}/desktop", s.authed(s.desktopStream))
 	mux.Handle("GET /api/keys", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 		keys, err := s.service.Keys(r.Context(), user)
@@ -116,11 +117,23 @@ func (s *webServer) routes(mux *http.ServeMux) {
 }
 
 // authed runs h as the caller a bearer token names, or else the session
-// cookie's User. A request with a token is never judged by its cookie.
+// cookie's User. A request with a token is never judged by its cookie. A CI
+// job's token is refused.
 func (s *webServer) authed(h webHandler) http.Handler {
+	return s.authedAs(false, h)
+}
+
+// authedCI is authed that also runs h for a CI job's token.
+func (s *webServer) authedCI(h webHandler) http.Handler {
+	return s.authedAs(true, h)
+}
+
+func (s *webServer) authedAs(allowCI bool, h webHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, err := s.caller(w, r)
+		user, err := s.caller(w, r, allowCI)
 		switch {
+		case errors.Is(err, errCIRoute):
+			writeJSONError(w, http.StatusForbidden, err.Error())
 		case errors.Is(err, errNoSession):
 			s.log.Debug("refused a web session", "err", err)
 			writeJSONError(w, http.StatusUnauthorized, "sign in at /auth/login, or send a bearer token from the issuer /mcp trusts")
@@ -133,7 +146,7 @@ func (s *webServer) authed(h webHandler) http.Handler {
 	})
 }
 
-func (s *webServer) caller(w http.ResponseWriter, r *http.Request) (workspace.Name, error) {
+func (s *webServer) caller(w http.ResponseWriter, r *http.Request, allowCI bool) (workspace.Name, error) {
 	header := r.Header.Get("Authorization")
 	if header == "" {
 		return s.user(w, r)
@@ -142,11 +155,33 @@ func (s *webServer) caller(w http.ResponseWriter, r *http.Request) (workspace.Na
 	if !ok || !strings.EqualFold(scheme, "Bearer") {
 		return "", fmt.Errorf("%w: the Authorization header isn't Bearer <token>", errNoSession)
 	}
-	user, _, err := identify(r.Context(), s.bearer, s.service.Fleet, strings.TrimSpace(raw))
+	raw = strings.TrimSpace(raw)
+	if v := s.web.CI.verifier(raw); v != nil {
+		return s.ciCaller(r, v, raw, allowCI)
+	}
+	user, _, err := identify(r.Context(), s.bearer, s.service.Fleet, raw)
 	if err != nil {
 		s.service.Metrics.refusedToken(err)
 	}
 	return user, sessionError(err)
+}
+
+// ciCaller maps a CI job's token to its User, and logs every request it
+// makes, allowed or not, with the job's repository and run.
+func (s *webServer) ciCaller(r *http.Request, v *OIDCVerifier, raw string, allowed bool) (workspace.Name, error) {
+	user, job, err := s.web.CI.identify(r.Context(), v, raw)
+	if err != nil {
+		s.service.Metrics.refusedToken(err)
+		s.log.Debug("refused a CI token", append([]any{"err", err}, job...)...)
+		return "", sessionError(err)
+	}
+	attrs := append([]any{"audit", true, "user", string(user), "method", r.Method, "path", r.URL.Path}, job...)
+	if !allowed {
+		s.log.Info("refused a CI request", attrs...)
+		return "", errCIRoute
+	}
+	s.log.Info("CI request", attrs...)
+	return user, nil
 }
 
 func (s *webServer) session(w http.ResponseWriter, r *http.Request, user workspace.Name) {
@@ -201,6 +236,11 @@ func (s *webServer) logs(w http.ResponseWriter, r *http.Request, user workspace.
 	}
 	logs, err := s.service.Logs(r.Context(), user, in)
 	s.respond(w, http.StatusOK, logs, err)
+}
+
+func (s *webServer) wait(w http.ResponseWriter, r *http.Request, user workspace.Name) {
+	waited, err := s.service.Wait(r.Context(), user, WaitInput{Name: r.PathValue("name"), Timeout: r.URL.Query().Get("timeout")})
+	s.respond(w, http.StatusOK, waited, err)
 }
 
 func decode(r *http.Request, v any) error {
