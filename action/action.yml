@@ -1,0 +1,64 @@
+name: hatch workspace
+description: Create a hatch workspace with the job's GitHub identity token, no stored secret, and delete it when the job ends unless keep is true.
+branding:
+  icon: terminal
+  color: gray-dark
+inputs:
+  url:
+    description: The hatch API's URL, such as https://hatch.example.com. It is also the token's audience.
+    required: true
+  name:
+    description: Workspace name; empty picks one such as ws-k3v9q2.
+    default: ''
+  image:
+    description: Container image, from the chart's images.allowed; empty means hatch's own workspace image.
+    default: ''
+  size:
+    description: Size name; empty means the chart's default size.
+    default: ''
+  disk:
+    description: Home volume size, such as 20Gi; empty means the chart's default.
+    default: ''
+  ttl:
+    description: Stop the workspace after this long, such as 8h; its home is kept. Empty means never.
+    default: ''
+  arch:
+    description: CPU architecture, amd64 or arm64; empty means any node.
+    default: ''
+  docker:
+    description: Run a Docker daemon of its own beside the workspace.
+    default: 'false'
+  desktop:
+    description: Run a desktop beside the workspace.
+    default: 'false'
+  remote-control:
+    description: Comma-separated harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity.
+    default: ''
+  wait:
+    description: Wait until the workspace runs and each Remote Control harness connects or needs its owner.
+    default: 'true'
+  wait-minutes:
+    description: How long to wait, in minutes.
+    default: '10'
+  keep:
+    description: Keep the workspace when the job ends, to hand it off. Otherwise a post step deletes it, even when the job fails or is cancelled.
+    default: 'false'
+outputs:
+  name:
+    description: The workspace's name.
+  page:
+    description: The workspace's page in the hatch web app.
+  ssh:
+    description: The ssh command that opens a shell in the workspace, for whoever has a key on its User.
+  ready:
+    description: true when the workspace runs and every Remote Control harness is connected.
+  next:
+    description: What hatch says to do next, such as signing a harness in.
+  remote-control-url:
+    description: The first Remote Control harness's link, once it is connected.
+  remote-control-name:
+    description: The name the harness's app shows the workspace under.
+runs:
+  using: node24
+  main: hatch.mts
+  post: hatch.mts

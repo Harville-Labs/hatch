@@ -8,7 +8,8 @@ Check everything CI checks: `scripts/check.sh`. End to end on a throwaway kind c
 
 - `api/`: the `User` CRD types. `cmd/`: each binary's flags and wiring.
 - `internal/gateway/`: the SSH gateway plugin. `internal/api/`: the hatch API (MCP tools and web routes).
-- `internal/control/`, `internal/workspace/`, `internal/idle/`: pure rules. `internal/sandbox/`: the Kubernetes adapter.
+- `internal/control/`, `internal/workspace/`, `internal/idle/`, `internal/ci/`: pure rules. `internal/sandbox/`: the Kubernetes adapter.
 - `internal/login/`, `internal/idler/`, `internal/activity/`, `internal/screen/`, `internal/computer/`: the other components.
 - `web/`: the SvelteKit app. `images/`: Dockerfiles. `charts/hatch/`: the Helm chart.
+- `action/`: the GitHub Action, and `hatch.sh`, the CI client it and `gitlab/hatch.yml` both run.
 - `docs/`: the docs site. `test/e2e/`: the kind test.
