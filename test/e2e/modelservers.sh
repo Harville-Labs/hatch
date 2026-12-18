@@ -56,6 +56,9 @@ prove_web_model_servers() {
   [ "$(model_check)" = unreachable ] && bearer GET /api/model-servers | grep -q 'isolation.modelEndpoints' &&
     pass "the check says a server not in isolation.modelEndpoints can't be reached, and names the setting" ||
     fail "the check of an unlisted server: $(probe_said)"
+  kubectl -n "$namespace" logs job/hatch-models-ada 2>&1 | grep -q 'no NetworkPolicy holds it' &&
+    fail "the probe found no NetworkPolicy holding it: $(probe_said)" ||
+    pass "the probe waited until the NetworkPolicy held it, as the Kubernetes API stopped answering"
 
   template_image "$workspace_image" ghcr.io/harville-labs/hatch/workspace:latest
   helm upgrade hatch charts/hatch -n "$namespace" --reuse-values --wait --timeout 120s -f - >/dev/null <<VALUES
