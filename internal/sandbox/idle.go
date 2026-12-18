@@ -54,6 +54,7 @@ func (f *IdleFleet) Workspaces(ctx context.Context) ([]idle.Workspace, error) {
 			Timeout:             sb.Annotations[idle.TimeoutAnnotation],
 			RemoteControl:       control.RemoteControlOf(&sb),
 			RemoteControlStatus: sb.Annotations[idle.RemoteControlStatusAnnotation],
+			InUse:               sb.Annotations[idle.InUseAnnotation],
 		})
 	}
 	return workspaces, nil
@@ -64,17 +65,20 @@ func (f *IdleFleet) Suspend(ctx context.Context, name string) error {
 	return err
 }
 
-func (f *IdleFleet) SetRemoteControlStatus(ctx context.Context, name, status string) error {
-	var value any
-	if status != "" {
-		value = status
+func (f *IdleFleet) Annotate(ctx context.Context, name string, annotations map[string]string) error {
+	values := make(map[string]any, len(annotations))
+	for k, v := range annotations {
+		values[k] = v
+		if v == "" {
+			values[k] = nil
+		}
 	}
-	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{"annotations": map[string]any{idle.RemoteControlStatusAnnotation: value}}})
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{"annotations": values}})
 	if err != nil {
 		return err
 	}
 	if _, err := f.sandboxes.Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{}); err != nil {
-		return fmt.Errorf("set the Remote Control status of sandbox %s: %w", name, err)
+		return fmt.Errorf("annotate sandbox %s: %w", name, err)
 	}
 	return nil
 }
