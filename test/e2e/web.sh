@@ -127,6 +127,7 @@ prove_web() {
   prove_web_desktop
   prove_web_self_service
   prove_web_tasks
+  prove_web_model_servers
   prove_web_operator
   expect_web "signing out ends the session" 204 '' ada POST /auth/logout
   expect_web "the signed-out jar gets 401" 401 '"error"' ada GET /api/session

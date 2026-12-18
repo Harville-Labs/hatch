@@ -6,6 +6,7 @@ import ApiTokensSection from "#lib/components/ApiTokensSection.svelte";
 import ComputersSection from "#lib/components/ComputersSection.svelte";
 import CredentialsSection from "#lib/components/CredentialsSection.svelte";
 import GitForges from "#lib/components/GitForges.svelte";
+import ModelServers from "#lib/components/ModelServers.svelte";
 import QuotaSummary from "#lib/components/QuotaSummary.svelte";
 
 const app = useApp();
@@ -21,12 +22,13 @@ onMount(() => {
 	<div>
 		<h1 class="text-xl font-semibold tracking-tight">Account</h1>
 		<p class="mt-0.5 text-sm text-foreground-muted">
-			Logins, forges, computers, credentials and API tokens shared by all of <span class="font-mono text-foreground">{app.session.user}</span>'s
+			Logins, forges, model servers, computers, credentials and API tokens shared by all of <span class="font-mono text-foreground">{app.session.user}</span>'s
 			workspaces.
 		</p>
 	</div>
 	<AccountLogins logins={app.logins} offered={app.session.options.remoteControl} now={app.now} />
 	<GitForges logins={app.logins} now={app.now} />
+	<ModelServers />
 	<ComputersSection now={app.now} />
 	<CredentialsSection />
 	<ApiTokensSection now={app.now} />

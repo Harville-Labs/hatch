@@ -58,6 +58,34 @@ isolation:
 
 The chart refuses an entry without ports, with both or neither of `cidr` and `namespace`, or with `namespace` but no `podLabels`.
 
+Users add a server on the Account page's [Model servers](../use/harnesses/opencode.md#add-it-on-the-account-page) card. Its check runs in a probe pod that this policy holds like a workspace, so a server you haven't listed shows `can't reach` and names `isolation.modelEndpoints` within 10 seconds, instead of failing later inside OpenCode.
+
+#### A model server behind your ingress controller
+
+Say `vllm.int.example.com` resolves to `10.1.10.251`, the LoadBalancer address of an in-cluster Traefik, and Traefik routes it to vLLM. A `cidr: 10.1.10.251/32` entry doesn't open it. kube-proxy rewrites a pod's connection to a LoadBalancer address in the cluster to one of Traefik's pods before the NetworkPolicy sees it, so the policy has to allow Traefik's pods, on their container port:
+
+```yaml
+isolation:
+  modelEndpoints:
+    - namespace: traefik-internal
+      podLabels:
+        app.kubernetes.io/name: traefik
+        app.kubernetes.io/instance: traefik-internal-traefik-internal
+      ports: [8443]
+```
+
+Read the labels with `kubectl -n traefik-internal get pods --show-labels`. 8443 is the Traefik chart's default `websecure` container port, behind the Service's 443. Users then add the server as `https://vllm.int.example.com/v1`. Traefik's certificate must be one workspaces trust, such as a Let's Encrypt one.
+
+This opens every route on that Traefik to every workspace, not only vLLM. Any internal app behind it that relies on being unreachable from workspaces, rather than on its own sign-in, becomes reachable. Prefer listing the model server itself when you can:
+
+- vLLM runs in the cluster: list its pods by `namespace` and `podLabels` on port 8000, and use its Service name, `http://vllm.<namespace>.svc.cluster.local:8000/v1`.
+- vLLM runs on a LAN machine that Traefik only proxies to: list that machine by `cidr` with a `/32` and its port, and use its address, such as `http://10.1.10.60:8000/v1`.
+
+A route behind forward authentication, such as an Authentik middleware, redirects to its sign-in page, and the check says so. Agents can't sign in there; use the server's own API key instead.
+
+!!! note "Not tested"
+    The rewrite before the policy is how kube-proxy works with the policy engines we know of, Calico, Cilium and kube-network-policies included. No Traefik route was tried with a workspace.
+
 What it costs:
 
 - Every workspace and every image build in the release can reach a listed server, not one user's. The policy can't tell users apart. Give the server an API key and hand it out through each user's `hatch-env-<user>` Secret. See [Give a user credentials](users.md#give-a-user-credentials).

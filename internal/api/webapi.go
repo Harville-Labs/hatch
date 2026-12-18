@@ -130,6 +130,7 @@ func (s *webServer) routes(mux *http.ServeMux) {
 	s.signInRoutes(mux)
 	s.tokenRoutes(mux)
 	s.taskRoutes(mux)
+	s.modelServerRoutes(mux)
 	s.operatorRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, fmt.Sprintf("no route %s %s", r.Method, r.URL.Path))
@@ -270,7 +271,7 @@ func decode(r *http.Request, v any) error {
 }
 
 // respond writes v, or the error a Service method returned: 404 for a
-// workspace, key, login or template the caller doesn't have, 403 for a caller who isn't
+// workspace, key, login, template or model server the caller doesn't have, 403 for a caller who isn't
 // an operator on an operator route, 502 for a login pod that
 // failed, 500 for a failure to reach Kubernetes, and 400 with the message as
 // the MCP tools show it for the rest.
@@ -284,7 +285,8 @@ func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error)
 	case errors.Is(err, ErrNotOperator):
 		writeJSONError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, workspace.ErrNotFound), errors.Is(err, workspace.ErrKeyNotFound), errors.Is(err, workspace.ErrNoToken),
-		errors.Is(err, control.ErrLoginsOff), errors.Is(err, control.ErrUnknownLogin), errors.Is(err, control.ErrUnknownTemplate):
+		errors.Is(err, control.ErrLoginsOff), errors.Is(err, control.ErrUnknownLogin), errors.Is(err, control.ErrUnknownTemplate),
+		errors.Is(err, control.ErrNoModelServer):
 		writeJSONError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrLoginPod), errors.Is(err, login.ErrStatus), errors.Is(err, ErrLogout), errors.Is(err, ErrSignInPeer), errors.Is(err, login.ErrPairing):
 		s.log.Warn("a login pod or sign-in server failed", "err", err)

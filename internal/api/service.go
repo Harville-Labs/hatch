@@ -52,6 +52,8 @@ type Fleet interface {
 	EnvNames(ctx context.Context, owner workspace.Name) ([]string, error)
 	SetEnv(ctx context.Context, owner workspace.Name, name, value string) ([]string, error)
 	UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error)
+	EnvAnnotation(ctx context.Context, owner workspace.Name, key string) (string, error)
+	PatchEnv(ctx context.Context, owner workspace.Name, annotations map[string]string, data map[string][]byte) ([]string, error)
 	EnsureVolumeClaim(ctx context.Context, claim *corev1.PersistentVolumeClaim) error
 	Logs(ctx context.Context, sb *agentsv1beta1.Sandbox, opts *corev1.PodLogOptions) ([]byte, error)
 	Nodes(ctx context.Context) ([]corev1.Node, error)

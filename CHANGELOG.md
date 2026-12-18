@@ -20,8 +20,13 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
-- Every workspace now gets a sign-in token and runs its sign-in server on port 8224, which also serves its task server, with or without Remote Control. The workspace image includes `crew`.
 - **Breaking**: a Remote Control workspace now sleeps after its idle timeout once nobody drives it. A connected harness that waits for you no longer keeps the workspace awake; one counts only while it and the commands it runs use at least 1% of a CPU over a 10-second sample, as they do while an agent replies or runs a tool. Its supervisor and the `tmux` server that hosts it never count. Wake the workspace from the web app, with `wake_workspace` or with `ssh`, and each harness connects again. To keep one awake, give it a longer `hatch.harville.dev/idle-timeout`, or `never`. The idler now reads the activity report of every running workspace, including those that never sleep.
+- Every workspace now gets a sign-in token and runs its sign-in server on port 8224, which also serves its task server, with or without Remote Control. The workspace image includes `crew`.
+- Every workspace now gets a sign-in token and runs its sign-in server on port 8224, which also serves its task server, with or without Remote Control. The workspace image includes `crew`.
+- Give OpenCode in every workspace a model you serve yourself, with no SSH. The Account page's new **Model servers** card takes a name, an OpenAI-compatible base URL and an optional API key, asks the server for its `/v1/models` from a probe pod under the workspace NetworkPolicy, and lets you tick the models OpenCode offers. A server workspaces can't reach says so within 10 seconds and names `isolation.modelEndpoints`; a refused key, a wrong path or a sign-in redirect each say what to fix. Every session then points `OPENCODE_CONFIG` at the config hatch writes, and the key is the variable `HATCH_MODEL_<NAME>_KEY` in your credentials, never in the config. The same steps are `/api/model-servers` routes. See [Use a model you serve yourself](docs/use/harnesses/opencode.md#use-a-model-you-serve-yourself), and for a server behind an in-cluster ingress controller, [Reach self-hosted model servers](docs/operate/isolation.md#reach-self-hosted-model-servers).
+- OpenCode counts as signed in once its config sets a provider, as a model server from the Account page does, so Remote Control starts for a keyless vLLM, llama.cpp, Ollama or LM Studio server. hatch asks `opencode models` after `opencode auth list` finds no integration.
+- Each Remote Control harness starts with the owner's credentials as they are then, not as they were when the workspace started, and OpenCode's service restarts when the model servers change.
+- The Account page's Credentials list leaves out the variables hatch keeps there, whose names start with `HATCH_`.
 
 ## [0.1.6] - 2026-12-14
 

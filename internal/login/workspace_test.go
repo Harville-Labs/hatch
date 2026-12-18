@@ -252,6 +252,14 @@ func TestCheckReadsTheWorkspacesOwnLogin(t *testing.T) {
 	list := func(out string, err error) login.Run {
 		return func(context.Context, string, ...string) ([]byte, error) { return []byte(out), err }
 	}
+	opencodeWith := func(models string, err error) login.Run {
+		return func(_ context.Context, _ string, args ...string) ([]byte, error) {
+			if args[0] == "auth" {
+				return []byte("No authenticated integrations\n"), nil
+			}
+			return []byte(models), err
+		}
+	}
 	none := fstest.MapFS{}
 	cases := []struct {
 		name string
@@ -264,7 +272,9 @@ func TestCheckReadsTheWorkspacesOwnLogin(t *testing.T) {
 		{"no login file", codex, none, none, nil, login.No},
 		{"an empty login file", codex, fstest.MapFS{".codex/auth.json": {}}, none, nil, login.No},
 		{"a login file", codex, fstest.MapFS{".codex/auth.json": {Data: []byte("{}")}}, none, nil, login.Yes},
-		{"opencode with no integration", opencode, none, none, list("No authenticated integrations\n", nil), login.No},
+		{"opencode with no integration", opencode, none, none, opencodeWith("opencode/big-pickle\nopencode/flint-v1.1-free\n", nil), login.No},
+		{"opencode with a keyless model server in its config", opencode, none, none, opencodeWith("lab/Qwen/Qwen3-Coder\nopencode/big-pickle\n", nil), login.Yes},
+		{"opencode whose models can't be listed", opencode, none, none, opencodeWith("", errors.New("timed out")), login.Unknown},
 		{"opencode with an integration", opencode, none, none, list("anthropic  oauth\n", nil), login.Yes},
 		{"opencode with a provider key", opencode, none, fstest.MapFS{"ANTHROPIC_API_KEY": {Data: []byte("k")}}, list("", errors.New("not installed")), login.Yes},
 		{"opencode that can't run", opencode, none, fstest.MapFS{"GH_TOKEN": {}}, list("", errors.New("not installed")), login.Unknown},

@@ -19,6 +19,10 @@ const (
 	// checks cover it.
 	LoginLabel       = "hatch.harville.dev/login"
 	LoginActionLabel = "hatch.harville.dev/login-action"
+	// ModelProbeLabel names the model server a probe pod's Job asks for its
+	// models. A probe pod also carries Label, so it reaches only what a
+	// workspace can.
+	ModelProbeLabel = "hatch.harville.dev/model-probe"
 	// RemoteControlAnnotation lists, comma-separated, the harnesses whose
 	// Remote Control a workspace runs.
 	RemoteControlAnnotation = "hatch.harville.dev/remote-control"

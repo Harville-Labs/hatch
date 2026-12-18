@@ -128,7 +128,8 @@ describe("how each harness signs in", () => {
 		expect(signInNote("codex", "loggedIn")).toContain("doesn't allow sharing");
 	});
 
-	test("OpenCode signs in over SSH", () => {
+	test("OpenCode uses the Account page's model servers before a sign-in over SSH", () => {
+		expect(signInNote("opencode", undefined)).toContain("model servers");
 		expect(signInNote("opencode", undefined)).toContain("SSH");
 	});
 

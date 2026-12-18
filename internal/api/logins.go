@@ -26,14 +26,15 @@ var (
 	ErrLinkedElsewhere = errors.New("it is linked at another host; sign out first, then link the new host")
 )
 
-// LoginPods runs the caller's login Jobs and records their outcome on the
-// caller's login claim.
+// LoginPods runs the caller's login and model probe Jobs, and records a
+// login's outcome on the caller's login claim.
 type LoginPods interface {
 	Job(ctx context.Context, name string) (*batchv1.Job, error)
 	CreateJob(ctx context.Context, job *batchv1.Job) (*batchv1.Job, error)
 	DeleteJob(ctx context.Context, job *batchv1.Job) error
 	AwaitJob(ctx context.Context, name string, done func(*batchv1.Job) bool) error
 	PodIP(ctx context.Context, job *batchv1.Job) (netip.Addr, error)
+	Message(ctx context.Context, job *batchv1.Job) (string, error)
 	Claim(ctx context.Context, name string) (*corev1.PersistentVolumeClaim, error)
 	Record(ctx context.Context, claim string, annotations map[string]string) error
 }

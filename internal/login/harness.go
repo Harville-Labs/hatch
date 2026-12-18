@@ -74,9 +74,9 @@ type Run func(ctx context.Context, name string, args ...string) ([]byte, error)
 const noIntegrations = "No authenticated integrations"
 
 // Check reports whether home holds a login for h. OpenCode has no login file:
-// it is signed in once `opencode auth list` lists an integration or a
-// credential named *_API_KEY is in env, the directory of the User's
-// credentials, from which every session exports them.
+// it is signed in once a credential named *_API_KEY is in env, the directory
+// of the User's credentials, from which every session exports them, or
+// `opencode auth list` lists an integration, or its config sets a provider.
 func (h Harness) Check(ctx context.Context, home fs.FS, env fs.FS, run Run) SignedIn {
 	if h.File != "" {
 		info, err := fs.Stat(home, h.File)
@@ -98,11 +98,30 @@ func (h Harness) Check(ctx context.Context, home fs.FS, env fs.FS, run Run) Sign
 	case err != nil:
 		return Unknown
 	case bytes.Contains(out, []byte(noIntegrations)):
-		return No
+		return h.configuredProvider(ctx, run)
 	case len(bytes.TrimSpace(out)) > 0:
 		return Yes
 	}
 	return Unknown
+}
+
+// configuredProvider is Yes when OpenCode lists a model of a provider its
+// config sets, such as a keyless model server, No when it lists only its own
+// free models, and Unknown when it can't list them, so a slow start doesn't
+// stop a running session. `models` reads every config OpenCode does: its global
+// directory, OPENCODE_CONFIG, which hatch's model servers set, and the rest.
+func (h Harness) configuredProvider(ctx context.Context, run Run) SignedIn {
+	out, err := run(ctx, h.CLI, "models", "--standalone")
+	if err != nil {
+		return Unknown
+	}
+	for line := range strings.Lines(string(out)) {
+		provider, _, found := strings.Cut(strings.TrimSpace(line), "/")
+		if found && provider != "" && provider != "opencode" {
+			return Yes
+		}
+	}
+	return No
 }
 
 func (h Harness) checkStatus(ctx context.Context, run Run) SignedIn {
