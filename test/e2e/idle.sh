@@ -1,10 +1,14 @@
 # shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh. Proves the idler: only it reaches a workspace's activity report, a workspace
-# with a process left running after its SSH session ends stays Running, an idle one with Remote
-# Control stays Running, an idle one without is suspended, and ssh wakes it again.
+# with a process left running after its SSH session ends or a running agent task stays Running and
+# says so on its Sandbox, an idle one is suspended, and ssh wakes it again.
 
 workspace_mode() {
   kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}'
+}
+
+workspace_in_use() {
+  kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.metadata.annotations.hatch\.harville\.dev/in-use}'
 }
 
 prove_idle() {
@@ -23,14 +27,18 @@ prove_idle() {
   mode=$(workspace_mode)
   [ "$mode" = Running ] && pass "a workspace running a process after SSH ends stays Running" ||
     fail "a workspace running a process after SSH ends stays Running: it is $mode"
+  in_use=$(workspace_in_use)
+  [ "$in_use" = process ] && pass "the idler records that a process keeps the workspace in use" ||
+    fail "the idler records that a process keeps the workspace in use: it recorded '$in_use'"
 
-  expect_ok "the process stops" client "$work/client" 'pkill -x sleep'
-  kubectl -n "$namespace" annotate --overwrite sandbox "$workspace" hatch.harville.dev/remote-control=claude >/dev/null
+  expect_ok "the process stops and an agent task starts" client "$work/client" \
+    'pkill -x sleep; mkdir -p ~/.local/state/hatch/tasks/e2e && echo running >~/.local/state/hatch/tasks/e2e/state'
   sleep 45
   mode=$(workspace_mode)
-  [ "$mode" = Running ] && pass "an idle workspace running Remote Control stays Running" ||
-    fail "an idle workspace running Remote Control stays Running: it is $mode"
-  kubectl -n "$namespace" annotate sandbox "$workspace" hatch.harville.dev/remote-control- >/dev/null
+  in_use=$(workspace_in_use)
+  [ "$mode" = Running ] && [ "$in_use" = task ] && pass "a workspace running an agent task stays Running and says so" ||
+    fail "a workspace running an agent task stays Running and says so: it is $mode, in use by '$in_use'"
+  expect_ok "the agent task ends" client "$work/client" 'echo succeeded >~/.local/state/hatch/tasks/e2e/state'
   for _ in $(seq 90); do
     [ "$(workspace_mode)" = Suspended ] && break
     sleep 1
