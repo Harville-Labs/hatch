@@ -83,9 +83,11 @@ function confirmSignOut() {
 			</ProviderCard>
 		{/if}
 		{#if harnesses.includes("opencode")}
-			<ProviderCard title="OpenCode" status="over SSH" tone="neutral">
+			<ProviderCard title="OpenCode" status="model servers" tone="neutral">
 				<p>
-					Signs in to a model provider over SSH in each workspace, or uses a provider key you set under Credentials.
+					Uses the <a href="#model-servers" class="text-foreground underline underline-offset-2">model servers</a> you add
+					below, or a provider key you set under Credentials, in every workspace. A sign-in to a hosted provider happens
+					over SSH in each workspace.
 				</p>
 			</ProviderCard>
 		{/if}

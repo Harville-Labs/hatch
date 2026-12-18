@@ -3,6 +3,7 @@ package control
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -203,10 +204,7 @@ func (c Config) LoginJob(owner workspace.Name, l Login, action LoginAction, host
 	if errs := validation.IsDNS1123Label(name); len(errs) > 0 {
 		return nil, fmt.Errorf("login job %s: %s; a username of at most %d characters can log in from hatch", name, errs[0], validation.DNS1123LabelMaxLength-len(name)+len(owner))
 	}
-	tmpl := c.Template.Spec.PodTemplate.Spec
-	i := slices.IndexFunc(tmpl.Containers, func(ct corev1.Container) bool { return ct.Name == Container })
-	ws := tmpl.Containers[i]
-	homeDir := ws.VolumeMounts[slices.IndexFunc(ws.VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == HomeVolume })].MountPath
+	pod, homeDir := c.helperPod()
 	command := []string{"/usr/bin/tini", "--"}
 	listen := []string{"hatch-login", "--listen", ":" + strconv.Itoa(login.Port)}
 	var annotations map[string]string
@@ -223,15 +221,25 @@ func (c Config) LoginJob(owner workspace.Name, l Login, action LoginAction, host
 	if l.IsForge() {
 		annotations = map[string]string{LoginHostAnnotation: host}
 	}
+	ct := &pod.Containers[0]
+	ct.Name, ct.Command = LoginJobContainer, command
+	ct.Env = append(ct.Env, corev1.EnvVar{Name: LoginTokenEnv, Value: token})
+	ct.Ports = []corev1.ContainerPort{{Name: "login", ContainerPort: login.Port}}
+	bindLogins(&pod, ct, homeDir, owner, []Login{l})
+	labels := map[string]string{workspace.LoginLabel: l.Name, workspace.LoginActionLabel: string(action)}
+	return helperJob(name, owner, labels, annotations, pod, loginDeadline), nil
+}
+
+// helperPod is the pod of a Job the API runs for a User, such as a login:
+// the workspace image under the workspace security context and RuntimeClass,
+// with an empty home directory, which it returns.
+func (c Config) helperPod() (corev1.PodSpec, string) {
+	tmpl := c.Template.Spec.PodTemplate.Spec
+	ws := tmpl.Containers[slices.IndexFunc(tmpl.Containers, func(ct corev1.Container) bool { return ct.Name == Container })]
+	homeDir := ws.VolumeMounts[slices.IndexFunc(ws.VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == HomeVolume })].MountPath
 	requests := corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m"), corev1.ResourceMemory: resource.MustParse("256Mi")}
 	limits := corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("1Gi")}
 	homeSize := resource.MustParse("2Gi")
-	labels := map[string]string{
-		workspace.Label:            "true",
-		workspace.OwnerLabel:       string(owner),
-		workspace.LoginLabel:       l.Name,
-		workspace.LoginActionLabel: string(action),
-	}
 	pod := corev1.PodSpec{
 		RestartPolicy:                corev1.RestartPolicyNever,
 		AutomountServiceAccountToken: new(false),
@@ -242,15 +250,11 @@ func (c Config) LoginJob(owner workspace.Name, l Login, action LoginAction, host
 		Affinity:                     tmpl.Affinity.DeepCopy(),
 		Tolerations:                  tmpl.Tolerations,
 		Containers: []corev1.Container{{
-			Name:    LoginJobContainer,
-			Image:   ws.Image,
-			Command: command,
+			Image: ws.Image,
 			Env: []corev1.EnvVar{
 				{Name: "HOME", Value: homeDir},
 				{Name: "PATH", Value: path.Join(homeDir, ".local/bin") + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
-				{Name: LoginTokenEnv, Value: token},
 			},
-			Ports:           []corev1.ContainerPort{{Name: "login", ContainerPort: login.Port}},
 			Resources:       corev1.ResourceRequirements{Requests: requests, Limits: limits},
 			SecurityContext: ws.SecurityContext.DeepCopy(),
 			VolumeMounts:    []corev1.VolumeMount{{Name: HomeVolume, MountPath: homeDir}},
@@ -260,14 +264,22 @@ func (c Config) LoginJob(owner workspace.Name, l Login, action LoginAction, host
 	if c.RuntimeClassName != "" {
 		pod.RuntimeClassName = &c.RuntimeClassName
 	}
-	bindLogins(&pod, &pod.Containers[0], homeDir, owner, []Login{l})
+	return pod, homeDir
+}
+
+// helperJob runs pod once for owner, for at most deadline, and leaves the
+// finished Job for loginTTL. Its pod carries labels and the workspace label,
+// so the workspace NetworkPolicy and admission checks hold it.
+func helperJob(name string, owner workspace.Name, labels, annotations map[string]string, pod corev1.PodSpec, deadline time.Duration) *batchv1.Job {
+	labels = maps.Clone(labels)
+	labels[workspace.Label], labels[workspace.OwnerLabel] = "true", string(owner)
 	return &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels, Annotations: annotations},
 		Spec: batchv1.JobSpec{
 			BackoffLimit:            new(int32(0)),
-			ActiveDeadlineSeconds:   new(int64(loginDeadline / time.Second)),
+			ActiveDeadlineSeconds:   new(int64(deadline / time.Second)),
 			TTLSecondsAfterFinished: new(int32(loginTTL / time.Second)),
 			Template:                corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: pod},
 		},
-	}, nil
+	}
 }

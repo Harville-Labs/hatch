@@ -41,7 +41,7 @@ case $harness in
   opencode)
     # `opencode service start` detaches this same server; running it here keeps it supervised. Pairing is per device,
     # through its relay, which answer_opencode turns on. It is signed in once a provider is: `opencode auth list` lists
-    # one, or a *_API_KEY credential is set.
+    # one, a *_API_KEY credential is set, or its config sets one, as the model servers on the Account page do.
     cli=opencode
     installer=https://opencode.ai/v2/install shell=bash
     run=""
@@ -155,6 +155,11 @@ answer_opencode() {
   fi
 }
 
+# OpenCode reads its config and the model servers' keys only when it starts, so a change to them restarts it.
+model_servers() {
+  cat /etc/hatch/env/HATCH_OPENCODE_CONFIG /etc/hatch/env/HATCH_MODEL_*_KEY 2>/dev/null | cksum
+}
+
 found() {
   case $harness in
     claude)
@@ -166,7 +171,7 @@ found() {
   esac
 }
 
-waiting="" exits=0 seen=no
+waiting="" exits=0 seen=no started_with=""
 write pids "$$"
 while :; do
   ensure_cli
@@ -184,6 +189,10 @@ while :; do
     continue
   fi
   waiting=""
+  if [ "$harness" = opencode ] && [ "$(model_servers)" != "$started_with" ] && tmux kill-session -t "=$session" 2>/dev/null; then
+    log "stopped tmux session $session to restart it: the model servers changed"
+    seen=no
+  fi
   if ! tmux has-session -t "=$session" 2>/dev/null; then
     if [ "$seen" = started ]; then
       exits=$((exits + 1))
@@ -191,8 +200,11 @@ while :; do
     fi
     [ "$harness" = claude ] && answer_claude
     [ "$harness" = opencode ] && answer_opencode
+    [ "$harness" = opencode ] && started_with=$(model_servers)
+    # The tmux server keeps the environment it started with, so each start reads the owner's credentials again.
     # shellcheck disable=SC2086 # $run and $args are word lists from the harness table
-    if tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" $run "$path" $args; then
+    if tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" \
+      sh -c '. /etc/profile.d/hatch.sh && exec "$@"' "$session" $run "$path" $args; then
       log "started $path $args in tmux session $session"
       seen=started
     else

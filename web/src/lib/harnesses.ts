@@ -100,7 +100,8 @@ export function sshSignIn(harness: string, alias: string): string[] {
 			];
 		case "opencode":
 			return [
-				`\`ssh -t ${alias} opencode auth login\` signs in to a model provider. A provider key under Credentials, such as \`ANTHROPIC_API_KEY\`, counts too.`,
+				"Add a model server you host under Model servers on the Account page, or a provider key under Credentials, such as `ANTHROPIC_API_KEY`. No SSH needed.",
+				`Or \`ssh -t ${alias} opencode auth login\` signs in to a hosted model provider.`,
 				"Once it is connected, pair each phone or browser with Pair a device on this page.",
 			];
 		case "antigravity":
@@ -123,7 +124,7 @@ export function signInNote(harness: string, shared: LoginState | undefined): str
 		case "t3":
 			return "Approves a T3 code once in each workspace. It drives Claude or Codex, so sign in to one of them too.";
 		case "opencode":
-			return "Signs in over SSH, or uses a provider key under Credentials.";
+			return "Uses your model servers or a provider key from the Account page, or a sign-in over SSH.";
 		case "antigravity":
 			return "Signs in with Google once in each workspace, from its page.";
 		default:

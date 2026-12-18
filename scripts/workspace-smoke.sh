@@ -17,7 +17,7 @@ install_container=hatch-install-smoke-$$
 
 # shellcheck disable=SC2329 # trap runs it
 cleanup() {
-  docker rm -f "$container" "$login_container" "$install_container" "$forge_container" "$tasks_container" >/dev/null 2>&1 || true
+  docker rm -f "$container" "$login_container" "$install_container" "$forge_container" "$tasks_container" "$model_container" >/dev/null 2>&1 || true
   docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/fresh /w/upstream /w/env /w/login /w/forge /w/tasks /w/setup >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -25,6 +25,7 @@ trap cleanup EXIT
 . scripts/workspace-smoke-forges.sh
 . scripts/workspace-smoke-tasks.sh
 . scripts/workspace-smoke-setup.sh
+. scripts/workspace-smoke-models.sh
 
 REGISTRY=hatch TAGS=$tag docker buildx bake --load --progress=quiet workspace
 
@@ -63,6 +64,8 @@ elif args == "service set remote true":
     print("Setting up remote access; this can take a minute...")
     open(remote, "w").close()
 elif args == "serve --service":
+    with open(f"{home}/opencode-serve-env", "w") as f:
+        json.dump({k: os.environ.get(k) for k in ("OPENCODE_CONFIG", "HATCH_MODEL_LAB_KEY")}, f)
     pairs = 0
     class Service(http.server.BaseHTTPRequestHandler):
         def answer(self, body):
@@ -289,6 +292,7 @@ expect_ok "a second pairing gets a new link" pair 2
 expect_ok "a pairing link reaches no state file, log or sign-in status" sh -c \
   "! docker logs $container 2>&1 | grep -q SmokePairingCode && ! curl -fsS -H 'Authorization: Bearer smoke-signin' http://127.0.0.1:$signin_port/ | grep -q SmokePairingCode &&
    ! docker exec $container grep -rq SmokePairingCode /home/hatch/.local/state/hatch"
+prove_model_servers
 expect_ok "antigravity waits while agy login --status exits 1" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -qx waiting-login ~/.local/state/hatch/remote-control-antigravity.state && ! test -e ~/agy-runs'
 client -i "$work/upstream_key" hatch@127.0.0.1 ': >~/.agy-signed-in'
@@ -418,6 +422,7 @@ expect_ok "hatch-login --logout empties the login file" sh -c \
 prove_forges
 prove_tasks
 prove_setup
+prove_model_probe
 
 if [ "$failed" != 0 ]; then docker logs "$container" >&2; fi
 exit "$failed"

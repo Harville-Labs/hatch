@@ -10,6 +10,7 @@ OpenCode is an open-source CLI agent that works with many model providers, inclu
 | Connect | Tested: plain `ssh` through the gateway |
 | Install | Tested: the end-to-end test installs it over `ssh`, and `opencode --version` printed `opencode v2.5.1` |
 | A self-hosted model | Tested by the end-to-end test: OpenCode in a workspace lists the model of a stand-in OpenAI-compatible server in the cluster and answers from it, with the API key from the `hatch-env-<user>` Secret. No real vLLM server was run |
+| A model server from the Account page | Tested by the end-to-end test through the web API: the check says an unlisted server can't be reached, lists its models once it is in `isolation.modelEndpoints`, and OpenCode 2.6.4 in the workspace answers from the picked model with the key from the environment. A keyless server alone counts OpenCode as signed in. The card itself was driven in a browser against stand-in answers |
 | Authenticate with a hosted provider | Not tested: no provider credentials |
 | The hatch MCP server, from a workspace | Tested: OpenCode in a workspace `create_workspace` made started `ssh hatch-mcp`, listed hatch's tools, and called `list_workspaces` |
 | The hatch MCP server, from your machine over SSH | Tested: `opencode mcp add` wrote the configuration below, and it passes OpenCode's published schema |
@@ -29,31 +30,72 @@ The installer puts `opencode` in `~/.opencode/bin`, which is on `PATH` in every 
 
 ## Use a model you serve yourself
 
-OpenCode talks to any server that speaks the OpenAI chat completions API: vLLM, llama.cpp's `llama-server`, Ollama, LM Studio, SGLang, LiteLLM, and others. Three things must line up.
+OpenCode talks to any server that speaks the OpenAI chat completions API: vLLM, llama.cpp's `llama-server`, Ollama, LM Studio, SGLang, LiteLLM, and others. Add the server once on the **Account** page and every workspace you own gets it, Remote Control included, with no SSH. Two things must line up first.
 
 ### 1. Your administrator lets workspaces reach the server
 
 Workspaces can't reach other pods in the cluster or private addresses on your LAN, so a model server there is blocked by default. Your administrator lists it in `isolation.modelEndpoints`, with its pod labels or address and its port. See [Reach self-hosted model servers](../../operate/isolation.md#reach-self-hosted-model-servers). A model server on the public internet needs nothing.
 
-Check the route and find the model ID:
+### 2. The model supports tool calls
 
-```sh
-ssh dev 'curl -s -H "Authorization: Bearer $VLLM_API_KEY" http://vllm.example.internal/v1/models | jq -r ".data[].id"'
-```
+OpenCode sends its tools with every request. The model must support tool calls, and the server must parse them: vLLM needs `--enable-auto-tool-choice` and a `--tool-call-parser` for the model, and `llama-server` needs `--jinja`. Without them, OpenCode can chat but can't edit files or run commands.
 
-```text
-Qwen/Qwen3-Coder-30B-A3B-Instruct
-```
+### Add it on the Account page
 
-A refused or timed-out connection means the server isn't listed yet. A `401` means the key is missing or wrong.
+Under **Model servers**, fill in:
 
-### 2. The API key reaches your sessions
+| Field | What to put |
+|---|---|
+| Name | A short name such as `vllm-lab`: lowercase letters, digits and hyphens. OpenCode lists the server's models as `<name>/<model>`. |
+| Base URL | The address workspaces use, up to and including `/v1`, the prefix of `/v1/models` and `/v1/chat/completions`. Only `http://` and `https://`, with no user, password or query. |
+| API key | The server's key, if it has one, such as vLLM's `--api-key`. Leave it empty for a keyless server. |
 
-If the server wants an API key, as vLLM does when started with `--api-key`, ask your administrator to add it to your `hatch-env-<user>` Secret, for example as `VLLM_API_KEY`. Every SSH session in your workspaces then has it as an environment variable, `tmux` included. See [Provider credentials](index.md#provider-credentials). Don't write the key into `opencode.json`.
+**Add and check** saves the server and asks it for its models from a pod that sits where your workspaces do, under the same network rules, with your key. The card shows the answer within about 10 seconds:
 
-### 3. OpenCode knows the server
+| The card says | What it means |
+|---|---|
+| A list of models | Workspaces reach the server. Tick the models OpenCode should offer and select **Save models**. |
+| `can't reach`, naming `isolation.modelEndpoints` | Nothing answered within 10 seconds. A server in the cluster or on a private network is blocked until your administrator lists it. |
+| `can't reach`, "refused the connection" | Nothing listens on that port, or the workspace NetworkPolicy refused the connection, as some policy engines do instead of dropping it. Check the port and that the server runs, then that your administrator listed it. |
+| `can't reach`, "doesn't resolve" | The name doesn't resolve from a workspace. Use the name or address workspaces can resolve. |
+| `key refused` | The server wants a key, or refused the one you gave. Add the server again with the right key. |
+| `not a model list` | The server answered, but not with an OpenAI model list, or it redirected, often to a sign-in page. Check that the base URL ends in `/v1`. |
 
-Add a provider to `~/.config/opencode/opencode.json` in the workspace:
+When the server is down for now, type the model IDs yourself under **Model IDs**. **Check again** asks the server again, and **Remove** forgets it and deletes its key. Adding a server with a name you already use replaces it; it keeps its models if the base URL stays the same.
+
+Once a server has a model:
+
+- Every new SSH session has `OPENCODE_CONFIG` pointing at `/etc/hatch/env/HATCH_OPENCODE_CONFIG`, an OpenCode config with one OpenAI-compatible provider per server. OpenCode merges it with your own `~/.config/opencode/opencode.json`, and a project's `opencode.json` still wins over it. If you set `OPENCODE_CONFIG` yourself, hatch leaves it alone.
+- The key is the variable `HATCH_MODEL_<NAME>_KEY` in your credentials, such as `HATCH_MODEL_VLLM_LAB_KEY`. The config names that variable and never holds the key. The **Credentials** section doesn't list it.
+- OpenCode counts as signed in, so [Remote Control](#remote-control) for it starts, even with a keyless server and no other provider.
+- A change reaches your workspaces within a minute or two. A Remote Control workspace restarts its OpenCode service by itself to pick it up. In a workspace without Remote Control, run `opencode service restart` from a new SSH session.
+
+hatch doesn't set `model`, so OpenCode keeps the default you chose. Pick one of the server's models in OpenCode, or set `"model": "vllm-lab/<model>"` in your own config.
+
+The same steps work from a script or an agent with the web API, signed in with a cookie or a bearer token:
+
+| Route | Does |
+|---|---|
+| `GET /api/model-servers` | Lists your servers, without keys, and the latest check |
+| `POST /api/model-servers` | `{"name", "baseURL", "apiKey"}`: adds or replaces a server and starts a check |
+| `PUT /api/model-servers/<name>/models` | `{"models": [...]}`: picks its models |
+| `POST /api/model-servers/<name>/check` | Checks it again |
+| `DELETE /api/model-servers/<name>` | Removes it and its key |
+
+### Common base URLs
+
+| Server | Default port | `baseURL` |
+|---|---|---|
+| vLLM | 8000 | `http://<host>:8000/v1` |
+| llama.cpp `llama-server` | 8080 | `http://<host>:8080/v1` |
+| Ollama | 11434 | `http://<host>:11434/v1` |
+| LM Studio | 1234 | `http://<host>:1234/v1` |
+
+Use the host and port your administrator listed. In the cluster, that is usually the Service's name, such as `http://vllm.inference.svc.cluster.local:8000/v1`.
+
+### Or write the config yourself
+
+Over SSH, you can add a provider to `~/.config/opencode/opencode.json` in one workspace instead:
 
 ```json
 {
@@ -76,10 +118,9 @@ Add a provider to `~/.config/opencode/opencode.json` in the workspace:
 }
 ```
 
-- `baseURL` ends in `/v1`, the prefix of the server's `/v1/models` and `/v1/chat/completions`.
 - The key under `models` is the exact ID from `/v1/models`. `model` is the provider's key, a slash, and that ID.
-- `env` names the variable that holds the API key. OpenCode sends it as `Authorization: Bearer <key>`. Leave `env` out for a server without a key.
-- `limit.context` should match the server's context length, such as vLLM's `--max-model-len`, so OpenCode compacts the conversation before the server refuses it.
+- `env` names the variable that holds the API key, which you set under **Credentials** on the Account page, such as `VLLM_API_KEY`. OpenCode sends it as `Authorization: Bearer <key>`. Leave `env` out for a server without a key. Don't write the key into `opencode.json`.
+- `limit.context` should match the server's context length, such as vLLM's `--max-model-len`, so OpenCode compacts the conversation before the server refuses it. The Account page doesn't set it.
 
 Then check it:
 
@@ -88,20 +129,7 @@ ssh dev 'opencode models | grep vllm-lab'
 ssh dev 'cd ~/project && opencode run "say hello"'
 ```
 
-OpenCode sends its tools with every request. The model must support tool calls, and the server must parse them: vLLM needs `--enable-auto-tool-choice` and a `--tool-call-parser` for the model, and `llama-server` needs `--jinja`. Without them, OpenCode can chat but can't edit files or run commands.
-
 OpenCode also has built-in `vllm`, `lmstudio`, and `ollama` providers that find models on their own. Its docs say discovered vLLM models start with their tools turned off, so list the model as above instead.
-
-The same provider block works for other servers. Only `baseURL` changes:
-
-| Server | `baseURL` |
-|---|---|
-| vLLM | `http://<host>:8000/v1` |
-| llama.cpp `llama-server` | `http://<host>:8080/v1` |
-| Ollama | `http://<host>:11434/v1` |
-| LM Studio | `http://<host>:1234/v1` |
-
-Those are each server's default port. Use the host and port your administrator listed.
 
 ## Authenticate with a hosted provider
 
@@ -204,7 +232,7 @@ To drive OpenCode from another machine without its relay, run `opencode serve` i
 
 ## Remote Control
 
-OpenCode pairs its mobile app and web app through a relay ([OpenCode docs](https://opencode.ai/docs/web/), [CLI](https://opencode.ai/docs/cli/)). Pass `"remoteControl": ["opencode"]` and the workspace installs the v2 CLI, turns on its relay, and runs `opencode serve --service`, the shared background service, in `tmux`. OpenCode has no account login of its own; it uses your provider keys or `opencode providers` logins, so there is no login file to share or wait for.
+OpenCode pairs its mobile app and web app through a relay ([OpenCode docs](https://opencode.ai/docs/web/), [CLI](https://opencode.ai/docs/cli/)). Pass `"remoteControl": ["opencode"]` and the workspace installs the v2 CLI, turns on its relay, and runs `opencode serve --service`, the shared background service, in `tmux`. OpenCode has no account login of its own; it uses your provider keys, `opencode auth login` logins, or a [model server from the Account page](#add-it-on-the-account-page), so there is no login file to share or wait for.
 
 Pair each phone or browser once with **Pair a device** on the workspace's page. It shows a one-time link and its QR code, which work once and expire in 5 minutes. Over SSH, `ssh dev opencode pair --remote --yes` prints the same kind of link.
 
@@ -214,3 +242,4 @@ Tried by hand with v2.5.1 in the workspace image: the page's link redeemed once 
 
 - An `opencode serve` you start by hand keeps the workspace awake for as long as it runs. Run it through [Remote Control](../remote-control.md) instead and the workspace sleeps once nobody drives it. See [What keeps the workspace awake](leave-running.md#what-keeps-the-workspace-awake).
 - `isolation.modelEndpoints` opens a model server to every workspace in the release, not to one user. Anyone with a workspace can send it requests, so give the server an API key.
+- The Account page keeps up to 16 model servers, with up to 64 models each, and up to 64 KiB of names, URLs and model IDs in all.

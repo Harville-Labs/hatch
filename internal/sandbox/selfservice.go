@@ -74,51 +74,91 @@ func (c *Client) SetTemplates(ctx context.Context, name workspace.Name, resource
 // when it doesn't exist. The API can't read Secrets, so it learns the names
 // from the answer to a patch that labels the Secret with its owner.
 func (f *Fleet) EnvNames(ctx context.Context, owner workspace.Name) ([]string, error) {
-	names, err := f.patchEnv(ctx, owner, nil)
+	secret, err := f.patchEnv(ctx, owner, nil, nil)
 	if apierrors.IsNotFound(err) {
 		return []string{}, nil
 	}
-	return names, err
+	return keyNames(secret, err)
+}
+
+// EnvAnnotation returns one annotation of owner's environment Secret, ""
+// when the Secret or the annotation is missing. It learns it as EnvNames
+// learns the names.
+func (f *Fleet) EnvAnnotation(ctx context.Context, owner workspace.Name, key string) (string, error) {
+	secret, err := f.patchEnv(ctx, owner, nil, nil)
+	if apierrors.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return secret.Annotations[key], nil
 }
 
 // SetEnv sets one variable in owner's environment Secret, creating the
 // Secret if it is missing, and returns the names it then holds.
 func (f *Fleet) SetEnv(ctx context.Context, owner workspace.Name, name, value string) ([]string, error) {
-	names, err := f.patchEnv(ctx, owner, map[string]any{name: []byte(value)})
+	return f.PatchEnv(ctx, owner, nil, map[string][]byte{name: []byte(value)})
+}
+
+// PatchEnv sets annotations and variables in owner's environment Secret,
+// creating the Secret if it is missing, and returns the names it then holds.
+// A nil value removes its variable.
+func (f *Fleet) PatchEnv(ctx context.Context, owner workspace.Name, annotations map[string]string, data map[string][]byte) ([]string, error) {
+	patch := map[string]any{}
+	for name, value := range data {
+		if value == nil {
+			patch[name] = nil
+		} else {
+			patch[name] = value
+		}
+	}
+	secret, err := f.patchEnv(ctx, owner, annotations, patch)
 	if !apierrors.IsNotFound(err) {
-		return names, err
+		return keyNames(secret, err)
 	}
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: control.EnvSecret(owner), Labels: map[string]string{workspace.OwnerLabel: string(owner)}},
+	created := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: control.EnvSecret(owner), Labels: map[string]string{workspace.OwnerLabel: string(owner)}, Annotations: annotations},
 		Type:       corev1.SecretTypeOpaque,
-		Data:       map[string][]byte{name: []byte(value)},
+		Data:       map[string][]byte{},
 	}
-	created, err := f.secrets.Create(ctx, secret, metav1.CreateOptions{})
+	for name, value := range data {
+		if value != nil {
+			created.Data[name] = value
+		}
+	}
+	secret, err = f.secrets.Create(ctx, created, metav1.CreateOptions{})
 	if apierrors.IsAlreadyExists(err) {
-		return f.patchEnv(ctx, owner, map[string]any{name: []byte(value)})
+		secret, err = f.patchEnv(ctx, owner, annotations, patch)
+		return keyNames(secret, err)
 	}
 	if err != nil {
 		return nil, envError(owner, err)
 	}
-	return keyNames(created), nil
+	return keyNames(secret, nil)
 }
 
 // UnsetEnv removes one variable from owner's environment Secret and returns
 // the names it then holds.
 func (f *Fleet) UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error) {
-	names, err := f.patchEnv(ctx, owner, map[string]any{name: nil})
+	secret, err := f.patchEnv(ctx, owner, nil, map[string]any{name: nil})
 	if apierrors.IsNotFound(err) {
 		return []string{}, nil
 	}
-	return names, err
+	return keyNames(secret, err)
 }
 
-// patchEnv merge-patches data into owner's environment Secret, labeling it
-// with its owner as the hatch-api-secrets admission policy requires. It
-// returns the Kubernetes error as is when the Secret doesn't exist.
-func (f *Fleet) patchEnv(ctx context.Context, owner workspace.Name, data map[string]any) ([]string, error) {
-	body := map[string]any{"metadata": map[string]any{"labels": map[string]string{workspace.OwnerLabel: string(owner)}}}
-	if data != nil {
+// patchEnv merge-patches annotations and data into owner's environment
+// Secret, labeling it with its owner as the hatch-api-secrets admission
+// policy requires. It returns the Kubernetes error as is when the Secret
+// doesn't exist.
+func (f *Fleet) patchEnv(ctx context.Context, owner workspace.Name, annotations map[string]string, data map[string]any) (*corev1.Secret, error) {
+	metadata := map[string]any{"labels": map[string]string{workspace.OwnerLabel: string(owner)}}
+	if len(annotations) > 0 {
+		metadata["annotations"] = annotations
+	}
+	body := map[string]any{"metadata": metadata}
+	if len(data) > 0 {
 		body["data"] = data
 	}
 	patch, err := json.Marshal(body)
@@ -132,7 +172,7 @@ func (f *Fleet) patchEnv(ctx context.Context, owner workspace.Name, data map[str
 	if err != nil {
 		return nil, envError(owner, err)
 	}
-	return keyNames(patched), nil
+	return patched, nil
 }
 
 // envError names a refusal the caller can act on without wrapping the
@@ -150,13 +190,16 @@ func envError(owner workspace.Name, err error) error {
 	return fmt.Errorf("write secret %s: %w", secret, err)
 }
 
-func keyNames(secret *corev1.Secret) []string {
+func keyNames(secret *corev1.Secret, err error) ([]string, error) {
+	if err != nil {
+		return nil, err
+	}
 	names := make([]string, 0, len(secret.Data))
 	for name := range secret.Data {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	return names
+	return names, nil
 }
 
 // SetAPITokens replaces the User's spec.apiTokens, only if the User is still

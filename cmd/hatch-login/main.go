@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,6 +21,8 @@ const (
 	codeWait = 30 * time.Second
 	grace    = 3 * time.Second
 	linger   = 2 * time.Minute
+
+	isolationWait = 10 * time.Second
 )
 
 func main() {
@@ -29,10 +32,13 @@ func main() {
 	check := flag.String("check", "", "exit 0 if this harness is signed in, 1 if it isn't, and 3 if that can't be told")
 	envDir := flag.String("env-dir", "/etc/hatch/env", "directory of the User's credentials, for --check")
 	forge := flag.String("forge", "", "the forge the command links: show its device code and the account it links")
+	models := flag.String("models", "", "ask the OpenAI-compatible server at this base URL for its models, with the key in "+login.ProbeKeyEnv+", and write the result to --result")
+	result := flag.String("result", "/dev/termination-log", "file a --models probe writes its result to")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: hatch-login [flags] -- command [args...]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --logout <file>")
 		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --check <harness>")
+		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --models <base URL>")
 		fmt.Fprintln(flag.CommandLine.Output(), "Runs an agent CLI's login command and serves its authorize URL, takes the code, and reports the outcome.")
 		fmt.Fprintln(flag.CommandLine.Output(), "HATCH_LOGIN_TOKEN is the bearer token a caller must send.")
 		flag.PrintDefaults()
@@ -49,6 +55,23 @@ func main() {
 	}
 	if *check != "" {
 		os.Exit(checkExit(*check, *envDir))
+	}
+	if *models != "" {
+		if host := os.Getenv("KUBERNETES_SERVICE_HOST"); host != "" {
+			ctx, cancel := context.WithTimeout(context.Background(), isolationWait)
+			api := login.DialTCP(net.JoinHostPort(host, os.Getenv("KUBERNETES_SERVICE_PORT")), time.Second)
+			if !login.AwaitIsolation(ctx, api, 200*time.Millisecond) {
+				log.Warn("the Kubernetes API still answers this pod, so no NetworkPolicy holds it; probing anyway")
+			}
+			cancel()
+		}
+		probe := login.ProbeModels(context.Background(), login.ProbeClient, *models, os.Getenv(login.ProbeKeyEnv))
+		if err := os.WriteFile(*result, probe.Encode(), 0o644); err != nil {
+			log.Error("write the model probe's result", "err", err)
+			os.Exit(1)
+		}
+		log.Info("probed the model server", "state", probe.State, "models", len(probe.Models)+probe.More)
+		return
 	}
 	token := os.Getenv("HATCH_LOGIN_TOKEN")
 	if flag.NArg() == 0 || token == "" {

@@ -65,6 +65,7 @@ step() { echo "--- $1"; }
 . test/e2e/templates.sh
 . test/e2e/agents.sh
 . test/e2e/models.sh
+. test/e2e/modelservers.sh
 . test/e2e/env.sh
 . test/e2e/metrics.sh
 . test/e2e/workspace-mcp.sh

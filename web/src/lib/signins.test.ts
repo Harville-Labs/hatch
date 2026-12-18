@@ -69,6 +69,12 @@ describe("sshSignIn", () => {
 		}
 	});
 
+	it("leads OpenCode with the Account page's model servers, which need no SSH", () => {
+		const steps = sshSignIn("opencode", "dev");
+		expect(steps[0]).toContain("Model servers");
+		expect(steps[1]).toContain("opencode auth login");
+	});
+
 	it("signs Antigravity in with agy's paste-code login", () => {
 		expect(sshSignIn("antigravity", "dev")).toEqual([
 			"`ssh -t dev agy login --no-browser`, open the Google link it prints, and paste the code back.",

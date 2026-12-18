@@ -93,6 +93,31 @@ func (l *LoginPods) PodIP(ctx context.Context, job *batchv1.Job) (netip.Addr, er
 	return netip.Addr{}, nil
 }
 
+// Message is the termination message of the container of job's newest pod
+// that ended, or "" when none has.
+func (l *LoginPods) Message(ctx context.Context, job *batchv1.Job) (string, error) {
+	pods, err := l.podsOf(ctx, job)
+	if err != nil {
+		return "", err
+	}
+	var newest *corev1.Pod
+	for i, pod := range pods {
+		owner := metav1.GetControllerOf(&pod)
+		if owner != nil && owner.UID == job.UID && (newest == nil || pod.CreationTimestamp.After(newest.CreationTimestamp.Time)) {
+			newest = &pods[i]
+		}
+	}
+	if newest == nil {
+		return "", nil
+	}
+	for _, s := range newest.Status.ContainerStatuses {
+		if s.State.Terminated != nil {
+			return s.State.Terminated.Message, nil
+		}
+	}
+	return "", nil
+}
+
 // Claim returns nil when no claim has the name.
 func (l *LoginPods) Claim(ctx context.Context, name string) (*corev1.PersistentVolumeClaim, error) {
 	claim, err := l.volumes.Get(ctx, name, metav1.GetOptions{})

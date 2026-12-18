@@ -150,6 +150,7 @@ const signInList = z.object({ signIns: z.array(signIn) });
 const workspaceList = z.object({ workspaces: z.array(workspace) });
 const keyList = z.object({ keys: z.array(sshKey) });
 const envNames = z.object({ names: z.array(z.string()) });
+
 const loginList = z.object({ logins: z.array(login) });
 const deleted = z.object({ deleted: z.string() });
 const workspaceLogs = z.object({
@@ -266,7 +267,11 @@ async function errorMessage(response: Response): Promise<string> {
 	return `hatch answered ${response.status} ${response.statusText}. Try again, or ask your administrator to check the hatch-api logs.`;
 }
 
-async function call<T>(schema: z.ZodMiniType<T>, path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(
+	schema: z.ZodMiniType<T>,
+	path: string,
+	init?: RequestInit,
+): Promise<T> {
 	const response = await fetch(path, {
 		...init,
 		credentials: "same-origin",
@@ -276,11 +281,11 @@ async function call<T>(schema: z.ZodMiniType<T>, path: string, init?: RequestIni
 	return schema.parse(await response.json());
 }
 
-function jsonBody(method: string, body: unknown): RequestInit {
+export function jsonBody(method: string, body: unknown): RequestInit {
 	return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-function signInAgain(err: unknown): never {
+export function signInAgain(err: unknown): never {
 	if (err instanceof ApiError && err.status === 401) window.location.assign("/auth/login");
 	throw err;
 }

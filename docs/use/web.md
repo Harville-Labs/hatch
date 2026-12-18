@@ -20,7 +20,7 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 - **New workspace** offers a **CPU architecture** under Options when the cluster has nodes of both `amd64` and `arm64` that can run workspaces. It is hidden otherwise, and **Any node** is the default. Under **Repository** it takes a git repository to clone, a branch and a setup command, and below the form it saves the settings as a template. **Start from** fills the form from a template. See [Templates and repositories](templates.md).
 - **Templates**, on the Workspaces page once you have one, creates a workspace from a template in one step, opens it on **New workspace** to edit, or deletes it.
 - A **workspace's page** shows its state, its repository and setup command and how they went, its Remote Control harnesses, how to connect over SSH (folded away on a Remote Control workspace), its logs, and its desktop if it has one. Edit, Sleep, Wake and Delete are at the top.
-- **Account** holds what serves all your workspaces: agent logins, your computers and SSH keys, your credentials, and your quota.
+- **Account** holds what serves all your workspaces: agent logins, GitHub and GitLab, the model servers OpenCode uses, your computers and SSH keys, your credentials, and your quota.
 
 ## What you can do
 
@@ -107,7 +107,7 @@ A token is as good as your password for these routes, and so is a signed-in brow
 
 ## Sign in a Remote Control harness
 
-A workspace with Remote Control shows each harness's progress on its page: workspace running, installed, signed in, connected. While the workspace downloads a harness's CLI, the install step reads **Installing**. If every try fails, it reads **Install failed**, names the log that holds the installer's output, and offers **Retry install**. A harness that waits for a sign-in says where to do it. A shared Claude Code login is linked once on **Account**. Codex and T3 Code have a **Sign in** button on the workspace page, which shows a link and a code to approve, each with a copy button. OpenCode signs in over SSH. A login made over SSH shows there too, and the page checks again every few seconds. Once connected, the harness has a button that opens its app, and the page names what to pick there: Codex's machine name, or the workspace's name. A harness that keeps stopping before it connects reads **failed** and links to its logs. See [Remote Control](remote-control.md#sign-in-from-the-web-app).
+A workspace with Remote Control shows each harness's progress on its page: workspace running, installed, signed in, connected. While the workspace downloads a harness's CLI, the install step reads **Installing**. If every try fails, it reads **Install failed**, names the log that holds the installer's output, and offers **Retry install**. A harness that waits for a sign-in says where to do it. A shared Claude Code login is linked once on **Account**. Codex and T3 Code have a **Sign in** button on the workspace page, which shows a link and a code to approve, each with a copy button. OpenCode uses the model servers you add on **Account**, a provider key under **Credentials**, or a sign-in over SSH. A login made over SSH shows there too, and the page checks again every few seconds. Once connected, the harness has a button that opens its app, and the page names what to pick there: Codex's machine name, or the workspace's name. A harness that keeps stopping before it connects reads **failed** and links to its logs. See [Remote Control](remote-control.md#sign-in-from-the-web-app).
 
 ## Read a workspace's logs
 

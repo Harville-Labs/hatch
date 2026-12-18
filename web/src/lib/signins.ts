@@ -21,7 +21,7 @@ export function signInStatus(signIn: SignIn): SignInStatus {
 				detail: signIn.shared
 					? `Your shared ${label} login signs in every workspace of yours.`
 					: signIn.harness === "opencode"
-						? "OpenCode has a model provider: a provider key in your credentials, or an opencode auth login."
+						? "OpenCode has a model provider: a model server or provider key from the Account page, or an opencode auth login."
 						: `This workspace holds a ${label} login.`,
 			};
 		case "no":
