@@ -58,7 +58,7 @@ set_runtime_class() {
 }
 
 docker_client() {
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
   ssh $ssh_opts -p "$port" -i "$work/client" "$1@127.0.0.1" "$2"
 }
 

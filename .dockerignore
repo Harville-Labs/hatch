@@ -8,3 +8,4 @@ images
 !images/workspace/gitconfig
 !images/desktop/start.sh
 !images/docker/start.sh
+!images/gateway/Dockerfile

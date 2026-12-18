@@ -1,0 +1,223 @@
+---
+# Source: hatch/templates/role.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hatch-gateway
+rules:
+  - apiGroups: [agents.x-k8s.io]
+    resources: [sandboxes]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [hatch.harville.dev]
+    resources: [users]
+    verbs: [get, list, watch]
+  - apiGroups: [hatch.harville.dev]
+    resources: [users/status]
+    verbs: [patch]
+
+
+---
+# Source: hatch/templates/role.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hatch-gateway
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hatch-gateway
+subjects:
+  - kind: ServiceAccount
+    name: hatch-gateway
+    namespace: hatch
+
+
+---
+# Source: hatch/templates/api-role.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: hatch-api-nodes.hatch
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [list]
+
+
+---
+# Source: hatch/templates/api-role.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hatch-api-nodes.hatch
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: hatch-api-nodes.hatch
+subjects:
+  - kind: ServiceAccount
+    name: hatch-api
+    namespace: hatch
+
+
+---
+# Source: hatch/templates/api-role.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hatch-api
+rules:
+  - apiGroups: [agents.x-k8s.io]
+    resources: [sandboxes]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [extensions.agents.x-k8s.io]
+    resources: [sandboxclaims]
+    verbs: [get, list, create, delete]
+  - apiGroups: [extensions.agents.x-k8s.io]
+    resources: [sandboxwarmpools, sandboxtemplates]
+    verbs: [get]
+  - apiGroups: [hatch.harville.dev]
+    resources: [users]
+    verbs: [get, list, patch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, create, delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, patch]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, create, patch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+
+
+---
+# Source: hatch/templates/api-role.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hatch-api
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hatch-api
+subjects:
+  - kind: ServiceAccount
+    name: hatch-api
+    namespace: hatch
+
+
+---
+# Source: hatch/templates/idler.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hatch-idler
+
+
+---
+# Source: hatch/templates/idler.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hatch-idler
+rules:
+  - apiGroups: [agents.x-k8s.io]
+    resources: [sandboxes]
+    verbs: [list, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+
+
+---
+# Source: hatch/templates/idler.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hatch-idler
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hatch-idler
+subjects:
+  - kind: ServiceAccount
+    name: hatch-idler
+    namespace: hatch
+
+
+---
+# Source: hatch/templates/idler.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hatch-idler
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hatch
+      app.kubernetes.io/instance: hatch
+      app.kubernetes.io/component: idler
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hatch
+        app.kubernetes.io/instance: hatch
+        app.kubernetes.io/component: idler
+    spec:
+      serviceAccountName: hatch-idler
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: idler
+          image: "ghcr.io/harville-labs/hatch/gateway:latest"
+          imagePullPolicy: IfNotPresent
+          command: [/usr/local/bin/hatch-idler]
+          env:
+            - name: HATCH_NAMESPACE
+              value: hatch
+            - name: HATCH_IDLE_TIMEOUT
+              value: "30m"
+            - name: HATCH_IDLE_INTERVAL
+              value: "1m"
+            - name: HATCH_LOG_FORMAT
+              value: "text"
+            - name: HATCH_LOG_LEVEL
+              value: "info"
+            - name: HATCH_METRICS_LISTEN
+              value: ":9090"
+          ports:
+            - name: metrics
+              containerPort: 9090
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            limits:
+              memory: 128Mi
+            requests:
+              cpu: 10m
+              memory: 64Mi

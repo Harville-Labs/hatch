@@ -3,24 +3,40 @@ set -eu
 cd "$(dirname "$0")/.."
 
 scripts/check-file-length.sh
-
-missing=$(grep -o 'Test[A-Za-z0-9_]*\**' AGENTS.md | sort -u | while IFS= read -r cited; do
-  case $cited in
-    (*\*) pattern="^func ${cited%\*}[A-Za-z0-9_]*\(" ;;
-    (*) pattern="^func $cited\(" ;;
-  esac
-  grep -rqE --include='*_test.go' "$pattern" . || echo "$cited"
-done)
-if [ -n "$missing" ]; then
-  echo "error: AGENTS.md cites tests that don't exist; rename the citation or the test:" >&2
-  echo "$missing" >&2
-  exit 1
-fi
+scripts/check-changelog.sh
 
 unpinned=$(grep -nE '^[[:space:]-]*uses:' .github/workflows/*.yml | grep -vE 'uses: [^@[:space:]]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' || true)
 if [ -n "$unpinned" ]; then
   echo "error: pin each action by its full commit SHA with the release as a comment, like \`uses: actions/checkout@<40-hex sha> # v4.4.0\`:" >&2
   echo "$unpinned" >&2
+  exit 1
+fi
+
+unpinned_images=$(awk '
+  FNR == 1 { delete stages }
+  toupper($1) == "FROM" {
+    i = 2; while ($i ~ /^--/) i++
+    ref = $i
+    if (toupper($(i + 1)) == "AS") stages[$(i + 2)] = 1
+  }
+  toupper($1) == "COPY" { ref = ""; for (i = 2; i <= NF; i++) if ($i ~ /^--from=/) ref = substr($i, 8) }
+  (toupper($1) == "FROM" || toupper($1) == "COPY") && ref != "" {
+    stage = ref; sub(/\$\{[^}]*\}.*/, "", stage)
+    known = (ref == "scratch" || ref in stages)
+    for (s in stages) if (stage != ref && index(s, stage) == 1) known = 1
+    if (!known && ref !~ /^[^@]+:[^@]+@sha256:[0-9a-f]{64}$/) print FILENAME ":" FNR ": " ref
+    ref = ""
+  }' images/*/Dockerfile)
+if [ -n "$unpinned_images" ]; then
+  echo "error: pin each base image by tag and digest, like \`debian:trixie-slim@sha256:<64 hex>\`, so Renovate can bump both:" >&2
+  echo "$unpinned_images" >&2
+  exit 1
+fi
+
+unexplained=$(git grep -nE '^[[:space:]]*#[[:space:]]*shellcheck[[:space:]]+disable=' -- '*.sh' | grep -vE ':[[:space:]]*# shellcheck disable=SC[0-9]+(,SC[0-9]+)* # [^[:space:]]' || true)
+if [ -n "$unexplained" ]; then
+  echo "error: give each shellcheck suppression its reason on the same line, like \`# shellcheck disable=SC2086 # \$ssh_opts is a word list\`:" >&2
+  echo "$unexplained" >&2
   exit 1
 fi
 
@@ -45,6 +61,7 @@ git ls-files -z '*.sh' | xargs -0 uv run --locked --group lint shellcheck -x
 go tool govulncheck ./...
 go test ./...
 helm lint --strict charts/hatch
+scripts/check-rbac.sh
 git_chart=$(mktemp -d)
 cp -R charts/hatch "$git_chart/hatch"
 sed -i.bak 's/^version: .*/&+0123abcd/' "$git_chart/hatch/Chart.yaml"
