@@ -21,7 +21,7 @@ import RemoteControlPanel from "#lib/components/RemoteControlPanel.svelte";
 import StateBadge from "#lib/components/StateBadge.svelte";
 import WorkspaceMeta from "#lib/components/WorkspaceMeta.svelte";
 import { usableKeys } from "#lib/computers.ts";
-import { type Restart, restartFinished } from "#lib/edit.ts";
+import { type Applied, restartFinished, pending as restarting } from "#lib/edit.ts";
 import { poll } from "#lib/poll.ts";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
@@ -35,7 +35,7 @@ let error = $state("");
 let pending = $state(false);
 let editing = $state<Workspace | null>(null);
 let deleting = $state<string | null>(null);
-let restart = $state<Restart | null>(null);
+let change = $state<Applied | null>(null);
 let keyCount = $state<number | null>(null);
 let activity = $state("logs");
 
@@ -48,14 +48,14 @@ const busy = $derived(
 	workspace !== null &&
 		(workspace.state === "starting" ||
 			Object.values(workspace.remoteControlStatus ?? {}).includes("starting") ||
-			(restart !== null && !restart.done)),
+			restarting(change)),
 );
 
 async function refresh() {
 	try {
 		const next = await getWorkspace(name);
 		workspace = next;
-		if (restart) restart = restartFinished(restart, next);
+		if (change) change = restartFinished(change, next);
 		missing = "";
 	} catch (err) {
 		if (err instanceof ApiError && err.status === 404) missing = err.message;
@@ -86,9 +86,9 @@ async function run(action: (name: string) => Promise<Workspace>) {
 	}
 }
 
-function handleEdited(restarting: { name: string; image: string } | null) {
+function handleEdited(applied: Applied | null) {
 	editing = null;
-	if (restarting !== null) restart = { image: restarting.image, done: false };
+	change = applied;
 	refresh();
 }
 </script>
@@ -145,11 +145,16 @@ function handleEdited(restarting: { name: string; image: string } | null) {
 		</div>
 
 		<div aria-live="polite" class="empty:hidden">
-			{#if restart}
-				<p class="mt-3 text-xs {restart.done ? 'text-success' : 'text-foreground-muted'}" role="status">
-					{restart.done
-						? `Restarted: now running ${restart.image}.`
-						: `Restarting on ${restart.image}. Its processes and SSH sessions stopped; the home volume is kept.`}
+			{#if change?.change === "resized"}
+				<p class="mt-3 text-xs text-success" role="status">
+					Resized in place to {change.size}. Its processes and SSH sessions kept running.
+				</p>
+			{:else if change?.change === "restarted"}
+				<p class="mt-3 text-xs {change.done ? 'text-success' : 'text-foreground-muted'}" role="status">
+					{change.done
+						? `Restarted: now running ${change.image}.`
+						: `Restarting on ${change.image}. Its processes and SSH sessions stopped; the home volume is kept.`}
+					{#if change.reason}It couldn't resize in place: {change.reason}.{/if}
 				</p>
 			{/if}
 			{#if error}
