@@ -58,8 +58,8 @@ prove_web_tasks() {
 
   expect_web "ada revokes the token" 200 '"tokens"' ada DELETE /api/tokens/e2e-bot
   if task_call list_tasks '{}' >/dev/null 2>&1; then fail "a revoked token still calls /mcp"; else pass "a revoked token is refused on /mcp"; fi
-  logs=$(kubectl -n "$namespace" logs deploy/hatch-api)$(client "$work/client" 'cat ~/.local/state/hatch/*.log 2>/dev/null')
+  logs=$(kubectl -n "$namespace" logs deploy/hatch-api; kubectl -n "$namespace" logs "$workspace" 2>/dev/null || true)
   if printf "%s\n" "$logs" | grep -q -e "$api_token" -e 'e2e secret prompt'; then fail "the token or a prompt reached a log"; else
-    pass "neither the token nor the prompt reaches the API's or the workspace's logs"
+    pass "neither the token nor the prompt reaches the API's or the workspace's log"
   fi
 }
