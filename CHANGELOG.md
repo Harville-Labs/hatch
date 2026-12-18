@@ -4,6 +4,8 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-18
+
 ### Added
 
 - See why a running workspace is awake. About once a minute the idler records what kept it busy, `ssh`, `process`, `remote-control` or `task`, in the Sandbox's `hatch.harville.dev/in-use` annotation; `get_workspace`, `list_workspaces` and the web API return it as `inUse`, and the web app shows it beside the workspace's state. See [Sleep and wake](docs/use/sleep-and-wake.md#see-why-a-workspace-is-awake).
@@ -20,6 +22,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
+- **Breaking**: workspaces never sleep by default. The chart's `idler.timeout` and the idler's `--idle-timeout` now default to `never`, not `30m`. Set `idler.timeout`, or a workspace's `hatch.harville.dev/idle-timeout`, to have workspaces sleep when idle.
 - **Breaking**: a Remote Control workspace now sleeps after its idle timeout once nobody drives it. A connected harness that waits for you no longer keeps the workspace awake; one counts only while it and the commands it runs use at least 1% of a CPU over a 10-second sample, as they do while an agent replies or runs a tool. Its supervisor and the `tmux` server that hosts it never count. Wake the workspace from the web app, with `wake_workspace` or with `ssh`, and each harness connects again. To keep one awake, give it a longer `hatch.harville.dev/idle-timeout`, or `never`. The idler now reads the activity report of every running workspace, including those that never sleep.
 - Every workspace now gets a sign-in token and runs its sign-in server on port 8224, which also serves its task server, with or without Remote Control. The workspace image includes `crew`.
 - Give OpenCode in every workspace a model you serve yourself, with no SSH. The Account page's new **Model servers** card takes a name, an OpenAI-compatible base URL and an optional API key, asks the server for its `/v1/models` from a probe pod under the workspace NetworkPolicy, and lets you tick the models OpenCode offers. A server workspaces can't reach says so within 10 seconds and names `isolation.modelEndpoints`; a refused key, a wrong path or a sign-in redirect each say what to fix. Every session then points `OPENCODE_CONFIG` at the config hatch writes, and the key is the variable `HATCH_MODEL_<NAME>_KEY` in your credentials, never in the config. The same steps are `/api/model-servers` routes. See [Use a model you serve yourself](docs/use/harnesses/opencode.md#use-a-model-you-serve-yourself), and for a server behind an in-cluster ingress controller, [Reach self-hosted model servers](docs/operate/isolation.md#reach-self-hosted-model-servers).
@@ -226,7 +229,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/Harville-Labs/hatch/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/Harville-Labs/hatch/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/Harville-Labs/hatch/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/Harville-Labs/hatch/compare/v0.1.3...v0.1.4

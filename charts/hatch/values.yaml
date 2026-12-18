@@ -147,7 +147,7 @@ logins:
   size: 64Mi
 idler:
   enabled: true
-  timeout: 30m
+  timeout: never
   interval: 1m
   resources:
     requests: {cpu: 10m, memory: 64Mi}

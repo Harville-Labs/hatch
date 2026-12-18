@@ -190,7 +190,7 @@ spec:
             - name: HATCH_NAMESPACE
               value: hatch
             - name: HATCH_IDLE_TIMEOUT
-              value: "30m"
+              value: "never"
             - name: HATCH_IDLE_INTERVAL
               value: "1m"
             - name: HATCH_LOG_FORMAT
