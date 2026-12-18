@@ -23,6 +23,7 @@ const workspace = z.object({
 	sshConfig: z.optional(z.string()),
 	remoteControl: z.optional(z.array(z.string())),
 	remoteControlStatus: z.optional(z.record(z.string(), z.string())),
+	inUse: z.optional(z.array(z.string())),
 });
 
 const totals = z.object({

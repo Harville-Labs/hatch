@@ -3,6 +3,7 @@ import type { QuotaReport, Workspace } from "./api.ts";
 import {
 	anyStarting,
 	describeExpiry,
+	describeInUse,
 	describeSince,
 	describeSize,
 	describeUpdated,
@@ -123,6 +124,20 @@ describe("time in state", () => {
 		expect(describeSince({ state: "suspended", since: "2026-12-09T10:00:00Z" }, now)).toBe(
 			"Asleep for 3d",
 		);
+	});
+
+	test("a running workspace says what keeps it awake", () => {
+		expect(describeInUse({ state: "running", inUse: ["ssh", "remote-control"] })).toBe(
+			"In use by SSH, Remote Control",
+		);
+		expect(describeInUse({ state: "running", inUse: ["task", "unknown"] })).toBe(
+			"In use by a task",
+		);
+	});
+
+	test("an idle or stopped workspace says nothing about use", () => {
+		expect(describeInUse({ state: "running" })).toBeNull();
+		expect(describeInUse({ state: "suspended", inUse: ["ssh"] })).toBeNull();
 	});
 
 	test("a starting workspace or a missing time says nothing", () => {

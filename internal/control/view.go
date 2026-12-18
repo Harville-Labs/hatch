@@ -37,8 +37,9 @@ type Workspace struct {
 	Docker              bool              `json:"docker" jsonschema:"runs a Docker daemon of its own"`
 	Desktop             bool              `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
 	Requested           bool              `json:"requested" jsonschema:"claimed from a warm pool and deleted when its ttl ends"`
-	RemoteControl       []string          `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs; it is never suspended for idleness"`
+	RemoteControl       []string          `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs"`
 	RemoteControlStatus map[string]string `json:"remoteControlStatus,omitempty" jsonschema:"each Remote Control harness's state while the workspace runs: waiting-login, starting, connected or failed"`
+	InUse               []idle.Use        `json:"inUse,omitempty" jsonschema:"what kept the running workspace from sleeping when the idler last looked, about a minute ago: ssh, process, remote-control (someone drives an agent through it) or task; empty when idle"`
 	SSH                 string            `json:"ssh" jsonschema:"command that opens a shell in the workspace"`
 	SSHConfig           string            `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
 }
@@ -72,6 +73,9 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 	}
 	if status := idle.ParseRemoteControlStatus(remoteControl, sb.Annotations[idle.RemoteControlStatusAnnotation]); len(status) > 0 {
 		w.RemoteControlStatus = status
+	}
+	if w.State == StateRunning {
+		w.InUse = idle.ParseUses(sb.Annotations[idle.InUseAnnotation])
 	}
 	if t := sb.Spec.ShutdownTime; t != nil {
 		at := t.UTC()

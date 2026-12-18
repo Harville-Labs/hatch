@@ -68,7 +68,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	addTool(server, known, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
 		Description: "Create a persistent workspace. Every input is optional: {} makes one from hatch's own image at the default size, with a generated name. Counts against your quota. Its home directory survives sleep, restarts and image changes. " +
-			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, OpenCode or Antigravity can drive it from anywhere, and it is never suspended for idleness. " +
+			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, OpenCode or Antigravity can drive it from anywhere. It sleeps once nobody drives it for its idle timeout; wake_workspace wakes it and Remote Control connects again. " +
 			"Call wait_workspace next: it answers once the workspace runs and each harness is connected. " + s.Config.SizeGuide(),
 	}, tool(user, s.Create))
 	addTool(server, known, &mcp.Tool{

@@ -20,8 +20,7 @@ const (
 	LoginLabel       = "hatch.harville.dev/login"
 	LoginActionLabel = "hatch.harville.dev/login-action"
 	// RemoteControlAnnotation lists, comma-separated, the harnesses whose
-	// Remote Control a workspace runs. A workspace with it is never suspended
-	// for idleness.
+	// Remote Control a workspace runs.
 	RemoteControlAnnotation = "hatch.harville.dev/remote-control"
 )
 

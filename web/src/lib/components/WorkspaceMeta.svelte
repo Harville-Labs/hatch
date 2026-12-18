@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Workspace } from "../api.ts";
-import { describeExpiry, describeLimits, describeSince } from "../format.ts";
+import { describeExpiry, describeInUse, describeLimits, describeSince } from "../format.ts";
 
 let {
 	workspace,
@@ -15,7 +15,11 @@ const specs = $derived([
 	...(disk ? [`${workspace.disk} disk`] : []),
 ]);
 const times = $derived(
-	[describeSince(workspace, now), workspace.expiresAt ? describeExpiry(workspace.expiresAt, now) : null].filter(
+	[
+		describeSince(workspace, now),
+		describeInUse(workspace),
+		workspace.expiresAt ? describeExpiry(workspace.expiresAt, now) : null,
+	].filter(
 		(t) => t !== null,
 	),
 );
