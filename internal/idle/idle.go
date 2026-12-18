@@ -14,6 +14,7 @@ import (
 const (
 	TimeoutAnnotation             = "hatch.harville.dev/idle-timeout"
 	RemoteControlStatusAnnotation = "hatch.harville.dev/remote-control-status"
+	InUseAnnotation               = "hatch.harville.dev/in-use"
 	Never                         = "never"
 	Port                          = 8222
 )
@@ -28,23 +29,29 @@ var RemoteControlStates = []string{"installing", "install-failed", "waiting-logi
 var ErrStat = errors.New("not a /proc/<pid>/stat line")
 
 // Process is one entry of /proc. PID and Start (clock ticks after boot)
-// together name one process, even after its PID is reused.
+// together name one process, even after its PID is reused. CPU is the clock
+// ticks it and its reaped children have run.
 type Process struct {
 	PID    int
+	PPID   int
 	Start  uint64
+	CPU    uint64
 	Zombie bool
 }
 
-// Report is what a workspace answers on Port.
+// Report is what a workspace answers on Port. InUse is what kept it busy in
+// its latest sample.
 type Report struct {
 	IdleSeconds   int64             `json:"idleSeconds"`
+	InUse         []Use             `json:"inUse,omitempty"`
 	RemoteControl map[string]string `json:"remoteControl,omitempty"`
 }
 
 // Workspace is what the idler knows about one workspace Sandbox. PodIP is the
 // IP of the running pod the Sandbox controls, and is invalid when there is none.
 // RemoteControl lists the harnesses whose Remote Control it runs, and
-// RemoteControlStatus is its RemoteControlStatusAnnotation.
+// RemoteControlStatus is its RemoteControlStatusAnnotation, and InUse its
+// InUseAnnotation.
 type Workspace struct {
 	Name                string
 	Running             bool
@@ -52,6 +59,7 @@ type Workspace struct {
 	Timeout             string
 	RemoteControl       []string
 	RemoteControlStatus string
+	InUse               string
 }
 
 func ParseStat(stat []byte) (Process, error) {
@@ -66,40 +74,27 @@ func ParseStat(stat []byte) (Process, error) {
 		return Process{}, ErrStat
 	}
 	fields := strings.Fields(line[end+1:])
-	const state, startTime = 0, 19
+	const state, parent, userTime, startTime = 0, 1, 11, 19
 	if len(fields) <= startTime {
 		return Process{}, ErrStat
+	}
+	ppid, err := strconv.Atoi(fields[parent])
+	if err != nil {
+		return Process{}, ErrStat
+	}
+	var cpu uint64
+	for _, f := range fields[userTime : userTime+4] {
+		ticks, err := strconv.ParseUint(f, 10, 64)
+		if err != nil {
+			return Process{}, ErrStat
+		}
+		cpu += ticks
 	}
 	start, err := strconv.ParseUint(fields[startTime], 10, 64)
 	if err != nil {
 		return Process{}, ErrStat
 	}
-	return Process{PID: pid, Start: start, Zombie: fields[state] == "Z" || fields[state] == "X"}, nil
-}
-
-// Busy reports whether a live process outside baseline appears in both
-// samples. A process that lives less than one sampling interval, such as the
-// sshd child a TCP readiness probe starts, never counts.
-func Busy(prev, cur []Process, baseline []int) bool {
-	type id struct {
-		pid   int
-		start uint64
-	}
-	before := make(map[id]bool, len(prev))
-	for _, p := range prev {
-		if !p.Zombie {
-			before[id{p.PID, p.Start}] = true
-		}
-	}
-	for _, p := range cur {
-		if p.Zombie || slices.Contains(baseline, p.PID) {
-			continue
-		}
-		if before[id{p.PID, p.Start}] {
-			return true
-		}
-	}
-	return false
+	return Process{PID: pid, PPID: ppid, Start: start, CPU: cpu, Zombie: fields[state] == "Z" || fields[state] == "X"}, nil
 }
 
 // ParseTimeout reads an idle timeout. Empty means fallback; 0 and never mean
@@ -119,10 +114,10 @@ func ParseTimeout(value string, fallback time.Duration) (time.Duration, error) {
 }
 
 // Limit is how long w may stay idle before it is suspended. It is 0 when w is
-// never suspended for idleness: it isn't running, has no running pod, runs
-// Remote Control, or its TimeoutAnnotation is 0 or never.
+// never suspended for idleness: it isn't running, has no running pod, or its
+// TimeoutAnnotation is 0 or never.
 func Limit(w Workspace, fallback time.Duration) (time.Duration, error) {
-	if !w.Running || !w.PodIP.IsValid() || len(w.RemoteControl) > 0 {
+	if !w.Running || !w.PodIP.IsValid() {
 		return 0, nil
 	}
 	return ParseTimeout(w.Timeout, fallback)

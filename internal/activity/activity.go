@@ -16,33 +16,48 @@ import (
 	"github.com/Harville-Labs/hatch/internal/idle"
 )
 
-// Tracker samples the processes in a workspace and serves how long it has
-// been idle, and each Remote Control state RemoteControl reads. Baseline holds
-// the PIDs that run in every workspace: the init process, the reporter and
-// sshd's listener.
+// Tracker samples a workspace and serves how long it has been idle, what
+// kept it in use in the latest sample, and each Remote Control state
+// RemoteControl reads. State is the workspace's ~/.local/state/hatch, where
+// Remote Control supervisors and agent tasks write theirs.
 type Tracker struct {
 	proc          fs.FS
-	baseline      []int
+	state         fs.FS
+	base          idle.Baseline
+	harnesses     []string
+	busy          uint64
 	now           func() time.Time
 	RemoteControl func() map[string]string
 
 	mu         sync.Mutex
-	prev       []idle.Process
+	prev       idle.Sample
+	inUse      []idle.Use
 	lastActive time.Time
 }
 
-func New(proc fs.FS, baseline []int, now func() time.Time) *Tracker {
-	return &Tracker{proc: proc, baseline: baseline, now: now, lastActive: now()}
+// New makes a Tracker that samples every interval and runs harnesses'
+// Remote Control.
+func New(proc, state fs.FS, base idle.Baseline, harnesses []string, interval time.Duration, now func() time.Time) *Tracker {
+	return &Tracker{
+		proc: proc, state: state, base: base, harnesses: harnesses,
+		busy: idle.HarnessBusyTicks(interval), now: now, lastActive: now(),
+	}
 }
 
 func (t *Tracker) Sample() error {
-	cur, err := Processes(t.proc)
+	processes, err := Processes(t.proc)
 	if err != nil {
 		return err
 	}
+	cur := idle.Sample{
+		Processes:     processes,
+		RemoteControl: RemoteControlProcesses(t.state, t.harnesses),
+		TaskRunning:   TaskRunning(t.state),
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if idle.Busy(t.prev, cur, t.baseline) {
+	t.inUse = idle.InUse(t.prev, cur, t.base, t.busy)
+	if len(t.inUse) > 0 {
 		t.lastActive = t.now()
 	}
 	t.prev = cur
@@ -70,7 +85,7 @@ func (t *Tracker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.mu.Lock()
-	report := idle.Report{IdleSeconds: int64(t.now().Sub(t.lastActive) / time.Second)}
+	report := idle.Report{IdleSeconds: int64(t.now().Sub(t.lastActive) / time.Second), InUse: t.inUse}
 	t.mu.Unlock()
 	if t.RemoteControl != nil {
 		report.RemoteControl = t.RemoteControl()
@@ -106,6 +121,21 @@ func Processes(proc fs.FS) ([]idle.Process, error) {
 
 const maxState = 64
 
+// readState reads a short file the workspace writes, trimmed, and reports
+// whether it could.
+func readState(dir fs.FS, name string) (string, bool) {
+	f, err := dir.Open(name)
+	if err != nil {
+		return "", false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxState))
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(data)), true
+}
+
 // RemoteControlStates reads the state each harness's Remote Control
 // supervisor writes to remote-control-<harness>.state in dir. A harness
 // without a readable file is left out.
@@ -113,16 +143,50 @@ func RemoteControlStates(dir fs.FS, harnesses []string) func() map[string]string
 	return func() map[string]string {
 		states := map[string]string{}
 		for _, h := range harnesses {
-			f, err := dir.Open("remote-control-" + h + ".state")
-			if err != nil {
-				continue
-			}
-			data, err := io.ReadAll(io.LimitReader(f, maxState))
-			_ = f.Close()
-			if err == nil {
-				states[h] = strings.TrimSpace(string(data))
+			if state, ok := readState(dir, "remote-control-"+h+".state"); ok {
+				states[h] = state
 			}
 		}
 		return states
 	}
+}
+
+// RemoteControlProcesses reads the PIDs each harness's supervisor writes to
+// remote-control-<harness>.pids in dir: its own, then its harness command's
+// while one runs. A file that doesn't hold one or two PIDs is left out.
+func RemoteControlProcesses(dir fs.FS, harnesses []string) []idle.RemoteControlProcesses {
+	var all []idle.RemoteControlProcesses
+	for _, h := range harnesses {
+		value, _ := readState(dir, "remote-control-"+h+".pids")
+		fields := strings.Fields(value)
+		if len(fields) == 0 || len(fields) > 2 {
+			continue
+		}
+		var pids [2]int
+		valid := true
+		for i, f := range fields {
+			pid, err := strconv.Atoi(f)
+			valid = valid && err == nil && pid > 0
+			pids[i] = pid
+		}
+		if valid {
+			all = append(all, idle.RemoteControlProcesses{Supervisor: pids[0], Harness: pids[1]})
+		}
+	}
+	return all
+}
+
+// TaskRunning reports whether an agent task in dir's tasks directory has
+// running in its tasks/<id>/state file.
+func TaskRunning(dir fs.FS) bool {
+	tasks, err := fs.ReadDir(dir, "tasks")
+	if err != nil {
+		return false
+	}
+	for _, task := range tasks {
+		if state, _ := readState(dir, "tasks/"+task.Name()+"/state"); task.IsDir() && state == "running" {
+			return true
+		}
+	}
+	return false
 }

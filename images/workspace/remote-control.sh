@@ -1,14 +1,15 @@
 #!/bin/sh
 # Keeps one harness's Remote Control running in tmux session remote-control-<harness> once it is signed in, as
-# `hatch-login --check` tells; when it can't tell, the supervisor goes ahead. A CLI missing from PATH is installed
-# with its vendor's installer into the home directory, where it stays and updates itself; one the user installed is
-# used as it is. Writes ~/.local/state/hatch/remote-control-<harness>.state for hatch-activity to report: installing,
-# install-failed once the install failed five times in a row, waiting-login, starting, connected from when the
-# session shows the harness's ready line until it ends, or failed once its session ended before that line three
-# times in a row. Claude's ready line carries the link to its environment, which goes to
-# remote-control-<harness>.url, and codex's names this machine, which goes to .name. An install-failed harness tries
-# again once remote-control-<harness>.retry appears. OpenCode's pairing links are never read here: the sign-in server
-# asks the running service for one when the owner pairs a device.
+# `hatch-login --check` tells; when it can't tell, the supervisor goes ahead. A CLI missing from PATH is installed with
+# its vendor's installer into the home directory, where it stays and updates itself; one the user installed is used as
+# it is. Writes ~/.local/state/hatch/remote-control-<harness>.state for hatch-activity to report: installing,
+# install-failed once the install failed five times in a row, waiting-login, starting, connected from when the session
+# shows the harness's ready line until it ends, or failed once its session ended before that line three times in a row.
+# Claude's ready line carries the link to its environment, which goes to remote-control-<harness>.url, and codex's names
+# this machine, which goes to .name. An install-failed harness tries again once remote-control-<harness>.retry appears.
+# remote-control-<harness>.pids holds the supervisor's PID and, while its session runs, the harness command's, so
+# hatch-activity counts the harness as in use only by the CPU it runs. OpenCode's pairing links are never read here: the
+# sign-in server asks the running service for one when the owner pairs a device.
 set -u
 
 harness=${1:-}
@@ -166,6 +167,7 @@ found() {
 }
 
 waiting="" exits=0 seen=no
+write pids "$$"
 while :; do
   ensure_cli
   path=$(command -v "$cli")
@@ -177,6 +179,7 @@ while :; do
     write state waiting-login
     write url ""
     write name ""
+    write pids "$$"
     sleep 30
     continue
   fi
@@ -196,6 +199,7 @@ while :; do
       log "tmux could not start session $session"
     fi
   fi
+  write pids "$$ $(tmux display-message -p -t "=$session:" '#{pane_pid}' 2>/dev/null || true)"
   pane=$(tmux capture-pane -p -J -t "=$session:" 2>/dev/null || true)
   if echo "$pane" | grep -Eq "$ready"; then
     write state connected
