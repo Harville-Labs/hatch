@@ -59,6 +59,15 @@ github_post() {
   github_action STATE_isPost="$(sed -n 's/^isPost=//p' "$work/ci-state")" STATE_name="$(sed -n 's/^name=//p' "$work/ci-state")" "$@"
 }
 
+# gitlab_hatch command env... runs action/hatch.sh as a GitLab job does, without the GitHub runner's environment the
+# test itself may run in.
+gitlab_hatch() {
+  command=$1
+  shift
+  env -u GITHUB_ACTIONS -u GITHUB_OUTPUT -u GITHUB_STATE -u ACTIONS_ID_TOKEN_REQUEST_URL HATCH_URL="$web_url" "$@" \
+    sh action/hatch.sh "$command"
+}
+
 ci_curl() {
   curl -s -X "$1" -H "Authorization: Bearer $2" -w '\n%{http_code}' "$web_url$3"
 }
@@ -105,17 +114,17 @@ prove_ci() {
     pass "keep: true leaves the workspace for hand-off" || fail "keep: $(cat "$work/ci-post.log")"
 
   gitlab_token=$(ci_mint "$web_url" "$ci_job")
-  if HATCH_URL=$web_url HATCH_ID_TOKEN=$gitlab_token HATCH_NAME=ci-keep sh action/hatch.sh delete >"$work/ci-gitlab.log" 2>&1 &&
+  if gitlab_hatch delete HATCH_ID_TOKEN="$gitlab_token" HATCH_NAME=ci-keep >"$work/ci-gitlab.log" 2>&1 &&
     kubectl -n "$namespace" wait --for=delete sandbox/ci-keep --timeout=60s >/dev/null; then
     pass "an ID token in HATCH_ID_TOKEN, as GitLab gives it, deletes the kept workspace"
   else
     fail "GitLab delete: $(cat "$work/ci-gitlab.log")"
   fi
-  HATCH_URL=$web_url HATCH_ID_TOKEN=$gitlab_token HATCH_NAME=ci-keep sh action/hatch.sh delete >"$work/ci-gitlab.log" 2>&1 &&
+  gitlab_hatch delete HATCH_ID_TOKEN="$gitlab_token" HATCH_NAME=ci-keep >"$work/ci-gitlab.log" 2>&1 &&
     grep -q 'already gone' "$work/ci-gitlab.log" && pass "deleting a workspace that is already gone succeeds" ||
     fail "a second delete: $(cat "$work/ci-gitlab.log")"
-  HATCH_URL=$web_url HATCH_ID_TOKEN=$gitlab_token HATCH_NAME=ci-gl HATCH_IMAGE=$workspace_image HATCH_DISK=1Gi HATCH_WAIT=false \
-    sh action/hatch.sh create >"$work/ci-gitlab.env" 2>"$work/ci-gitlab.log"
+  gitlab_hatch create HATCH_ID_TOKEN="$gitlab_token" HATCH_NAME=ci-gl HATCH_IMAGE="$workspace_image" HATCH_DISK=1Gi \
+    HATCH_WAIT=false >"$work/ci-gitlab.env" 2>"$work/ci-gitlab.log"
   # shellcheck disable=SC1091 # the file is written above
   if (. "$work/ci-gitlab.env" && [ "$HATCH_NAME" = ci-gl ] && echo "$HATCH_SSH" | grep -q 'ci-gl@'); then
     pass "the GitLab path prints outputs a job can source"
@@ -124,8 +133,8 @@ prove_ci() {
   fi
 
   other_repo=$(ci_mint "$web_url" '{"repository":"evil/app","ref":"refs/heads/main"}')
-  if HATCH_URL=$web_url HATCH_ID_TOKEN=$other_repo HATCH_NAME=ci-evil HATCH_IMAGE=$workspace_image HATCH_WAIT=false \
-    sh action/hatch.sh create >/dev/null 2>"$work/ci-refused.log"; then
+  if gitlab_hatch create HATCH_ID_TOKEN="$other_repo" HATCH_NAME=ci-evil HATCH_IMAGE="$workspace_image" HATCH_WAIT=false \
+    >/dev/null 2>"$work/ci-refused.log"; then
     fail "a job from another repository created a workspace"
   elif grep -q 'no rule that trusts this job' "$work/ci-refused.log"; then
     pass "a job from another repository is refused with what to fix"
