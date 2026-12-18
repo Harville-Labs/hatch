@@ -15,6 +15,19 @@ model_check() {
   echo "$state"
 }
 
+# template_image points the chart's workspace template from image $1 to $2 and restarts the API to read it. The probe
+# pod runs the template's image, which the chart pins to :latest, so kind would pull the last release, not this build.
+template_image() {
+  kubectl -n "$namespace" get configmap hatch-api -o json |
+    jq --arg from "$1" --arg to "$2" '.data["config.yaml"] |= split($from) | .data["config.yaml"] |= join($to)' |
+    kubectl apply -f - >/dev/null
+  kubectl -n "$namespace" rollout restart deploy/hatch-api >/dev/null
+  kubectl -n "$namespace" rollout status deploy/hatch-api --timeout=120s >/dev/null
+  kill "$(cat "$work/hatch-api-forward.pid")" 2>/dev/null || true
+  sleep 1
+  forward_port "$namespace" hatch-api "$http_port:80"
+}
+
 # probe_said prints ada's model servers and what her latest probe pod logged and how it ended, for a failed check.
 probe_said() {
   bearer GET /api/model-servers
@@ -24,6 +37,7 @@ probe_said() {
 
 prove_web_model_servers() {
   step "prove model servers from the Account page"
+  template_image ghcr.io/harville-labs/hatch/workspace:latest "$workspace_image"
   kubectl create namespace e2e-model-servers >/dev/null
   kubectl -n e2e-model-servers create configmap openai-standin --from-file=test/e2e/openai-standin.py >/dev/null
   model_pod model-keyed | sed 's/namespace: e2e-models/namespace: e2e-model-servers/' | kubectl apply -f - >/dev/null
@@ -82,5 +96,6 @@ VALUES
 
   bearer DELETE /api/model-servers/keyless >/dev/null
   helm upgrade hatch charts/hatch -n "$namespace" --reuse-values --set-json 'isolation.modelEndpoints=[]' --wait --timeout 120s >/dev/null
+  template_image "$workspace_image" ghcr.io/harville-labs/hatch/workspace:latest
   kubectl delete namespace e2e-model-servers --wait=false >/dev/null
 }
