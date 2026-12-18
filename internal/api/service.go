@@ -46,6 +46,8 @@ type Fleet interface {
 	Resize(ctx context.Context, pod *corev1.Pod, container string, r corev1.ResourceRequirements) error
 	CreateSecret(ctx context.Context, secret *corev1.Secret) error
 	SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys workspace.Keys) (*hatchv1alpha1.User, error)
+	SetAPITokens(ctx context.Context, name workspace.Name, resourceVersion string, tokens []workspace.APIToken) (*hatchv1alpha1.User, error)
+	TokenOwner(ctx context.Context, hash string, now time.Time) (workspace.Name, error)
 	EnvNames(ctx context.Context, owner workspace.Name) ([]string, error)
 	SetEnv(ctx context.Context, owner workspace.Name, name, value string) ([]string, error)
 	UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error)
@@ -55,13 +57,17 @@ type Fleet interface {
 }
 
 type Service struct {
-	Config         control.Config
-	Fleet          Fleet
-	Builds         Builds
-	Screens        Screens
-	LoginPods      LoginPods
-	LoginAgent     LoginAgent
-	SignInAgent    SignInAgent
+	Config      control.Config
+	Fleet       Fleet
+	Builds      Builds
+	Screens     Screens
+	LoginPods   LoginPods
+	LoginAgent  LoginAgent
+	SignInAgent SignInAgent
+	TaskClient  TaskClient
+	// TaskStartWait bounds how long start_task waits for a workspace's task
+	// server to answer; zero means DefaultTaskStartWait.
+	TaskStartWait  time.Duration
 	Now            func() time.Time
 	RestartTimeout time.Duration
 	Metrics        *Metrics

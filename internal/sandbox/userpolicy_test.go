@@ -51,7 +51,7 @@ func TestTheAPIAddsKeysByTheCRDsPatternAndLength(t *testing.T) {
 	}
 }
 
-func TestTheAPIsUserPolicyKeepsEverySpecFieldButTheKeys(t *testing.T) {
+func TestTheAPIsUserPolicyKeepsEverySpecFieldButTheKeysAndTokens(t *testing.T) {
 	policy, err := os.ReadFile("../../charts/hatch/templates/workspace-admission.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestTheAPIsUserPolicyKeepsEverySpecFieldButTheKeys(t *testing.T) {
 	spec := reflect.TypeFor[hatchv1alpha1.UserSpec]()
 	for i := range spec.NumField() {
 		name, _, _ := strings.Cut(spec.Field(i).Tag.Get("json"), ",")
-		if name == "sshKeys" || name == "computers" {
+		if name == "sshKeys" || name == "computers" || name == "apiTokens" {
 			continue
 		}
 		if !strings.Contains(string(policy), "oldObject.spec."+name) {

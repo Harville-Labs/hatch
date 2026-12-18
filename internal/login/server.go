@@ -29,7 +29,7 @@ func Handler(s *Session, token string) http.Handler {
 		}
 		writeJSON(w, s.Code(code))
 	})
-	return bearer(token, mux)
+	return Bearer(token, mux)
 }
 
 // Logout empties the login file in place. The file is bound by subPath into

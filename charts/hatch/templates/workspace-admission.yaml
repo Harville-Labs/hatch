@@ -297,7 +297,7 @@ spec:
         has(object.metadata.finalizers) == has(oldObject.metadata.finalizers) &&
         (!has(object.metadata.finalizers) || object.metadata.finalizers == oldObject.metadata.finalizers)
       message: >-
-        The hatch API may change only a User's spec.sshKeys and spec.computers: its quota, OIDC identity, labels, annotations, owners and
+        The hatch API may change only a User's spec.sshKeys, spec.computers and spec.apiTokens: its quota, OIDC identity, labels, annotations, owners and
         finalizers belong to an administrator.
 ---
 apiVersion: admissionregistration.k8s.io/v1

@@ -293,7 +293,7 @@ func (w *Workspace) Handler(token string) http.Handler {
 		}
 		writeJSON(rw, p)
 	}))
-	return bearer(token, mux)
+	return Bearer(token, mux)
 }
 
 func (w *Workspace) withHarness(next func(http.ResponseWriter, *http.Request, Harness)) http.HandlerFunc {
@@ -307,7 +307,8 @@ func (w *Workspace) withHarness(next func(http.ResponseWriter, *http.Request, Ha
 	}
 }
 
-func bearer(token string, next http.Handler) http.Handler {
+// Bearer serves next only to requests that carry token.
+func Bearer(token string, next http.Handler) http.Handler {
 	want := []byte("Bearer " + token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {

@@ -110,6 +110,8 @@ func (s *webServer) routes(mux *http.ServeMux) {
 		s.respond(w, http.StatusOK, view, err)
 	}))
 	s.signInRoutes(mux)
+	s.tokenRoutes(mux)
+	s.taskRoutes(mux)
 	s.operatorRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, fmt.Sprintf("no route %s %s", r.Method, r.URL.Path))
@@ -159,7 +161,7 @@ func (s *webServer) caller(w http.ResponseWriter, r *http.Request, allowCI bool)
 	if v := s.web.CI.verifier(raw); v != nil {
 		return s.ciCaller(r, v, raw, allowCI)
 	}
-	user, _, err := identify(r.Context(), s.bearer, s.service.Fleet, raw)
+	user, _, err := s.service.bearerCaller(r.Context(), s.bearer, raw)
 	if err != nil {
 		s.service.Metrics.refusedToken(err)
 	}
@@ -259,9 +261,11 @@ func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error)
 	switch {
 	case err == nil:
 		writeJSON(w, status, v)
+	case taskStatus(err) != 0:
+		writeJSONError(w, taskStatus(err), err.Error())
 	case errors.Is(err, ErrNotOperator):
 		writeJSONError(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, workspace.ErrNotFound), errors.Is(err, workspace.ErrKeyNotFound),
+	case errors.Is(err, workspace.ErrNotFound), errors.Is(err, workspace.ErrKeyNotFound), errors.Is(err, workspace.ErrNoToken),
 		errors.Is(err, control.ErrLoginsOff), errors.Is(err, control.ErrUnknownLogin):
 		writeJSONError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrLoginPod), errors.Is(err, login.ErrStatus), errors.Is(err, ErrLogout), errors.Is(err, ErrSignInPeer), errors.Is(err, login.ErrPairing):

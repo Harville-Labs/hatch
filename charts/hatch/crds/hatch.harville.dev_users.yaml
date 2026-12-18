@@ -48,6 +48,44 @@ spec:
             type: object
           spec:
             properties:
+              apiTokens:
+                description: |-
+                  APITokens are the tokens the user made on the web app's Account page to
+                  call the hatch API's HTTPS endpoint as themselves without signing in,
+                  such as from an orchestrator bot. Only each token's SHA-256 hash is
+                  kept.
+                items:
+                  description: |-
+                    APIToken is one API token the user made. The token itself is shown once
+                    and never stored.
+                  properties:
+                    createdAt:
+                      description: CreatedAt is when the user made it.
+                      format: date-time
+                      type: string
+                    expiresAt:
+                      description: ExpiresAt is when the API stops accepting it.
+                      format: date-time
+                      type: string
+                    hash:
+                      description: Hash is the hex SHA-256 of the token.
+                      pattern: ^[0-9a-f]{64}$
+                      type: string
+                    name:
+                      description: Name is what the user called the token.
+                      pattern: ^[A-Za-z0-9][A-Za-z0-9._ -]{0,62}$
+                      type: string
+                  required:
+                  - createdAt
+                  - expiresAt
+                  - hash
+                  - name
+                  type: object
+                maxItems: 20
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               computers:
                 description: |-
                   Computers records the keys connect_computer added, one per named
