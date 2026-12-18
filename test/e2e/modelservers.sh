@@ -19,7 +19,7 @@ model_check() {
 # pod runs the template's image, which the chart pins to :latest, so kind would pull the last release, not this build.
 template_image() {
   kubectl -n "$namespace" get configmap hatch-api -o json |
-    jq --arg from "$1" --arg to "$2" '.data["config.yaml"] |= split($from) | .data["config.yaml"] |= join($to)' |
+    jq --arg from "$1" --arg to "$2" '.data["workspace.yaml"] |= (split($from) | join($to))' |
     kubectl apply -f - >/dev/null
   kubectl -n "$namespace" rollout restart deploy/hatch-api >/dev/null
   kubectl -n "$namespace" rollout status deploy/hatch-api --timeout=120s >/dev/null
