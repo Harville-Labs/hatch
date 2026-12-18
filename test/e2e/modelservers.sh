@@ -15,12 +15,16 @@ model_check() {
   echo "$state"
 }
 
-# template_image points the chart's workspace template from image $1 to $2 and restarts the API to read it. The probe
-# pod runs the template's image, which the chart pins to :latest, so kind would pull the last release, not this build.
+# template_image points the chart's workspace template from image $1 to $2. The probe pod runs the template's image,
+# which the chart pins to :latest, so kind would pull the last release, not this build. The API reads the template
+# when it starts, so the template must be the chart's again before each helm upgrade, which would conflict with it.
 template_image() {
   kubectl -n "$namespace" get configmap hatch-api -o json |
     jq --arg from "$1" --arg to "$2" '.data["workspace.yaml"] |= (split($from) | join($to))' |
-    kubectl apply -f - >/dev/null
+    kubectl apply -f - >/dev/null 2>&1
+}
+
+restart_api() {
   kubectl -n "$namespace" rollout restart deploy/hatch-api >/dev/null
   kubectl -n "$namespace" rollout status deploy/hatch-api --timeout=120s >/dev/null
   kill "$(cat "$work/hatch-api-forward.pid")" 2>/dev/null || true
@@ -38,6 +42,7 @@ probe_said() {
 prove_web_model_servers() {
   step "prove model servers from the Account page"
   template_image ghcr.io/harville-labs/hatch/workspace:latest "$workspace_image"
+  restart_api
   kubectl create namespace e2e-model-servers >/dev/null
   kubectl -n e2e-model-servers create configmap openai-standin --from-file=test/e2e/openai-standin.py >/dev/null
   model_pod model-keyed | sed 's/namespace: e2e-models/namespace: e2e-model-servers/' | kubectl apply -f - >/dev/null
@@ -52,6 +57,7 @@ prove_web_model_servers() {
     pass "the check says a server not in isolation.modelEndpoints can't be reached, and names the setting" ||
     fail "the check of an unlisted server: $(probe_said)"
 
+  template_image "$workspace_image" ghcr.io/harville-labs/hatch/workspace:latest
   helm upgrade hatch charts/hatch -n "$namespace" --reuse-values --wait --timeout 120s -f - >/dev/null <<VALUES
 isolation:
   modelEndpoints:
@@ -96,6 +102,6 @@ VALUES
 
   bearer DELETE /api/model-servers/keyless >/dev/null
   helm upgrade hatch charts/hatch -n "$namespace" --reuse-values --set-json 'isolation.modelEndpoints=[]' --wait --timeout 120s >/dev/null
-  template_image "$workspace_image" ghcr.io/harville-labs/hatch/workspace:latest
+  restart_api
   kubectl delete namespace e2e-model-servers --wait=false >/dev/null
 }
