@@ -30,12 +30,11 @@ const (
 // Builds reads and writes the image build Jobs of the hatch API and reads
 // their pods' logs and results. It makes no ownership or quota decisions.
 type Builds struct {
-	jobs batchclient.JobInterface
-	pods coreclient.PodInterface
+	jobClient
 }
 
 func NewBuilds(clientset kubernetes.Interface, namespace string) *Builds {
-	return &Builds{jobs: clientset.BatchV1().Jobs(namespace), pods: clientset.CoreV1().Pods(namespace)}
+	return &Builds{jobClient{jobs: clientset.BatchV1().Jobs(namespace), pods: clientset.CoreV1().Pods(namespace), kind: "build"}}
 }
 
 func (b *Builds) Owned(ctx context.Context, owner workspace.Name) ([]batchv1.Job, error) {
@@ -65,14 +64,7 @@ func (b *Builds) list(ctx context.Context, set labels.Set) ([]batchv1.Job, error
 
 // Get returns nil when no Job has the name.
 func (b *Builds) Get(ctx context.Context, name string) (*batchv1.Job, error) {
-	job, err := b.jobs.Get(ctx, name, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get build %s: %w", name, err)
-	}
-	return job, nil
+	return b.get(ctx, name)
 }
 
 func (b *Builds) Create(ctx context.Context, job *batchv1.Job) (*batchv1.Job, error) {
@@ -85,26 +77,17 @@ func (b *Builds) Create(ctx context.Context, job *batchv1.Job) (*batchv1.Job, er
 
 // Await polls the Job until done accepts it, or ctx ends.
 func (b *Builds) Await(ctx context.Context, name string, done func(*batchv1.Job) bool) error {
-	return wait.PollUntilContextCancel(ctx, pollEvery, true, func(ctx context.Context) (bool, error) {
-		job, err := b.Get(ctx, name)
-		if err != nil || job == nil {
-			return false, err
-		}
-		return done(job), nil
-	})
+	return b.await(ctx, name, done)
 }
 
 // Output reads the build pod's push result and the end of each started
 // container's log, build first.
 func (b *Builds) Output(ctx context.Context, job *batchv1.Job) (control.BuildOutput, error) {
-	list, err := b.pods.List(ctx, metav1.ListOptions{LabelSelector: labels.SelectorFromSet(labels.Set{batchv1.JobNameLabel: job.Name}).String()})
-	if err != nil {
-		return control.BuildOutput{}, fmt.Errorf("list pods of build %s: %w", job.Name, err)
+	pods, err := b.podsOf(ctx, job)
+	if err != nil || len(pods) == 0 {
+		return control.BuildOutput{}, err
 	}
-	if len(list.Items) == 0 {
-		return control.BuildOutput{}, nil
-	}
-	pod := slices.MaxFunc(list.Items, func(a, b corev1.Pod) int { return a.CreationTimestamp.Compare(b.CreationTimestamp.Time) })
+	pod := slices.MaxFunc(pods, func(a, b corev1.Pod) int { return a.CreationTimestamp.Compare(b.CreationTimestamp.Time) })
 	var out control.BuildOutput
 	var logs []string
 	for _, s := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
@@ -123,4 +106,39 @@ func (b *Builds) Output(ctx context.Context, job *batchv1.Job) (control.BuildOut
 	}
 	out.Log = strings.Join(logs, "\n")
 	return out, nil
+}
+
+type jobClient struct {
+	jobs batchclient.JobInterface
+	pods coreclient.PodInterface
+	kind string
+}
+
+func (c jobClient) get(ctx context.Context, name string) (*batchv1.Job, error) {
+	job, err := c.jobs.Get(ctx, name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get %s %s: %w", c.kind, name, err)
+	}
+	return job, nil
+}
+
+func (c jobClient) await(ctx context.Context, name string, done func(*batchv1.Job) bool) error {
+	return wait.PollUntilContextCancel(ctx, pollEvery, true, func(ctx context.Context) (bool, error) {
+		job, err := c.get(ctx, name)
+		if err != nil || job == nil {
+			return false, err
+		}
+		return done(job), nil
+	})
+}
+
+func (c jobClient) podsOf(ctx context.Context, job *batchv1.Job) ([]corev1.Pod, error) {
+	list, err := c.pods.List(ctx, metav1.ListOptions{LabelSelector: labels.SelectorFromSet(labels.Set{batchv1.JobNameLabel: job.Name}).String()})
+	if err != nil {
+		return nil, fmt.Errorf("list pods of %s %s: %w", c.kind, job.Name, err)
+	}
+	return list.Items, nil
 }

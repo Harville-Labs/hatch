@@ -11,11 +11,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
-	batchclient "k8s.io/client-go/kubernetes/typed/batch/v1"
 	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
 )
 
@@ -25,29 +23,20 @@ const replaceWait = 30 * time.Second
 // and records a login's outcome on its User's login claim. It makes no
 // ownership decisions.
 type LoginPods struct {
-	jobs    batchclient.JobInterface
-	pods    coreclient.PodInterface
+	jobClient
 	volumes coreclient.PersistentVolumeClaimInterface
 }
 
 func NewLoginPods(clientset kubernetes.Interface, namespace string) *LoginPods {
 	return &LoginPods{
-		jobs:    clientset.BatchV1().Jobs(namespace),
-		pods:    clientset.CoreV1().Pods(namespace),
-		volumes: clientset.CoreV1().PersistentVolumeClaims(namespace),
+		jobClient: jobClient{jobs: clientset.BatchV1().Jobs(namespace), pods: clientset.CoreV1().Pods(namespace), kind: "login job"},
+		volumes:   clientset.CoreV1().PersistentVolumeClaims(namespace),
 	}
 }
 
 // Job returns nil when no Job has the name.
 func (l *LoginPods) Job(ctx context.Context, name string) (*batchv1.Job, error) {
-	job, err := l.jobs.Get(ctx, name, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get login job %s: %w", name, err)
-	}
-	return job, nil
+	return l.get(ctx, name)
 }
 
 // CreateJob creates job, waiting out a deleted Job of the same name that
@@ -83,22 +72,16 @@ func (l *LoginPods) DeleteJob(ctx context.Context, job *batchv1.Job) error {
 
 // AwaitJob polls the Job until done accepts it, or ctx ends.
 func (l *LoginPods) AwaitJob(ctx context.Context, name string, done func(*batchv1.Job) bool) error {
-	return wait.PollUntilContextCancel(ctx, pollEvery, true, func(ctx context.Context) (bool, error) {
-		job, err := l.Job(ctx, name)
-		if err != nil || job == nil {
-			return false, err
-		}
-		return done(job), nil
-	})
+	return l.await(ctx, name, done)
 }
 
 // PodIP is the IP of the running pod job controls, and invalid when it has none.
 func (l *LoginPods) PodIP(ctx context.Context, job *batchv1.Job) (netip.Addr, error) {
-	list, err := l.pods.List(ctx, metav1.ListOptions{LabelSelector: labels.SelectorFromSet(labels.Set{batchv1.JobNameLabel: job.Name}).String()})
+	pods, err := l.podsOf(ctx, job)
 	if err != nil {
-		return netip.Addr{}, fmt.Errorf("list pods of login job %s: %w", job.Name, err)
+		return netip.Addr{}, err
 	}
-	for _, pod := range list.Items {
+	for _, pod := range pods {
 		owner := metav1.GetControllerOf(&pod)
 		if owner == nil || owner.UID != job.UID || pod.Status.Phase != corev1.PodRunning || pod.DeletionTimestamp != nil {
 			continue
