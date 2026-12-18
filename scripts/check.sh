@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 scripts/check-file-length.sh
+scripts/check-changelog.sh
 
 missing=$(grep -o 'Test[A-Za-z0-9_]*\**' AGENTS.md | sort -u | while IFS= read -r cited; do
   case $cited in
