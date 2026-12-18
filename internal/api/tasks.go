@@ -163,11 +163,9 @@ func (b taskBackend) wake(ctx context.Context, name workspace.Name) (*agentsv1be
 			return nil, fmt.Errorf("workspace %s: %w", name, control.ErrRequested)
 		}
 		next := b.s.Config.Apply(sb, control.Update{Name: name, SignInToken: rand.Text()}, b.s.Now())
-		saved, err := b.s.Fleet.Update(ctx, next)
-		if err != nil {
+		if _, err := b.s.Fleet.Update(ctx, next); err != nil {
 			return nil, err
 		}
-		sb = saved
 	}
 	return b.s.Fleet.SetMode(ctx, name, agentsv1beta1.SandboxOperatingModeRunning)
 }
