@@ -6,11 +6,11 @@
 # the workspace's log; and that templates are the User's own.
 
 git_server=$cluster-git
-git_url=http://$registry_subnet.3:8080
+git_url=http://$registry_subnet.200:8080
 
 start_git_server() {
   docker rm -f "$git_server" >/dev/null 2>&1 || true
-  docker run -d --name "$git_server" --network "$registry_name" --ip "$registry_subnet.3" -u 0 --entrypoint sh \
+  docker run -d --name "$git_server" --network "$registry_name" --ip "$registry_subnet.200" -u 0 --entrypoint sh \
     "$workspace_image" -c '
       git init -q -b main /tmp/app && cd /tmp/app &&
       git -c user.name=e2e -c user.email=e2e@example.com commit -q --allow-empty -m first &&
