@@ -71,6 +71,7 @@ COPY --from=build /out/hatch-activity /out/hatch-computer /out/hatch-login /out/
 COPY --chmod=0755 images/workspace/start.sh /usr/local/bin/hatch-workspace-start
 COPY --chmod=0755 images/workspace/remote-control.sh /usr/local/bin/hatch-remote-control
 COPY --chmod=0755 images/workspace/forge.sh /usr/local/bin/hatch-forge
+COPY --chmod=0755 images/workspace/setup.sh /usr/local/bin/hatch-setup
 USER 1000:1000
 WORKDIR /home/hatch
 EXPOSE 2222 8222 8224

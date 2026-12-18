@@ -26,7 +26,28 @@ const workspace = z.object({
 	inUse: z.optional(z.array(z.string())),
 	change: z.optional(z.enum(["resized", "restarted"])),
 	restartReason: z.optional(z.string()),
+	repo: z.optional(z.string()),
+	branch: z.optional(z.string()),
+	repoDir: z.optional(z.string()),
+	setup: z.optional(z.string()),
+	setupStatus: z.optional(z.string()),
 });
+
+const settings = {
+	image: z.optional(z.string()),
+	size: z.optional(z.string()),
+	disk: z.optional(z.string()),
+	ttl: z.optional(z.string()),
+	docker: z.optional(z.boolean()),
+	desktop: z.optional(z.boolean()),
+	arch: z.optional(z.string()),
+	remoteControl: z.optional(z.array(z.string())),
+	repo: z.optional(z.string()),
+	branch: z.optional(z.string()),
+	setup: z.optional(z.string()),
+};
+const template = z.object({ name: z.string(), ...settings });
+const templateList = z.object({ templates: z.array(template) });
 
 const totals = z.object({
 	workspaces: z.number(),
@@ -210,17 +231,17 @@ export type CreatedToken = z.infer<typeof createdToken>;
 export type Task = z.infer<typeof task>;
 export type TaskState = Task["state"];
 
-export type CreateInput = {
-	name?: string;
-	image?: string;
-	size?: string;
-	disk?: string;
-	ttl?: string;
-	docker?: boolean;
-	desktop?: boolean;
-	arch?: string;
-	remoteControl?: string[];
-};
+export type Template = z.infer<typeof template>;
+export type WorkspaceSettings = Omit<Template, "name">;
+export type CreateInput = WorkspaceSettings & { name?: string; template?: string };
+
+export const setupStates = [
+	"cloning",
+	"clone-failed",
+	"setting-up",
+	"setup-failed",
+	"ready",
+] as const;
 
 export type UpdateInput = {
 	image?: string;
@@ -315,6 +336,24 @@ export async function deleteWorkspace(name: string): Promise<void> {
 export function getLogs(name: string, container: string): Promise<WorkspaceLogs> {
 	const query = new URLSearchParams(container === "" ? {} : { container });
 	return call(workspaceLogs, `${workspacePath(name, "/logs")}?${query}`).catch(signInAgain);
+}
+
+function templatePath(name: string): string {
+	return `/api/templates/${encodeURIComponent(name)}`;
+}
+
+export async function listTemplates(): Promise<Template[]> {
+	return (await call(templateList, "/api/templates").catch(signInAgain)).templates;
+}
+
+export async function saveTemplate(name: string, input: WorkspaceSettings): Promise<Template[]> {
+	return (await call(templateList, templatePath(name), jsonBody("PUT", input)).catch(signInAgain))
+		.templates;
+}
+
+export async function deleteTemplate(name: string): Promise<Template[]> {
+	return (await call(templateList, templatePath(name), { method: "DELETE" }).catch(signInAgain))
+		.templates;
 }
 
 export async function listKeys(): Promise<SshKey[]> {

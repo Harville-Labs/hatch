@@ -17,8 +17,9 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 
 - **Workspaces** lists your workspaces with their state, how long they have run or slept, and each Remote Control harness's progress. Each opens its own page. With four or more, a search box finds them by name, image or harness, and **All**, **Running** and **Asleep** narrow the list. The list and each workspace's page refresh by themselves while the tab is open, and at once when you come back to it.
 - **Add machine** asks first how you'll use it. **Remote Control** creates a workspace for one agent app, the one you pick, and shows its progress until it connects. **SSH** shows the one line to tell your agent, which connects your computer with [`connect_computer`](connect.md#from-a-new-computer), and the URL of the hatch MCP server to add to it, each with a copy button. Below them are the SSH settings, guides for agent apps over SSH, and a form to paste a key by hand.
-- **New workspace** offers a **CPU architecture** under Options when the cluster has nodes of both `amd64` and `arm64` that can run workspaces. It is hidden otherwise, and **Any node** is the default.
-- A **workspace's page** shows its state, its Remote Control harnesses, how to connect over SSH (folded away on a Remote Control workspace), its logs, and its desktop if it has one. Edit, Sleep, Wake and Delete are at the top.
+- **New workspace** offers a **CPU architecture** under Options when the cluster has nodes of both `amd64` and `arm64` that can run workspaces. It is hidden otherwise, and **Any node** is the default. Under **Repository** it takes a git repository to clone, a branch and a setup command, and below the form it saves the settings as a template. **Start from** fills the form from a template. See [Templates and repositories](templates.md).
+- **Templates**, on the Workspaces page once you have one, creates a workspace from a template in one step, opens it on **New workspace** to edit, or deletes it.
+- A **workspace's page** shows its state, its repository and setup command and how they went, its Remote Control harnesses, how to connect over SSH (folded away on a Remote Control workspace), its logs, and its desktop if it has one. Edit, Sleep, Wake and Delete are at the top.
 - **Account** holds what serves all your workspaces: agent logins, your computers and SSH keys, your credentials, and your quota.
 
 ## What you can do
@@ -28,7 +29,8 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 | See your workspaces, their state, size, and the `ssh` command for each | `list_workspaces` |
 | See one workspace with its `~/.ssh/config` entry | `get_workspace` |
 | See your quota and what your workspaces count against it | `get_quota` |
-| Create a workspace from an allowed image and a size | `create_workspace` |
+| Create a workspace from an allowed image and a size, or from a template | `create_workspace` |
+| Save, list and delete templates | `save_template`, `list_templates`, `delete_template` |
 | Change a workspace's image, size, or ttl | `update_workspace` |
 | Put a workspace to sleep, or wake it | `sleep_workspace`, `wake_workspace` |
 | Delete a workspace and its home volume, after typing its name | `delete_workspace` |
@@ -82,7 +84,10 @@ curl -sf -H "$auth" "$hatch/api/env"
 | `GET /api/session` | | Your User, quota, and the create form's options |
 | `GET /api/workspaces` | | `{"workspaces": [...]}` |
 | `GET /api/workspaces/<name>` | | One workspace, with its `sshConfig` |
-| `POST /api/workspaces` | `{"name", "image", "size", "disk", "ttl", "docker", "desktop", "arch", "remoteControl"}`, as `create_workspace` takes | `201` and the workspace |
+| `POST /api/workspaces` | `{"name", "template", "image", "size", "disk", "ttl", "docker", "desktop", "arch", "remoteControl", "repo", "branch", "setup"}`, as `create_workspace` takes | `201` and the workspace |
+| `GET /api/templates` | | `{"templates": [...]}` |
+| `PUT /api/templates/<name>` | Any of `create_workspace`'s settings except `name` and `template` | Every template, with this one saved |
+| `DELETE /api/templates/<name>` | | The templates left |
 | `PATCH /api/workspaces/<name>` | Any of `{"image", "size", "ttl"}`, as `update_workspace` takes; `"ttl": "0"` removes the expiry | The workspace. A new image restarts a running workspace's pod; a new size resizes it in place when it can. `change` says `resized` or `restarted`, and `restartReason` why a new size restarted. |
 | `POST /api/workspaces/<name>/wake`, `/sleep` | | The workspace |
 | `GET /api/workspaces/<name>/wait?timeout=<d>` | | `{"workspace", "ready", "remoteControl", "next"}`, as `wait_workspace` answers, once the workspace runs and each Remote Control harness is connected or needs you, or after `timeout` (default 5m, at most 15m). Keep `timeout` under your proxies' read timeout and call it again while `next` starts with `still not ready`. |
@@ -96,7 +101,7 @@ curl -sf -H "$auth" "$hatch/api/env"
 | `PUT /api/env/<NAME>` | `{"value": "..."}` | The new names |
 | `DELETE /api/env/<NAME>` | | The new names |
 
-Errors are `{"error": "<message>"}`: `401` for a missing or refused token or session, `404` for a workspace or key you don't have, `400` for a refused input, and `500` when the API can't reach Kubernetes. A token whose identity no User maps gets `401`, as on the HTTPS endpoint.
+Errors are `{"error": "<message>"}`: `401` for a missing or refused token or session, `404` for a workspace, key or template you don't have, `400` for a refused input, and `500` when the API can't reach Kubernetes. A token whose identity no User maps gets `401`, as on the HTTPS endpoint.
 
 A token is as good as your password for these routes, and so is a signed-in browser: whoever holds either can add a key and then log in to your workspaces. Keep tokens out of shell history and logs, and check **Account** for a computer or key you don't know.
 

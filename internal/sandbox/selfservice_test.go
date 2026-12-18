@@ -45,6 +45,22 @@ func newSelfServiceFleet(t *testing.T, secrets ...runtime.Object) (*sandbox.Flee
 	return sandbox.NewFleet(fake.NewSimpleClientset(), extensionsfake.NewSimpleClientset(), users, kube, namespace), kube
 }
 
+func TestSetTemplatesChangesOnlyTheTemplatesOfAnUnchangedUser(t *testing.T) {
+	fleet, _ := newSelfServiceFleet(t)
+	ctx := context.Background()
+	templates := []hatchv1alpha1.WorkspaceTemplate{{Name: "app", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Size: "large", Repo: "https://github.com/org/app.git"}}}
+	if _, err := fleet.SetTemplates(ctx, "ada", "6", templates); !errors.Is(err, sandbox.ErrUserChanged) {
+		t.Fatalf("a patch from an older read: %v; want ErrUserChanged", err)
+	}
+	user, err := fleet.SetTemplates(ctx, "ada", "7", templates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(user.Spec.Templates) != 1 || user.Spec.Templates[0].Repo != "https://github.com/org/app.git" || !slices.Equal(user.Spec.SSHKeys, []string{adaLine()}) {
+		t.Errorf("after the patch: templates %+v, keys %q", user.Spec.Templates, user.Spec.SSHKeys)
+	}
+}
+
 func TestSetSSHKeysChangesOnlyTheKeysOfAnUnchangedUser(t *testing.T) {
 	fleet, _ := newSelfServiceFleet(t)
 	ctx := context.Background()

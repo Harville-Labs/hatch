@@ -40,6 +40,11 @@ type Workspace struct {
 	RemoteControl       []string          `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs"`
 	RemoteControlStatus map[string]string `json:"remoteControlStatus,omitempty" jsonschema:"each Remote Control harness's state while the workspace runs: waiting-login, starting, connected or failed"`
 	InUse               []idle.Use        `json:"inUse,omitempty" jsonschema:"what kept the running workspace from sleeping when the idler last looked, about a minute ago: ssh, process, remote-control (someone drives an agent through it) or task; empty when idle"`
+	Repo                string            `json:"repo,omitempty" jsonschema:"git repository the workspace clones into ~/work/<repoDir> when it first starts"`
+	Branch              string            `json:"branch,omitempty"`
+	RepoDir             string            `json:"repoDir,omitempty" jsonschema:"folder under ~/work the repository is cloned to"`
+	Setup               string            `json:"setup,omitempty" jsonschema:"shell command the workspace runs once in the clone, or in ~/work without one"`
+	SetupStatus         string            `json:"setupStatus,omitempty" jsonschema:"while the workspace runs, how its repo and setup command are going: cloning, clone-failed, setting-up, setup-failed or ready. A failure's output is in ~/.local/state/hatch/setup.log and the workspace's log; hatch-setup over SSH, or a restart, tries again"`
 	SSH                 string            `json:"ssh" jsonschema:"command that opens a shell in the workspace"`
 	SSHConfig           string            `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
 	Change              Change            `json:"change,omitempty" jsonschema:"what update_workspace did to the running pod: resized (CPU and memory changed in place; processes kept running) or restarted (the pod started again with the change). Absent when the pod was left alone"`
@@ -78,6 +83,10 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 	}
 	if w.State == StateRunning {
 		w.InUse = idle.ParseUses(sb.Annotations[idle.InUseAnnotation])
+	}
+	if setup := SetupOf(sb); setup.Prepares() {
+		w.Repo, w.Branch, w.RepoDir, w.Setup = setup.Repo, setup.Branch, setup.Dir, setup.Command
+		w.SetupStatus = idle.ParseSetupStatus(sb.Annotations[idle.SetupStatusAnnotation])
 	}
 	if t := sb.Spec.ShutdownTime; t != nil {
 		at := t.UTC()

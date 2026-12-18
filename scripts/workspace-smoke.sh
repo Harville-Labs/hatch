@@ -3,7 +3,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-image=hatch/workspace:smoke
+tag=${HATCH_SMOKE_TAG:-smoke}
+image=hatch/workspace:$tag
 port=${HATCH_SMOKE_PORT:-2222}
 activity_port=${HATCH_SMOKE_ACTIVITY_PORT:-8222}
 login_port=${HATCH_SMOKE_LOGIN_PORT:-8224}
@@ -17,14 +18,15 @@ install_container=hatch-install-smoke-$$
 # shellcheck disable=SC2329 # trap runs it
 cleanup() {
   docker rm -f "$container" "$login_container" "$install_container" "$forge_container" "$tasks_container" >/dev/null 2>&1 || true
-  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/fresh /w/upstream /w/env /w/login /w/forge /w/tasks >/dev/null 2>&1 || true
+  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/fresh /w/upstream /w/env /w/login /w/forge /w/tasks /w/setup >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
 . scripts/workspace-smoke-forges.sh
 . scripts/workspace-smoke-tasks.sh
+. scripts/workspace-smoke-setup.sh
 
-REGISTRY=hatch TAGS=smoke docker buildx bake --load --progress=quiet workspace
+REGISTRY=hatch TAGS=$tag docker buildx bake --load --progress=quiet workspace
 
 mkdir -p "$work/sshd" "$work/home" "$work/fresh/.claude" "$work/installer" "$work/upstream" "$work/env"
 printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
@@ -415,6 +417,7 @@ expect_ok "hatch-login --logout empties the login file" sh -c \
    $image --logout /home/hatch/.claude/.credentials.json && test ! -s $work/login/claude/.credentials.json"
 prove_forges
 prove_tasks
+prove_setup
 
 if [ "$failed" != 0 ]; then docker logs "$container" >&2; fi
 exit "$failed"

@@ -125,14 +125,17 @@ Every tool acts only on your own workspaces: those whose `hatch.harville.dev/own
 
 ## Tools
 
-The server has 11 tools: 8 for workspaces, 1 for your quota, and 2 for images. The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
+The server has 19 tools. The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
 
 | Tool | Does | Annotations |
 |---|---|---|
 | `list_workspaces` | Lists your workspaces. | read-only |
 | `get_workspace` | Shows one workspace, with a `~/.ssh/config` entry. | read-only |
-| `create_workspace` | Creates a persistent workspace. | not destructive |
-| `wait_workspace` | Waits until a workspace runs and its Remote Control connects, or needs you. | read-only |
+| `create_workspace` | Creates a persistent workspace, from a template if you name one. | not destructive |
+| `wait_workspace` | Waits until a workspace runs, its repo and setup are done and its Remote Control connects, or it needs you. | read-only |
+| `list_templates` | Lists your saved templates. | read-only |
+| `save_template` | Saves create settings under a name. | idempotent |
+| `delete_template` | Deletes one of your templates. | destructive |
 | `connect_computer` | Adds a key this computer made, and returns a `~/.ssh/config` entry for every workspace. | not destructive |
 | `disconnect_computer` | Removes a computer's key. | destructive |
 | `request_workspace` | Claims a ready workspace from a warm pool, deleted when its ttl ends. | not destructive |
@@ -141,6 +144,7 @@ The server has 11 tools: 8 for workspaces, 1 for your quota, and 2 for images. T
 | `wake_workspace` | Resumes a workspace. | idempotent |
 | `delete_workspace` | Deletes a workspace and its home volume. | destructive |
 | `get_quota` | Shows your quota and what your workspaces count against it. | read-only |
+| `git_logins` | Reports whether GitHub and GitLab are linked, as whom and where. | read-only |
 | `build_image` | Builds and pushes a workspace image. | open world |
 | `build_status` | Waits for a build and reports it. | read-only |
 | `screenshot_workspace` | Returns a workspace desktop's screen as an image. | read-only |
@@ -166,6 +170,9 @@ Every workspace tool except `delete_workspace` returns workspaces in this shape:
 | `desktop` | Whether it runs a desktop. |
 | `requested` | Whether it was claimed from a warm pool, and so is deleted when its ttl ends. |
 | `remoteControl` | The harnesses whose Remote Control it runs, when it has any. |
+| `repo`, `branch`, `setup` | The repository it clones and the setup command it runs, when it has them. See [Templates and repositories](templates.md). |
+| `repoDir` | The folder under `~/work` the repository is cloned to. |
+| `setupStatus` | While it runs: `cloning`, `clone-failed`, `setting-up`, `setup-failed` or `ready`. |
 | `ssh` | The command that opens a shell, such as `ssh -p 22 dev@hatch.example.com`. |
 | `sshConfig` | A `~/.ssh/config` entry. Only `get_workspace`, `create_workspace`, `request_workspace`, `update_workspace`, `sleep_workspace`, and `wake_workspace` return it. |
 
@@ -198,6 +205,10 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | `desktop` | no | `true` gives the workspace a desktop for GUI apps and computer use. See [Desktop in a workspace](desktop.md). It can't change later. |
 | `arch` | no | `amd64` or `arm64` pins the workspace to nodes of that CPU architecture. Empty means any node. It can't change later. Refused at once, before anything is created, when no node of that architecture can run workspaces; `get_quota` lists the ones that can. Another value is refused with the two allowed ones. |
 | `remoteControl` | no | A list of harnesses, from `claude`, `codex`, `t3` and `opencode`, whose Remote Control the workspace runs. The workspace installs each CLI that is missing, then waits for its sign-in. A Remote Control workspace sleeps once nobody drives it for its idle timeout, and connects again when it wakes. See [Remote Control](remote-control.md). |
+| `repo` | no | A git repository to clone into `~/work/<repository name>` when the workspace first starts: an `https://`, `http://` or `ssh://` URL, or `git@host:path`. A URL with a user, password or token is refused. It can't change later. See [Templates and repositories](templates.md). |
+| `branch` | no | The branch of `repo` to check out. Empty means its default branch. |
+| `setup` | no | A shell command, at most 4,096 bytes, to run once in the clone, or in `~/work` without `repo`. It runs again on each start until it succeeds. |
+| `template` | no | The name of one of your templates to start from. Any other argument you give that isn't empty or `false` replaces the template's. |
 
 The workspace counts against your quota. A name that is taken is refused. `{"remoteControl": ["claude"]}` alone is a whole request.
 
@@ -207,18 +218,28 @@ The workspace counts against your quota. A name that is taken is refused. `{"rem
 {"name": "ws-k3v9q2", "timeout": "5m"}
 ```
 
-Waits until the workspace runs and each Remote Control harness is connected, or until one needs you, or `timeout` passes: `5m` by default and `15m` at most. It answers:
+Waits until the workspace runs, its repository is cloned and its setup command done, and each Remote Control harness is connected, or until one needs you, or `timeout` passes: `5m` by default and `15m` at most. A failed clone or setup command ends the wait, and `next` says how to fix it and try again. It answers:
 
 | Field | Meaning |
 |---|---|
 | `workspace` | The workspace, with `ssh` and `sshConfig`. |
-| `ready` | The workspace runs and every harness is connected. |
+| `ready` | The workspace runs, its repo and setup command are done, and every harness is connected. |
 | `remoteControl` | Each harness's `remoteControl` state, `signedIn`, `remoteControlUrl` (Claude Code's link to its environment), `remoteControlName` (Codex's machine name) and `app` (where to open it). |
 | `next` | What to do now, such as where to sign in, or to call `wait_workspace` again after a timeout. |
 
 It never returns a pairing code, token or one-time link.
 
 You can have 4 `wait_workspace` calls running at a time, and the API 32 from all Users. One more is refused at once with an error that says so. Let a call answer or cancel it, or read the workspace with `get_workspace`, then wait again.
+
+### `list_templates`, `save_template`, `delete_template`
+
+A template is a name and any of `create_workspace`'s arguments except `name` and `template`. `save_template` checks it as `create_workspace` would and replaces a template of the same name. Each tool answers `{"templates": [...]}`, every template you have, sorted by name. You can keep 32.
+
+```json
+{"name": "app", "size": "medium", "remoteControl": ["claude"], "repo": "https://github.com/org/app.git", "setup": "npm ci"}
+```
+
+`delete_template` takes `{"name": "app"}`. See [Templates and repositories](templates.md).
 
 ### `connect_computer`
 

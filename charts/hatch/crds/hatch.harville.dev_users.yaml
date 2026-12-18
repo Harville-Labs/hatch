@@ -26,8 +26,8 @@ spec:
       openAPIV3Schema:
         description: |-
           User is a person who may open workspaces. An administrator manages Users,
-          and the person may change only their own sshKeys through the hatch API;
-          a workspace belongs to the User named in its hatch.harville.dev/owner label.
+          and the person may change only their own sshKeys, computers and templates through
+          the hatch API; a workspace belongs to the User named in its hatch.harville.dev/owner label.
         properties:
           apiVersion:
             description: |-
@@ -212,6 +212,63 @@ spec:
                 minItems: 1
                 type: array
                 x-kubernetes-list-type: set
+              templates:
+                description: |-
+                  Templates are the user's saved workspace settings, from which
+                  create_workspace and the web app make new workspaces by name. The user
+                  saves and deletes them through the hatch API.
+                items:
+                  description: |-
+                    WorkspaceTemplate is a saved set of create_workspace inputs under a name,
+                    from which the User makes new workspaces.
+                  properties:
+                    arch:
+                      maxLength: 16
+                      type: string
+                    branch:
+                      maxLength: 255
+                      type: string
+                    desktop:
+                      type: boolean
+                    disk:
+                      maxLength: 32
+                      type: string
+                    docker:
+                      type: boolean
+                    image:
+                      maxLength: 512
+                      type: string
+                    name:
+                      description: Name is the template's name, a DNS label.
+                      pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+                      type: string
+                    remoteControl:
+                      items:
+                        maxLength: 32
+                        type: string
+                      maxItems: 8
+                      type: array
+                      x-kubernetes-list-type: set
+                    repo:
+                      maxLength: 2048
+                      type: string
+                    setup:
+                      maxLength: 4096
+                      type: string
+                    size:
+                      maxLength: 63
+                      type: string
+                    ttl:
+                      maxLength: 32
+                      type: string
+                  required:
+                  - name
+                  type: object
+                maxItems: 32
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
             required:
             - quota
             - sshKeys

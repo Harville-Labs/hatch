@@ -9,6 +9,7 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 	"sigs.k8s.io/yaml"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
@@ -128,11 +129,12 @@ func TestExampleWorkspacesMatchTheChartTemplate(t *testing.T) {
 		return sb
 	}
 	c := newConfig(t)
-	for path, in := range map[string]control.CreateInput{
+	for path, settings := range map[string]hatchv1alpha1.WorkspaceSettings{
 		"../../examples/workspace.yaml":         {},
 		"../../examples/workspace-docker.yaml":  {Docker: true},
 		"../../examples/workspace-desktop.yaml": {Desktop: true},
 	} {
+		in := control.CreateInput{WorkspaceSettings: settings}
 		example := read(path)
 		in.Name, in.Image, in.Size = example.Name, "ghcr.io/harville-labs/hatch/workspace:latest", "medium"
 		parsed, err := c.ParseCreate("ada", in)

@@ -11,6 +11,7 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/fake"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
@@ -54,7 +55,7 @@ func TestANewImageWaitsForTheStopOfItsOwnSuspendNotAStaleOne(t *testing.T) {
 	svc, cs, _ := newService(t, newUser("ada", 3, "8"))
 	svc.RestartTimeout = 5 * time.Second
 	bumpGenerations(cs)
-	if _, err := svc.Create(context.Background(), "ada", control.CreateInput{Name: "dev", Image: image}); err != nil {
+	if _, err := svc.Create(context.Background(), "ada", control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: image}}); err != nil {
 		t.Fatal(err)
 	}
 	setSuspended(t, cs, 1)

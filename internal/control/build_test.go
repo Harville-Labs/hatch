@@ -9,6 +9,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
@@ -217,7 +218,7 @@ func TestViewBuild(t *testing.T) {
 func TestABuiltImageIsAllowedAndPulledWithThePushSecret(t *testing.T) {
 	c := newConfig(t)
 	built := "registry.example.com/hatch/built/ada@" + digest
-	in, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: built})
+	in, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: built}})
 	if err != nil {
 		t.Fatalf("a built image is refused: %v", err)
 	}
@@ -226,7 +227,7 @@ func TestABuiltImageIsAllowedAndPulledWithThePushSecret(t *testing.T) {
 		t.Fatalf("imagePullSecrets = %v, want hatch-push", got)
 	}
 
-	plain, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: base + ":latest"})
+	plain, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: base + ":latest"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +264,7 @@ func TestOnlyTheCallersOwnBuildsPinnedByDigestAreAllowed(t *testing.T) {
 	}
 	for _, tt := range refused {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: tt.image}); !errors.Is(err, control.ErrImageNotAllowed) {
+			if _, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: tt.image}}); !errors.Is(err, control.ErrImageNotAllowed) {
 				t.Errorf("ParseCreate(%s) error = %v, want ErrImageNotAllowed", tt.image, err)
 			}
 			if _, err := c.ParseUpdate("ada", control.UpdateInput{Name: "dev", Image: tt.image}); !errors.Is(err, control.ErrImageNotAllowed) {

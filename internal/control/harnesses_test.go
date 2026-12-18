@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
@@ -53,7 +54,7 @@ func fieldOf(t *testing.T, typ reflect.Type, name string) reflect.StructField {
 
 func TestEveryNewHarnessIsAcceptedInRegistryOrder(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"opencode", "t3", "claude"}})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"opencode", "t3", "claude"}}})
 	expectRemoteControl(t, sb, "claude,t3,opencode", "claude t3 opencode")
 }
 

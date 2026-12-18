@@ -39,6 +39,7 @@ cleanup() {
   if [ "${HATCH_E2E_KEEP:-}" != 1 ]; then
     detach_docker_disk
     "$kind" delete cluster --name "$cluster" >/dev/null 2>&1 || true
+    docker rm -f "$git_server" >/dev/null 2>&1 || true
     stop_registry
   fi
   rm -rf "$work"
@@ -61,6 +62,7 @@ step() { echo "--- $1"; }
 . test/e2e/tasks.sh
 . test/e2e/idle.sh
 . test/e2e/build.sh
+. test/e2e/templates.sh
 . test/e2e/agents.sh
 . test/e2e/models.sh
 . test/e2e/env.sh
@@ -205,6 +207,7 @@ prove_metrics
 prove_web
 prove_ci
 prove_build
+prove_templates
 
 prove_idle
 prove_vm_runtime_policy

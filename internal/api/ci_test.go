@@ -89,7 +89,7 @@ func TestCITokensNoRuleMatchesGet401(t *testing.T) {
 	}
 }
 
-func TestACIJobsTokenCantChangeKeysCredentialsOrOtherUsers(t *testing.T) {
+func TestACIJobsTokenCantChangeKeysCredentialsTemplatesOrOtherUsers(t *testing.T) {
 	h := newWebHarness(t, webSecret)
 	h.service.Config.Operators = []string{"ada"}
 	auth := h.ciToken(t, h.ciIssuer, h.url, time.Hour, mainJob())
@@ -102,6 +102,9 @@ func TestACIJobsTokenCantChangeKeysCredentialsOrOtherUsers(t *testing.T) {
 		{http.MethodGet, "/api/admin/workspaces", ""},
 		{http.MethodDelete, "/api/admin/workspaces/web?confirm=web", ""},
 		{http.MethodPost, "/api/workspaces/web/sign-ins/claude", ""},
+		{http.MethodGet, "/api/templates", ""},
+		{http.MethodPut, "/api/templates/web", `{"image":"ghcr.io/x/y:1"}`},
+		{http.MethodDelete, "/api/templates/web", ""},
 	} {
 		if status, body, _ := h.browser(t).do(req[0], req[1], req[2], auth...); status != http.StatusForbidden || !strings.Contains(body, "a CI job's token may only") {
 			t.Errorf("%s %s with the job's token: %d %s; want 403", req[0], req[1], status, body)

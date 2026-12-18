@@ -36,11 +36,15 @@ func (c *Client) SetSSHKeys(ctx context.Context, name workspace.Name, resourceVe
 			ConnectedAt: metav1.NewTime(k.ConnectedAt), ExpiresAt: metav1.NewTime(k.ExpiresAt),
 		})
 	}
-	patch, err := json.Marshal([]map[string]any{
+	return c.patchUser(ctx, name, "sshKeys", []map[string]any{
 		{"op": "test", "path": "/metadata/resourceVersion", "value": resourceVersion},
 		{"op": "replace", "path": "/spec/sshKeys", "value": keys.Lines},
 		{"op": "add", "path": "/spec/computers", "value": computers},
 	})
+}
+
+func (c *Client) patchUser(ctx context.Context, name workspace.Name, field string, ops []map[string]any) (*hatchv1alpha1.User, error) {
+	patch, err := json.Marshal(ops)
 	if err != nil {
 		return nil, err
 	}
@@ -49,9 +53,21 @@ func (c *Client) SetSSHKeys(ctx context.Context, name workspace.Name, resourceVe
 		return nil, fmt.Errorf("user %s: %w: %s", name, ErrUserChanged, err.Error())
 	}
 	if err != nil {
-		return nil, fmt.Errorf("patch the sshKeys of user %s: %w", name, err)
+		return nil, fmt.Errorf("patch the %s of user %s: %w", field, name, err)
 	}
 	return decodeUser(obj.UnstructuredContent())
+}
+
+// SetTemplates replaces the User's spec.templates, only if the User is still
+// at resourceVersion, so a change made since it was read is never lost.
+func (c *Client) SetTemplates(ctx context.Context, name workspace.Name, resourceVersion string, templates []hatchv1alpha1.WorkspaceTemplate) (*hatchv1alpha1.User, error) {
+	if templates == nil {
+		templates = []hatchv1alpha1.WorkspaceTemplate{}
+	}
+	return c.patchUser(ctx, name, "templates", []map[string]any{
+		{"op": "test", "path": "/metadata/resourceVersion", "value": resourceVersion},
+		{"op": "add", "path": "/spec/templates", "value": templates},
+	})
 }
 
 // EnvNames returns the variable names in owner's environment Secret, none
@@ -150,22 +166,12 @@ func (c *Client) SetAPITokens(ctx context.Context, name workspace.Name, resource
 	for _, t := range tokens {
 		list = append(list, hatchv1alpha1.APIToken{Name: t.Name, Hash: t.Hash, CreatedAt: metav1.NewTime(t.CreatedAt), ExpiresAt: metav1.NewTime(t.ExpiresAt)})
 	}
-	patch, err := json.Marshal([]map[string]any{
+	user, err := c.patchUser(ctx, name, "apiTokens", []map[string]any{
 		{"op": "test", "path": "/metadata/resourceVersion", "value": resourceVersion},
 		{"op": "add", "path": "/spec/apiTokens", "value": list},
 	})
-	if err != nil {
-		return nil, err
-	}
-	obj, err := c.userClient.Patch(ctx, string(name), types.JSONPatchType, patch, metav1.PatchOptions{})
 	c.tokens.forget()
-	if apierrors.IsInvalid(err) || apierrors.IsConflict(err) {
-		return nil, fmt.Errorf("user %s: %w: %s", name, ErrUserChanged, err.Error())
-	}
-	if err != nil {
-		return nil, fmt.Errorf("patch the apiTokens of user %s: %w", name, err)
-	}
-	return decodeUser(obj.UnstructuredContent())
+	return user, err
 }
 
 // TokensOf reads a User's API tokens.

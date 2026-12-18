@@ -33,13 +33,14 @@ type WaitInput struct {
 // harness as its workspace reports it, and what the caller does next.
 type Waited struct {
 	Workspace     control.Workspace `json:"workspace"`
-	Ready         bool              `json:"ready" jsonschema:"the workspace runs and every Remote Control harness is connected"`
+	Ready         bool              `json:"ready" jsonschema:"the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"`
 	RemoteControl []SignIn          `json:"remoteControl,omitempty" jsonschema:"each harness: signedIn, remoteControl (installing, install-failed, waiting-login, starting, connected or failed), remoteControlUrl, the link to its environment, remoteControlName, the name its app shows, and app, where to open it"`
 	Next          string            `json:"next" jsonschema:"what to do now"`
 }
 
-// Wait waits until a workspace runs and each of its Remote Control harnesses
-// is connected, or one needs its owner, or timeout passes.
+// Wait waits until a workspace runs, its repo and setup command are done and
+// each of its Remote Control harnesses is connected, or one needs its owner,
+// or timeout passes.
 func (s *Service) Wait(ctx context.Context, caller workspace.Name, in WaitInput) (Waited, error) {
 	timeout := defaultWait
 	if in.Timeout != "" {
@@ -99,7 +100,16 @@ func (s *Service) waited(ctx context.Context, caller workspace.Name, out *Waited
 		out.Next = "it is starting"
 		return false
 	}
+	setup, setupNext := setupProgress(w)
+	if setup == setupFailed {
+		out.Next = setupNext
+		return true
+	}
 	if len(w.RemoteControl) == 0 {
+		if setup == setupPending {
+			out.Next = setupNext
+			return false
+		}
 		out.Ready = true
 		out.Next = fmt.Sprintf("connect over SSH: %s, or add its sshConfig entry; connect_computer gives this computer a key if it has none", w.SSH)
 		return true
@@ -115,8 +125,43 @@ func (s *Service) waited(ctx context.Context, caller workspace.Name, out *Waited
 	}
 	out.RemoteControl = signIns.SignIns
 	ready, next := remoteControlNext(signIns.SignIns)
+	if !ready && next != "" {
+		out.Next = next
+		return true
+	}
+	if setup == setupPending {
+		out.Next = setupNext
+		return false
+	}
 	out.Ready, out.Next = ready, next
-	return ready || next != ""
+	return ready
+}
+
+type setupState int
+
+const (
+	setupDone setupState = iota
+	setupPending
+	setupFailed
+)
+
+// setupProgress reports how w's repo and setup command are going, and what
+// the caller learns of it.
+func setupProgress(w control.Workspace) (setupState, string) {
+	retry := "Run hatch-setup over SSH, or sleep and wake the workspace, to try again; its output is in ~/.local/state/hatch/setup.log and in the workspace's log"
+	switch {
+	case w.Repo == "" && w.Setup == "", w.SetupStatus == "ready":
+		return setupDone, ""
+	case w.SetupStatus == "clone-failed":
+		return setupFailed, fmt.Sprintf("cloning %s failed. A private repository needs GitHub or GitLab linked on the Account page of the hatch web app; git_logins tells whether it is. %s", w.Repo, retry)
+	case w.SetupStatus == "setup-failed":
+		return setupFailed, "its setup command failed. " + retry
+	case w.SetupStatus == "cloning":
+		return setupPending, "it is cloning " + w.Repo
+	case w.SetupStatus == "setting-up":
+		return setupPending, "it is running its setup command"
+	}
+	return setupPending, "its repo and setup are starting; an image not built from hatch's workspace image never reports them"
 }
 
 // remoteControlNext reports whether every harness is connected, and what its

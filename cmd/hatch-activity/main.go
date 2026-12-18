@@ -63,6 +63,9 @@ func main() {
 	if len(harnesses) > 0 {
 		tracker.RemoteControl = activity.RemoteControlStates(state, harnesses)
 	}
+	if os.Getenv("HATCH_REPO") != "" || os.Getenv("HATCH_SETUP") != "" {
+		tracker.Setup = activity.SetupState(state)
+	}
 	if signInToken != "" {
 		go serveSignIns(*signIn, signInToken, home, *envDir, harnesses, tracker.RemoteControl, log)
 	}

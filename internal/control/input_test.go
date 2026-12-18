@@ -7,13 +7,14 @@ import (
 	"testing"
 	"time"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 func TestParseCreate(t *testing.T) {
 	c := newConfig(t)
-	valid := control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"}
+	valid := control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest"}}
 	with := func(edit func(*control.CreateInput)) control.CreateInput {
 		in := valid
 		edit(&in)
@@ -70,14 +71,14 @@ func TestParseCreate(t *testing.T) {
 
 func TestParseCreateListsEachRemoteControlHarnessOnceInAStableOrder(t *testing.T) {
 	c := newConfig(t)
-	got, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"codex", "claude", "codex"}})
+	got, err := c.ParseCreate("ada", control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"codex", "claude", "codex"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := []control.Harness{control.Claude, control.Codex}; !reflect.DeepEqual(got.RemoteControl, want) {
 		t.Fatalf("RemoteControl = %v, want %v", got.RemoteControl, want)
 	}
-	_, err = c.ParseCreate("ada", control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"gemini"}})
+	_, err = c.ParseCreate("ada", control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Image: "ghcr.io/harville-labs/hatch/workspace:latest", RemoteControl: []string{"gemini"}}})
 	if !errors.Is(err, control.ErrUnknownHarness) || !strings.Contains(err.Error(), "claude, codex") {
 		t.Fatalf("ParseCreate with gemini error = %v, want ErrUnknownHarness naming claude and codex", err)
 	}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/Harville-Labs/hatch/internal/api"
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/login"
 )
 
@@ -147,6 +148,46 @@ func TestWaitTimesOutWhileTheWorkspaceStarts(t *testing.T) {
 	for _, timeout := range []string{"16m", "-1s", "soon"} {
 		if _, err := h.service.Wait(context.Background(), "ada", api.WaitInput{Name: "slow", Timeout: timeout}); err != api.ErrWaitTimeout {
 			t.Errorf("timeout %q: %v", timeout, err)
+		}
+	}
+}
+
+func TestWaitFollowsTheRepoAndSetupCommand(t *testing.T) {
+	h := newWebHarness(t, webSecret)
+	ada := h.browser(t)
+	ada.signIn("ada-sub")
+	ada.do(http.MethodPost, "/api/workspaces", `{"name":"app","repo":"https://github.com/org/app.git","setup":"make"}`)
+	setStatus := func(status string) {
+		sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), "app", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sb.Annotations = map[string]string{idle.SetupStatusAnnotation: status}
+		if sb, err = h.sandbox.AgentsV1beta1().Sandboxes(namespace).Update(context.Background(), sb, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		sb.Status.Conditions = []metav1.Condition{{Type: string(agentsv1beta1.SandboxConditionReady), Status: metav1.ConditionTrue, Reason: "Ready", LastTransitionTime: metav1.Now()}}
+		if _, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).UpdateStatus(context.Background(), sb, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		status, next string
+		ready        bool
+	}{
+		{"cloning", "it is cloning https://github.com/org/app.git", false},
+		{"setting-up", "running its setup command", false},
+		{"clone-failed", "Account page", false},
+		{"setup-failed", "hatch-setup over SSH", false},
+		{"ready", "connect over SSH", true},
+	} {
+		setStatus(tt.status)
+		got, err := h.service.Wait(context.Background(), "ada", api.WaitInput{Name: "app", Timeout: "1s"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Ready != tt.ready || !strings.Contains(got.Next, tt.next) || got.Workspace.SetupStatus != tt.status {
+			t.Errorf("wait while %s = ready %v, next %q, status %q; want ready %v and next with %q", tt.status, got.Ready, got.Next, got.Workspace.SetupStatus, tt.ready, tt.next)
 		}
 	}
 }

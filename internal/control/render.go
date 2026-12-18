@@ -50,6 +50,7 @@ func (c Config) Render(owner workspace.Name, in Create, now time.Time) *agentsv1
 		sb.Spec.PodTemplate.ObjectMeta.Labels[k] = v
 	}
 	withEnv(sb, owner)
+	withSetup(sb, in.Setup)
 	withArch(&sb.Spec.PodTemplate.Spec, in.Arch)
 	sb.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeRunning
 	for _, s := range sidecars {

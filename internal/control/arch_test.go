@@ -9,6 +9,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
@@ -28,7 +29,7 @@ func TestParseArch(t *testing.T) {
 
 func TestAnArchPinsTheWorkspacePodToNodesOfThatArch(t *testing.T) {
 	c := newConfig(t)
-	sb := create(t, c, control.CreateInput{Name: "dev", Arch: "arm64"})
+	sb := create(t, c, control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Arch: "arm64"}})
 	if got := sb.Spec.PodTemplate.Spec.NodeSelector[corev1.LabelArchStable]; got != "arm64" {
 		t.Fatalf("nodeSelector = %v, want kubernetes.io/arch=arm64", sb.Spec.PodTemplate.Spec.NodeSelector)
 	}
@@ -46,7 +47,7 @@ func TestAnArchPinsTheWorkspacePodToNodesOfThatArch(t *testing.T) {
 }
 
 func TestACreateWithAnUnknownArchIsRefused(t *testing.T) {
-	if _, err := newConfig(t).ParseCreate("ada", control.CreateInput{Name: "dev", Arch: "x86_64"}); !errors.Is(err, control.ErrUnknownArch) {
+	if _, err := newConfig(t).ParseCreate("ada", control.CreateInput{Name: "dev", WorkspaceSettings: hatchv1alpha1.WorkspaceSettings{Arch: "x86_64"}}); !errors.Is(err, control.ErrUnknownArch) {
 		t.Fatalf("ParseCreate = %v, want ErrUnknownArch", err)
 	}
 }

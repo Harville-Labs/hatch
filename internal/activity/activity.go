@@ -28,6 +28,7 @@ type Tracker struct {
 	busy          uint64
 	now           func() time.Time
 	RemoteControl func() map[string]string
+	Setup         func() string
 
 	mu         sync.Mutex
 	prev       idle.Sample
@@ -90,6 +91,9 @@ func (t *Tracker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if t.RemoteControl != nil {
 		report.RemoteControl = t.RemoteControl()
 	}
+	if t.Setup != nil {
+		report.Setup = t.Setup()
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(report)
 }
@@ -134,6 +138,15 @@ func readState(dir fs.FS, name string) (string, bool) {
 		return "", false
 	}
 	return strings.TrimSpace(string(data)), true
+}
+
+// SetupState reads the state hatch-setup writes to setup.state in dir, or ""
+// when it has written none.
+func SetupState(dir fs.FS) func() string {
+	return func() string {
+		state, _ := readState(dir, "setup.state")
+		return state
+	}
 }
 
 // RemoteControlStates reads the state each harness's Remote Control

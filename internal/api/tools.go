@@ -71,11 +71,24 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 		Name: "create_workspace", Annotations: additive,
 		Description: "Create a persistent workspace. Every input is optional: {} makes one from hatch's own image at the default size, with a generated name. Counts against your quota. Its home directory survives sleep, restarts and image changes. " +
 			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, OpenCode or Antigravity can drive it from anywhere. It sleeps once nobody drives it for its idle timeout; wake_workspace wakes it and Remote Control connects again. " +
-			"Call wait_workspace next: it answers once the workspace runs and each harness is connected. " + s.Config.SizeGuide(),
+			"With repo it clones that repository into ~/work when it first starts, then runs setup there. With template it starts from one of your saved templates (list_templates), and any other non-empty input replaces the template's; false or empty can't clear a template's setting. " +
+			"Call wait_workspace next: it answers once the workspace runs, its repo and setup are done and each harness is connected. " + s.Config.SizeGuide(),
 	}, tool(user, s.Create))
 	addTool(server, known, &mcp.Tool{
+		Name: "list_templates", Annotations: readOnly,
+		Description: "List your saved workspace templates: named create_workspace settings such as image, size, Remote Control harnesses, a repo to clone and a setup command. create_workspace with template set to one's name makes a workspace from it.",
+	}, tool(user, s.Templates))
+	addTool(server, known, &mcp.Tool{
+		Name: "save_template", Annotations: idempotent,
+		Description: "Save create_workspace settings under a name, replacing your template of that name. It is checked as a create would be, so a template that saves also creates. Answers every template you have.",
+	}, tool(user, s.SaveTemplate))
+	addTool(server, known, &mcp.Tool{
+		Name: "delete_template", Annotations: destructive,
+		Description: "Delete one of your saved templates. Workspaces made from it keep running unchanged.",
+	}, tool(user, s.DeleteTemplate))
+	addTool(server, known, &mcp.Tool{
 		Name: "wait_workspace", Annotations: watching,
-		Description: "Wait until a workspace runs and each of its Remote Control harnesses is connected, or one needs you (a sign-in, or a failure), or the timeout passes (5m by default). " +
+		Description: "Wait until a workspace runs, its repo is cloned and its setup command done, and each of its Remote Control harnesses is connected, or one needs you (a sign-in, or a failure), or the timeout passes (5m by default). " +
 			"Answers the workspace with its ssh command and ~/.ssh/config entry, each harness's state, the link to its environment and the name its app shows, and next: what to do now.",
 	}, tool(user, s.Wait))
 	addTool(server, known, &mcp.Tool{
