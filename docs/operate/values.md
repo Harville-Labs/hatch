@@ -204,7 +204,7 @@ The gateway uses its in-cluster ServiceAccount, or `KUBECONFIG` outside a cluste
 | `HATCH_API_MCP_URL` | required with `HATCH_API_HTTP_LISTEN` | Public URL of the MCP endpoint, the OAuth resource. |
 | `HATCH_API_OIDC_ISSUER` | required with `HATCH_API_HTTP_LISTEN` | OpenID Connect issuer whose tokens the HTTP server accepts. |
 | `HATCH_API_OIDC_AUDIENCE` | required with `HATCH_API_HTTP_LISTEN` | `aud` claim every accepted token must carry. |
-| `HATCH_API_RESTART_TIMEOUT` | `2m` | How long `update_workspace` waits for a pod to stop before restarting it. |
+| `HATCH_API_RESTART_TIMEOUT` | `2m` | How long `update_workspace` waits for a pod to stop before restarting it, and for the kubelet to resize a pod in place before it restarts it instead. |
 
 ### Idler
 

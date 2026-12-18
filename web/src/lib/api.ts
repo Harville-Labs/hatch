@@ -24,6 +24,8 @@ const workspace = z.object({
 	remoteControl: z.optional(z.array(z.string())),
 	remoteControlStatus: z.optional(z.record(z.string(), z.string())),
 	inUse: z.optional(z.array(z.string())),
+	change: z.optional(z.enum(["resized", "restarted"])),
+	restartReason: z.optional(z.string()),
 });
 
 const totals = z.object({

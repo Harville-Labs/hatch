@@ -35,7 +35,7 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 | Add and remove your SSH keys, and revoke a computer | `connect_computer`, `disconnect_computer` |
 | Set and remove your provider credentials | None |
 
-The edit form sets Remote Control to one harness or **Off**. A workspace that an agent gave several harnesses over MCP keeps them until you pick one, which replaces them all. Changing a running workspace's image, size or Remote Control restarts it: the edit form says so before you save. Its processes, agents and SSH sessions stop, and its home volume stays. The workspace's page reads **Restarting on** the image until the new pod is ready, then **Restarted: now running** it.
+The edit form sets Remote Control to one harness or **Off**. A workspace that an agent gave several harnesses over MCP keeps them until you pick one, which replaces them all. Changing a running workspace's image or Remote Control restarts it: the edit form says so before you save. Its processes, agents and SSH sessions stop, and its home volume stays. The workspace's page reads **Restarting on** the image until the new pod is ready, then **Restarted: now running** it. A new size resizes the workspace in place when it can, and the page then reads **Resized in place**. When a new size has to restart it, such as for less memory, the page says why.
 
 **Add machine** offers the images and sizes your administrator allows. An image listed without a tag accepts any tag or digest of it. A create past your quota is refused with the same message `create_workspace` gives. You see only your own workspaces. Another User's workspace is reported as missing, as over MCP.
 
@@ -83,7 +83,7 @@ curl -sf -H "$auth" "$hatch/api/env"
 | `GET /api/workspaces` | | `{"workspaces": [...]}` |
 | `GET /api/workspaces/<name>` | | One workspace, with its `sshConfig` |
 | `POST /api/workspaces` | `{"name", "image", "size", "disk", "ttl", "docker", "desktop", "arch", "remoteControl"}`, as `create_workspace` takes | `201` and the workspace |
-| `PATCH /api/workspaces/<name>` | Any of `{"image", "size", "ttl"}`, as `update_workspace` takes; `"ttl": "0"` removes the expiry | The workspace. A new image or size restarts a running workspace's pod. |
+| `PATCH /api/workspaces/<name>` | Any of `{"image", "size", "ttl"}`, as `update_workspace` takes; `"ttl": "0"` removes the expiry | The workspace. A new image restarts a running workspace's pod; a new size resizes it in place when it can. `change` says `resized` or `restarted`, and `restartReason` why a new size restarted. |
 | `POST /api/workspaces/<name>/wake`, `/sleep` | | The workspace |
 | `GET /api/workspaces/<name>/wait?timeout=<d>` | | `{"workspace", "ready", "remoteControl", "next"}`, as `wait_workspace` answers, once the workspace runs and each Remote Control harness is connected or needs you, or after `timeout` (default 5m, at most 15m). Keep `timeout` under your proxies' read timeout and call it again while `next` starts with `still not ready`. |
 | `GET /api/workspaces/<name>/desktop` | A WebSocket handshake from the web app's own origin | The desktop's VNC stream, which noVNC speaks. A request from another origin gets `403`, more than 2 streams `429`. |

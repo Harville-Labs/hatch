@@ -95,6 +95,7 @@ prove_mcp() {
   [ "$pod_image" = "$next_image" ] && pass "the restarted pod runs the new image" || fail "the pod runs $pod_image"
   expect_ok "the updated workspace kept its home" sh -c \
     "$(command -v ssh) $ssh_opts -p $port -i $work/client $ws@127.0.0.1 cat '~/mcp-marker' | grep -qx mcp"
+  prove_resize "$ws"
 
   step "prove one user can't see or delete another's workspaces"
   expect_mcp "another user creates a workspace" '"name":"theirs"' "$work/other" create_workspace \

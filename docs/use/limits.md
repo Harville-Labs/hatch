@@ -40,7 +40,7 @@ Your quota counts every workspace you own, running or asleep, because a sleeping
 
 ## Only the home directory persists
 
-Everything outside `/home/hatch` comes from the image and resets when the pod restarts: after a sleep, an image or size change, or a node failure. You have no root, so you can't install system packages at run time.
+Everything outside `/home/hatch` comes from the image and resets when the pod restarts: after a sleep, an image change, a size change that can't resize in place, or a node failure. You have no root, so you can't install system packages at run time.
 
 **Workaround:** install into your home directory, or [build an image](build-images.md) with the packages.
 

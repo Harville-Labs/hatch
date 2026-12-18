@@ -98,7 +98,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	}, tool(user, s.Request))
 	addTool(server, known, &mcp.Tool{
 		Name: "update_workspace", Annotations: destructive,
-		Description: "Change a workspace's image, size, ttl or Remote Control harnesses. Its arch, disk, docker and desktop are set at creation and can't change. A new image, size or set of Remote Control harnesses restarts a running workspace's pod, ending its processes, and takes effect when it starts again; the home directory stays. " + s.Config.SizeGuide(),
+		Description: "Change a workspace's image, size, ttl or Remote Control harnesses. Its arch, disk, docker and desktop are set at creation and can't change. A new size resizes a running workspace's pod in place, keeping its processes, when the runtime can: more CPU or memory, or less CPU under runc. Otherwise, and for a new image or set of Remote Control harnesses, the pod restarts, ending its processes, and the change takes effect when it starts again; the home directory stays. The result's change says which happened and restartReason why a new size restarted. " + s.Config.SizeGuide(),
 	}, tool(user, s.Update))
 	addTool(server, known, &mcp.Tool{
 		Name: "sleep_workspace", Annotations: idempotent,

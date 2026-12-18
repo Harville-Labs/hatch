@@ -51,6 +51,7 @@ step() { echo "--- $1"; }
 . test/e2e/gpu.sh
 . test/e2e/desktop.sh
 . test/e2e/mcp.sh
+. test/e2e/resize.sh
 . test/e2e/arch.sh
 . test/e2e/computers.sh
 . test/e2e/http.sh

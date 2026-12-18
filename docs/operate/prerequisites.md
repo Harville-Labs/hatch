@@ -4,7 +4,7 @@ hatch runs on an existing Kubernetes cluster. Check these before you [install](i
 
 ## Kubernetes
 
-The chart uses `ValidatingAdmissionPolicy` from `admissionregistration.k8s.io/v1` and the pod `appArmorProfile` field, so the cluster needs Kubernetes 1.30 or later. hatch's end-to-end test runs on the Kubernetes version that kind v0.33.0 installs by default.
+The chart uses `ValidatingAdmissionPolicy` from `admissionregistration.k8s.io/v1` and the pod `appArmorProfile` field, so the cluster needs Kubernetes 1.30 or later. `update_workspace` resizes a running workspace's CPU and memory in place on Kubernetes 1.33 or later, where in-place pod resize is on by default; on an older cluster every size change restarts the pod. hatch's end-to-end test runs on the Kubernetes version that kind v0.33.0 installs by default.
 
 ## agent-sandbox
 

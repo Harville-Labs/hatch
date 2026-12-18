@@ -40,15 +40,37 @@ export function updateBody(workspace: Workspace, form: EditForm, choices: string
 	return body;
 }
 
-export function restartsPod(body: UpdateInput): boolean {
-	return body.image !== undefined || body.size !== undefined || body.remoteControl !== undefined;
+export type PodEffect = "none" | "resize" | "restart";
+
+export function podEffect(body: UpdateInput): PodEffect {
+	if (body.image !== undefined || body.remoteControl !== undefined) return "restart";
+	if (body.size !== undefined) return "resize";
+	return "none";
 }
 
-export type Restart = { image: string; done: boolean };
+export type Applied =
+	| { change: "resized"; size: string }
+	| { change: "restarted"; image: string; reason?: string; done: boolean };
 
-export function restartFinished(restart: Restart, workspace: Workspace): Restart {
+export function applied(saved: Workspace): Applied | null {
+	switch (saved.change) {
+		case "resized":
+			return { change: "resized", size: saved.size ?? "" };
+		case "restarted":
+			return { change: "restarted", image: saved.image, reason: saved.restartReason, done: false };
+		default:
+			return null;
+	}
+}
+
+export function restartFinished(applied: Applied, workspace: Workspace): Applied {
+	if (applied.change !== "restarted") return applied;
 	return {
-		...restart,
-		done: restart.done || (workspace.state === "running" && workspace.image === restart.image),
+		...applied,
+		done: applied.done || (workspace.state === "running" && workspace.image === applied.image),
 	};
+}
+
+export function pending(applied: Applied | null): boolean {
+	return applied?.change === "restarted" && !applied.done;
 }

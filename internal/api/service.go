@@ -42,6 +42,8 @@ type Fleet interface {
 	Pool(ctx context.Context, name workspace.Name) (agentsv1beta1.SandboxBlueprint, error)
 	Claim(ctx context.Context, claim *extensionsv1beta1.SandboxClaim) (*agentsv1beta1.Sandbox, error)
 	PodIP(ctx context.Context, sb *agentsv1beta1.Sandbox) (netip.Addr, error)
+	RunningPod(ctx context.Context, sb *agentsv1beta1.Sandbox) (*corev1.Pod, control.Arch, error)
+	Resize(ctx context.Context, pod *corev1.Pod, container string, r corev1.ResourceRequirements) error
 	CreateSecret(ctx context.Context, secret *corev1.Secret) error
 	SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys workspace.Keys) (*hatchv1alpha1.User, error)
 	EnvNames(ctx context.Context, owner workspace.Name) ([]string, error)
@@ -177,8 +179,9 @@ func (s *Service) Request(ctx context.Context, caller workspace.Name, in control
 }
 
 // Update saves the change and, when it touches the pod of a running
-// workspace, restarts the pod by suspending and resuming it. The home volume
-// stays.
+// workspace, resizes the pod in place if the change is a size the runtime can
+// apply live, and otherwise restarts the pod by suspending and resuming it.
+// The home volume stays.
 func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.UpdateInput) (control.Workspace, error) {
 	u, err := s.Config.ParseUpdate(caller, in)
 	if err != nil {
@@ -207,15 +210,71 @@ func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.
 	}
 	remoteControlChanged := !slices.Equal(control.RemoteControlOf(sb), control.RemoteControlOf(next)) ||
 		control.SignInToken(sb) != control.SignInToken(next)
-	restart := (u.Image != "" || u.Size != nil || remoteControlChanged) && sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended
-	if restart {
-		next.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeSuspended
+	running := sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended
+	switch {
+	case !running || (u.Image == "" && u.Size == nil && !remoteControlChanged):
+		return s.detail(s.Fleet.Update(ctx, next))
+	case u.Image == "" && !remoteControlChanged:
+		return s.resize(context.WithoutCancel(ctx), sb, next)
+	default:
+		return s.restartWith(context.WithoutCancel(ctx), next, nil)
+	}
+}
+
+// resize saves next and resizes the running pod of prev in place. When the
+// runtime can't apply the new size live, or the kubelet doesn't, it restarts
+// the pod with the change and reports why.
+func (s *Service) resize(ctx context.Context, prev, next *agentsv1beta1.Sandbox) (control.Workspace, error) {
+	pod, arch, err := s.Fleet.RunningPod(ctx, prev)
+	if err != nil {
+		return s.restartWith(ctx, next, fmt.Errorf("no running pod to resize: %w", err))
+	}
+	resources, err := s.Config.LiveResize(prev, next, arch)
+	if err != nil {
+		return s.restartWith(ctx, next, err)
 	}
 	saved, err := s.Fleet.Update(ctx, next)
-	if err != nil || !restart {
-		return s.detail(saved, err)
+	if err != nil {
+		return control.Workspace{}, err
 	}
-	return s.detail(s.restart(context.WithoutCancel(ctx), saved))
+	wait, cancel := context.WithTimeout(ctx, s.RestartTimeout)
+	defer cancel()
+	if why := s.Fleet.Resize(wait, pod, control.Container, resources); why != nil {
+		suspended, err := s.Fleet.SetMode(ctx, workspace.Name(saved.Name), agentsv1beta1.SandboxOperatingModeSuspended)
+		if err != nil {
+			return control.Workspace{}, err
+		}
+		restarted, err := s.restart(ctx, suspended)
+		return s.restarted(restarted, err, why)
+	}
+	w := s.Config.Detail(saved)
+	w.Change = control.Resized
+	return w, nil
+}
+
+// restartWith saves next suspended and resumes it once its pod has stopped,
+// so the pod starts again with the change. why is the reason a new size
+// didn't resize the pod in place, if it was one.
+func (s *Service) restartWith(ctx context.Context, next *agentsv1beta1.Sandbox, why error) (control.Workspace, error) {
+	next.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeSuspended
+	saved, err := s.Fleet.Update(ctx, next)
+	if err != nil {
+		return control.Workspace{}, err
+	}
+	restarted, err := s.restart(ctx, saved)
+	return s.restarted(restarted, err, why)
+}
+
+func (s *Service) restarted(sb *agentsv1beta1.Sandbox, err, why error) (control.Workspace, error) {
+	w, err := s.detail(sb, err)
+	if err != nil {
+		return w, err
+	}
+	w.Change = control.Restarted
+	if why != nil {
+		w.RestartReason = why.Error()
+	}
+	return w, nil
 }
 
 // restart resumes a workspace once the controller has stopped the pod of the

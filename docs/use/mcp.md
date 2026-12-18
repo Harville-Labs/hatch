@@ -252,7 +252,9 @@ Claims a ready workspace from a `SandboxWarmPool` that your administrator set up
 
 Only `name` is required. An empty field keeps its current value. A workspace's `arch`, `disk`, `docker` and `desktop` are set when it is created and can't change: create another workspace to run on the other architecture. A `ttl` of `0` removes the expiry. `remoteControl` replaces the list of [Remote Control](remote-control.md) harnesses; an empty list turns it off, and leaving it out keeps it.
 
-A new image, size, or set of Remote Control harnesses restarts a running workspace's pod, which ends every process in it. The home volume stays. The tool waits until the controller has stopped the old pod, so the new pod starts from the saved change, and it finishes the restart even if the client stops waiting. If the pod doesn't stop within 2 minutes, the tool leaves the workspace suspended with the change saved, and `wake_workspace` starts it.
+A new size resizes a running workspace's pod in place when Kubernetes and the runtime can, so its processes and SSH sessions keep running. That covers more CPU or memory, and less CPU under runc. The result says `"change": "resized"`. Less memory, or a resize the runtime or node can't do, restarts the pod instead; the result says `"change": "restarted"` and gives the reason in `restartReason`. Under Kata, only growth on an amd64 node resizes in place (see [Resizing a running workspace](../operate/isolation.md#resizing-a-running-workspace)).
+
+A new image or set of Remote Control harnesses always restarts a running workspace's pod, which ends every process in it. The home volume stays. The tool waits until the controller has stopped the old pod, so the new pod starts from the saved change, and it finishes the restart even if the client stops waiting. If the pod doesn't stop within 2 minutes, the tool leaves the workspace suspended with the change saved, and `wake_workspace` starts it. A resize waits up to the same 2 minutes for the kubelet before it falls back to a restart.
 
 ### `sleep_workspace` and `wake_workspace`
 

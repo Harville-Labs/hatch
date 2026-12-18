@@ -3,7 +3,7 @@ import * as Alert from "@sivir-ui/svelte/components/alert";
 import { Button } from "@sivir-ui/svelte/components/button";
 import * as Modal from "@sivir-ui/svelte/components/modal";
 import { type Session, updateWorkspace, type Workspace } from "../api.ts";
-import { editForm, restartsPod, updateBody } from "../edit.ts";
+import { type Applied, applied, editForm, podEffect, updateBody } from "../edit.ts";
 import { describeExpiry, imageSuggestion } from "../format.ts";
 import { remoteControlChoices } from "../harnesses.ts";
 import type { Logins } from "../logins.svelte.ts";
@@ -25,7 +25,7 @@ let {
 	logins: Logins;
 	now: Date;
 	onClose: () => void;
-	onSaved: (restart: { name: string; image: string } | null, remoteControlAdded: boolean) => void;
+	onSaved: (applied: Applied | null, remoteControlAdded: boolean) => void;
 } = $props();
 
 let shown = $state<Workspace | null>(null);
@@ -40,7 +40,7 @@ const choices = $derived(remoteControlChoices(options.remoteControl));
 const suggestions = $derived(options.images.map(imageSuggestion));
 const body = $derived(shown ? updateBody(shown, { image, size, ttl, remoteControl }, choices) : {});
 const changed = $derived(Object.keys(body).length > 0);
-const warnRestart = $derived(shown !== null && shown.state !== "suspended" && restartsPod(body));
+const onPod = $derived(shown !== null && shown.state !== "suspended" ? podEffect(body) : "none");
 
 $effect(() => {
 	if (workspace === null) return;
@@ -65,7 +65,7 @@ async function submit(event: SubmitEvent) {
 	try {
 		const saved = await updateWorkspace(shown.name, body);
 		const added = (saved.remoteControl ?? []).some((harness) => !(shown?.remoteControl ?? []).includes(harness));
-		onSaved(warnRestart ? { name: saved.name, image: saved.image } : null, added);
+		onSaved(applied(saved), added);
 	} catch (err) {
 		error = err instanceof Error ? err.message : String(err);
 	} finally {
@@ -80,8 +80,8 @@ async function submit(event: SubmitEvent) {
 			<Modal.Header>
 				<Modal.Title>Edit <span class="font-mono">{shown?.name}</span></Modal.Title>
 				<Modal.Description>
-					A new image, size{choices.length > 0 ? " or Remote Control setting" : ""} restarts the workspace's pod
-					if it is running. Its home directory stays.
+					A new image{choices.length > 0 ? " or Remote Control setting" : ""} restarts the workspace's pod if it is
+					running. A new size resizes it in place when it can. Its home directory stays.
 				</Modal.Description>
 			</Modal.Header>
 
@@ -127,11 +127,18 @@ async function submit(event: SubmitEvent) {
 			</div>
 
 			<div aria-live="polite" class="flex flex-col gap-3 empty:hidden">
-				{#if warnRestart}
+				{#if onPod === "restart"}
 					<Alert.Root variant="warning">
 						<Alert.Description class="text-sm text-foreground">
 							Saving restarts <span class="font-mono">{shown?.name}</span> now{body.image ? " on the new image" : ""}.
 							Running processes, agents and SSH sessions in it stop; its home volume persists.
+						</Alert.Description>
+					</Alert.Root>
+				{:else if onPod === "resize"}
+					<Alert.Root variant="info">
+						<Alert.Description class="text-sm text-foreground">
+							Saving resizes <span class="font-mono">{shown?.name}</span> in place when it can, and its processes keep
+							running. Less memory, or a runtime that can't resize it live, restarts it instead; its home volume persists.
 						</Alert.Description>
 					</Alert.Root>
 				{/if}
@@ -142,7 +149,7 @@ async function submit(event: SubmitEvent) {
 
 			<div class="flex justify-end gap-2">
 				<Button type="button" variant="ghost" onclick={onClose}>Cancel</Button>
-				<Button type="submit" disabled={!changed} loading={pending} loadingLabel={warnRestart ? "Stopping the workspace" : "Saving"}>
+				<Button type="submit" disabled={!changed} loading={pending} loadingLabel={onPod === "none" ? "Saving" : "Applying the change"}>
 					Save changes
 				</Button>
 			</div>
