@@ -78,6 +78,13 @@ jobs:
           provenance: ${{ env.PUSH == 'true' && 'mode=max' || 'false' }}
       - if: matrix.arch == 'amd64'
         run: scripts/workspace-smoke.sh
+      - if: matrix.arch == 'amd64'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: crew/go.mod
+          cache-dependency-path: crew/go.sum
+      - if: matrix.arch == 'amd64'
+        run: crew/test/standalone.sh
       - if: env.PUSH == 'true'
         run: printf '%s' "$METADATA" >"${{ matrix.arch }}.json"
         env:
@@ -154,7 +161,12 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: crew/go.mod
+          cache-dependency-path: crew/go.sum
       - run: scripts/release.sh chart "$GITHUB_REF_NAME" dist
+      - run: scripts/release.sh crew "$GITHUB_REF_NAME" dist
       - run: echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -162,7 +174,7 @@ jobs:
       - run: scripts/release.sh notes "$GITHUB_REF_NAME" >notes.md
       - run: |
           case $GITHUB_REF_NAME in (*-*) prerelease=--prerelease ;; (*) prerelease= ;; esac
-          gh release create "$GITHUB_REF_NAME" "dist/hatch-${GITHUB_REF_NAME#v}.tgz" \
+          gh release create "$GITHUB_REF_NAME" "dist/hatch-${GITHUB_REF_NAME#v}.tgz" dist/crew-* \
             --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md $prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
