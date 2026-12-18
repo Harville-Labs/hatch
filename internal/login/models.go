@@ -113,6 +113,8 @@ func ProbeModels(ctx context.Context, client *http.Client, baseURL, key string) 
 	return ModelProbe{State: Reachable, Models: models}
 }
 
+const listIt = "If the server is in the cluster or on a private network, your administrator must list it in the chart's isolation.modelEndpoints."
+
 func unreachable(u *url.URL, err error) string {
 	at := u.Host
 	var dns *net.DNSError
@@ -122,9 +124,11 @@ func unreachable(u *url.URL, err error) string {
 	case errors.As(err, &dns):
 		return fmt.Sprintf("%s doesn't resolve from a workspace. Check the name, or use the server's address.", u.Hostname())
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
-		return fmt.Sprintf("Workspaces can't reach %s: it didn't answer within %s. If the server is in the cluster or on a private network, your administrator must list it in the chart's isolation.modelEndpoints.", at, ProbeTimeout)
+		return fmt.Sprintf("Workspaces can't reach %s: it didn't answer within %s. %s", at, ProbeTimeout, listIt)
 	case errors.Is(err, syscall.ECONNREFUSED):
-		return fmt.Sprintf("%s refused the connection. Check the port, and that the server is running.", at)
+		return fmt.Sprintf("%s refused the connection. Check the port, and that the server is running. A NetworkPolicy refuses it too: %s", at, listIt)
+	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
+		return fmt.Sprintf("Workspaces have no route to %s. %s", at, listIt)
 	case errors.As(err, &cert):
 		return fmt.Sprintf("%s's TLS certificate isn't trusted from a workspace: %s", at, cert.Err.Error())
 	case errors.As(err, &record):

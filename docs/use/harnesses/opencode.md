@@ -56,7 +56,7 @@ Under **Model servers**, fill in:
 |---|---|
 | A list of models | Workspaces reach the server. Tick the models OpenCode should offer and select **Save models**. |
 | `can't reach`, naming `isolation.modelEndpoints` | Nothing answered within 10 seconds. A server in the cluster or on a private network is blocked until your administrator lists it. |
-| `can't reach`, "refused the connection" | Something answered on that host but nothing listens on the port. Check the port and that the server runs. |
+| `can't reach`, "refused the connection" | Nothing listens on that port, or the workspace NetworkPolicy refused the connection, as some policy engines do instead of dropping it. Check the port and that the server runs, then that your administrator listed it. |
 | `can't reach`, "doesn't resolve" | The name doesn't resolve from a workspace. Use the name or address workspaces can resolve. |
 | `key refused` | The server wants a key, or refused the one you gave. Add the server again with the right key. |
 | `not a model list` | The server answered, but not with an OpenAI model list, or it redirected, often to a sign-in page. Check that the base URL ends in `/v1`. |

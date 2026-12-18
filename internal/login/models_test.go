@@ -100,6 +100,7 @@ func TestAProbeSaysPlainlyWhyItCouldntReachTheServer(t *testing.T) {
 	cases := []struct{ name, base, want string }{
 		{"a name that doesn't resolve", "http://model-server.invalid/v1", "doesn't resolve from a workspace"},
 		{"a closed port", "http://" + refused + "/v1", "refused the connection"},
+		{"a refusal, which a NetworkPolicy also sends", "http://" + refused + "/v1", "isolation.modelEndpoints"},
 		{"a server that never answers", "http://" + silent.Addr().String() + "/v1", "isolation.modelEndpoints"},
 	}
 	for _, c := range cases {
