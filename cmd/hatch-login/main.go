@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,6 +21,8 @@ const (
 	codeWait = 30 * time.Second
 	grace    = 3 * time.Second
 	linger   = 2 * time.Minute
+
+	isolationWait = 10 * time.Second
 )
 
 func main() {
@@ -54,6 +57,14 @@ func main() {
 		os.Exit(checkExit(*check, *envDir))
 	}
 	if *models != "" {
+		if host := os.Getenv("KUBERNETES_SERVICE_HOST"); host != "" {
+			ctx, cancel := context.WithTimeout(context.Background(), isolationWait)
+			api := login.DialTCP(net.JoinHostPort(host, os.Getenv("KUBERNETES_SERVICE_PORT")), time.Second)
+			if !login.AwaitIsolation(ctx, api, 200*time.Millisecond) {
+				log.Warn("the Kubernetes API still answers this pod, so no NetworkPolicy holds it; probing anyway")
+			}
+			cancel()
+		}
 		probe := login.ProbeModels(context.Background(), login.ProbeClient, *models, os.Getenv(login.ProbeKeyEnv))
 		if err := os.WriteFile(*result, probe.Encode(), 0o644); err != nil {
 			log.Error("write the model probe's result", "err", err)
