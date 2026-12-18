@@ -115,6 +115,9 @@ func (s *Service) bearerCaller(ctx context.Context, v Verifier, raw string) (wor
 		name, token, err := identify(ctx, v, s.Fleet, raw)
 		return name, token.Expiry, err
 	}
+	if !workspace.WellFormed(raw) {
+		return "", time.Time{}, fmt.Errorf("%w: %w", auth.ErrInvalidToken, workspace.ErrTokenUnknown)
+	}
 	name, err := s.Fleet.TokenOwner(ctx, workspace.HashToken(raw), s.Now())
 	if errors.Is(err, workspace.ErrTokenUnknown) {
 		return "", time.Time{}, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)

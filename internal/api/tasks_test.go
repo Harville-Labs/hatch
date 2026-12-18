@@ -294,3 +294,25 @@ func TestTheInstallScriptIsServedPinnedToThisHatchWithoutSignIn(t *testing.T) {
 		}
 	}
 }
+
+func TestStartTaskSaysAWorkspaceOnAnOlderImageHasNoTaskServer(t *testing.T) {
+	h := newWebHarness(t, webSecret)
+	ada := h.browser(t)
+	ada.signIn("ada-sub")
+	ada.do(http.MethodPost, "/api/workspaces", `{"name":"old","image":"ghcr.io/harville-labs/hatch/workspace:latest"}`)
+	startPod(t, h.sandbox, h.kube, "old", "10.0.0.9")
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	inner := api.HTTPTasks(5 * time.Second)
+	h.service.TaskClient = func(_ netip.AddrPort, token string) tools.Backend {
+		return inner(netip.MustParseAddrPort(srv.Listener.Addr().String()), token)
+	}
+	cs, err := connectWithToken(t, h, makeToken(t, ada, `{"name":"bot"}`).Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	begun := time.Now()
+	if _, msg := call(t, cs, "start_task", map[string]any{"workspace": "old", "harness": "claude", "prompt": "go"}); !strings.Contains(msg, "no task server") || time.Since(begun) > 5*time.Second {
+		t.Errorf("start_task on an old task server: %q after %s", msg, time.Since(begun))
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -32,10 +33,11 @@ const (
 
 var (
 	ErrTaskWorkspace = errors.New("workspace is required: name the hatch workspace the agent runs in, and set createIfMissing to create it")
-	ErrNoTaskServer  = errors.New("it started before hatch could run tasks in it: sleep_workspace it, then start_task wakes it with a task server")
-	ErrTaskAsleep    = errors.New("it is asleep, so its tasks can't be read until it wakes; a running task keeps a workspace awake, so they had finished. wake_workspace starts it")
+	ErrNoTaskServer  = errors.New("it has no task server: it started before hatch ran tasks, or its image is older than hatch's. sleep_workspace it, then start_task wakes it with one; if it still has none, update_workspace it to hatch's workspace image")
+	ErrTaskAsleep    = errors.New("it is asleep, so its tasks can't be read until it wakes. wake_workspace starts it")
 	ErrTaskID        = errors.New("a task id is <workspace>.<task>, as start_task answered it")
 	ErrTaskNotReady  = errors.New("it didn't start its task server in time; try again in a minute")
+	ErrTaskPeer      = errors.New("hatch couldn't reach its task server; try again, and restart the workspace if this keeps happening")
 )
 
 // TaskClient reaches the task server of a workspace at addr.
@@ -108,7 +110,7 @@ func (b taskBackend) ready(ctx context.Context, name workspace.Name) (tools.Back
 		return nil, err
 	}
 	if sb.Spec.OperatingMode == agentsv1beta1.SandboxOperatingModeSuspended {
-		if sb, err = b.wake(ctx, sb); err != nil {
+		if sb, err = b.wake(ctx, name); err != nil {
 			return nil, err
 		}
 	}
@@ -120,7 +122,7 @@ func (b taskBackend) ready(ctx context.Context, name workspace.Name) (tools.Back
 	if wait == 0 {
 		wait = DefaultTaskStartWait
 	}
-	deadline := time.Now().Add(wait)
+	deadline := b.s.Now().Add(wait)
 	for {
 		ip, err := b.s.Fleet.PodIP(ctx, sb)
 		if err != nil && !errors.Is(err, sandbox.ErrNoPod) {
@@ -128,11 +130,16 @@ func (b taskBackend) ready(ctx context.Context, name workspace.Name) (tools.Back
 		}
 		if ip.IsValid() {
 			client := b.s.TaskClient(netip.AddrPortFrom(ip, login.Port), token)
-			if _, err := client.List(ctx, task.ListInput{}); err == nil {
+			_, err := client.List(ctx, task.ListInput{})
+			var peer *taskhttp.Error
+			switch {
+			case err == nil:
 				return client, nil
+			case errors.As(err, &peer) && (peer.Status == http.StatusNotFound || peer.Status == http.StatusUnauthorized):
+				return nil, fmt.Errorf("workspace %s: %w", name, ErrNoTaskServer)
 			}
 		}
-		if time.Now().After(deadline) {
+		if b.s.Now().After(deadline) {
 			return nil, fmt.Errorf("workspace %s: %w", name, ErrTaskNotReady)
 		}
 		select {
@@ -143,17 +150,26 @@ func (b taskBackend) ready(ctx context.Context, name workspace.Name) (tools.Back
 	}
 }
 
-func (b taskBackend) wake(ctx context.Context, sb *agentsv1beta1.Sandbox) (*agentsv1beta1.Sandbox, error) {
+// wake gives a sleeping workspace a task server if it has none and starts it,
+// reading it again under the caller's lock so concurrent wakes agree.
+func (b taskBackend) wake(ctx context.Context, name workspace.Name) (*agentsv1beta1.Sandbox, error) {
 	defer b.s.lock(b.caller)()
+	sb, err := b.s.owned(ctx, b.caller, string(name))
+	if err != nil || sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended {
+		return sb, err
+	}
 	if control.SignInToken(sb) == "" {
-		next := b.s.Config.Apply(sb, control.Update{Name: workspace.Name(sb.Name), SignInToken: rand.Text()}, b.s.Now())
+		if control.Requested(sb) {
+			return nil, fmt.Errorf("workspace %s: %w", name, control.ErrRequested)
+		}
+		next := b.s.Config.Apply(sb, control.Update{Name: name, SignInToken: rand.Text()}, b.s.Now())
 		saved, err := b.s.Fleet.Update(ctx, next)
 		if err != nil {
 			return nil, err
 		}
 		sb = saved
 	}
-	return b.s.Fleet.SetMode(ctx, workspace.Name(sb.Name), agentsv1beta1.SandboxOperatingModeRunning)
+	return b.s.Fleet.SetMode(ctx, name, agentsv1beta1.SandboxOperatingModeRunning)
 }
 
 // reach finds a workspace's running task server without waking it.
@@ -193,7 +209,7 @@ func splitTaskID(id string) (workspace.Name, string, error) {
 
 func labeled(name workspace.Name, v task.View, err error) (task.View, error) {
 	if err != nil {
-		return task.View{}, fmt.Errorf("workspace %s: %w", name, err)
+		return task.View{}, peerError(name, err)
 	}
 	v.ID, v.Workspace = string(name)+"."+v.ID, string(name)
 	return v, nil
@@ -239,7 +255,7 @@ func (b taskBackend) Cancel(ctx context.Context, in task.IDInput) (task.View, er
 }
 
 // List lists the tasks of one workspace, or of every running workspace of
-// the caller's that answers; a sleeping one is skipped.
+// the caller's; one that is asleep or doesn't answer is skipped.
 func (b taskBackend) List(ctx context.Context, in task.ListInput) (task.List, error) {
 	var names []workspace.Name
 	if in.Workspace != "" {
@@ -262,7 +278,7 @@ func (b taskBackend) List(ctx context.Context, in task.ListInput) (task.List, er
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	out := task.List{Tasks: []task.Summary{}}
-	var firstErr error
+	var only error
 	for _, name := range names {
 		wg.Go(func() {
 			client, err := b.reach(ctx, name)
@@ -273,7 +289,7 @@ func (b taskBackend) List(ctx context.Context, in task.ListInput) (task.List, er
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				firstErr = cmpErr(firstErr, fmt.Errorf("workspace %s: %w", name, err))
+				only = peerError(name, err)
 				return
 			}
 			for _, t := range l.Tasks {
@@ -283,21 +299,14 @@ func (b taskBackend) List(ctx context.Context, in task.ListInput) (task.List, er
 		})
 	}
 	wg.Wait()
-	if in.Workspace != "" && firstErr != nil {
-		return task.List{}, firstErr
+	if in.Workspace != "" && only != nil {
+		return task.List{}, only
 	}
 	slices.SortFunc(out.Tasks, func(a, c task.Summary) int { return c.Created.Compare(a.Created) })
 	if len(out.Tasks) > maxListed {
 		out.Tasks = out.Tasks[:maxListed]
 	}
 	return out, nil
-}
-
-func cmpErr(first, next error) error {
-	if first != nil {
-		return first
-	}
-	return next
 }
 
 func (s *webServer) taskRoutes(mux *http.ServeMux) {
@@ -315,8 +324,19 @@ func taskStatus(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, ErrNoTaskServer), errors.Is(err, ErrTaskAsleep), errors.Is(err, ErrTaskNotReady), errors.Is(err, task.ErrBusy), errors.Is(err, task.ErrNoSession):
 		return http.StatusConflict
-	case errors.As(err, &peer) && peer.Status >= http.StatusInternalServerError:
+	case errors.As(err, &peer) && peer.Status >= http.StatusInternalServerError, errors.Is(err, ErrTaskPeer):
 		return http.StatusBadGateway
 	}
 	return 0
+}
+
+// peerError names the workspace in err, and hides how its task server
+// failed to answer, which names the pod's address, behind ErrTaskPeer.
+func peerError(name workspace.Name, err error) error {
+	var peer *taskhttp.Error
+	var transport *url.Error
+	if errors.As(err, &transport) && !errors.As(err, &peer) {
+		err = ErrTaskPeer
+	}
+	return fmt.Errorf("workspace %s: %w", name, err)
 }

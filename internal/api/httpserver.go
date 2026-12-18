@@ -71,13 +71,10 @@ func (s *HTTPServer) Handler() (http.Handler, error) {
 	}, &mcp.StreamableHTTPOptions{SessionTimeout: sessionTimeout})
 	bearer := auth.RequireBearerToken(s.verify, &auth.RequireBearerTokenOptions{ResourceMetadataURL: metadataURL})
 
-	script, err := install.Render(s.Version, resource.Scheme+"://"+resource.Host)
-	if err != nil {
-		return nil, err
-	}
+	script := installScript(s.Version, resource.Scheme+"://"+resource.Host, s.Log)
 	mux := http.NewServeMux()
-	mux.Handle("GET /install", installScript(script))
-	mux.Handle("GET /grok", installScript(script))
+	mux.Handle("GET /install", script)
+	mux.Handle("GET /grok", script)
 	mux.Handle(metadataPath, metadata)
 	mux.Handle(metadataPath+resource.Path, metadata)
 	mux.Handle(resource.Path, bearer(mcpHandler))
@@ -96,7 +93,15 @@ func (s *HTTPServer) Handler() (http.Handler, error) {
 
 // installScript serves crew's install script, pinned to this hatch's version
 // and pointed at it, to anyone: it holds nothing per User or secret.
-func installScript(script string) http.Handler {
+// When it can't be pinned, it answers 503 and the rest of the API still runs.
+func installScript(version, origin string, log *slog.Logger) http.Handler {
+	script, err := install.Render(version, origin)
+	if err != nil {
+		log.Warn("not serving crew's install script", "err", err)
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "this hatch can't serve crew's install script: "+err.Error(), http.StatusServiceUnavailable)
+		})
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")

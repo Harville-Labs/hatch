@@ -47,6 +47,12 @@ func IsToken(raw string) bool {
 	return strings.HasPrefix(raw, TokenPrefix)
 }
 
+// WellFormed reports whether raw could be a token hatch made, so a malformed
+// one is refused before any User is read.
+func WellFormed(raw string) bool {
+	return tokenPattern.MatchString(raw)
+}
+
 // HashToken is the hex SHA-256 of a token, the only form hatch keeps.
 func HashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))

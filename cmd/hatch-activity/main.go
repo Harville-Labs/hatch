@@ -115,7 +115,7 @@ func serveSignIns(addr, token, home, envDir string, names []string, states func(
 }
 
 // taskStore runs agent tasks in ~/work with their state in
-// ~/.local/state/hatch/tasks, where the idler reads a running task's state.
+// ~/.local/state/hatch/tasks.
 // Each turn runs as `crew run-task` in a login shell, so the agent finds what
 // an SSH session does: PATH, the User's credentials and their git logins.
 func taskStore(home string) *task.Store {

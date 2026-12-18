@@ -42,6 +42,7 @@ type Client struct {
 	clientset  versioned.Interface
 	sandboxes  sandboxclient.SandboxInterface
 	userClient dynamic.ResourceInterface
+	tokens     *tokenCache
 }
 
 func New(clientset versioned.Interface, users dynamic.Interface, namespace string) *Client {
@@ -49,6 +50,7 @@ func New(clientset versioned.Interface, users dynamic.Interface, namespace strin
 		clientset:  clientset,
 		sandboxes:  clientset.AgentsV1beta1().Sandboxes(namespace),
 		userClient: users.Resource(hatchv1alpha1.UserResource).Namespace(namespace),
+		tokens:     &tokenCache{},
 	}
 }
 
