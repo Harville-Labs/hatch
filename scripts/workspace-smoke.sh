@@ -3,7 +3,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-image=hatch/workspace:smoke
+tag=${HATCH_SMOKE_TAG:-smoke}
+image=hatch/workspace:$tag
 port=${HATCH_SMOKE_PORT:-2222}
 activity_port=${HATCH_SMOKE_ACTIVITY_PORT:-8222}
 login_port=${HATCH_SMOKE_LOGIN_PORT:-8224}
@@ -24,7 +25,7 @@ trap cleanup EXIT
 . scripts/workspace-smoke-forges.sh
 . scripts/workspace-smoke-tasks.sh
 
-REGISTRY=hatch TAGS=smoke docker buildx bake --load --progress=quiet workspace
+REGISTRY=hatch TAGS=$tag docker buildx bake --load --progress=quiet workspace
 
 mkdir -p "$work/sshd" "$work/home" "$work/fresh/.claude" "$work/installer" "$work/upstream" "$work/env"
 printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"
