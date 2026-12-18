@@ -60,6 +60,7 @@ go tool -modfile=tools/golangci-lint/go.mod golangci-lint run ./...
 git ls-files -z '*.sh' | xargs -0 uv run --locked --group lint shellcheck -x
 go tool govulncheck ./...
 go test ./...
+(cd crew && go vet ./... && go tool -modfile=../tools/golangci-lint/go.mod golangci-lint run ./... && go test ./...)
 helm lint --strict charts/hatch
 scripts/check-rbac.sh
 git_chart=$(mktemp -d)
@@ -71,6 +72,7 @@ if helm template hatch "$git_chart/hatch" | grep -q 'helm.sh/chart: .*+'; then
 fi
 rm -rf "$git_chart"
 scripts/release.sh chart v0.0.0 "$generated/release" >/dev/null
+scripts/release.sh crew v0.0.0 "$generated/release"
 if helm template hatch charts/hatch --set isolation.runtimeClassName= >/dev/null 2>&1; then
   echo "error: the chart rendered with an empty isolation.runtimeClassName and allowRunc false; it must refuse" >&2
   exit 1

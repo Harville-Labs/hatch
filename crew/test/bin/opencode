@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stand-in OpenCode: answers in the JSON lines `opencode run --format json` prints.
+echo "opencode $*" >>"$HOME/runs"
+case "$*" in auth\ list) echo "No authenticated integrations"; exit 0 ;; --version) echo "opencode v2.6.4"; exit 0 ;; esac
+prompt=$(cat)
+s=ses_d76cc445fffeOULCPqCrElcByJ
+echo '{"type":"step_start","sessionID":"'$s'","part":{"type":"step-start"}}'
+echo '{"type":"tool_use","sessionID":"'$s'","part":{"type":"tool","tool":"shell"}}'
+printf '{"type":"text","sessionID":"%s","part":{"type":"text","text":"opencode did %s"}}\n' "$s" "$prompt"
+echo '{"type":"step_finish","sessionID":"'$s'","part":{"type":"step-finish","reason":"stop"}}'

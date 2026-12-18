@@ -1,0 +1,7 @@
+{"type":"system","subtype":"hook_started","session_id":"61e7e503-b9b2-4735-b8dc-0289544457c1"}
+{"type":"system","subtype":"hook_response","session_id":"61e7e503-b9b2-4735-b8dc-0289544457c1"}
+{"type":"system","subtype":"init","session_id":"61e7e503-b9b2-4735-b8dc-0289544457c1"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"ok"}]},"session_id":"61e7e503-b9b2-4735-b8dc-0289544457c1"}
+{"type":"rate_limit_event","session_id":"61e7e503-b9b2-4735-b8dc-0289544457c1"}
+{"type":"system","subtype":"post_turn_summary","session_id":"61e7e503-b9b2-4735-b8dc-0289544457c1"}
+{"type":"result","subtype":"success","is_error":false,"result":"ok","num_turns":1,"session_id":"61e7e503-b9b2-4735-b8dc-0289544457c1","stop_reason":"end_turn"}

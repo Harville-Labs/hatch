@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 usage() {
-  echo "usage: scripts/release.sh notes <tag> | chart <tag> <dir>, with <tag> like v0.1.0" >&2
+  echo "usage: scripts/release.sh notes <tag> | chart <tag> <dir> | crew <tag> <dir>, with <tag> like v0.1.0" >&2
   exit 2
 }
 
@@ -57,8 +57,21 @@ chart() {
   echo "$package"
 }
 
+# crew builds the crew binary for each platform its install script supports, and crew-checksums.txt, which the
+# script checks every download against.
+crew() {
+  mkdir -p "$3"
+  out=$(cd "$3" && pwd)
+  for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+    (cd crew && CGO_ENABLED=0 GOOS=${platform%/*} GOARCH=${platform#*/} go build -trimpath \
+      -ldflags="-s -w -X main.version=$tag" -o "$out/crew-${platform%/*}-${platform#*/}" ./cmd/crew)
+  done
+  (cd "$out" && sha256sum crew-linux-amd64 crew-linux-arm64 crew-darwin-amd64 crew-darwin-arm64 >crew-checksums.txt)
+}
+
 case $command in
   (notes) [ $# -eq 2 ] || usage; notes ;;
   (chart) [ $# -eq 3 ] || usage; chart "$@" ;;
+  (crew) [ $# -eq 3 ] || usage; crew "$@" ;;
   (*) usage ;;
 esac

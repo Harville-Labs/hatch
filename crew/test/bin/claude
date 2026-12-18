@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stand-in Claude Code: answers in the stream-json shape `claude -p --verbose --output-format stream-json` prints.
+echo "claude $*" >>"$HOME/runs"
+case "$*" in auth\ status) echo '{"loggedIn": true}'; exit 0 ;; --version) echo "2.1.352 (Claude Code)"; exit 0 ;; esac
+prompt=$(cat)
+sid=11111111-2222-3333-4444-555555555555
+echo '{"type":"system","subtype":"init","session_id":"'$sid'"}'
+[ "$prompt" = sleep ] && exec sleep 60
+echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Working on it"},{"type":"tool_use","name":"Bash","input":{"command":"git push"}}]},"session_id":"'$sid'"}'
+printf '{"type":"result","subtype":"success","is_error":false,"result":"Done: %s. Opened https://github.com/o/r/pull/9","session_id":"%s"}\n' "$prompt" "$sid"
