@@ -96,6 +96,23 @@ func TestViewShowsTheRemoteControlStatusOfTheWorkspacesOwnHarnesses(t *testing.T
 	}
 }
 
+func TestViewShowsWhatARunningWorkspaceIsInUseBy(t *testing.T) {
+	c := newConfig(t)
+	sb := create(t, c, control.CreateInput{Name: "dev", Image: "ghcr.io/harville-labs/hatch/workspace:latest"})
+	sb.Annotations = map[string]string{idle.InUseAnnotation: "ssh,bogus,remote-control"}
+	if got := c.View(sb).InUse; got != nil {
+		t.Fatalf("InUse = %v while the workspace starts, want none", got)
+	}
+	sb.Status.Conditions = []metav1.Condition{{Type: string(agentsv1beta1.SandboxConditionReady), Status: metav1.ConditionTrue}}
+	if got := c.View(sb).InUse; !reflect.DeepEqual(got, []idle.Use{idle.UseSSH, idle.UseRemoteControl}) {
+		t.Fatalf("InUse = %v, want ssh and remote-control", got)
+	}
+	sb.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeSuspended
+	if got := c.View(sb).InUse; got != nil {
+		t.Fatalf("InUse = %v while the workspace sleeps, want none", got)
+	}
+}
+
 func TestSinceIsWhenTheWorkspaceEnteredItsState(t *testing.T) {
 	ranAt := metav1.NewTime(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
 	sleptAt := metav1.NewTime(time.Date(2026, 12, 1, 17, 30, 0, 0, time.UTC))

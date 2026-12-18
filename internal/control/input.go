@@ -32,7 +32,7 @@ type CreateInput struct {
 	Desktop bool   `json:"desktop,omitempty" jsonschema:"run a desktop beside the workspace: an X display GUI apps open on, for computer use and screenshot_workspace; counts against the quota; can't change later"`
 	Arch    string `json:"arch,omitempty" jsonschema:"CPU architecture to run on: amd64 or arm64; get_quota lists those the cluster has nodes for; empty means any node; can't change later"`
 
-	RemoteControl []string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, the OpenCode app or Antigravity can drive it from anywhere. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. Keeps the workspace awake: it is never suspended for idleness"`
+	RemoteControl []string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, the OpenCode app or Antigravity can drive it from anywhere. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"`
 }
 
 type UpdateInput struct {
@@ -41,7 +41,7 @@ type UpdateInput struct {
 	Size  string `json:"size,omitempty" jsonschema:"new size name; empty keeps the current one"`
 	TTL   string `json:"ttl,omitempty" jsonschema:"new time to live from now, such as 8h; 0 removes the expiry; empty keeps it"`
 
-	RemoteControl *[]string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity; an empty list turns it off; omitted keeps it. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. Keeps the workspace awake: it is never suspended for idleness"`
+	RemoteControl *[]string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity; an empty list turns it off; omitted keeps it. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"`
 }
 
 type RequestInput struct {

@@ -37,7 +37,10 @@ ready_codex='This machine is available for remote control as smoke-box. Pairing 
 for harness in claude:12 codex:600; do
   seconds=${harness#*:} harness=${harness%:*}
   case $harness in (claude) ready=$ready_claude ;; (codex) ready=$ready_codex ;; esac
-  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "%s"\nsleep %s\n' "$harness" "$ready" "$seconds" >"$work/home/.local/bin/$harness"
+  # While ~/<harness>-drive exists the stand-in runs on the CPU, as a harness does while someone drives it.
+  printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "%s"
+i=0; while [ $i -lt %s ]; do i=$((i + 1)); if [ -e "$HOME/%s-drive" ]; then timeout 1 sh -c "while :; do :; done"; else sleep 1; fi; done\n' \
+    "$harness" "$ready" "$seconds" "$harness" >"$work/home/.local/bin/$harness"
   chmod +x "$work/home/.local/bin/$harness"
 done
 mkdir -p "$work/home/.opencode/bin"
@@ -299,6 +302,26 @@ expect_ok "antigravity stays connected after the ready line is gone, and keeps n
    ! test -e ~/.local/state/hatch/remote-control-antigravity.url && ! test -e ~/.local/state/hatch/remote-control-antigravity.name'
 if docker logs "$container" 2>&1 | grep -q "unknown harness 'bogus'"; then pass "an unknown harness is logged and ignored"; else fail "an unknown harness is logged and ignored"; fi
 
+client -i "$work/upstream_key" hatch@127.0.0.1 'tmux kill-session -t smoke'
+# shellcheck disable=SC2329 # expect_ok runs it by name
+report_shows() {
+  for _ in $(seq 60); do
+    if curl -fsS "http://127.0.0.1:$activity_port/" | jq -e "$1" >/dev/null; then return; fi
+    sleep 1
+  done
+  curl -fsS "http://127.0.0.1:$activity_port/"
+  return 1
+}
+expect_ok "a workspace running only connected Remote Control harnesses goes idle" \
+  report_shows '.inUse == null and .idleSeconds >= 10 and .remoteControl.claude == "connected"'
+client -i "$work/upstream_key" hatch@127.0.0.1 'touch ~/claude-drive'
+expect_ok "a Remote Control harness running on the CPU keeps the workspace in use" \
+  report_shows '.inUse == ["remote-control"] and .idleSeconds < 10'
+client -i "$work/upstream_key" hatch@127.0.0.1 'rm ~/claude-drive && mkdir -p ~/.local/state/hatch/tasks/smoke && echo running >~/.local/state/hatch/tasks/smoke/state'
+expect_ok "a running agent task keeps the workspace in use" report_shows '.inUse == ["task"]'
+client -i "$work/upstream_key" hatch@127.0.0.1 'echo succeeded >~/.local/state/hatch/tasks/smoke/state'
+expect_ok "a finished agent task doesn't" report_shows '.inUse == null and .idleSeconds >= 10'
+
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "keyboard-interactive login is refused" client -o PreferredAuthentications=keyboard-interactive -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "an unlisted key is refused" client -i "$work/stranger_key" hatch@127.0.0.1 true
@@ -306,10 +329,13 @@ expect_publickey_refusal "root is refused even with the listed key" client -i "$
 
 docker exec "$container" chmod 660 "$host_key"
 docker rm -f "$container" >/dev/null
+docker run --rm -u 0 -v "$work/home:/h" --entrypoint rm "$image" -f /h/.local/state/hatch/remote-control-claude.state
 start
 await_sshd
 expect_ok "a restart keeps the host key made on first start, even after fsGroup loosens its mode" \
   client -i "$work/upstream_key" hatch@127.0.0.1 true
+eventually "Remote Control connects again when a sleeping workspace wakes" 25 \
+  'grep -qx connected ~/.local/state/hatch/remote-control-claude.state'
 
 docker run -d --name "$install_container" -p "127.0.0.1:$install_port:8224" \
   -v "$work/sshd:/etc/hatch/sshd:ro" -v "$work/fresh:/home/hatch" -v "$work/upstream:/etc/hatch/upstream:ro" \

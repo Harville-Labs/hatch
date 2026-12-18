@@ -27,7 +27,7 @@ func main() {
 	envDir := flag.String("env-dir", "/etc/hatch/env", "directory of the User's credentials")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: hatch-activity [flags] -- command [args...]")
-		fmt.Fprintln(flag.CommandLine.Output(), "Runs command (the workspace's sshd) and reports how long nothing else has run beside it.")
+		fmt.Fprintln(flag.CommandLine.Output(), "Runs command (the workspace's sshd) and reports how long the workspace has gone unused, and what uses it.")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -54,10 +54,12 @@ func main() {
 	}()
 
 	home := os.Getenv("HOME")
-	tracker := activity.New(os.DirFS("/proc"), []int{1, os.Getpid(), cmd.Process.Pid}, time.Now)
+	state := os.DirFS(filepath.Join(home, ".local/state/hatch"))
 	harnesses := strings.Fields(os.Getenv("HATCH_REMOTE_CONTROL"))
+	base := idle.Baseline{Init: 1, Reporter: os.Getpid(), Listener: cmd.Process.Pid}
+	tracker := activity.New(os.DirFS("/proc"), state, base, harnesses, *interval, time.Now)
 	if len(harnesses) > 0 {
-		tracker.RemoteControl = activity.RemoteControlStates(os.DirFS(filepath.Join(home, ".local/state/hatch")), harnesses)
+		tracker.RemoteControl = activity.RemoteControlStates(state, harnesses)
 	}
 	if signInToken != "" && len(harnesses) > 0 {
 		go serveSignIns(*signIn, signInToken, home, *envDir, harnesses, tracker.RemoteControl, log)

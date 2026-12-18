@@ -69,6 +69,6 @@ The workspace is busy while any process besides its own services runs. See [Slee
 ssh dev tmux kill-server
 ```
 
-The servers in the previous section are processes too. `t3 serve`, `opencode serve`, `claude remote-control`, and Codex's app server keep a workspace awake for as long as they run, even when no agent is working. A workspace with [Remote Control](../remote-control.md) is never suspended for idleness at all. [Issue #59](https://github.com/Harville-Labs/hatch/issues/59) tracks letting a workspace sleep under an idle server. Until then, stop the server when you're done, or let a workspace `ttl` stop it.
+The servers in the previous section are processes too. Started by hand, `t3 serve`, `opencode serve`, `claude remote-control`, and Codex's app server keep a workspace awake for as long as they run, even when no agent is working. Stop the server when you're done, or let a workspace `ttl` stop it. Run them through [Remote Control](../remote-control.md) instead and the workspace sleeps once nobody drives them.
 
 An administrator can set a longer idle timeout, or none, on one workspace. See [Change the idle timeout](../sleep-and-wake.md#change-the-idle-timeout).

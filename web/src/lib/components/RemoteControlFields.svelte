@@ -30,8 +30,8 @@ const several = $derived(current.length > 1 && value === null);
 		Remote Control
 	</legend>
 	<p id={`${id}-hint`} class="mt-1.5 text-xs text-foreground-muted">
-		Pick the app you'll drive it from. Remote Control keeps the workspace awake: hatch never puts it to sleep
-		for being idle.
+		Pick the app you'll drive it from. The workspace still sleeps once nobody drives it for its idle timeout. Wake
+		it here and Remote Control connects again.
 	</p>
 	{#if several}
 		<p class="mt-2 text-xs text-foreground" role="note">

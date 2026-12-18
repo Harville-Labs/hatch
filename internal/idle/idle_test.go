@@ -11,41 +11,8 @@ import (
 	"github.com/Harville-Labs/hatch/internal/idle"
 )
 
-func TestBusy(t *testing.T) {
-	const reporter, sshd = 7, 8
-	baseline := []int{1, reporter, sshd}
-	tini := idle.Process{PID: 1, Start: 10}
-	self := idle.Process{PID: reporter, Start: 11}
-	listener := idle.Process{PID: sshd, Start: 12}
-	agent := idle.Process{PID: 40, Start: 500}
-	tests := []struct {
-		name      string
-		prev, cur []idle.Process
-		want      bool
-	}{
-		{"no samples", nil, nil, false},
-		{"first sample has a process", nil, []idle.Process{tini, self, listener, agent}, false},
-		{"only the baseline in both samples", []idle.Process{tini, self, listener}, []idle.Process{tini, self, listener}, false},
-		{"a process alive in both samples", []idle.Process{tini, self, listener, agent}, []idle.Process{tini, self, listener, agent}, true},
-		{"a process that started since the last sample", []idle.Process{tini, self, listener}, []idle.Process{tini, self, listener, agent}, false},
-		{"a process that ended since the last sample", []idle.Process{tini, self, listener, agent}, []idle.Process{tini, self, listener}, false},
-		{"a reused PID is a new process", []idle.Process{agent}, []idle.Process{{PID: agent.PID, Start: agent.Start + 1}}, false},
-		{"a process that became a zombie", []idle.Process{agent}, []idle.Process{{PID: agent.PID, Start: agent.Start, Zombie: true}}, false},
-		{"a zombie in both samples", []idle.Process{{PID: 41, Start: 9, Zombie: true}}, []idle.Process{{PID: 41, Start: 9, Zombie: true}}, false},
-		{"a baseline PID always alive", []idle.Process{listener}, []idle.Process{listener}, false},
-		{"one busy process among new ones", []idle.Process{agent}, []idle.Process{{PID: 99, Start: 1}, agent, {PID: 100, Start: 2}}, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := idle.Busy(tt.prev, tt.cur, baseline); got != tt.want {
-				t.Fatalf("Busy = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestParseStat(t *testing.T) {
-	tail := " 1 1 1 0 -1 4194560 100 0 0 0 0 0 0 0 20 0 1 0 %s 1000 100"
+	tail := " 3 1 1 0 -1 4194560 100 0 0 0 5 2 1 1 20 0 1 0 %s 1000 100"
 	line := func(head, start string) []byte {
 		return []byte(head + fmt.Sprintf(tail, start))
 	}
@@ -55,17 +22,19 @@ func TestParseStat(t *testing.T) {
 		want    idle.Process
 		wantErr bool
 	}{
-		{"sleeping process", line("42 (sleep) S", "12345"), idle.Process{PID: 42, Start: 12345}, false},
-		{"running process", line("7 (node) R", "9"), idle.Process{PID: 7, Start: 9}, false},
-		{"zombie", line("8 (sh) Z", "10"), idle.Process{PID: 8, Start: 10, Zombie: true}, false},
-		{"dead", line("8 (sh) X", "10"), idle.Process{PID: 8, Start: 10, Zombie: true}, false},
-		{"command with spaces and parentheses", line("9 (a (b) c) S", "11"), idle.Process{PID: 9, Start: 11}, false},
-		{"trailing newline", append(line("5 (x) S", "3"), '\n'), idle.Process{PID: 5, Start: 3}, false},
+		{"sleeping process", line("42 (sleep) S", "12345"), idle.Process{PID: 42, PPID: 3, Start: 12345, CPU: 9}, false},
+		{"running process", line("7 (node) R", "9"), idle.Process{PID: 7, PPID: 3, Start: 9, CPU: 9}, false},
+		{"zombie", line("8 (sh) Z", "10"), idle.Process{PID: 8, PPID: 3, Start: 10, CPU: 9, Zombie: true}, false},
+		{"dead", line("8 (sh) X", "10"), idle.Process{PID: 8, PPID: 3, Start: 10, CPU: 9, Zombie: true}, false},
+		{"command with spaces and parentheses", line("9 (a (b) c) S", "11"), idle.Process{PID: 9, PPID: 3, Start: 11, CPU: 9}, false},
+		{"trailing newline", append(line("5 (x) S", "3"), '\n'), idle.Process{PID: 5, PPID: 3, Start: 3, CPU: 9}, false},
 		{"empty", nil, idle.Process{}, true},
 		{"no command", []byte("42 S 1 1"), idle.Process{}, true},
 		{"PID not a number", line("x (sleep) S", "1"), idle.Process{}, true},
 		{"too few fields", []byte("42 (sleep) S 1 1 1"), idle.Process{}, true},
 		{"start time not a number", line("42 (sleep) S", "soon"), idle.Process{}, true},
+		{"CPU time not a number", []byte("42 (sleep) S 3 1 1 0 -1 4194560 100 0 0 0 5 x 1 1 20 0 1 0 7 1000 100"), idle.Process{}, true},
+		{"parent not a number", []byte("42 (sleep) S p 1 1 0 -1 4194560 100 0 0 0 5 2 1 1 20 0 1 0 7 1000 100"), idle.Process{}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -125,8 +94,8 @@ func TestLimit(t *testing.T) {
 		{"running with its own timeout", idle.Workspace{Running: true, PodIP: ip, Timeout: "2h"}, 2 * time.Hour, false},
 		{"opted out with never", idle.Workspace{Running: true, PodIP: ip, Timeout: "never"}, 0, false},
 		{"opted out with 0", idle.Workspace{Running: true, PodIP: ip, Timeout: "0"}, 0, false},
-		{"running Remote Control", idle.Workspace{Running: true, PodIP: ip, RemoteControl: []string{"claude"}}, 0, false},
-		{"running Remote Control with its own timeout", idle.Workspace{Running: true, PodIP: ip, Timeout: "2h", RemoteControl: []string{"claude"}}, 0, false},
+		{"running Remote Control", idle.Workspace{Running: true, PodIP: ip, RemoteControl: []string{"claude"}}, fallback, false},
+		{"running Remote Control with its own timeout", idle.Workspace{Running: true, PodIP: ip, Timeout: "2h", RemoteControl: []string{"claude"}}, 2 * time.Hour, false},
 		{"suspended", idle.Workspace{PodIP: ip}, 0, false},
 		{"running without a pod", idle.Workspace{Running: true}, 0, false},
 		{"suspended with a bad timeout", idle.Workspace{Timeout: "soon"}, 0, false},

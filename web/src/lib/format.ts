@@ -159,6 +159,19 @@ export function describeSince(
 	return `${verb} for ${span(Math.max(ago, 0))}`;
 }
 
+const useLabels: Record<string, string> = {
+	ssh: "SSH",
+	process: "a process",
+	"remote-control": "Remote Control",
+	task: "a task",
+};
+
+export function describeInUse(workspace: Pick<Workspace, "state" | "inUse">): string | null {
+	const labels = (workspace.inUse ?? []).flatMap((use) => useLabels[use] ?? []);
+	if (workspace.state !== "running" || labels.length === 0) return null;
+	return `In use by ${labels.join(", ")}`;
+}
+
 export function describeUpdated(at: string | undefined, now: Date): string {
 	if (!at) return "Never signed in";
 	const ago = now.getTime() - new Date(at).getTime();

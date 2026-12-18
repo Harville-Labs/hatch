@@ -24,8 +24,8 @@ var ErrReport = errors.New("workspace activity report is not a JSON object with 
 type Fleet interface {
 	Workspaces(ctx context.Context) ([]idle.Workspace, error)
 	Suspend(ctx context.Context, name string) error
-	// SetRemoteControlStatus sets the workspace's idle.RemoteControlStatusAnnotation, or removes it when status is empty.
-	SetRemoteControlStatus(ctx context.Context, name, status string) error
+	// Annotate sets each of the workspace's annotations, and removes those whose value is empty.
+	Annotate(ctx context.Context, name string, annotations map[string]string) error
 }
 
 // Probe reads the activity report of the workspace serving addr.
@@ -96,22 +96,18 @@ func (i *Idler) Stalled(since time.Time, stall time.Duration) func(context.Conte
 	}
 }
 
-// check reads a workspace's report when it may sleep or runs Remote Control.
-// A Remote Control workspace is never suspended, but its report's status is
-// recorded; a workspace that isn't running loses any status it had.
+// check reads a running workspace's report, records its Remote Control
+// status and what it is in use by, and suspends it once it has been idle past
+// its limit. A workspace that isn't running loses both records.
 func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 	log := i.Log.With("workspace", w.Name)
+	if !w.Running || !w.PodIP.IsValid() {
+		i.record(ctx, log, w, "", "")
+		return
+	}
 	limit, err := idle.Limit(w, i.Timeout)
 	if err != nil {
 		log.Warn("invalid "+idle.TimeoutAnnotation+"; the workspace won't sleep", "err", err)
-		return
-	}
-	watch := len(w.RemoteControl) > 0 && w.Running && w.PodIP.IsValid()
-	if !watch {
-		i.recordStatus(ctx, log, w, "")
-	}
-	if limit == 0 && !watch {
-		return
 	}
 	report, err := i.Probe(ctx, netip.AddrPortFrom(w.PodIP, idle.Port))
 	if err != nil {
@@ -119,9 +115,7 @@ func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 		log.Debug("no activity report; leaving the workspace running", "err", err)
 		return
 	}
-	if watch {
-		i.recordStatus(ctx, log, w, idle.FormatRemoteControlStatus(idle.RemoteControlStatus(w.RemoteControl, report.RemoteControl)))
-	}
+	i.record(ctx, log, w, idle.FormatRemoteControlStatus(idle.RemoteControlStatus(w.RemoteControl, report.RemoteControl)), idle.FormatUses(report.InUse))
 	idleFor := time.Duration(report.IdleSeconds) * time.Second
 	if limit == 0 || idleFor < limit {
 		return
@@ -135,12 +129,19 @@ func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 	log.Info("suspended idle workspace", "idle", idleFor, "limit", limit)
 }
 
-func (i *Idler) recordStatus(ctx context.Context, log *slog.Logger, w idle.Workspace, status string) {
-	if status == w.RemoteControlStatus {
+func (i *Idler) record(ctx context.Context, log *slog.Logger, w idle.Workspace, status, inUse string) {
+	changed := map[string]string{}
+	if status != w.RemoteControlStatus {
+		changed[idle.RemoteControlStatusAnnotation] = status
+	}
+	if inUse != w.InUse {
+		changed[idle.InUseAnnotation] = inUse
+	}
+	if len(changed) == 0 {
 		return
 	}
-	if err := i.Fleet.SetRemoteControlStatus(ctx, w.Name, status); err != nil {
-		log.Error("record Remote Control status", "err", err)
+	if err := i.Fleet.Annotate(ctx, w.Name, changed); err != nil {
+		log.Error("record Remote Control status and use", "err", err)
 	}
 }
 
