@@ -1,6 +1,6 @@
 # shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
 # Sourced by run.sh after web.sh, whose signed-in cookie jars it reuses. ada makes an API token in the browser; a
-# script uses it on /mcp to run a task in her workspace with a stand-in claude that prints claude's stream-json, read
+# script uses it on /mcp to wake her workspace with a task server and run a task in it with a stand-in claude that prints claude's stream-json, read
 # it, follow it up and list it; the token can't make tokens, stops working once revoked, and never reaches the log.
 
 # task_call tool args calls a hatch MCP tool with the API token.
@@ -31,14 +31,19 @@ prove_web_tasks() {
   [ "$(printf "%s\n" "$out" | tail -1)" = 403 ] && pass "the token can't make a token" || fail "a token made a token: $out"
 
   client "$work/client" 'mkdir -p ~/.local/bin && cat >~/.local/bin/claude && chmod +x ~/.local/bin/claude' <crew/test/bin/claude
-  started=$(task_call start_task "{\"workspace\":\"$workspace\",\"harness\":\"claude\",\"prompt\":\"e2e secret prompt\"}")
+  out=$(task_call start_task "{\"workspace\":\"$workspace\",\"harness\":\"claude\",\"prompt\":\"x\"}" 2>&1 || true)
+  printf "%s\n" "$out" | grep -q 'no task server' &&
+    pass "start_task says a workspace applied without a sign-in token has no task server" || fail "start_task on $workspace: $out"
+  expect_web "ada puts it to sleep, as that answer says" 200 '"state":"suspended"' ada POST "/api/workspaces/$workspace/sleep"
+  kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
+  started=$(task_call start_task "{\"workspace\":\"$workspace\",\"harness\":\"claude\",\"prompt\":\"e2e secret prompt\"}" 2>&1 || true)
   id=$(printf "%s\n" "$started" | jq -r .id)
-  case $id in "$workspace".t*) pass "start_task with the token runs a task in ada's workspace" ;; *) fail "start_task: $started" ;; esac
+  case $id in "$workspace".t*) pass "start_task wakes it with a task server and runs a task with the token" ;; *) fail "start_task: $started" ;; esac
   await_task "$id" '.state == "succeeded" and (.answer | contains("e2e secret prompt")) and .pullRequests == ["https://github.com/o/r/pull/9"]' >/dev/null &&
     pass "get_task reports the agent's answer and pull request" || fail "get_task: $(task_call get_task "{\"id\":\"$id\"}")"
   [ "$(client "$work/client" "cat ~/.local/state/hatch/tasks/${id#*.}/state")" = succeeded ] &&
     pass "the task's state file is in ~/.local/state/hatch/tasks" || fail "no state file for $id"
-  task_call send_task_message "{\"id\":\"$id\",\"prompt\":\"and a test\"}" >/dev/null
+  task_call send_task_message "{\"id\":\"$id\",\"prompt\":\"and a test\"}" >/dev/null || true
   await_task "$id" '.state == "succeeded" and .turns == 2' >/dev/null && pass "a follow-up runs a second turn" ||
     fail "send_task_message: $(task_call get_task "{\"id\":\"$id\"}")"
   client "$work/client" 'grep -q -- "--resume 11111111-2222-3333-4444-555555555555" ~/runs' &&
