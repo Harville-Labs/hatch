@@ -15,6 +15,13 @@ model_check() {
   echo "$state"
 }
 
+# probe_said prints ada's model servers and what her latest probe pod logged and how it ended, for a failed check.
+probe_said() {
+  bearer GET /api/model-servers
+  kubectl -n "$namespace" logs job/hatch-models-ada --tail=20 2>&1
+  kubectl -n "$namespace" get pods -l job-name=hatch-models-ada -o jsonpath='{.items[*].status.containerStatuses[*].state}' 2>&1
+}
+
 prove_web_model_servers() {
   step "prove model servers from the Account page"
   kubectl create namespace e2e-model-servers >/dev/null
@@ -29,7 +36,7 @@ prove_web_model_servers() {
     pass "ada adds a model server with a key, which the answer never holds" || fail "POST /api/model-servers: $out"
   [ "$(model_check)" = unreachable ] && bearer GET /api/model-servers | grep -q 'isolation.modelEndpoints' &&
     pass "the check says a server not in isolation.modelEndpoints can't be reached, and names the setting" ||
-    fail "the check of an unlisted server: $(bearer GET /api/model-servers)"
+    fail "the check of an unlisted server: $(probe_said)"
 
   helm upgrade hatch charts/hatch -n "$namespace" --reuse-values --wait --timeout 120s -f - >/dev/null <<VALUES
 isolation:
@@ -42,7 +49,7 @@ VALUES
   bearer POST /api/model-servers/lab/check >/dev/null
   [ "$(model_check)" = reachable ] && bearer GET /api/model-servers | sed '$d' | jq -e '.check.models == ["stand-in"]' >/dev/null &&
     pass "once listed, a check from a workspace lists the server's models with ada's key" ||
-    fail "the check of a listed server: $(bearer GET /api/model-servers)"
+    fail "the check of a listed server: $(probe_said)"
   expect_ok "ada picks the model" sh -c "curl -fsS -X PUT -H 'Authorization: Bearer $web_token' -H 'Content-Type: application/json' \
     --data '{\"models\":[\"stand-in\"]}' $web_url/api/model-servers/lab/models | jq -e '.servers[0].models == [\"stand-in\"]'"
   config=$(kubectl -n "$namespace" get secret hatch-env-ada -o jsonpath='{.data.HATCH_OPENCODE_CONFIG}' | base64 -d)
@@ -63,7 +70,7 @@ VALUES
   signed_out() { client "$work/client" 'hatch-login --check opencode; test $? = 1'; }
   eventually "with no model server and no provider, OpenCode isn't signed in" signed_out
   bearer POST /api/model-servers "{\"name\":\"keyless\",\"baseURL\":\"$keyless\"}" >/dev/null
-  [ "$(model_check)" = reachable ] || fail "the check of a keyless server: $(bearer GET /api/model-servers)"
+  [ "$(model_check)" = reachable ] || fail "the check of a keyless server: $(probe_said)"
   bearer PUT /api/model-servers/keyless/models '{"models":["stand-in"]}' >/dev/null
   [ -z "$(kubectl -n "$namespace" get secret hatch-env-ada -o jsonpath='{.data.HATCH_MODEL_LAB_KEY}')" ] &&
     pass "removing a server deletes its key" || fail "HATCH_MODEL_LAB_KEY outlived its server"
