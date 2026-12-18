@@ -45,10 +45,11 @@ id_token() {
 api() {
   method=$1
   path=$2
+  data=${3:-}
   token=$(id_token) || exit 1
   [ -n "$token" ] && [ "$token" != null ] || die "the CI platform returned no identity token"
   set -- -sS -X "$method" -H @- -H 'Content-Type: application/json' -w '\n%{http_code}'
-  if [ -n "${3:-}" ]; then set -- "$@" --data "$3"; fi
+  if [ -n "$data" ]; then set -- "$@" --data "$data"; fi
   answer=$(printf 'Authorization: Bearer %s\n' "$token" | curl "$@" "$url$path") || die "couldn't reach $url"
   status=$(printf '%s\n' "$answer" | tail -n 1)
   body=$(printf '%s\n' "$answer" | sed '$d')
