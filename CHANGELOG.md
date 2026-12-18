@@ -6,7 +6,13 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- See why a running workspace is awake. About once a minute the idler records what kept it busy, `ssh`, `process`, `remote-control` or `task`, in the Sandbox's `hatch.harville.dev/in-use` annotation; `get_workspace`, `list_workspaces` and the web API return it as `inUse`, and the web app shows it beside the workspace's state. See [Sleep and wake](docs/use/sleep-and-wake.md#see-why-a-workspace-is-awake).
+- An agent task whose `~/.local/state/hatch/tasks/<id>/state` says `running` keeps its workspace awake.
 - Link GitHub and GitLab once for every workspace. The workspace image now has `gh` 2.107.0 and `glab` 1.139.0. With `logins.enabled`, the Account page links GitHub with `gh auth login`'s one-time code, or GitLab with a personal access token you make on a prefilled token page; github.com, GitHub Enterprise Server, gitlab.com and self-managed GitLab all work. Every workspace you own then has a signed-in `gh` or `glab`, git over HTTPS through the CLI's credential helper, and your commit identity, with your noreply email when your address is private. **Sign out** revokes the token. The token stays on your login volume, where any program in your workspaces can read it; the API, the web app and MCP see only the account and host. The new MCP tool `git_logins` tells an agent whether each forge is linked. See [GitHub and GitLab](docs/use/github-gitlab.md).
+
+### Changed
+
+- **Breaking**: a Remote Control workspace now sleeps after its idle timeout once nobody drives it. A connected harness that waits for you no longer keeps the workspace awake; one counts only while it and the commands it runs use at least 1% of a CPU over a 10-second sample, as they do while an agent replies or runs a tool. Its supervisor and the `tmux` server that hosts it never count. Wake the workspace from the web app, with `wake_workspace` or with `ssh`, and each harness connects again. To keep one awake, give it a longer `hatch.harville.dev/idle-timeout`, or `never`. The idler now reads the activity report of every running workspace, including those that never sleep.
 
 ## [0.1.6] - 2026-12-14
 

@@ -85,5 +85,5 @@ Claude Code's Remote Control was tried by hand on a cluster. See [Remote Control
 
 ## Limits
 
-- `claude remote-control` keeps the workspace awake while it runs, even when no agent is working. See [What keeps the workspace awake](leave-running.md#what-keeps-the-workspace-awake).
+- A `claude remote-control` you start by hand keeps the workspace awake while it runs, even when no agent is working. Run it through [Remote Control](../remote-control.md) instead and the workspace sleeps once nobody drives it. See [What keeps the workspace awake](leave-running.md#what-keeps-the-workspace-awake).
 - A browser login expires. A long unattended job is safer with `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`.

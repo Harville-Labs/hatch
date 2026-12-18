@@ -59,6 +59,6 @@ ssh -t dev t3 up --connect --yes --headless   # approve the printed code at acco
 
 ## Limits
 
-- The server keeps the workspace awake for as long as it runs, even when no agent works. Stop it when you're done. See [What keeps the workspace awake](leave-running.md#what-keeps-the-workspace-awake).
+- A `t3 serve` you start by hand keeps the workspace awake for as long as it runs, even when no agent works. Stop it when you're done, or run it through [Remote Control](../remote-control.md), which lets the workspace sleep. See [What keeps the workspace awake](leave-running.md#what-keeps-the-workspace-awake).
 - T3 Code's browser tool downloads about 120 MB of headless Chromium the first time it opens. On minimal systems its docs say to run `sudo t3 browser setup`, and a workspace has no `sudo`. Whether the browser tool works in a workspace wasn't tested. [Build your own image](../build-images.md) if it needs system packages.
 - Never run the T3 server as root. A workspace runs as `hatch`, so this holds.

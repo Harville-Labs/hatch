@@ -23,7 +23,8 @@ The web app's `GET /api/session` lists the names in `options.remoteControl`, and
 | Step | Status |
 |---|---|
 | `remoteControl` on `create_workspace` and `update_workspace` sets the annotation and the environment variable, and an empty list removes both | Tested by unit tests (`TestRenderRecordsRemoteControlInTheAnnotationAndTheWorkspaceEnvironment`, `TestRemoteControlIsSetShownAndTurnedOffThroughTheTools`) |
-| The idler never suspends a Remote Control workspace for idleness | Tested by unit tests (`TestLimit`, `TestIdleFleetWorkspaces`) |
+| A Remote Control workspace sleeps after its idle timeout once nobody drives its harness, and stays awake while someone does | Tested by unit tests (`TestInUse`, `TestTrackerCountsADrivenRemoteControlHarnessButNotAConnectedOne`, `TestRound`) and `scripts/workspace-smoke.sh` with a stand-in harness that idles and then runs on the CPU. The 1% threshold comes from a connected `claude remote-control` 2.1.346 in a hatch pod, which used about 0.2% of a CPU while nobody drove it. No harness was driven from its app in a test |
+| A woken Remote Control workspace connects again | Tested by `scripts/workspace-smoke.sh`, which starts a new container on the same home directory and waits for `connected` |
 | The supervisor reports each harness's state, and `get_workspace`, `list_workspaces` and the web app show it as `remoteControlStatus` | Tested by `scripts/workspace-smoke.sh` (the state files and the activity report) and unit tests (`TestRoundRecordsRemoteControlStatus`, `TestViewShowsTheRemoteControlStatusOfTheWorkspacesOwnHarnesses`). Not run on a cluster |
 | The web app's workspace page runs `codex login --device-auth` and `t3 up --connect --yes --headless` in the workspace and shows their link and code, a pasted code finishes `claude auth login`, sign-out removes the login and stops Remote Control, and a login made over SSH shows without hatch running it | Tested by unit tests with stand-in CLIs that print what the real ones print (`TestADeviceSignInShowsItsURLAndCodeAndEndsSignedIn`, `TestASignInThatWritesItsLoginAndThenFailsCountsAsSignedIn`, `TestASignInOverSSHShowsWithoutHatchRunningIt`, `TestLogoutSignsOutAndStopsRemoteControl`, `TestASignInRunsInTheOwnersWorkspaceWithItsTokenAndSeesSSHLogins`), by `scripts/workspace-smoke.sh` against the image, and in a browser on a kind cluster with codex-cli 0.177.4 and t3 v0.1.16. No device code was approved: the approval was stood in for by writing the login file |
 | The supervisor waits for the login, answers Claude Code's two first-run questions, starts the command in `~/work` in `tmux` session `remote-control-<harness>`, reports `connected` at each harness's ready line with claude's link or codex's machine name, reports `failed` after three quick exits, and starts it again after it exits | Tested by `scripts/workspace-smoke.sh` with stand-in `claude` and `codex` scripts that print what the real ones print |
@@ -125,9 +126,11 @@ ssh dev cat ~/.local/state/hatch/remote-control-claude.log
 
 ## Sleep
 
-A Remote Control workspace is never suspended for idleness, because the point is to reach it while you are away. Its `ttl` and `sleep_workspace` still stop it. A stopped workspace is offline to claude.ai and ChatGPT until something wakes it, such as an `ssh` or `wake_workspace`. See [Sleep and wake](sleep-and-wake.md).
+A Remote Control workspace sleeps after its idle timeout once nobody drives it, like any other workspace. A connected harness that waits for you doesn't keep it awake. One that works does: it counts while it and the commands it runs use at least 1% of a CPU over 10 seconds, as they do while an agent streams a reply or runs a tool. See [What counts as busy](sleep-and-wake.md#what-counts-as-busy).
 
-Turn Remote Control off when you no longer need it, so the workspace can sleep again.
+A sleeping workspace is offline to claude.ai, ChatGPT and the other apps. Wake it from the web app, with `wake_workspace`, or with an `ssh`. Each harness starts again when the workspace starts, and its state goes back to `connected`. Claude Code reconnects to the same environment. Its `ttl` and `sleep_workspace` still stop it too.
+
+To keep a Remote Control workspace awake while you are away, an administrator can give it a longer idle timeout, or `never`. See [Change the idle timeout](sleep-and-wake.md#change-the-idle-timeout).
 
 ## Codex
 

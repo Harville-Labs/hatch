@@ -212,5 +212,5 @@ Tried by hand with v2.5.1 in the workspace image: the page's link redeemed once 
 
 ## Limits
 
-- `opencode serve` keeps the workspace awake for as long as it runs. See [What keeps the workspace awake](leave-running.md#what-keeps-the-workspace-awake).
+- An `opencode serve` you start by hand keeps the workspace awake for as long as it runs. Run it through [Remote Control](../remote-control.md) instead and the workspace sleeps once nobody drives it. See [What keeps the workspace awake](leave-running.md#what-keeps-the-workspace-awake).
 - `isolation.modelEndpoints` opens a model server to every workspace in the release, not to one user. Anyone with a workspace can send it requests, so give the server an API key.

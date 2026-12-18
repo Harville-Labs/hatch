@@ -6,7 +6,7 @@ A sleeping workspace has no pod. Its home directory, `/home/hatch`, stays on its
 
 A workspace sleeps when one of these happens:
 
-- Nothing has run in it for its idle timeout. The chart's default is 30 minutes. A workspace with [Remote Control](remote-control.md) is never suspended for idleness.
+- Nothing has used it for its idle timeout. The chart's default is 30 minutes. A workspace with [Remote Control](remote-control.md) sleeps too once nobody drives it.
 - You or an agent call `sleep_workspace`.
 - An administrator sets the Sandbox's `spec.operatingMode` to `Suspended`.
 
@@ -24,15 +24,22 @@ The workspace measures its own activity. Every 10 seconds, it lists the processe
 - An agent that keeps running after you disconnect.
 - A `tmux` or `screen` server, even with nothing running inside it.
 - A job started with `nohup` or `&` that is still running.
+- A Remote Control harness that someone drives. It counts when it and the commands it runs use at least 1% of a CPU over one 10-second sample. A connected Claude Code that nobody drives uses about 0.2%.
+- An agent task whose `~/.local/state/hatch/tasks/<id>/state` file says `running`.
 
 These don't count:
 
+- A Remote Control harness that is connected but idle, its supervisor, and the `tmux` server that hosts it. Your own sessions in that `tmux` server still count.
 - Zombie processes.
 - Processes shorter than one sample, such as the readiness probe's connection.
 - Containers in a Docker workspace that run detached. See [Docker in a workspace](docker.md#keep-the-workspace-awake).
 - A desktop workspace's display, window manager, and VNC server. GUI apps you start on the desktop do count. See [Desktop in a workspace](desktop.md#sleep).
 
 A forgotten `tmux` server keeps a workspace awake until someone ends it. Run `tmux kill-server` when you're done, or set a timeout that suits you.
+
+## See why a workspace is awake
+
+About once a minute the idler records what kept a running workspace busy in its latest sample: `ssh`, `process`, `remote-control` or `task`. `get_workspace` and `list_workspaces` return it as `inUse`, the web app shows it beside the workspace's state, and the Sandbox carries it in the `hatch.harville.dev/in-use` annotation. An empty `inUse` means the workspace is idle and counting toward its timeout.
 
 ## Change the idle timeout
 
