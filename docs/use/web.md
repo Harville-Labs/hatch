@@ -90,7 +90,7 @@ curl -sf -H "$auth" "$hatch/api/env"
 | `GET /api/templates` | | `{"templates": [...]}` |
 | `PUT /api/templates/<name>` | Any of `create_workspace`'s settings except `name` and `template` | Every template, with this one saved |
 | `DELETE /api/templates/<name>` | | The templates left |
-| `PATCH /api/workspaces/<name>` | Any of `{"image", "size", "ttl"}`, as `update_workspace` takes; `"ttl": "0"` removes the expiry | The workspace. A new image restarts a running workspace's pod; a new size resizes it in place when it can. `change` says `resized` or `restarted`, and `restartReason` why a new size restarted. |
+| `PATCH /api/workspaces/<name>` | Any of `{"image", "size", "ttl"}`, as `update_workspace` takes; `"image": "default"` follows hatch's default image, and `"ttl": "0"` removes the expiry | The workspace. A new image restarts a running workspace's pod; a new size resizes it in place when it can. `change` says `resized` or `restarted`, and `restartReason` why a new size restarted. |
 | `POST /api/workspaces/<name>/wake`, `/sleep` | | The workspace |
 | `GET /api/workspaces/<name>/wait?timeout=<d>` | | `{"workspace", "ready", "remoteControl", "next"}`, as `wait_workspace` answers, once the workspace runs and each Remote Control harness is connected or needs you, or after `timeout` (default 5m, at most 15m). Keep `timeout` under your proxies' read timeout and call it again while `next` starts with `still not ready`. |
 | `GET /api/workspaces/<name>/desktop` | A WebSocket handshake from the web app's own origin | The desktop's VNC stream, which noVNC speaks. A request from another origin gets `403`, more than 2 streams `429`. |
