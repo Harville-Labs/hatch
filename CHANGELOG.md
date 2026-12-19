@@ -4,6 +4,8 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-19
+
 ### Added
 
 - Agents set up their own hatch account over MCP. The new `get_setup` tool checks the account in one call, the shared Claude login, GitHub and GitLab links, model servers, credential names, templates, API tokens, computers and quota, and lists in `next` what is left: steps the agent does with a named tool, and steps only a person can do, each with the exact link to the card on the web app's Account page or the workspace's page. The new `list_model_servers`, `add_model_server`, `check_model_server`, `set_model_server_models`, `remove_model_server`, `list_credentials`, `set_credential` and `delete_credential` tools do what the Account page's **Model servers** and **Credentials** cards do. No tool answers a key or a credential's value, and a session from inside a workspace can't add or remove model servers or change credentials. The server's instructions tell a fresh agent to start with `get_setup`, and `wait_workspace` and `git_logins` now link to the page that does a sign-in. The Account page's **Agent logins** and **GitHub and GitLab** cards gain the anchors `#logins` and `#forges`. See [Set yourself up](docs/use/mcp.md#set-yourself-up).
@@ -234,7 +236,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/Harville-Labs/hatch/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/Harville-Labs/hatch/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/Harville-Labs/hatch/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/Harville-Labs/hatch/compare/v0.1.4...v0.1.5
