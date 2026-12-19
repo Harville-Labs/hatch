@@ -62,6 +62,7 @@ Every name starts with `hatch_`. Labels hold a User's name, a workspace's name, 
 | `hatch_idler_rounds_total` | counter | `result` | idler | Rounds over every workspace. `error` means the idler couldn't list them. |
 | `hatch_idler_last_round_timestamp_seconds` | gauge | | idler | When the last round finished. |
 | `hatch_idler_suspensions_total` | counter | `result` | idler | Workspaces suspended for idleness. `error` means the patch failed. |
+| `hatch_idler_update_restarts_total` | counter | `step`, `result` | idler | Restarts of unused workspaces onto new images. `step` is `suspend` or `resume`; `error` means the patch failed. |
 | `hatch_idler_unanswered_reports_total` | counter | | idler | Activity reports that didn't come, or came malformed. Such a workspace keeps running. |
 
 Each component also serves the Go runtime's `go_*` and the process's `process_*` metrics.

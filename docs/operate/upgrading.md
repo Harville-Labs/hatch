@@ -88,10 +88,13 @@ The `grep -c` prints `0`: `helm upgrade` left the CRD without the field. After t
 
 ## Upgrade workspaces
 
-A chart upgrade doesn't change existing workspaces. Each Sandbox keeps the image and pod template it was created with.
+A workspace either follows hatch's default images or keeps the image it was given. Its Sandbox's `hatch.harville.dev/image-policy` annotation says which: `default` or `pinned`.
 
-- **The workspace image.** Move a workspace to a new image with `update_workspace`. Its pod restarts and its home volume stays. The image must be in `images.allowed`.
-- **The workspace template.** A change to `charts/hatch/files/workspace.yaml` applies only to workspaces the MCP server creates after the upgrade.
+- **Following the default.** A workspace created without an image, or updated with `image: "default"`, follows. Its workspace container and its Docker and desktop sidecars run the images in the chart's workspace template, which a release pins to its tag. After an upgrade, the API saves the new images into each such Sandbox within a minute of starting, and again every 5 minutes. A sleeping workspace starts on them when it wakes. A running one restarts onto them once nothing has used it for `idler.updateAfter`, `15m` by default: no SSH session, no other process such as a `tmux` session, no Remote Control harness someone drives, and no running agent task. The idler suspends it, waits for the pod to stop, and starts it again, so its home volume stays. A workspace in use is never restarted. Set `idler.updateAfter` to `never` to leave running workspaces until their next start. `get_workspace` reports `updatePending` while the pod runs older images.
+- **Pinned.** A workspace given an image keeps it, and so do its sidecars. Move it with `update_workspace`, to another image or to `default`. Its pod restarts and its home volume stays. The image must be in `images.allowed`.
+- **Workspaces from before the policy.** The API records the policy of each workspace without one. A workspace whose image is exactly a release of the template's image, such as `ghcr.io/harville-labs/hatch/workspace:v0.1.4`, follows the default: hatch gave it that image when it was created without one. Any other image, `latest` and `sha-` builds included, stays pinned.
+- **Warm pool workspaces** run their pool's template and never follow.
+- **The rest of the workspace template.** A change to `charts/hatch/files/workspace.yaml` other than its images applies only to workspaces created after the upgrade.
 - **Workspaces you created with `kubectl`.** Edit their Sandboxes yourself.
 
 ## Upgrade agent-sandbox

@@ -179,6 +179,8 @@ Every workspace tool except `delete_workspace` returns workspaces in this shape:
 | `name` | The workspace name and SSH user. |
 | `state` | `running`, `starting`, `suspended`, or `expired`. |
 | `image` | The workspace container's image. |
+| `followsDefault` | Whether it follows hatch's default image to each new release. `false` when it keeps an image it was given. |
+| `updatePending` | Its pod runs older images than it is set to. It starts on the new ones at its next start, or restarts onto them once nothing has used it for a while. See [Upgrade workspaces](../operate/upgrading.md#upgrade-workspaces). |
 | `size` | The size name, or empty when the limits match no size. |
 | `requests` | `{"cpu", "memory"}`: what the scheduler reserves for the workspace's containers, the Docker daemon and desktop included. |
 | `limits` | `{"cpu", "memory"}`: the most the workspace's containers may use, the Docker daemon and desktop included. Your quota counts these. |
@@ -243,7 +245,7 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | Argument | Required | Meaning |
 |---|---|---|
 | `name` | no | A DNS label: at most 63 lowercase letters, digits, or `-`, starting and ending with a letter or digit. Not `hatch`. Empty picks one such as `ws-k3v9q2`. |
-| `image` | no | An image the administrator allows in `images.allowed`, or one of your own builds pinned by digest. Empty means hatch's own workspace image for this release. |
+| `image` | no | An image the administrator allows in `images.allowed`, or one of your own builds pinned by digest. The workspace stays on it. Empty, or `default`, means hatch's own workspace image, and the workspace follows it to each new release. |
 | `size` | no | A size name. The tool's description lists each configured size with its CPU and memory requests and limits. The chart's defaults are `small` (limits 1 CPU, 2Gi; requests 500m CPU, 2Gi), `medium` (2 CPU, 4Gi; 1 CPU, 4Gi), and `large` (4 CPU, 8Gi; 2 CPU, 8Gi). Empty means the default, `small`. |
 | `disk` | no | The home volume size, such as `20Gi`. Empty means the chart's default, `10Gi`. It can't change later. |
 | `ttl` | no | A Go duration such as `8h`. At the ttl, the pod stops and the home volume stays. Empty means never. |
@@ -317,7 +319,7 @@ Claims a ready workspace from a `SandboxWarmPool` that your administrator set up
 {"name": "agent", "image": "ghcr.io/harville-labs/hatch/workspace:latest", "size": "medium", "ttl": "8h"}
 ```
 
-Only `name` is required. An empty field keeps its current value. A workspace's `arch`, `disk`, `docker` and `desktop` are set when it is created and can't change: create another workspace to run on the other architecture. A `ttl` of `0` removes the expiry. `remoteControl` replaces the list of [Remote Control](remote-control.md) harnesses; an empty list turns it off, and leaving it out keeps it.
+Only `name` is required. An empty field keeps its current value. A named `image` pins the workspace to it; `default` makes it follow hatch's default image to each new release. A workspace's `arch`, `disk`, `docker` and `desktop` are set when it is created and can't change: create another workspace to run on the other architecture. A `ttl` of `0` removes the expiry. `remoteControl` replaces the list of [Remote Control](remote-control.md) harnesses; an empty list turns it off, and leaving it out keeps it.
 
 A new size resizes a running workspace's pod in place when Kubernetes and the runtime can, so its processes and SSH sessions keep running. That covers more CPU or memory, and less CPU under runc. The result says `"change": "resized"`. Less memory, or a resize the runtime or node can't do, restarts the pod instead; the result says `"change": "restarted"` and gives the reason in `restartReason`. Under Kata, only growth on an amd64 node resizes in place (see [Resizing a running workspace](../operate/isolation.md#resizing-a-running-workspace)).
 

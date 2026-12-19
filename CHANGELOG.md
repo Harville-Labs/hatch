@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Workspaces stay on the latest release. A workspace created without an image, or set back with `update_workspace` and `image: "default"`, follows hatch's default images: the workspace image and its Docker and desktop sidecars. When hatch is upgraded, the API saves the new release's images into each such workspace. A sleeping one starts on them when it wakes, and the idler restarts a running one onto them once nothing has used it for the chart's new `idler.updateAfter` (`15m`): no SSH session, no other process, no busy Remote Control harness and no running agent task. Its home volume stays; `0` or `never` leaves it for its next start. A workspace given an image, a build included, stays pinned. Which one a workspace is lives in its Sandbox's `hatch.harville.dev/image-policy` annotation, `default` or `pinned`. A workspace created before this release that runs a `ghcr.io/harville-labs/hatch/workspace:vX.Y.Z` release follows the default, since hatch gave it that image; any other image stays pinned. `get_workspace`, `list_workspaces` and the web API return `followsDefault` and `updatePending`, the web app's edit form chooses **Default (latest release)** or **A specific image**, and the workspace page shows which it is and whether an update waits. The idler counts its restarts in `hatch_idler_update_restarts_total`. See [Upgrade workspaces](docs/operate/upgrading.md#upgrade-workspaces).
+
 ## [0.1.8] - 2026-12-19
 
 ### Added

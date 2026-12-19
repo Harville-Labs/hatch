@@ -10,6 +10,8 @@ A workspace sleeps when one of these happens:
 - You or an agent call `sleep_workspace`.
 - An administrator sets the Sandbox's `spec.operatingMode` to `Suspended`.
 
+A workspace that follows hatch's default image also restarts, without sleeping, once nothing has used it for `idler.updateAfter` (`15m`) after hatch is upgraded, so it runs the new release. Its home volume stays, and a workspace in use is never restarted. See [Upgrade workspaces](../operate/upgrading.md#upgrade-workspaces).
+
 A workspace created with a `ttl` stops at the end of it and reports `expired`. An expired workspace refuses logins. A workspace from `request_workspace` is deleted at the end of its ttl instead, home volume included.
 
 ## How a workspace wakes

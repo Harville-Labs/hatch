@@ -62,5 +62,6 @@ The API runs as one replica. It serializes each User's changes in memory, so two
 2. Every 10 seconds, `hatch-activity` lists the pod's processes. The workspace is busy while any process besides PID 1, `hatch-activity`, and sshd's listener shows up in two samples in a row.
 3. It serves `{"idleSeconds": N}` on port 8222.
 4. Every `idler.interval`, the idler lists the workspaces, asks each running one for its report at the IP of the pod its Sandbox controls, and sets `spec.operatingMode: Suspended` on those idle past their timeout.
+5. A running workspace whose pod runs other images than its Sandbox names, such as one that follows the default after an upgrade, restarts once nothing has used it for `idler.updateAfter`. The idler suspends it with the `hatch.harville.dev/restarting` annotation, and on a later round, once the pod has stopped, sets it `Running` again and removes the annotation.
 
 agent-sandbox then deletes the pod. The home volume stays, and the next login wakes the workspace.

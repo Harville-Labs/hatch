@@ -143,6 +143,7 @@ The chart refuses to render with an empty `isolation.runtimeClassName` unless `i
 | `idler.enabled` | `true` | Run the idler, which suspends idle workspaces. |
 | `idler.timeout` | `never` | Idle timeout for workspaces without a `hatch.harville.dev/idle-timeout` annotation, such as `30m`. `0` or `never` turns it off. |
 | `idler.interval` | `1m` | How often the idler checks every workspace. |
+| `idler.updateAfter` | `15m` | How long a running workspace whose pod runs older images than its Sandbox names, such as one that follows the default after an upgrade, must go unused before the idler restarts it onto them. Its home volume stays. `0` or `never` turns it off, and the workspace updates at its next start. See [Upgrade workspaces](upgrading.md#upgrade-workspaces). |
 | `idler.resources` | requests 10m CPU and 64Mi, limit 128Mi | Idler container resources. |
 
 ## Logging
