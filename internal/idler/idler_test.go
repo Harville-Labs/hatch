@@ -24,11 +24,15 @@ type fleet struct {
 	workspaces []idle.Workspace
 	listErr    error
 
-	mu        sync.Mutex
-	suspended []string
-	statuses  map[string]string
-	uses      map[string]string
-	setups    map[string]string
+	mu         sync.Mutex
+	suspended  []string
+	restarted  []string
+	resumed    []string
+	statuses   map[string]string
+	uses       map[string]string
+	setups     map[string]string
+	pending    map[string]string
+	restarting map[string]string
 }
 
 func (f *fleet) Workspaces(context.Context) ([]idle.Workspace, error) {
@@ -42,10 +46,24 @@ func (f *fleet) Suspend(_ context.Context, name string) error {
 	return nil
 }
 
+func (f *fleet) Restart(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.restarted = append(f.restarted, name)
+	return nil
+}
+
+func (f *fleet) Resume(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.resumed = append(f.resumed, name)
+	return nil
+}
+
 func (f *fleet) Annotate(_ context.Context, name string, annotations map[string]string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for key, records := range map[string]*map[string]string{idle.RemoteControlStatusAnnotation: &f.statuses, idle.InUseAnnotation: &f.uses, idle.SetupStatusAnnotation: &f.setups} {
+	for key, records := range map[string]*map[string]string{idle.RemoteControlStatusAnnotation: &f.statuses, idle.InUseAnnotation: &f.uses, idle.SetupStatusAnnotation: &f.setups, idle.UpdatePendingAnnotation: &f.pending, idle.RestartingAnnotation: &f.restarting} {
 		if v, ok := annotations[key]; ok {
 			if *records == nil {
 				*records = map[string]string{}

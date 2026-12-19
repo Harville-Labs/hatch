@@ -16,8 +16,15 @@ const (
 	RemoteControlStatusAnnotation = "hatch.harville.dev/remote-control-status"
 	InUseAnnotation               = "hatch.harville.dev/in-use"
 	SetupStatusAnnotation         = "hatch.harville.dev/setup-status"
-	Never                         = "never"
-	Port                          = 8222
+	// UpdatePendingAnnotation is Yes while a workspace's running pod is
+	// Outdated.
+	UpdatePendingAnnotation = "hatch.harville.dev/update-pending"
+	// RestartingAnnotation is Yes from when the idler suspends an outdated
+	// workspace to restart it until the workspace runs again.
+	RestartingAnnotation = "hatch.harville.dev/restarting"
+	Yes                  = "true"
+	Never                = "never"
+	Port                 = 8222
 )
 
 // RemoteControlStates are the states a workspace's Remote Control supervisor
@@ -59,7 +66,10 @@ type Report struct {
 // RemoteControl lists the harnesses whose Remote Control it runs, and
 // RemoteControlStatus is its RemoteControlStatusAnnotation, and InUse its
 // InUseAnnotation. Setup is whether it prepares a repo or setup command, and
-// SetupStatus is its SetupStatusAnnotation.
+// SetupStatus is its SetupStatusAnnotation. Outdated is whether its running
+// pod runs other images than its pod template names, and UpdatePending its
+// UpdatePendingAnnotation. Restarting is whether its RestartingAnnotation is
+// Yes, and Stopped whether it is suspended and its pod gone.
 type Workspace struct {
 	Name                string
 	Running             bool
@@ -70,6 +80,10 @@ type Workspace struct {
 	InUse               string
 	Setup               bool
 	SetupStatus         string
+	Outdated            bool
+	UpdatePending       string
+	Restarting          bool
+	Stopped             bool
 }
 
 func ParseStat(stat []byte) (Process, error) {

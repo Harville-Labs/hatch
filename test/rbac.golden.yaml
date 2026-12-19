@@ -193,6 +193,8 @@ spec:
               value: "never"
             - name: HATCH_IDLE_INTERVAL
               value: "1m"
+            - name: HATCH_UPDATE_AFTER
+              value: "15m"
             - name: HATCH_LOG_FORMAT
               value: "text"
             - name: HATCH_LOG_LEVEL

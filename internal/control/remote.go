@@ -70,10 +70,7 @@ func withRemoteControl(sb *agentsv1beta1.Sandbox, hs []Harness) {
 	delete(sb.Annotations, workspace.RemoteControlAnnotation)
 	delete(sb.Annotations, idle.RemoteControlStatusAnnotation)
 	if len(hs) > 0 {
-		if sb.Annotations == nil {
-			sb.Annotations = map[string]string{}
-		}
-		sb.Annotations[workspace.RemoteControlAnnotation] = joinHarnesses(hs, remoteControlJoiner)
+		annotate(sb, workspace.RemoteControlAnnotation, joinHarnesses(hs, remoteControlJoiner))
 	}
 	for i := range sb.Spec.PodTemplate.Spec.Containers {
 		ct := &sb.Spec.PodTemplate.Spec.Containers[i]

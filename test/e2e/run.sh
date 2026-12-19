@@ -63,6 +63,7 @@ step() { echo "--- $1"; }
 . test/e2e/idle.sh
 . test/e2e/build.sh
 . test/e2e/templates.sh
+. test/e2e/follow.sh
 . test/e2e/agents.sh
 . test/e2e/models.sh
 . test/e2e/modelservers.sh
@@ -90,7 +91,7 @@ kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -
 kubectl -n "$namespace" get secret hatch-gateway-keys >/dev/null 2>&1 || scripts/create-keys.sh "$namespace" >/dev/null
 helm upgrade --install hatch charts/hatch -n "$namespace" --wait --timeout 180s \
   --set gateway.image.tag="$tag" --set gateway.image.pullPolicy=Never --set api.image.tag="$tag" --set api.image.pullPolicy=Never \
-  --set isolation.runtimeClassName= --set isolation.allowRunc=true --set idler.interval=5s --set logging.format=json >/dev/null
+  --set isolation.runtimeClassName= --set isolation.allowRunc=true --set idler.interval=5s --set idler.updateAfter=20s --set logging.format=json >/dev/null
 
 step "create workspace $workspace"
 ssh-keygen -q -t ed25519 -N '' -C e2e -f "$work/client"
@@ -209,6 +210,7 @@ prove_web
 prove_ci
 prove_build
 prove_templates
+prove_follow_default
 
 prove_idle
 prove_vm_runtime_policy

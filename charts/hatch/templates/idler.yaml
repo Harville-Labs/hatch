@@ -71,6 +71,8 @@ spec:
               value: {{ .Values.idler.timeout | quote }}
             - name: HATCH_IDLE_INTERVAL
               value: {{ .Values.idler.interval | quote }}
+            - name: HATCH_UPDATE_AFTER
+              value: {{ .Values.idler.updateAfter | quote }}
             {{- include "hatch.telemetryEnv" . | nindent 12 }}
           ports:
             - name: metrics
