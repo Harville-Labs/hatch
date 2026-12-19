@@ -47,7 +47,7 @@ func (f *IdleFleet) Workspaces(ctx context.Context) ([]idle.Workspace, error) {
 	running := runningPods(pods.Items)
 	workspaces := make([]idle.Workspace, 0, len(sandboxes.Items))
 	for _, sb := range sandboxes.Items {
-		pod, ok := running[sb.UID]
+		pod := running[sb.UID]
 		workspaces = append(workspaces, idle.Workspace{
 			Name:                sb.Name,
 			Running:             sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended,
@@ -58,7 +58,7 @@ func (f *IdleFleet) Workspaces(ctx context.Context) ([]idle.Workspace, error) {
 			InUse:               sb.Annotations[idle.InUseAnnotation],
 			Setup:               control.SetupOf(&sb).Prepares(),
 			SetupStatus:         sb.Annotations[idle.SetupStatusAnnotation],
-			Outdated:            ok && control.Outdated(sb.Spec.PodTemplate.Spec, pod.spec),
+			Outdated:            control.Outdated(sb.Spec.PodTemplate.Spec, pod.spec),
 			UpdatePending:       sb.Annotations[idle.UpdatePendingAnnotation],
 			Restarting:          sb.Annotations[idle.RestartingAnnotation] == idle.Yes,
 			Stopped:             control.StoppedSince(sb.Generation)(&sb),
