@@ -64,7 +64,7 @@ func (c Config) Render(owner workspace.Name, in Create, now time.Time) *agentsv1
 			v.Spec.Resources.Requests = withQuantity(v.Spec.Resources.Requests, corev1.ResourceStorage, in.Disk)
 		}
 	}
-	c.apply(sb, Update{Image: in.Image, PullSecret: in.PullSecret, Size: &in.Size, TTL: in.TTL, SetTTL: true, RemoteControl: in.RemoteControl, SetRemoteControl: true, SignInToken: in.SignInToken}, now)
+	c.apply(sb, Update{Image: defaultTo(in.Image, ImageDefault), PullSecret: in.PullSecret, Size: &in.Size, TTL: in.TTL, SetTTL: true, RemoteControl: in.RemoteControl, SetRemoteControl: true, SignInToken: in.SignInToken}, now)
 	return sb
 }
 
@@ -99,13 +99,17 @@ func (c Config) Apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) *agent
 }
 
 func (c Config) apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
+	switch u.Image {
+	case "":
+	case ImageDefault:
+		c.followDefault(sb)
+	default:
+		c.pin(sb, u.Image)
+	}
 	for i := range sb.Spec.PodTemplate.Spec.Containers {
 		ct := &sb.Spec.PodTemplate.Spec.Containers[i]
 		if ct.Name != Container {
 			continue
-		}
-		if u.Image != "" {
-			ct.Image = u.Image
 		}
 		if u.Size != nil {
 			ct.Resources = c.sized(ct.Resources, *u.Size)

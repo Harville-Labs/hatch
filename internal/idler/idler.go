@@ -24,6 +24,10 @@ var ErrReport = errors.New("workspace activity report is not a JSON object with 
 type Fleet interface {
 	Workspaces(ctx context.Context) ([]idle.Workspace, error)
 	Suspend(ctx context.Context, name string) error
+	// Restart suspends the workspace and sets its idle.RestartingAnnotation.
+	Restart(ctx context.Context, name string) error
+	// Resume runs the workspace and removes its idle.RestartingAnnotation.
+	Resume(ctx context.Context, name string) error
 	// Annotate sets each of the workspace's annotations, and removes those whose value is empty.
 	Annotate(ctx context.Context, name string, annotations map[string]string) error
 }
@@ -31,12 +35,15 @@ type Fleet interface {
 // Probe reads the activity report of the workspace serving addr.
 type Probe func(ctx context.Context, addr netip.AddrPort) (idle.Report, error)
 
+// Idler's UpdateAfter is how long an outdated workspace must go unused
+// before it restarts onto its new images; 0 never restarts one.
 type Idler struct {
-	Fleet   Fleet
-	Probe   Probe
-	Timeout time.Duration
-	Log     *slog.Logger
-	Metrics *Metrics
+	Fleet       Fleet
+	Probe       Probe
+	Timeout     time.Duration
+	UpdateAfter time.Duration
+	Log         *slog.Logger
+	Metrics     *Metrics
 
 	lastRound atomic.Int64
 }
@@ -97,13 +104,14 @@ func (i *Idler) Stalled(since time.Time, stall time.Duration) func(context.Conte
 }
 
 // check reads a running workspace's report, records its Remote Control
-// status, its setup status and what it is in use by, and suspends it once it
-// has been idle past its limit. A workspace that isn't running loses all three
-// records.
+// status, its setup status, what it is in use by and whether an update is
+// pending, then takes its idle.Next step. A workspace that isn't running loses
+// those records, and one the idler restarted resumes once its pod stops.
 func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 	log := i.Log.With("workspace", w.Name)
 	if !w.Running || !w.PodIP.IsValid() {
 		i.record(ctx, log, w, records{})
+		i.take(ctx, log, idle.Next(w, idle.Report{}, 0, 0), w.Name)
 		return
 	}
 	limit, err := idle.Limit(w, i.Timeout)
@@ -123,22 +131,45 @@ func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 	if w.Setup {
 		recorded.setup = idle.ParseSetupStatus(report.Setup)
 	}
+	if w.Outdated {
+		recorded.pending = idle.Yes
+	}
 	i.record(ctx, log, w, recorded)
-	idleFor := time.Duration(report.IdleSeconds) * time.Second
-	if limit == 0 || idleFor < limit {
-		return
+	step := idle.Next(w, report, limit, i.UpdateAfter)
+	i.take(ctx, log.With("idle", time.Duration(report.IdleSeconds)*time.Second, "limit", limit), step, w.Name)
+}
+
+func (i *Idler) take(ctx context.Context, log *slog.Logger, step idle.Step, name string) {
+	switch step {
+	case idle.Sleep:
+		err := i.Fleet.Suspend(ctx, name)
+		i.Metrics.suspensions.WithLabelValues(result(err, "suspended")).Inc()
+		if err != nil {
+			log.Error("suspend idle workspace", "err", err)
+			return
+		}
+		log.Info("suspended idle workspace")
+	case idle.Restart:
+		err := i.Fleet.Restart(ctx, name)
+		i.Metrics.restarts.WithLabelValues("suspend", result(err, "ok")).Inc()
+		if err != nil {
+			log.Error("restart outdated workspace", "err", err)
+			return
+		}
+		log.Info("restarting unused workspace onto its new images")
+	case idle.Resume:
+		err := i.Fleet.Resume(ctx, name)
+		i.Metrics.restarts.WithLabelValues("resume", result(err, "ok")).Inc()
+		if err != nil {
+			log.Error("resume restarted workspace", "err", err)
+			return
+		}
+		log.Info("resumed workspace on its new images")
 	}
-	err = i.Fleet.Suspend(ctx, w.Name)
-	i.Metrics.suspensions.WithLabelValues(result(err, "suspended")).Inc()
-	if err != nil {
-		log.Error("suspend idle workspace", "err", err)
-		return
-	}
-	log.Info("suspended idle workspace", "idle", idleFor, "limit", limit)
 }
 
 type records struct {
-	status, inUse, setup string
+	status, inUse, setup, pending string
 }
 
 func (i *Idler) record(ctx context.Context, log *slog.Logger, w idle.Workspace, r records) {
@@ -152,11 +183,17 @@ func (i *Idler) record(ctx context.Context, log *slog.Logger, w idle.Workspace, 
 	if r.setup != w.SetupStatus {
 		changed[idle.SetupStatusAnnotation] = r.setup
 	}
+	if r.pending != w.UpdatePending {
+		changed[idle.UpdatePendingAnnotation] = r.pending
+	}
+	if w.Restarting && w.Running {
+		changed[idle.RestartingAnnotation] = ""
+	}
 	if len(changed) == 0 {
 		return
 	}
 	if err := i.Fleet.Annotate(ctx, w.Name, changed); err != nil {
-		log.Error("record Remote Control status, setup status and use", "err", err)
+		log.Error("record Remote Control status, setup status, use and pending update", "err", err)
 	}
 }
 

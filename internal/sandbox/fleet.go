@@ -93,11 +93,11 @@ func (f *Fleet) PodIP(ctx context.Context, sb *agentsv1beta1.Sandbox) (netip.Add
 	if err != nil {
 		return netip.Addr{}, fmt.Errorf("list pods: %w", err)
 	}
-	ip, ok := runningPodIPs(pods.Items)[sb.UID]
+	pod, ok := runningPods(pods.Items)[sb.UID]
 	if !ok {
 		return netip.Addr{}, fmt.Errorf("workspace %s: %w", sb.Name, ErrNoPod)
 	}
-	return ip, nil
+	return pod.ip, nil
 }
 
 // Workspaces lists every workspace, whoever owns it.

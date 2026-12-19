@@ -3,6 +3,7 @@ import type { QuotaReport, Workspace } from "./api.ts";
 import {
 	anyStarting,
 	describeExpiry,
+	describeImage,
 	describeInUse,
 	describeSince,
 	describeSize,
@@ -135,6 +136,14 @@ describe("time in state", () => {
 		);
 	});
 
+	test("the image line says whether it follows the default and whether an update waits", () => {
+		expect(describeImage({ followsDefault: true })).toBe("Default (latest release)");
+		expect(describeImage({ followsDefault: false })).toBe("Pinned");
+		expect(describeImage({ followsDefault: true, updatePending: true })).toBe(
+			"Default (latest release). Update pending: it moves to the new image at its next start, or once nobody has used it for a while",
+		);
+	});
+
 	test("an idle or stopped workspace says nothing about use", () => {
 		expect(describeInUse({ state: "running" })).toBeNull();
 		expect(describeInUse({ state: "suspended", inUse: ["ssh"] })).toBeNull();
@@ -196,6 +205,7 @@ describe("polling", () => {
 			docker: false,
 			desktop: false,
 			requested: false,
+			followsDefault: false,
 			ssh: "ssh -p 22 dev@hatch.example.com",
 		});
 		expect(anyStarting([as("running"), as("suspended")])).toBe(false);

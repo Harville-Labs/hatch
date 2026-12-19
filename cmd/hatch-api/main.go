@@ -32,6 +32,11 @@ import (
 
 var version = "dev"
 
+// followInterval is how often the API saves the default images into the
+// workspaces that follow them. The default changes only when the API starts
+// with a new chart, so later passes retry what conflicted.
+const followInterval = 5 * time.Minute
+
 func main() {
 	app := &cli.App{
 		Name:    "hatch-api",
@@ -147,6 +152,10 @@ func run(c *cli.Context) error {
 	}
 	log.Info("serving MCP over SSH", "addr", sshListener.Addr().String())
 	group.Go(func() error { return sshServer.Serve(ctx, sshListener) })
+	group.Go(func() error {
+		service.RunFollowDefaults(ctx, followInterval, log)
+		return nil
+	})
 	if httpServer != nil {
 		httpListener, err := net.Listen("tcp", c.String("http-listen"))
 		if err != nil {

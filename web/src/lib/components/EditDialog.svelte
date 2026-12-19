@@ -3,11 +3,12 @@ import * as Alert from "@sivir-ui/svelte/components/alert";
 import { Button } from "@sivir-ui/svelte/components/button";
 import * as Modal from "@sivir-ui/svelte/components/modal";
 import { type Session, updateWorkspace, type Workspace } from "../api.ts";
-import { type Applied, applied, editForm, podEffect, updateBody } from "../edit.ts";
+import { type Applied, applied, defaultImage, editForm, podEffect, updateBody } from "../edit.ts";
 import { describeExpiry, imageSuggestion } from "../format.ts";
 import { remoteControlChoices } from "../harnesses.ts";
 import type { Logins } from "../logins.svelte.ts";
 import ErrorNotice from "./ErrorNotice.svelte";
+import ImageFields from "./ImageFields.svelte";
 import RemoteControlFields from "./RemoteControlFields.svelte";
 import SizeSelect from "./SizeSelect.svelte";
 import TextField from "./TextField.svelte";
@@ -29,6 +30,7 @@ let {
 } = $props();
 
 let shown = $state<Workspace | null>(null);
+let followDefault = $state(true);
 let image = $state("");
 let size = $state("");
 let ttl = $state("");
@@ -38,7 +40,7 @@ let error = $state("");
 
 const choices = $derived(remoteControlChoices(options.remoteControl));
 const suggestions = $derived(options.images.map(imageSuggestion));
-const body = $derived(shown ? updateBody(shown, { image, size, ttl, remoteControl }, choices) : {});
+const body = $derived(shown ? updateBody(shown, { followDefault, image, size, ttl, remoteControl }, choices) : {});
 const changed = $derived(Object.keys(body).length > 0);
 const onPod = $derived(shown !== null && shown.state !== "suspended" ? podEffect(body) : "none");
 
@@ -46,6 +48,7 @@ $effect(() => {
 	if (workspace === null) return;
 	const form = editForm(workspace);
 	shown = workspace;
+	followDefault = form.followDefault;
 	image = form.image;
 	size = form.size;
 	ttl = form.ttl;
@@ -90,17 +93,7 @@ async function submit(event: SubmitEvent) {
 					<SizeSelect id="edit-size" sizes={options.sizes} bind:value={size} />
 				</div>
 
-				<div class="sm:col-span-2">
-					<TextField id="edit-image" bind:value={image} list="edit-images">
-						{#snippet label()}Image{/snippet}
-						{#snippet hint()}One of the images your administrator allows.{/snippet}
-					</TextField>
-					<datalist id="edit-images">
-						{#each suggestions as suggestion (suggestion)}
-							<option value={suggestion}></option>
-						{/each}
-					</datalist>
-				</div>
+				<ImageFields id="edit-image" class="sm:col-span-2" {suggestions} bind:followDefault bind:image />
 
 				<div class="sm:col-span-2">
 					<TextField id="edit-ttl" bind:value={ttl} placeholder="8h">
@@ -130,7 +123,7 @@ async function submit(event: SubmitEvent) {
 				{#if onPod === "restart"}
 					<Alert.Root variant="warning">
 						<Alert.Description class="text-sm text-foreground">
-							Saving restarts <span class="font-mono">{shown?.name}</span> now{body.image ? " on the new image" : ""}.
+							Saving restarts <span class="font-mono">{shown?.name}</span> now{body.image === defaultImage ? " on the default image" : body.image ? " on the new image" : ""}.
 							Running processes, agents and SSH sessions in it stop; its home volume persists.
 						</Alert.Description>
 					</Alert.Root>

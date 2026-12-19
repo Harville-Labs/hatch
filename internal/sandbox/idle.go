@@ -44,19 +44,24 @@ func (f *IdleFleet) Workspaces(ctx context.Context) ([]idle.Workspace, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list pods: %w", err)
 	}
-	podIPs := runningPodIPs(pods.Items)
+	running := runningPods(pods.Items)
 	workspaces := make([]idle.Workspace, 0, len(sandboxes.Items))
 	for _, sb := range sandboxes.Items {
+		pod := running[sb.UID]
 		workspaces = append(workspaces, idle.Workspace{
 			Name:                sb.Name,
 			Running:             sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended,
-			PodIP:               podIPs[sb.UID],
+			PodIP:               pod.ip,
 			Timeout:             sb.Annotations[idle.TimeoutAnnotation],
 			RemoteControl:       control.RemoteControlOf(&sb),
 			RemoteControlStatus: sb.Annotations[idle.RemoteControlStatusAnnotation],
 			InUse:               sb.Annotations[idle.InUseAnnotation],
 			Setup:               control.SetupOf(&sb).Prepares(),
 			SetupStatus:         sb.Annotations[idle.SetupStatusAnnotation],
+			Outdated:            control.Outdated(sb.Spec.PodTemplate.Spec, pod.spec),
+			UpdatePending:       sb.Annotations[idle.UpdatePendingAnnotation],
+			Restarting:          sb.Annotations[idle.RestartingAnnotation] == idle.Yes,
+			Stopped:             control.StoppedSince(sb.Generation)(&sb),
 		})
 	}
 	return workspaces, nil
@@ -65,6 +70,30 @@ func (f *IdleFleet) Workspaces(ctx context.Context) ([]idle.Workspace, error) {
 func (f *IdleFleet) Suspend(ctx context.Context, name string) error {
 	_, err := setMode(ctx, f.sandboxes, name, agentsv1beta1.SandboxOperatingModeSuspended)
 	return err
+}
+
+func (f *IdleFleet) Restart(ctx context.Context, name string) error {
+	return f.patch(ctx, name, agentsv1beta1.SandboxOperatingModeSuspended, idle.Yes)
+}
+
+func (f *IdleFleet) Resume(ctx context.Context, name string) error {
+	return f.patch(ctx, name, agentsv1beta1.SandboxOperatingModeRunning, nil)
+}
+
+// patch sets the operating mode and the RestartingAnnotation, removed when
+// restarting is nil, in one write.
+func (f *IdleFleet) patch(ctx context.Context, name string, mode agentsv1beta1.SandboxOperatingMode, restarting any) error {
+	patch, err := json.Marshal(map[string]any{
+		"metadata": map[string]any{"annotations": map[string]any{idle.RestartingAnnotation: restarting}},
+		"spec":     map[string]any{"operatingMode": mode},
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := f.sandboxes.Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{}); err != nil {
+		return fmt.Errorf("set sandbox %s to %s: %w", name, mode, err)
+	}
+	return nil
 }
 
 func (f *IdleFleet) Annotate(ctx context.Context, name string, annotations map[string]string) error {
@@ -85,16 +114,22 @@ func (f *IdleFleet) Annotate(ctx context.Context, name string, annotations map[s
 	return nil
 }
 
-func runningPodIPs(pods []corev1.Pod) map[types.UID]netip.Addr {
-	ips := make(map[types.UID]netip.Addr, len(pods))
+type runningPod struct {
+	ip   netip.Addr
+	spec corev1.PodSpec
+}
+
+// runningPods maps each Sandbox's UID to the running pod it controls.
+func runningPods(pods []corev1.Pod) map[types.UID]runningPod {
+	running := make(map[types.UID]runningPod, len(pods))
 	for _, pod := range pods {
 		owner := metav1.GetControllerOf(&pod)
 		if owner == nil || pod.Status.Phase != corev1.PodRunning || pod.DeletionTimestamp != nil {
 			continue
 		}
 		if addr, err := netip.ParseAddr(pod.Status.PodIP); err == nil {
-			ips[owner.UID] = addr
+			running[owner.UID] = runningPod{ip: addr, spec: pod.Spec}
 		}
 	}
-	return ips
+	return running
 }

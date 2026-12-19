@@ -1,7 +1,7 @@
 <script lang="ts">
 import { Badge } from "@sivir-ui/svelte/components/badge";
 import { Button } from "@sivir-ui/svelte/components/button";
-import type { FleetWorkspace } from "../api.ts";
+import type { FleetWorkspace } from "../adminApi.ts";
 import { ago, type Fleet } from "../fleet.svelte.ts";
 import { describeLimits } from "../format.ts";
 import { remoteControlEntries } from "../harnesses.ts";

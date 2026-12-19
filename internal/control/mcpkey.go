@@ -58,10 +58,7 @@ func NewMCPKey(random io.Reader) (MCPKey, error) {
 // mounted read-only in the workspace container.
 func WithMCPKey(sb *agentsv1beta1.Sandbox, public ssh.PublicKey) *agentsv1beta1.Sandbox {
 	sb = sb.DeepCopy()
-	if sb.Annotations == nil {
-		sb.Annotations = map[string]string{}
-	}
-	sb.Annotations[workspace.MCPKeyAnnotation] = workspace.HostKeyLine(public)
+	annotate(sb, workspace.MCPKeyAnnotation, workspace.HostKeyLine(public))
 	pod := &sb.Spec.PodTemplate.Spec
 	mode := int32(0o440)
 	pod.Volumes = append(pod.Volumes, corev1.Volume{Name: MCPVolume, VolumeSource: corev1.VolumeSource{

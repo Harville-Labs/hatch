@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import type { FleetUser, FleetWorkspace } from "./api.ts";
+import type { FleetUser, FleetWorkspace } from "./adminApi.ts";
 
 const api = vi.hoisted(() => ({
 	listFleetWorkspaces: vi.fn(),
@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({
 	operatorWake: vi.fn(),
 	operatorDelete: vi.fn(),
 }));
-vi.mock("./api.ts", () => api);
+vi.mock("./adminApi.ts", () => api);
 
 const { Fleet } = await import("./fleet.svelte.ts");
 

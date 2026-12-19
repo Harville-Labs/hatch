@@ -148,6 +148,10 @@ logins:
 idler:
   enabled: true
   timeout: never
+  # How long a running workspace whose pod runs older images than it is set to, such as one that follows
+  # the default image after an upgrade, must go unused before the idler restarts it onto them. Its home
+  # volume stays. 0 or never turns it off; the workspace then updates at its next start.
+  updateAfter: 15m
   interval: 1m
   resources:
     requests: {cpu: 10m, memory: 64Mi}

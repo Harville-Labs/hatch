@@ -26,6 +26,8 @@ type Workspace struct {
 	Name                string            `json:"name"`
 	State               string            `json:"state" jsonschema:"running, starting, suspended or expired"`
 	Image               string            `json:"image"`
+	FollowsDefault      bool              `json:"followsDefault" jsonschema:"runs hatch's default image, the latest release hatch runs, and moves to each new one; false when it keeps an image it was given"`
+	UpdatePending       bool              `json:"updatePending,omitempty" jsonschema:"its pod still runs older images than it is set to. It starts on the new ones when it next starts or wakes, and a running workspace restarts onto them once it has been idle a while; update_workspace or sleep and wake apply them now"`
 	Size                string            `json:"size,omitempty" jsonschema:"size name, or empty when the limits match no size"`
 	Requests            Amounts           `json:"requests" jsonschema:"CPU and memory the scheduler reserves for the workspace's containers"`
 	Limits              Amounts           `json:"limits" jsonschema:"most CPU and memory the workspace's containers may use; your quota counts these"`
@@ -64,25 +66,28 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 	r := c.ResourcesOf(sb.Spec.SandboxBlueprint)
 	remoteControl := RemoteControlOf(sb)
 	w := Workspace{
-		Name:          sb.Name,
-		State:         State(sb),
-		Since:         Since(sb),
-		Requests:      amounts(containerTotal(sb.Spec.SandboxBlueprint, request)),
-		Limits:        Amounts{CPU: r.CPU.String(), Memory: r.Memory.String()},
-		Disk:          r.Storage.String(),
-		GPU:           r.GPU,
-		Arch:          string(ArchOf(sb)),
-		Requested:     Requested(sb),
-		Docker:        Docker.In(sb),
-		Desktop:       Desktop.In(sb),
-		RemoteControl: remoteControl,
-		SSH:           fmt.Sprintf("ssh -p %d %s@%s", c.Gateway.Port, sb.Name, c.Gateway.Host),
+		Name:           sb.Name,
+		State:          State(sb),
+		Since:          Since(sb),
+		Requests:       amounts(containerTotal(sb.Spec.SandboxBlueprint, request)),
+		Limits:         Amounts{CPU: r.CPU.String(), Memory: r.Memory.String()},
+		Disk:           r.Storage.String(),
+		GPU:            r.GPU,
+		Arch:           string(ArchOf(sb)),
+		Requested:      Requested(sb),
+		FollowsDefault: c.FollowsDefault(sb),
+		Docker:         Docker.In(sb),
+		Desktop:        Desktop.In(sb),
+		RemoteControl:  remoteControl,
+		SSH:            fmt.Sprintf("ssh -p %d %s@%s", c.Gateway.Port, sb.Name, c.Gateway.Host),
 	}
 	if status := idle.ParseRemoteControlStatus(remoteControl, sb.Annotations[idle.RemoteControlStatusAnnotation]); len(status) > 0 {
 		w.RemoteControlStatus = status
 	}
+	w.UpdatePending = c.DefaultPending(sb)
 	if w.State == StateRunning {
 		w.InUse = idle.ParseUses(sb.Annotations[idle.InUseAnnotation])
+		w.UpdatePending = w.UpdatePending || sb.Annotations[idle.UpdatePendingAnnotation] == idle.Yes
 	}
 	if setup := SetupOf(sb); setup.Prepares() {
 		w.Repo, w.Branch, w.RepoDir, w.Setup = setup.Repo, setup.Branch, setup.Dir, setup.Command

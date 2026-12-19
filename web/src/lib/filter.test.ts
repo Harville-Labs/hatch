@@ -18,6 +18,7 @@ function workspace(
 		docker: false,
 		desktop: false,
 		requested: false,
+		followsDefault: false,
 		ssh: `ssh ${name}`,
 		...extra,
 	};

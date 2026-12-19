@@ -1,6 +1,9 @@
 import type { UpdateInput, Workspace } from "./api.ts";
 
+export const defaultImage = "default";
+
 export type EditForm = {
+	followDefault: boolean;
 	image: string;
 	size: string;
 	ttl: string;
@@ -9,6 +12,7 @@ export type EditForm = {
 
 export function editForm(workspace: Workspace): EditForm {
 	return {
+		followDefault: workspace.followsDefault,
 		image: workspace.image,
 		size: workspace.size ?? "",
 		ttl: "",
@@ -28,7 +32,13 @@ function sameSet(a: string[], b: string[]): boolean {
 export function updateBody(workspace: Workspace, form: EditForm, choices: string[]): UpdateInput {
 	const body: UpdateInput = {};
 	const image = form.image.trim();
-	if (image !== "" && image !== workspace.image) body.image = image;
+	if (form.followDefault && !workspace.followsDefault) body.image = defaultImage;
+	if (
+		!form.followDefault &&
+		image !== "" &&
+		(image !== workspace.image || workspace.followsDefault)
+	)
+		body.image = image;
 	if (form.size !== "" && form.size !== workspace.size) body.size = form.size;
 	const ttl = form.ttl.trim();
 	if (ttl !== "") body.ttl = ttl;

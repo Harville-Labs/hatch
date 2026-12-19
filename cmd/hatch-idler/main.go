@@ -31,7 +31,7 @@ const (
 func main() {
 	app := &cli.App{
 		Name:  "hatch-idler",
-		Usage: "suspend workspaces that have been idle longer than their idle timeout",
+		Usage: "suspend workspaces that have been idle longer than their idle timeout, and restart unused ones onto new images",
 		Flags: append([]cli.Flag{
 			&cli.StringFlag{
 				Name:     "namespace",
@@ -44,6 +44,12 @@ func main() {
 				Usage:   "idle timeout for workspaces without the " + idle.TimeoutAnnotation + " annotation; 0 or never disables it",
 				EnvVars: []string{"HATCH_IDLE_TIMEOUT"},
 				Value:   idle.Never,
+			},
+			&cli.StringFlag{
+				Name:    "update-after",
+				Usage:   "how long a workspace whose pod runs older images than it is set to must go unused before it restarts onto them; 0 or never turns it off",
+				EnvVars: []string{"HATCH_UPDATE_AFTER"},
+				Value:   "15m",
 			},
 			&cli.DurationFlag{
 				Name:    "interval",
@@ -69,6 +75,10 @@ func run(c *cli.Context) error {
 	if err != nil {
 		return fmt.Errorf("HATCH_IDLE_TIMEOUT: %w", err)
 	}
+	updateAfter, err := idle.ParseTimeout(c.String("update-after"), 0)
+	if err != nil {
+		return fmt.Errorf("HATCH_UPDATE_AFTER: %w", err)
+	}
 	if c.Duration("interval") <= 0 {
 		return fmt.Errorf("HATCH_IDLE_INTERVAL must be positive, got %s", c.Duration("interval"))
 	}
@@ -88,11 +98,12 @@ func run(c *cli.Context) error {
 	defer stop()
 	registry := telemetry.NewRegistry()
 	i := &idler.Idler{
-		Fleet:   sandbox.NewIdleFleet(clientset, pods, c.String("namespace")),
-		Probe:   idler.HTTPProbe(probeTimeout),
-		Timeout: timeout,
-		Log:     log,
-		Metrics: idler.NewMetrics(registry),
+		Fleet:       sandbox.NewIdleFleet(clientset, pods, c.String("namespace")),
+		Probe:       idler.HTTPProbe(probeTimeout),
+		Timeout:     timeout,
+		UpdateAfter: updateAfter,
+		Log:         log,
+		Metrics:     idler.NewMetrics(registry),
 	}
 	metricsListener, err := net.Listen("tcp", c.String("metrics-listen"))
 	if err != nil {
@@ -103,7 +114,7 @@ func run(c *cli.Context) error {
 	group, ctx := errgroup.WithContext(ctx)
 	group.Go(func() error { return server.Serve(ctx, metricsListener) })
 	group.Go(func() error {
-		log.Info("watching workspaces", "namespace", c.String("namespace"), "idleTimeout", timeout, "interval", c.Duration("interval"))
+		log.Info("watching workspaces", "namespace", c.String("namespace"), "idleTimeout", timeout, "updateAfter", updateAfter, "interval", c.Duration("interval"))
 		i.Run(ctx, c.Duration("interval"))
 		return nil
 	})

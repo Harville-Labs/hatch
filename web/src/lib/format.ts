@@ -186,6 +186,14 @@ export function describeInUse(workspace: Pick<Workspace, "state" | "inUse">): st
 	return `In use by ${labels.join(", ")}`;
 }
 
+export function describeImage(
+	workspace: Pick<Workspace, "followsDefault" | "updatePending">,
+): string {
+	const policy = workspace.followsDefault ? "Default (latest release)" : "Pinned";
+	if (!workspace.updatePending) return policy;
+	return `${policy}. Update pending: it moves to the new image at its next start, or once nobody has used it for a while`;
+}
+
 export function describeUpdated(at: string | undefined, now: Date): string {
 	if (!at) return "Never signed in";
 	const ago = now.getTime() - new Date(at).getTime();

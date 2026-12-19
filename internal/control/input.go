@@ -32,7 +32,7 @@ type CreateInput struct {
 
 type UpdateInput struct {
 	Name  string `json:"name" jsonschema:"workspace name"`
-	Image string `json:"image,omitempty" jsonschema:"new image; empty keeps the current one"`
+	Image string `json:"image,omitempty" jsonschema:"new image, pinned until you change it; default to follow hatch's default image, the latest release hatch runs, to each new release; empty keeps the current one"`
 	Size  string `json:"size,omitempty" jsonschema:"new size name; empty keeps the current one"`
 	TTL   string `json:"ttl,omitempty" jsonschema:"new time to live from now, such as 8h; 0 removes the expiry; empty keeps it"`
 
@@ -53,6 +53,8 @@ type DeleteInput struct {
 	Confirm string `json:"confirm,omitempty" jsonschema:"must equal name: deleting removes the workspace and its home volume for good"`
 }
 
+// Create's Image is empty for a workspace that follows hatch's default
+// images.
 type Create struct {
 	Sidecars      []Sidecar
 	Name          workspace.Name
@@ -67,7 +69,8 @@ type Create struct {
 	SignInToken   string
 }
 
-// Update holds only the fields to change. PullSecret, when set, is added to
+// Update holds only the fields to change. Image is ImageDefault to follow
+// hatch's default images. PullSecret, when set, is added to
 // the pod's imagePullSecrets. SignInToken, when set, is given to a workspace
 // with Remote Control that has no sign-in token yet.
 type Update struct {
@@ -101,8 +104,11 @@ func (c Config) ParseCreate(caller workspace.Name, in CreateInput) (Create, erro
 // parseSettings checks the settings a create and a template share, and
 // returns a Create without its name.
 func (c Config) parseSettings(caller workspace.Name, in hatchv1alpha1.WorkspaceSettings) (Create, error) {
-	image := defaultTo(in.Image, c.TemplateImage())
-	if err := c.allowImage(caller, image); err != nil {
+	image := in.Image
+	if image == ImageDefault {
+		image = ""
+	}
+	if err := c.allowImage(caller, defaultTo(image, c.TemplateImage())); err != nil {
 		return Create{}, err
 	}
 	size, err := c.size(defaultTo(in.Size, c.DefaultSize))
@@ -147,10 +153,15 @@ func (c Config) ParseUpdate(caller workspace.Name, in UpdateInput) (Update, erro
 		return Update{}, err
 	}
 	u := Update{Name: name, Image: in.Image, PullSecret: c.pullSecret(caller, in.Image)}
-	if in.Image != "" {
-		if err := c.allowImage(caller, in.Image); err != nil {
-			return Update{}, err
-		}
+	switch in.Image {
+	case "":
+	case ImageDefault:
+		err = c.allowImage(caller, c.TemplateImage())
+	default:
+		err = c.allowImage(caller, in.Image)
+	}
+	if err != nil {
+		return Update{}, err
 	}
 	if in.Size != "" {
 		size, err := c.size(in.Size)

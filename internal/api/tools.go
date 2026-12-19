@@ -71,7 +71,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	}, tool(user, s.GitLogins))
 	addTool(server, known, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
-		Description: "Create a persistent workspace. Every input is optional: {} makes one from hatch's own image at the default size, with a generated name. Counts against your quota. Its home directory survives sleep, restarts and image changes. " +
+		Description: "Create a persistent workspace. Every input is optional: {} makes one from hatch's own image at the default size, with a generated name. Without an image it follows hatch's default image: when hatch is upgraded it moves to the new release at its next start, or restarts onto it once nobody has used it for a while. An image you give stays pinned. Counts against your quota. Its home directory survives sleep, restarts and image changes. " +
 			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, OpenCode or Antigravity can drive it from anywhere. It sleeps once nobody drives it for its idle timeout; wake_workspace wakes it and Remote Control connects again. " +
 			"With repo it clones that repository into ~/work when it first starts, then runs setup there. With template it starts from one of your saved templates (list_templates), and any other non-empty input replaces the template's; false or empty can't clear a template's setting. " +
 			"Call wait_workspace next: it answers once the workspace runs, its repo and setup are done and each harness is connected. " + s.Config.SizeGuide(),
@@ -115,7 +115,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	}, tool(user, s.Request))
 	addTool(server, known, &mcp.Tool{
 		Name: "update_workspace", Annotations: destructive,
-		Description: "Change a workspace's image, size, ttl or Remote Control harnesses. Its arch, disk, docker and desktop are set at creation and can't change. A new size resizes a running workspace's pod in place, keeping its processes, when the runtime can: more CPU or memory, or less CPU under runc. Otherwise, and for a new image or set of Remote Control harnesses, the pod restarts, ending its processes, and the change takes effect when it starts again; the home directory stays. The result's change says which happened and restartReason why a new size restarted. " + s.Config.SizeGuide(),
+		Description: "Change a workspace's image, size, ttl or Remote Control harnesses. A named image stays pinned; image default makes it follow hatch's default image to each new release. Its arch, disk, docker and desktop are set at creation and can't change. A new size resizes a running workspace's pod in place, keeping its processes, when the runtime can: more CPU or memory, or less CPU under runc. Otherwise, and for a new image or set of Remote Control harnesses, the pod restarts, ending its processes, and the change takes effect when it starts again; the home directory stays. The result's change says which happened and restartReason why a new size restarted. " + s.Config.SizeGuide(),
 	}, tool(user, s.Update))
 	addTool(server, known, &mcp.Tool{
 		Name: "sleep_workspace", Annotations: idempotent,

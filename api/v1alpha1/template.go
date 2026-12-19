@@ -17,7 +17,7 @@ type WorkspaceTemplate struct {
 type WorkspaceSettings struct {
 	// +optional
 	// +kubebuilder:validation:MaxLength=512
-	Image string `json:"image,omitempty" jsonschema:"container image; must be in the allowed list; empty means hatch's own workspace image, which ships every Remote Control harness"`
+	Image string `json:"image,omitempty" jsonschema:"container image; must be in the allowed list; empty or default means hatch's own workspace image, which ships every Remote Control harness, kept on the latest release hatch runs; a named image stays pinned"`
 	// +optional
 	// +kubebuilder:validation:MaxLength=63
 	Size string `json:"size,omitempty" jsonschema:"size name; empty means the default size"`
