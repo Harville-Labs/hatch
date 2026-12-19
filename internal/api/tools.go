@@ -37,6 +37,8 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	server := mcp.NewServer(&mcp.Implementation{Name: "hatch", Version: version}, &mcp.ServerOptions{
 		Instructions: "Manage your hatch workspaces: persistent Linux machines you reach over SSH through the hatch gateway, or drive from an agent app with Remote Control. " +
 			"Every tool sees only the workspaces of the User you connected as. " +
+			"Set yourself up first: call get_setup, do each next step whose by is you with its tool, and send the owner the url of each step whose by is owner, since only a person can sign in to Claude, link GitHub or GitLab, or make an API token; then call get_setup again. " +
+			"set_credential stores a provider key or token as an environment variable in every workspace, and add_model_server adds a model server for OpenCode; no tool ever shows a key, token, code or credential's value back. " +
 			"To give someone a machine for an agent app: create_workspace with remoteControl set to the harness (claude, codex, t3, opencode or antigravity), then wait_workspace until it reports connected, and pass on its remoteControlUrl or remoteControlName. " +
 			"To connect this computer over SSH (\"connect me to my hatch machine\"): if it has no key for hatch, generate one with `ssh-keygen -t ed25519 -N '' -f ~/.ssh/hatch_<computer>`, " +
 			"call connect_computer with the .pub line, the computer's name and that path, write the sshConfig it answers into ~/.ssh/config, replacing Host blocks of the same name, then `ssh <workspace>` works. " +
@@ -65,7 +67,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	addTool(server, known, &mcp.Tool{
 		Name: "git_logins", Annotations: readOnly,
 		Description: "Report whether GitHub and GitLab are linked for your workspaces, and as which account on which host. A linked forge's gh or glab and git over HTTPS work in every workspace. " +
-			"Only the owner links a forge, on the Account page of the hatch web app: when one you need isn't linked, ask them to link it. This tool never starts a sign-in.",
+			"Only the owner links a forge: when one you need isn't linked, send them the page howTo names. This tool never starts a sign-in.",
 	}, tool(user, s.GitLogins))
 	addTool(server, known, &mcp.Tool{
 		Name: "create_workspace", Annotations: additive,
@@ -155,6 +157,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 		Name: "build_status", Annotations: watching,
 		Description: fmt.Sprintf("Wait up to %s for a build from build_image, then report its state, the image it pushed and the end of its log.", s.Config.Builds.Wait.Duration),
 	}, tool(user, s.BuildStatus))
+	s.addAccountTools(server, known, caller)
 	for _, name := range tools.Add(server, s.Tasks(user), true) {
 		known[name] = true
 	}

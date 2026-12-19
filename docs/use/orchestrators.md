@@ -30,6 +30,21 @@ With crew on the same machine as the orchestrator, give the client this stdio se
 
 A client that only takes a remote MCP URL, such as Grok's remote MCP tool or ChatGPT, can call hatch directly. Use the URL `https://hatch.example.com/mcp` with the header `Authorization: Bearer <token>`. It then sees every hatch tool, not only the task tools. Or run `crew serve` and give the client its URL and token. See crew's README.
 
+## Set yourself up
+
+An agent on a fresh machine can do every step but one without a person. Only the owner makes the API token, at `https://hatch.example.com/account#tokens`; the agent asks for it there and takes it as a file or an environment variable.
+
+```sh
+curl -fsSL https://hatch.example.com/grok | sh       # installs crew and points it at this hatch
+crew hatch login < token-file                       # or set CREW_HATCH_TOKEN; never on the command line
+crew doctor --json                                  # ready, each agent CLI, and whether the token works
+crew mcp-config                                     # the stdio config for the MCP client
+```
+
+`crew doctor --json` answers `ready`, each agent CLI's `installed`, `signedIn` and `fix`, and the `backend`: its `hatchUrl`, and `token` as `missing`, `failed` or `works`, with a `fix` that names the page a person must open. Neither command asks anything.
+
+Once connected, call `get_setup`. It lists what is left, such as a Claude sign-in or a GitHub link, and the link to send the owner for each step only a person can do. See [Set yourself up](mcp.md#set-yourself-up).
+
 ## The loop
 
 1. `start_task` with `workspace`, `harness` (`claude`, `codex` or `opencode`), and a self-contained `prompt`. Optionally set `repo`, a git URL to clone into `~/work`, and `branch` to check out or create. A sleeping workspace wakes. `createIfMissing` creates the workspace with that harness's Remote Control, which installs the CLI and keeps it signed in. The answer is the task, `queued` or `running`, with an id like `dev.tq2klhmepwo5r`.

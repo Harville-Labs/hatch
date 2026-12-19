@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
 
@@ -25,7 +26,7 @@ type GitLoginList struct {
 
 const (
 	gitLoginHowTo = "Every workspace's gh and glab use these links, and git over HTTPS to a linked host uses them through git's credential helper. " +
-		"Only the owner can link or sign out a forge: ask them to do it on the Account page of the hatch web app. hatch never starts a sign-in for an agent."
+		"Only the owner can link or sign out a forge: ask them to do it on %s. hatch never starts a sign-in for an agent."
 	gitLoginsOffHowTo = "This hatch doesn't share logins, so nothing is linked for every workspace. " +
 		"Ask the owner to sign in over SSH in this workspace with `gh auth login` or `glab auth login`."
 )
@@ -41,7 +42,7 @@ func (s *Service) GitLogins(ctx context.Context, caller workspace.Name, _ struct
 		if claim, err = s.LoginPods.Claim(ctx, control.LoginClaim(caller)); err != nil {
 			return GitLoginList{}, err
 		}
-		list.HowTo = gitLoginHowTo
+		list.HowTo = fmt.Sprintf(gitLoginHowTo, s.links().accountPage(sectionForges))
 	}
 	for _, l := range control.SharedLogins {
 		if !l.IsForge() {

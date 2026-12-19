@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -27,49 +28,143 @@ import (
 
 const probeTimeout = 15 * time.Second
 
+// doctorReport is what doctor finds, printed as text or, with --json, as is.
+type doctorReport struct {
+	Version  string        `json:"version"`
+	Ready    bool          `json:"ready"`
+	Agents   []agentReport `json:"agents"`
+	StateDir string        `json:"stateDir"`
+	WorkDir  string        `json:"workDir"`
+	Backend  backendReport `json:"backend"`
+}
+
+type agentReport struct {
+	Name      string `json:"name"`
+	Installed bool   `json:"installed"`
+	Path      string `json:"path,omitempty"`
+	Version   string `json:"version,omitempty"`
+	SignedIn  bool   `json:"signedIn"`
+	Problem   string `json:"problem,omitempty"`
+	Fix       string `json:"fix,omitempty"`
+}
+
+type backendReport struct {
+	Kind     string `json:"kind"`
+	HatchURL string `json:"hatchUrl,omitempty"`
+	Token    string `json:"token,omitempty"`
+	Problem  string `json:"problem,omitempty"`
+	Fix      string `json:"fix,omitempty"`
+}
+
+const (
+	tokenMissing = "missing"
+	tokenFailed  = "failed"
+	tokenWorks   = "works"
+)
+
 // runDoctor reports each harness's CLI and sign-in, and the hatch backend.
-func runDoctor(ctx context.Context, env environment, out io.Writer) error {
-	fmt.Fprintf(out, "crew %s\n\nAgents on this machine:\n", version)
-	for _, h := range harness.All {
-		fmt.Fprintf(out, "  %-9s %s\n", h.Name, probe(ctx, env, h))
+func runDoctor(ctx context.Context, env environment, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("crew doctor", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print the report as JSON, for a script or agent")
+	if err := fs.Parse(args); err != nil {
+		return err
 	}
-	fmt.Fprintf(out, "\nLocal tasks keep state in %s and run in %s.\n", env.StateDir, env.WorkDir)
+	report, err := diagnose(ctx, env)
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		return enc.Encode(report)
+	}
+	printReport(out, report)
+	return nil
+}
+
+func diagnose(ctx context.Context, env environment) (doctorReport, error) {
+	r := doctorReport{Version: version, StateDir: env.StateDir, WorkDir: env.WorkDir, Agents: []agentReport{}}
+	for _, h := range harness.All {
+		a := probe(ctx, env, h)
+		r.Agents = append(r.Agents, a)
+		r.Ready = r.Ready || a.SignedIn
+	}
 	cfg, err := loadConfig(env.ConfigDir)
 	if err != nil {
-		return err
+		return r, err
 	}
 	if cfg.HatchURL == "" {
-		fmt.Fprintln(out, "Backend: local. `crew hatch url <url>` runs tasks in hatch workspaces instead.")
-		return nil
+		r.Backend = backendReport{Kind: "local", Fix: "`crew hatch url <url>` runs tasks in hatch workspaces instead"}
+		return r, nil
 	}
-	fmt.Fprintf(out, "Backend: hatch at %s\n", cfg.HatchURL)
+	r.Ready = false
+	r.Backend = backendReport{Kind: "hatch", HatchURL: cfg.HatchURL}
 	b, err := hatchBackend(env, cfg)
 	if err != nil {
-		return err
+		return r, err
 	}
 	if b.Token == "" {
-		fmt.Fprintf(out, "  no API token: make one at %s/account and store it with `crew hatch login`\n", cfg.HatchURL)
-		return nil
+		r.Backend.Token = tokenMissing
+		r.Backend.Fix = fmt.Sprintf("the owner makes an API token at %s/account#tokens; store it with `crew hatch login` on stdin, or set CREW_HATCH_TOKEN", cfg.HatchURL)
+		return r, nil
 	}
 	check, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	if err := b.Check(check); err != nil {
-		fmt.Fprintf(out, "  the token doesn't work: %v\n", err)
-		return nil
+		r.Backend.Token, r.Backend.Problem = tokenFailed, err.Error()
+		r.Backend.Fix = fmt.Sprintf("check the URL, or have the owner make a new API token at %s/account#tokens and store it with `crew hatch login`", cfg.HatchURL)
+		return r, nil
 	}
-	fmt.Fprintln(out, "  token works")
-	return nil
+	r.Backend.Token, r.Ready = tokenWorks, true
+	return r, nil
 }
 
-func probe(ctx context.Context, env environment, h harness.Harness) string {
+func printReport(out io.Writer, r doctorReport) {
+	fmt.Fprintf(out, "crew %s\n\nAgents on this machine:\n", r.Version)
+	for _, a := range r.Agents {
+		fmt.Fprintf(out, "  %-9s %s\n", a.Name, describeAgent(a))
+	}
+	fmt.Fprintf(out, "\nLocal tasks keep state in %s and run in %s.\n", r.StateDir, r.WorkDir)
+	b := r.Backend
+	if b.Kind == "local" {
+		fmt.Fprintf(out, "Backend: local. %s.\n", b.Fix)
+		return
+	}
+	fmt.Fprintf(out, "Backend: hatch at %s\n", b.HatchURL)
+	switch b.Token {
+	case tokenMissing:
+		fmt.Fprintf(out, "  no API token: %s\n", b.Fix)
+	case tokenFailed:
+		fmt.Fprintf(out, "  the token doesn't work: %s; %s\n", b.Problem, b.Fix)
+	default:
+		fmt.Fprintln(out, "  token works")
+	}
+}
+
+func describeAgent(a agentReport) string {
+	switch {
+	case !a.Installed:
+		return "not installed: " + a.Fix
+	case a.Problem != "":
+		return fmt.Sprintf("%s (%s); %s", a.Path, a.Version, a.Problem)
+	case a.SignedIn:
+		return fmt.Sprintf("%s (%s), signed in", a.Path, a.Version)
+	}
+	return fmt.Sprintf("%s (%s), not signed in: %s", a.Path, a.Version, a.Fix)
+}
+
+func probe(ctx context.Context, env environment, h harness.Harness) agentReport {
+	a := agentReport{Name: h.Name}
 	cli, err := task.Find(h, env.Home)
 	if err != nil {
-		return fmt.Sprintf("not installed: curl -fsSL %s | bash", h.Installer)
+		a.Fix = fmt.Sprintf("curl -fsSL %s | bash", h.Installer)
+		return a
 	}
+	a.Installed, a.Path = true, cli
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	ver, _ := exec.CommandContext(ctx, cli, "--version").Output()
-	line := task.Clean(strings.SplitN(string(ver), "\n", 2)[0], 80)
+	a.Version = task.Clean(strings.SplitN(string(ver), "\n", 2)[0], 80)
 	status := exec.CommandContext(ctx, cli, h.Status.Args...)
 	status.Stdin = nil
 	var output bytes.Buffer
@@ -81,16 +176,34 @@ func probe(ctx context.Context, env environment, h harness.Harness) string {
 	case errors.As(err, &exit):
 		code = exit.ExitCode()
 	case err != nil:
-		return fmt.Sprintf("%s (%s); couldn't tell whether it is signed in: %v", cli, line, err)
+		a.Problem = fmt.Sprintf("couldn't tell whether it is signed in: %v", err)
+		return a
 	}
 	signedIn, err := h.SignedIn(code, output.Bytes())
 	switch {
 	case err != nil:
-		return fmt.Sprintf("%s (%s); couldn't tell whether it is signed in: %v", cli, line, err)
+		a.Problem = fmt.Sprintf("couldn't tell whether it is signed in: %v", err)
 	case signedIn:
-		return fmt.Sprintf("%s (%s), signed in", cli, line)
+		a.SignedIn = true
+	default:
+		a.Fix = "crew login " + h.Name
 	}
-	return fmt.Sprintf("%s (%s), not signed in: crew login %s", cli, line, h.Name)
+	return a
+}
+
+// runMCPConfig prints the MCP client config that runs this crew over stdio.
+func runMCPConfig(out io.Writer) error {
+	self, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find crew's own path for the config: %w", err)
+	}
+	type server struct {
+		Command string   `json:"command"`
+		Args    []string `json:"args"`
+	}
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	return enc.Encode(map[string]map[string]server{"mcpServers": {"crew": {Command: self, Args: []string{"mcp"}}}})
 }
 
 // runServe serves the task tools over streamable HTTP at /mcp, for callers

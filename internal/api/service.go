@@ -74,6 +74,10 @@ type Service struct {
 	Now            func() time.Time
 	RestartTimeout time.Duration
 	Metrics        *Metrics
+	// AppURL is the web app's origin, such as https://hatch.example.com,
+	// where tools send the owner for steps only a person can do; empty when
+	// this hatch serves no web app.
+	AppURL string
 	// GatewayHostKey is the gateway's SSH host key, which every workspace's
 	// MCP key Secret pins.
 	GatewayHostKey ssh.PublicKey
