@@ -123,4 +123,11 @@ func TestTheMCPEndpointRefusesACIJobsToken(t *testing.T) {
 	if status != http.StatusUnauthorized {
 		t.Errorf("POST /mcp with the job's token: %d %s; want 401", status, body)
 	}
+	for _, tool := range []string{"get_setup", "set_credential", "add_model_server"} {
+		status, body, _ := h.browser(t).do(http.MethodPost, "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"`+tool+`","arguments":{}}}`,
+			append(auth, "Accept", "application/json, text/event-stream")...)
+		if status != http.StatusUnauthorized {
+			t.Errorf("%s with the job's token: %d %s; want 401", tool, status, body)
+		}
+	}
 }

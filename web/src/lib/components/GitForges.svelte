@@ -32,7 +32,7 @@ function confirmSignOut(name: ForgeName) {
 }
 </script>
 
-<section aria-labelledby="forges-heading">
+<section id="forges" aria-labelledby="forges-heading" class="scroll-mt-6">
 	<h2 id="forges-heading" class="text-lg font-semibold tracking-tight">GitHub and GitLab</h2>
 	<p class="mt-0.5 max-w-2xl text-sm text-foreground-muted">
 		Let your agents clone, push and open pull requests as you. The token stays on your login volume; hatch never shows it

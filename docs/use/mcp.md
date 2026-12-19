@@ -87,6 +87,17 @@ The `ssh` the agent starts has no terminal, so it can't ask you anything. Pin th
 
 A key listed by two `User` objects is refused, because it can't say who is calling.
 
+## Set yourself up
+
+An agent sets up its own account, and tells you exactly what only you can do:
+
+1. Call `get_setup`. It answers your shared Claude login and GitHub and GitLab links, model servers, credential names, templates, API tokens, computers and quota, and `next`: what is left, in order.
+2. Do each step whose `by` is `you` with the tool it names, such as `connect_computer`, `set_credential`, `add_model_server` or `set_model_server_models`.
+3. Send the owner the `url` of each step whose `by` is `owner`. Only a person signs in to Claude, links GitHub or GitLab, approves a device code or makes an API token. Each `url` opens the card on the web app's **Account** page, or the workspace's page, that does it.
+4. Call `get_setup` again until `next` is empty, or holds only steps you chose to skip.
+
+No tool answers a key, token, device code or credential's value. The server's instructions tell a fresh agent to start with `get_setup`.
+
 ## From inside a workspace
 
 An agent in a workspace can call the same tools, for instance to start a fresh workspace per task. Every workspace `create_workspace` makes ships with what it needs:
@@ -113,6 +124,7 @@ For other harnesses, take the page in [Agent harnesses](harnesses/index.md) and 
 What to expect:
 
 - The tools see and change all your workspaces, as if you called them. Your quota caps how many an agent can start, including ones those workspaces start in turn.
+- `set_credential`, `delete_credential`, `add_model_server` and `remove_model_server` refuse a call from inside a workspace: every workspace gets credentials and model servers, so a process in one could run code in the others. Make those changes from your own computer or the web app.
 - `delete_workspace` refuses the workspace the call comes from. The session ends with its pod, so the answer could never arrive. Delete it from where you started it, or put it to sleep with `sleep_workspace`.
 - The key stops working when the workspace is deleted. An administrator can [rotate or revoke it](../operate/isolation.md#workspace-mcp-keys).
 - Workspaces from a warm pool (`request_workspace`), workspaces an administrator applied by hand, and workspaces created before your administrator upgraded hatch have no key. Recreate them with `create_workspace` to get one.
@@ -125,10 +137,11 @@ Every tool acts only on your own workspaces: those whose `hatch.harville.dev/own
 
 ## Tools
 
-The server has 19 tools. The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
+The server has 33 tools: the 28 below and the five task tools in [Hand work to agents from an orchestrator](orchestrators.md). The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
 
 | Tool | Does | Annotations |
 |---|---|---|
+| `get_setup` | Checks your account and lists what is left to set up, with the owner's links. | read-only |
 | `list_workspaces` | Lists your workspaces. | read-only |
 | `get_workspace` | Shows one workspace, with a `~/.ssh/config` entry. | read-only |
 | `create_workspace` | Creates a persistent workspace, from a template if you name one. | not destructive |
@@ -145,6 +158,14 @@ The server has 19 tools. The annotations tell a client which tools only read and
 | `delete_workspace` | Deletes a workspace and its home volume. | destructive |
 | `get_quota` | Shows your quota and what your workspaces count against it. | read-only |
 | `git_logins` | Reports whether GitHub and GitLab are linked, as whom and where. | read-only |
+| `list_model_servers` | Lists your model servers, without keys, and the latest check. | read-only |
+| `add_model_server` | Adds or replaces a model server and checks it. | idempotent |
+| `check_model_server` | Checks a model server again. | idempotent |
+| `set_model_server_models` | Picks the models OpenCode offers from a server. | idempotent |
+| `remove_model_server` | Removes a model server and its key. | destructive |
+| `list_credentials` | Lists your credentials' names. | read-only |
+| `set_credential` | Sets an environment variable every workspace gets. | idempotent |
+| `delete_credential` | Removes a credential. | destructive |
 | `build_image` | Builds and pushes a workspace image. | open world |
 | `build_status` | Waits for a build and reports it. | read-only |
 | `screenshot_workspace` | Returns a workspace desktop's screen as an image. | read-only |
@@ -175,6 +196,31 @@ Every workspace tool except `delete_workspace` returns workspaces in this shape:
 | `setupStatus` | While it runs: `cloning`, `clone-failed`, `setting-up`, `setup-failed` or `ready`. |
 | `ssh` | The command that opens a shell, such as `ssh -p 22 dev@hatch.example.com`. |
 | `sshConfig` | A `~/.ssh/config` entry. Only `get_workspace`, `create_workspace`, `request_workspace`, `update_workspace`, `sleep_workspace`, and `wake_workspace` return it. |
+
+### `get_setup`
+
+Takes no arguments. It reads only what hatch has recorded, so it never starts a sign-in:
+
+| Field | Meaning |
+|---|---|
+| `user`, `app` | Your `User`, and the web app's origin. `app` is empty when this hatch serves no web app. |
+| `logins` | The shared logins, `claude`, `github` and `gitlab`: `state` is `none`, `pending`, `loggedIn` or `failed`, and a linked forge's `account` and `host`. Empty when this hatch doesn't share logins. |
+| `modelServers` | As `list_model_servers` answers. |
+| `credentials`, `templates` | Names only. |
+| `apiTokens`, `apiTokensUrl` | How many API tokens haven't expired, and where the owner makes one. |
+| `computers`, `sshKeys` | Each computer `connect_computer` added and when its key expires, and how many keys the owner added by hand. |
+| `quota` | As `get_quota` answers. |
+| `next` | What is left: each step's `by` (`you` or `owner`), `step` (what and why), `tool` and `url`. |
+
+```json
+{"by": "owner", "step": "Sign in to Claude once on the Account page (https://hatch.example.com/account#logins); every workspace with Claude Remote Control, and every claude task, uses that login.", "url": "https://hatch.example.com/account#logins"}
+```
+
+A workspace whose Codex, T3 Code or Antigravity signs in on its own gets a step to call `wait_workspace`, which says whether it needs that sign-in, with the workspace page's `url`.
+
+### Model servers and credentials
+
+`add_model_server` takes `{"name", "baseURL", "apiKey"}`, `apiKey` optional, and the others take `{"name"}`, with `models` for `set_model_server_models`. See [Use a model you serve yourself](harnesses/opencode.md#use-a-model-you-serve-yourself). `set_credential` takes `{"name", "value"}` and `delete_credential` `{"name"}`; each answers `{"names": [...]}`. See [Your provider credentials](web.md#your-provider-credentials).
 
 ### `list_workspaces`
 

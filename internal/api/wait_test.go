@@ -85,13 +85,14 @@ func TestWaitStopsAtASignInOnlyItsOwnerCanDo(t *testing.T) {
 	ada.do(http.MethodPost, "/api/workspaces", `{"name":"rc","remoteControl":["codex"]}`)
 	startPod(t, h.sandbox, h.kube, "rc", "10.0.0.9")
 	serveRemoteControl(t, h, "rc", "waiting-login")
+	h.service.AppURL = h.url
 
 	start := time.Now()
 	got, err := h.service.Wait(context.Background(), "ada", api.WaitInput{Name: "rc", Timeout: "1m"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Ready || !strings.Contains(got.Next, "codex isn't signed in in this workspace") || time.Since(start) > 10*time.Second {
+	if got.Ready || !strings.Contains(got.Next, "codex isn't signed in in this workspace: the owner signs in from the workspace's page ("+h.url+"/workspaces/rc)") || time.Since(start) > 10*time.Second {
 		t.Fatalf("wait = %+v after %s; want it to answer at once with the sign-in to do", got, time.Since(start))
 	}
 }

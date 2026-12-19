@@ -4,6 +4,11 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Agents set up their own hatch account over MCP. The new `get_setup` tool checks the account in one call, the shared Claude login, GitHub and GitLab links, model servers, credential names, templates, API tokens, computers and quota, and lists in `next` what is left: steps the agent does with a named tool, and steps only a person can do, each with the exact link to the card on the web app's Account page or the workspace's page. The new `list_model_servers`, `add_model_server`, `check_model_server`, `set_model_server_models`, `remove_model_server`, `list_credentials`, `set_credential` and `delete_credential` tools do what the Account page's **Model servers** and **Credentials** cards do. No tool answers a key or a credential's value, and a session from inside a workspace can't add or remove model servers or change credentials. The server's instructions tell a fresh agent to start with `get_setup`, and `wait_workspace` and `git_logins` now link to the page that does a sign-in. The Account page's **Agent logins** and **GitHub and GitLab** cards gain the anchors `#logins` and `#forges`. See [Set yourself up](docs/use/mcp.md#set-yourself-up).
+- `crew doctor --json` prints doctor's report as JSON, with whether the machine is ready and how to fix each problem, and `crew mcp-config` prints the MCP client config that runs crew over stdio, so an agent can set crew up without a prompt. See [Hand work to agents from an orchestrator](docs/use/orchestrators.md#set-yourself-up).
+
 ## [0.1.7] - 2026-12-18
 
 ### Added

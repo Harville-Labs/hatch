@@ -34,7 +34,7 @@ function confirmSignOut() {
 }
 </script>
 
-<section aria-labelledby="logins-heading">
+<section id="logins" aria-labelledby="logins-heading" class="scroll-mt-6">
 	<h2 id="logins-heading" class="text-lg font-semibold tracking-tight">Agent logins</h2>
 	<p class="mt-0.5 max-w-2xl text-sm text-foreground-muted">
 		How each agent app signs in to your workspaces. hatch never shows a code or a token back.

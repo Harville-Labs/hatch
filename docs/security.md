@@ -126,6 +126,7 @@ The API accepts only the gateway's upstream key and serves only MCP sessions: a 
 - Each such key belongs to one named computer and expires, after 30 days by default and at most 90. The gateway refuses a new login with it from its expiry on, without anyone removing it. Connecting the same computer again replaces its key.
 - A key already in your User without a computer, such as one you pasted into the web app, can't be claimed by a computer, so `connect_computer` can't put an expiry on it or remove it.
 - A session from inside a workspace, which uses that workspace's MCP key, can't connect or disconnect computers. Otherwise code in one workspace could give itself, or anyone, a key to all of them. An administrator can allow it with `api.computersFromWorkspaces`. A computer connected that way records the workspace in its origin.
+- Nor can such a session set or delete credentials, or add or remove model servers: every workspace gets them, so a variable such as `LD_PRELOAD` or a model server's URL set from one workspace would reach code in the others. No setting allows it. Enforced by `TestASessionFromInsideAWorkspaceCantChangeWhatEveryWorkspaceGets`.
 - Each computer records the MCP client that connected it, as the client named itself, and when. A client can name itself anything, so the origin is a hint, not proof.
 
 ### Revoked keys end their sessions

@@ -72,7 +72,9 @@ Once a server has a model:
 
 hatch doesn't set `model`, so OpenCode keeps the default you chose. Pick one of the server's models in OpenCode, or set `"model": "vllm-lab/<model>"` in your own config.
 
-The same steps work from a script or an agent with the web API, signed in with a cookie or a bearer token:
+An agent connected to hatch's MCP server does the same with `add_model_server`, `list_model_servers`, `check_model_server`, `set_model_server_models` and `remove_model_server`. No tool answers the key. A session from inside a workspace can check a server and pick its models, but not add or remove one, since every workspace gets them.
+
+The same steps work from a script with the web API, signed in with a cookie or a bearer token:
 
 | Route | Does |
 |---|---|

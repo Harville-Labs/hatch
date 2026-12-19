@@ -186,6 +186,13 @@ func newHTTPServer(c *cli.Context, service *api.Service, rules []ci.Rule, log *s
 	if err != nil {
 		return nil, err
 	}
+	if web != nil {
+		resource, err := url.Parse(c.String("mcp-url"))
+		if err != nil || resource.Scheme == "" || resource.Host == "" {
+			return nil, fmt.Errorf("the MCP endpoint URL %q must be absolute, such as https://hatch.example.com/mcp; the web app is served at its origin", c.String("mcp-url"))
+		}
+		service.AppURL = resource.Scheme + "://" + resource.Host
+	}
 	if len(rules) > 0 {
 		if web == nil {
 			return nil, errors.New("ci.rules need the web API's workspace routes; in the chart, api.ci.rules needs api.web.enabled")

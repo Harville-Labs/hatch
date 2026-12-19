@@ -100,7 +100,7 @@ func (s *Service) waited(ctx context.Context, caller workspace.Name, out *Waited
 		out.Next = "it is starting"
 		return false
 	}
-	setup, setupNext := setupProgress(w)
+	setup, setupNext := setupProgress(w, s.links())
 	if setup == setupFailed {
 		out.Next = setupNext
 		return true
@@ -124,7 +124,7 @@ func (s *Service) waited(ctx context.Context, caller workspace.Name, out *Waited
 		return false
 	}
 	out.RemoteControl = signIns.SignIns
-	ready, next := remoteControlNext(signIns.SignIns)
+	ready, next := remoteControlNext(signIns.SignIns, w.Name, s.links())
 	if !ready && next != "" {
 		out.Next = next
 		return true
@@ -147,13 +147,13 @@ const (
 
 // setupProgress reports how w's repo and setup command are going, and what
 // the caller learns of it.
-func setupProgress(w control.Workspace) (setupState, string) {
+func setupProgress(w control.Workspace, links appLinks) (setupState, string) {
 	retry := "Run hatch-setup over SSH, or sleep and wake the workspace, to try again; its output is in ~/.local/state/hatch/setup.log and in the workspace's log"
 	switch {
 	case w.Repo == "" && w.Setup == "", w.SetupStatus == "ready":
 		return setupDone, ""
 	case w.SetupStatus == "clone-failed":
-		return setupFailed, fmt.Sprintf("cloning %s failed. A private repository needs GitHub or GitLab linked on the Account page of the hatch web app; git_logins tells whether it is. %s", w.Repo, retry)
+		return setupFailed, fmt.Sprintf("cloning %s failed. A private repository needs GitHub or GitLab linked on %s; git_logins tells whether it is. %s", w.Repo, links.accountPage(sectionForges), retry)
 	case w.SetupStatus == "setup-failed":
 		return setupFailed, "its setup command failed. " + retry
 	case w.SetupStatus == "cloning":
@@ -166,21 +166,21 @@ func setupProgress(w control.Workspace) (setupState, string) {
 
 // remoteControlNext reports whether every harness is connected, and what its
 // owner must do when one can't go on without them.
-func remoteControlNext(signIns []SignIn) (bool, string) {
+func remoteControlNext(signIns []SignIn, name string, links appLinks) (bool, string) {
 	connected := 0
 	for _, s := range signIns {
 		switch s.RemoteControl {
 		case "connected":
 			connected++
 		case "install-failed":
-			return false, fmt.Sprintf("%s couldn't be installed after 5 tries: its log is ~/.local/state/hatch/remote-control-%s.log. Retry install on the workspace's page in the hatch web app tries again, as does installing it over SSH yourself", s.Harness, s.Harness)
+			return false, fmt.Sprintf("%s couldn't be installed after 5 tries: its log is ~/.local/state/hatch/remote-control-%s.log. Retry install on %s tries again, as does installing it over SSH yourself", s.Harness, s.Harness, links.workspacePage(name))
 		case "failed":
 			return false, fmt.Sprintf("%s Remote Control keeps stopping before it connects: its log is ~/.local/state/hatch/remote-control-%s.log, and `tmux attach -t remote-control-%s` over SSH shows why", s.Harness, s.Harness, s.Harness)
 		case "waiting-login":
 			if s.Shared {
-				return false, fmt.Sprintf("%s isn't signed in: sign in once on the Account page of the hatch web app, and every workspace of yours uses that login", s.Harness)
+				return false, fmt.Sprintf("%s isn't signed in: the owner signs in once on %s, and every workspace of theirs uses that login", s.Harness, links.accountPage(sectionLogins))
 			}
-			return false, fmt.Sprintf("%s isn't signed in in this workspace: sign in from the workspace's page in the hatch web app", s.Harness)
+			return false, fmt.Sprintf("%s isn't signed in in this workspace: the owner signs in from %s", s.Harness, links.workspacePage(name))
 		}
 	}
 	if len(signIns) > 0 && connected == len(signIns) {

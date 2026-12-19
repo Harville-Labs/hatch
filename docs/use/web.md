@@ -60,6 +60,8 @@ A key you add logs in to every workspace you own within about a minute. Removing
 
 The app shows names only. After you save a value, nothing in hatch shows it to you again: to change one, set it again. A name must start with a letter or `_` and hold only letters, digits, and `_`. Names that hatch, sshd, or the shell set in every session are refused: `PATH`, `LANG`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `PWD`, `OLDPWD`, `TERM`, `MAIL`, `DISPLAY`, `DOCKER_HOST`, `IFS`, `ENV`, `BASH_ENV`, `SHLVL`, `_`, and names starting `SSH_`, `HATCH_`, or `hatch_`. You can still remove one an administrator set. A value is at most 64 KiB, and all of them together at most about 1 MiB.
 
+An agent connected to hatch's MCP server sets them with `set_credential`, lists their names with `list_credentials`, and removes one with `delete_credential`, except from inside a workspace, since a variable such as `LD_PRELOAD` would reach every other workspace. No tool answers a value.
+
 To revoke a credential, remove it here, then rotate it at its provider: a workspace may have kept a copy. See [Use your provider credentials](agents.md#use-your-provider-credentials).
 
 ## Automate it

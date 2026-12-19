@@ -32,9 +32,9 @@ type ModelServer struct {
 }
 
 type ModelServerInput struct {
-	Name    string `json:"name"`
-	BaseURL string `json:"baseURL"`
-	APIKey  string `json:"apiKey"`
+	Name    string `json:"name" jsonschema:"1 to 32 lowercase letters, digits and hyphens, such as vllm-lab; OpenCode lists its models as <name>/<model>"`
+	BaseURL string `json:"baseURL" jsonschema:"the server's OpenAI-compatible base URL, ending in /v1, such as http://vllm.example.internal:8000/v1"`
+	APIKey  string `json:"apiKey,omitempty" jsonschema:"the server's API key, if it needs one"`
 }
 
 type ModelsInput struct {
