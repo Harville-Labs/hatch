@@ -25,6 +25,7 @@ const workspace = {
 	docker: false,
 	desktop: false,
 	requested: false,
+	followsDefault: false,
 	ssh: "ssh -p 2222 dev@hatch.example.com",
 };
 

@@ -6,8 +6,8 @@ import {
 	operatorDelete,
 	operatorSleep,
 	operatorWake,
-	type WorkspaceState,
-} from "./api.ts";
+} from "./adminApi.ts";
+import type { WorkspaceState } from "./api.ts";
 import { span } from "./format.ts";
 
 export type StateFilter = WorkspaceState | "all";

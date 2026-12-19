@@ -13,6 +13,7 @@ const workspace: Workspace = {
 	docker: false,
 	desktop: false,
 	requested: false,
+	followsDefault: false,
 	ssh: "ssh dev",
 	remoteControl: ["claude"],
 };
@@ -35,6 +36,19 @@ describe("edit body", () => {
 		expect(updateBody(workspace, form, both)).toEqual({
 			image: "ghcr.io/harville-labs/hatch/workspace:v2",
 		});
+	});
+
+	test("a pinned workspace set back to the default sends default and restarts the pod", () => {
+		const body = updateBody(workspace, { ...editForm(workspace), followDefault: true }, both);
+		expect(body).toEqual({ image: "default" });
+		expect(podEffect(body)).toBe("restart");
+	});
+
+	test("a following workspace stays following until a specific image is picked", () => {
+		const following = { ...workspace, followsDefault: true };
+		expect(updateBody(following, editForm(following), both)).toEqual({});
+		const pinned = { ...editForm(following), followDefault: false };
+		expect(updateBody(following, pinned, both)).toEqual({ image: workspace.image });
 	});
 
 	test("a ttl is sent as typed, and 0 removes the expiry", () => {

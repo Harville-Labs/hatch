@@ -12,6 +12,7 @@ const base: Workspace = {
 	docker: false,
 	desktop: false,
 	requested: false,
+	followsDefault: false,
 	ssh: "ssh app",
 	repo: "https://github.com/org/app.git",
 };

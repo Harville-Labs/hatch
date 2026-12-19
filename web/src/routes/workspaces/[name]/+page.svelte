@@ -24,6 +24,7 @@ import TasksSection from "#lib/components/TasksSection.svelte";
 import WorkspaceMeta from "#lib/components/WorkspaceMeta.svelte";
 import { usableKeys } from "#lib/computers.ts";
 import { type Applied, restartFinished, pending as restarting } from "#lib/edit.ts";
+import { describeImage } from "#lib/format.ts";
 import { poll } from "#lib/poll.ts";
 import { prepares, preparing } from "#lib/setup.ts";
 import { goto } from "$app/navigation";
@@ -125,6 +126,7 @@ function handleEdited(applied: Applied | null) {
 					{/each}
 				</div>
 				<p class="mt-1 truncate font-mono text-xs text-foreground-muted" title={workspace.image}>{workspace.image}</p>
+				<p class="mt-0.5 text-xs {workspace.updatePending ? 'text-foreground' : 'text-foreground-muted'}">{describeImage(workspace)}</p>
 				<WorkspaceMeta class="mt-0.5" {workspace} now={app.now} disk />
 			</div>
 			<div class="flex shrink-0 items-center gap-1.5">

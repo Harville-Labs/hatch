@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { FleetUser } from "../api.ts";
+import type { FleetUser } from "../adminApi.ts";
 import { ago } from "../fleet.svelte.ts";
 import { quotaRows } from "../format.ts";
 

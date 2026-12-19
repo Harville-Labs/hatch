@@ -51,7 +51,7 @@ const summary = $derived(
 						{#if imageNeedsTag}
 							Type a tag or digest after the repository, such as <code class="font-mono text-foreground">:v1.2.0</code>.
 						{:else}
-							Empty uses hatch's own image, which ships every Remote Control app. Or pick one your administrator allows.
+							Empty uses hatch's own image, which ships every Remote Control app and moves to each new release. An image you pick here stays pinned; it must be one your administrator allows.
 						{/if}
 					{/snippet}
 				</TextField>
