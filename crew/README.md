@@ -28,7 +28,7 @@ The script installs one static binary into `~/.local/bin` without sudo, on Linux
 crew doctor
 ```
 
-`doctor` lists each agent CLI, its version, whether it is signed in, and whether the hatch backend's token works.
+`doctor` lists each agent CLI, its version, whether it is signed in, and whether the hatch backend's token works. `crew doctor --json` prints the same as JSON for a script or agent: `ready`, each agent's `installed`, `signedIn` and `fix`, and the backend's `token`, `missing`, `failed` or `works`, with its `fix`.
 
 ## Sign the agents in
 
@@ -54,7 +54,7 @@ It reads the token from stdin or asks for it without echoing it, and keeps it in
 
 ## Connect an MCP client
 
-On the same machine, run crew over stdio:
+On the same machine, run crew over stdio. `crew mcp-config` prints this config with crew's own path:
 
 ```json
 {"mcpServers": {"crew": {"command": "/home/you/.local/bin/crew", "args": ["mcp"]}}}

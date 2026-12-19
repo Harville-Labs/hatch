@@ -30,7 +30,8 @@ Hand coding work to Claude Code, Codex and OpenCode on your own subscriptions, o
 Commands:
   mcp                serve the task tools over stdio, for an MCP client on this machine
   serve              serve the task tools over streamable HTTP with a bearer token
-  doctor             report which agent CLIs are installed and signed in, and the hatch backend
+  doctor [--json]    report which agent CLIs are installed and signed in, and the hatch backend
+  mcp-config         print the MCP client config that runs this crew over stdio
   login <harness>    sign an agent CLI in with its own sign-in: claude, codex or opencode
   hatch url <url>    run tasks in the hatch at <url>, such as https://hatch.example.com
   hatch login        store a hatch API token, read from stdin or asked for
@@ -57,7 +58,9 @@ func main() {
 	case "serve":
 		err = runServe(ctx, env, args)
 	case "doctor":
-		err = runDoctor(ctx, env, os.Stdout)
+		err = runDoctor(ctx, env, args, os.Stdout)
+	case "mcp-config":
+		err = runMCPConfig(os.Stdout)
 	case "login":
 		err = runLogin(env, args)
 	case "hatch":
