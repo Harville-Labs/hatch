@@ -186,5 +186,11 @@ paths = ["/.github/workflows/*.yml", "/images/*/Dockerfile"]
 run = """! grep -nHE 'uses: [^ ]+@[0-9a-f]{40}( *$| +# *([^v ]|v[^0-9]))|^FROM [^:]+@sha256|--from=[^: ]+@sha256' .github/workflows/*.yml images/*/Dockerfile"""
 
 [[check]]
+name = "images-name-no-variable"
+message = "Write the image out, with its tag and digest. A variable hides what gets pulled. Only the `gh-` and `glab-` stages of the workspace image are chosen by one."
+paths = ["/images/*/Dockerfile"]
+run = """! grep -inHE '^from +(--[^ ]+ +)*([$]|[^- ][^ ]*[$])|--from=[^ ]*[$]' images/*/Dockerfile | grep -vE 'FROM (gh|glab)-[$][{]TARGETARCH[}] AS (gh|glab)$'"""
+
+[[check]]
 name = "changelog"
 run = "scripts/check-changelog.sh"
