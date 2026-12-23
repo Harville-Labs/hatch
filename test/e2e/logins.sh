@@ -22,13 +22,11 @@ metadata:
 spec: {accessModes: [ReadWriteMany], storageClassName: hatch-e2e-rwx, resources: {requests: {storage: 64Mi}}}
 PVC
 }
-
-# shellcheck disable=SC2016 # the single-quoted strings are scripts for the workspace's shell
 prove_forge_links() {
-  client "$work/client" 'printf "github.com:\n    users:\n        octo-e2e:\n            oauth_token: gho_e2e_standin\n    git_protocol: https\n    oauth_token: gho_e2e_standin\n    user: octo-e2e\n" >~/.config/gh/hosts.yml &&
-    f=~/.config/gh/hatch.gitconfig && git config --file $f credential.https://github.com.helper "" &&
-    git config --file $f --add credential.https://github.com.helper "!/usr/local/bin/gh auth git-credential" &&
-    git config --file $f user.name octo-e2e && git config --file $f user.email 7+octo-e2e@users.noreply.github.com'
+  client "$work/client" "printf \"github.com:\n    users:\n        octo-e2e:\n            oauth_token: gho_e2e_standin\n    git_protocol: https\n    oauth_token: gho_e2e_standin\n    user: octo-e2e\n\" >~/.config/gh/hosts.yml &&
+    f=~/.config/gh/hatch.gitconfig && git config --file \$f credential.https://github.com.helper \"\" &&
+    git config --file \$f --add credential.https://github.com.helper \"!/usr/local/bin/gh auth git-credential\" &&
+    git config --file \$f user.name octo-e2e && git config --file \$f user.email 7+octo-e2e@users.noreply.github.com"
   got=$(ssh_as "$work/client" login-b 'gh auth token --hostname github.com' 2>&1 || true)
   [ "$got" = gho_e2e_standin ] && pass "a GitHub link made in one workspace signs gh in in another" ||
     fail "login-b's gh token is '$got', want the shared stand-in"

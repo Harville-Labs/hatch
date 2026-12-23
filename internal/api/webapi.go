@@ -17,6 +17,7 @@ import (
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/httpjson"
 	"github.com/Harville-Labs/hatch/internal/login"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
@@ -268,7 +269,7 @@ func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error)
 	var kube apierrors.APIStatus
 	switch {
 	case err == nil:
-		writeJSON(w, status, v)
+		httpjson.Write(w, status, v)
 	case taskStatus(err) != 0:
 		writeJSONError(w, taskStatus(err), err.Error())
 	case errors.Is(err, ErrNotOperator):
@@ -290,14 +291,8 @@ func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error)
 	}
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
 func writeJSONError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
+	httpjson.Write(w, status, map[string]string{"error": message})
 }
 
 func (s *webServer) static() http.Handler {

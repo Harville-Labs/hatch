@@ -69,15 +69,13 @@ VALUES
     ! echo "$config" | grep -qF "$env_value" && pass "the OpenCode config names the key's variable, which holds the key" ||
     fail "hatch-env-ada: config $config"
 
-  # shellcheck disable=SC2329 # eventually runs it by name
   opencode_lists() { client "$work/client" 'timeout 120 opencode models --standalone' 2>/dev/null | grep -qx "$1"; }
   eventually "a new session's OpenCode lists the model, as lab/stand-in" opencode_lists lab/stand-in
   expect_ok "OpenCode answers from the model server with the key from ada's environment" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client $workspace@127.0.0.1 'cd && timeout 120 opencode run --standalone -m lab/stand-in hi' 2>&1 |
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $workspace@127.0.0.1 'cd && timeout 120 opencode run --standalone -m lab/stand-in hi' 2>&1 |
      grep -q 'hello from the stand-in model server'"
 
   bearer DELETE /api/model-servers/lab >/dev/null
-  # shellcheck disable=SC2329 # eventually runs it by name
   signed_out() { client "$work/client" 'hatch-login --check opencode; test $? = 1'; }
   eventually "with no model server and no provider, OpenCode isn't signed in" signed_out
   bearer POST /api/model-servers "{\"name\":\"keyless\",\"baseURL\":\"$keyless\"}" >/dev/null
@@ -85,7 +83,6 @@ VALUES
   bearer PUT /api/model-servers/keyless/models '{"models":["stand-in"]}' >/dev/null
   [ -z "$(kubectl -n "$namespace" get secret hatch-env-ada -o jsonpath='{.data.HATCH_MODEL_LAB_KEY}')" ] &&
     pass "removing a server deletes its key" || fail "HATCH_MODEL_LAB_KEY outlived its server"
-  # shellcheck disable=SC2329 # eventually runs it by name
   keyless_signed_in() {
     client "$work/client" 'opencode models --standalone | grep -qx keyless/stand-in && hatch-login --check opencode'
   }

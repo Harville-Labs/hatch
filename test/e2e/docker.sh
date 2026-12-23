@@ -45,8 +45,7 @@ set_runtime_class() {
 }
 
 docker_client() {
-  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-  ssh $ssh_opts -p "$port" -i "$work/client" "$1@127.0.0.1" "$2"
+  ssh -F "$ssh_config" -p "$port" -i "$work/client" "$1@127.0.0.1" "$2"
 }
 
 prove_docker() {
@@ -87,8 +86,8 @@ RC
     'docker run --rm mirror.gcr.io/library/hello-world | grep -q "Hello from Docker"'
   expect_ok "the Docker workspace builds an image" docker_client dev-docker \
     'printf "FROM mirror.gcr.io/library/hello-world\n" | docker build -q -t e2e-build - && docker image inspect e2e-build >/dev/null'
-  # shellcheck disable=SC2016 # an awk program
-  source=$(kubectl -n "$namespace" exec dev-docker -c docker -- awk '$2 == "/var/lib/docker" { print $1 }' /proc/mounts | tail -1)
+  source=$(kubectl -n "$namespace" exec dev-docker -c docker -- cat /proc/mounts |
+    grep '^[^ ]* /var/lib/docker ' | cut -d' ' -f1 | tail -1)
   [ "$source" = /dev/hatch-docker ] && pass "the daemon keeps its images on the workspace's block volume" ||
     fail "the daemon keeps its images on the workspace's block volume: /var/lib/docker is mounted from '$source'"
   daemon=$(docker_client dev-docker "docker info --format '{{.Name}}'" 2>&1 || true)

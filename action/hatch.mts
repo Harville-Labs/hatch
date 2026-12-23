@@ -32,7 +32,7 @@ function hatch(command: "create" | "delete", env: Record<string, string>): void 
 if (process.env.STATE_isPost === "true") {
   const name = process.env.STATE_name ?? "";
   if (input("keep") === "true") {
-    console.log(`hatch: keeping workspace ${name} for hand-off`);
+    process.stdout.write(`hatch: keeping workspace ${name} for hand-off\n`);
   } else if (name !== "") {
     hatch("delete", { HATCH_URL: input("url"), HATCH_NAME: name });
   }

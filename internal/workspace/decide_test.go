@@ -2,8 +2,6 @@ package workspace_test
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"crypto/rand"
 	"errors"
 	"net/netip"
 	"strings"
@@ -11,25 +9,13 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-func newKey(t *testing.T) ssh.PublicKey {
-	t.Helper()
-	pub, _, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := ssh.NewPublicKey(pub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return key
-}
-
 func TestDecide(t *testing.T) {
-	user := newKey(t)
-	stranger := newKey(t)
+	user := hatchtest.PublicKey(t)
+	stranger := hatchtest.PublicKey(t)
 	podIP := netip.MustParseAddr("10.0.0.7")
 
 	running := workspace.Observation{
@@ -61,9 +47,9 @@ func TestDecide(t *testing.T) {
 		{"unlabeled sandbox is refused", with(func(o *workspace.Observation) { o.Labeled = false }), signed, workspace.Refuse{Err: workspace.ErrNotWorkspace}},
 		{"sandbox without an owner is refused", with(func(o *workspace.Observation) { o.Owner = workspace.Owner{} }), signed, workspace.Refuse{Err: workspace.ErrNoOwner}},
 		{"owner without a User object is refused", with(func(o *workspace.Observation) { o.Owner = workspace.Owner{Name: "ada"} }), signed, workspace.Refuse{Err: workspace.ErrOwnerNotFound}},
-		{"key of another user is refused", running, workspace.Login{Key: newKey(t), Proven: true}, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
+		{"key of another user is refused", running, workspace.Login{Key: hatchtest.PublicKey(t), Proven: true}, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
 		{"owner with no keys refuses every key", with(func(o *workspace.Observation) { o.Owner.Keys = nil }), signed, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
-		{"key of another user is refused before a suspended workspace wakes", suspended, workspace.Login{Key: newKey(t), Proven: true}, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
+		{"key of another user is refused before a suspended workspace wakes", suspended, workspace.Login{Key: hatchtest.PublicKey(t), Proven: true}, workspace.Refuse{Err: workspace.ErrKeyNotAuthorized}},
 		{"expired workspace is refused", with(func(o *workspace.Observation) { o.Expired = true; o.Ready = false }), signed, workspace.Refuse{Err: workspace.ErrExpired}},
 		{"expired suspended workspace is refused, not resumed", with(func(o *workspace.Observation) { o.Expired = true; o.Mode = workspace.Suspended }), signed, workspace.Refuse{Err: workspace.ErrExpired}},
 		{"suspended workspace resumes for a proven key", suspended, signed, workspace.Resume{}},
@@ -90,15 +76,15 @@ func TestDecide(t *testing.T) {
 }
 
 func TestParseKeys(t *testing.T) {
-	first := newKey(t)
-	second := newKey(t)
+	first := hatchtest.PublicKey(t)
+	second := hatchtest.PublicKey(t)
 	line := func(k ssh.PublicKey) string { return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k))) }
 
 	got := workspace.ParseKeys([]string{
 		line(first) + " ada@laptop",
 		"not a key",
-		`from="10.0.0.0/8" ` + line(newKey(t)),
-		line(newKey(t)) + "\n" + line(newKey(t)),
+		`from="10.0.0.0/8" ` + line(hatchtest.PublicKey(t)),
+		line(hatchtest.PublicKey(t)) + "\n" + line(hatchtest.PublicKey(t)),
 		"",
 		line(second),
 	})

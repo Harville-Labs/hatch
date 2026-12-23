@@ -7,14 +7,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 var connectAt = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 
 func TestConnectingAComputerAddsItsKeyWithAnExpiry(t *testing.T) {
-	web := line(newKey(t))
-	laptop := line(newKey(t))
+	web := line(hatchtest.PublicKey(t))
+	laptop := line(hatchtest.PublicKey(t))
 	keys, c, err := workspace.Keys{Lines: []string{web}}.Connect("laptop", laptop, "claude-code 2.1", connectAt, workspace.ComputerTTL)
 	if err != nil {
 		t.Fatal(err)
@@ -28,8 +29,8 @@ func TestConnectingAComputerAddsItsKeyWithAnExpiry(t *testing.T) {
 }
 
 func TestReconnectingAComputerReplacesItsKeyInsteadOfAddingOne(t *testing.T) {
-	old, renewed := line(newKey(t)), line(newKey(t))
-	keys, _, _ := workspace.Keys{Lines: []string{line(newKey(t))}}.Connect("laptop", old, "a", connectAt, time.Hour)
+	old, renewed := line(hatchtest.PublicKey(t)), line(hatchtest.PublicKey(t))
+	keys, _, _ := workspace.Keys{Lines: []string{line(hatchtest.PublicKey(t))}}.Connect("laptop", old, "a", connectAt, time.Hour)
 	keys, c, err := keys.Connect("laptop", renewed, "b", connectAt.Add(time.Minute), workspace.ComputerTTL)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +48,7 @@ func TestReconnectingAComputerReplacesItsKeyInsteadOfAddingOne(t *testing.T) {
 }
 
 func TestAnExpiredComputersKeyCantLogInAndGoesAtTheNextConnect(t *testing.T) {
-	web, laptop, desk := line(newKey(t)), line(newKey(t)), line(newKey(t))
+	web, laptop, desk := line(hatchtest.PublicKey(t)), line(hatchtest.PublicKey(t)), line(hatchtest.PublicKey(t))
 	keys, _, _ := workspace.Keys{Lines: []string{web}}.Connect("laptop", laptop, "a", connectAt, time.Hour)
 	if active := keys.Active(connectAt.Add(59 * time.Minute)); !slices.Contains(active, laptop) {
 		t.Fatalf("before its expiry the laptop's key is refused: %q", active)
@@ -62,16 +63,16 @@ func TestAnExpiredComputersKeyCantLogInAndGoesAtTheNextConnect(t *testing.T) {
 }
 
 func TestConnectRefusesAKeyAddedWithoutAnExpiryAndABadName(t *testing.T) {
-	web := line(newKey(t))
+	web := line(hatchtest.PublicKey(t))
 	if _, _, err := (workspace.Keys{Lines: []string{web}}).Connect("laptop", web, "a", connectAt, time.Hour); !errors.Is(err, workspace.ErrKeyNotAComputers) {
 		t.Errorf("connecting the web app's key: %v; want ErrKeyNotAComputers, so a computer can't put an expiry on it", err)
 	}
 	for _, name := range []string{"", "-laptop", "my laptop", strings.Repeat("x", 64), "a\nb"} {
-		if _, _, err := (workspace.Keys{Lines: []string{web}}).Connect(name, line(newKey(t)), "a", connectAt, time.Hour); !errors.Is(err, workspace.ErrComputerName) {
+		if _, _, err := (workspace.Keys{Lines: []string{web}}).Connect(name, line(hatchtest.PublicKey(t)), "a", connectAt, time.Hour); !errors.Is(err, workspace.ErrComputerName) {
 			t.Errorf("name %q: %v; want ErrComputerName", name, err)
 		}
 	}
-	if _, _, err := (workspace.Keys{Lines: []string{web}}).Connect("laptop", `command="true" `+line(newKey(t)), "a", connectAt, time.Hour); !errors.Is(err, workspace.ErrKeyOptions) {
+	if _, _, err := (workspace.Keys{Lines: []string{web}}).Connect("laptop", `command="true" `+line(hatchtest.PublicKey(t)), "a", connectAt, time.Hour); !errors.Is(err, workspace.ErrKeyOptions) {
 		t.Errorf("a key with options: %v", err)
 	}
 }
@@ -90,7 +91,7 @@ func TestComputerTTLIsBounded(t *testing.T) {
 }
 
 func TestDisconnectRemovesTheComputerAndItsKey(t *testing.T) {
-	web, laptop := line(newKey(t)), line(newKey(t))
+	web, laptop := line(hatchtest.PublicKey(t)), line(hatchtest.PublicKey(t))
 	keys, _, _ := workspace.Keys{Lines: []string{web}}.Connect("laptop", laptop, "a", connectAt, time.Hour)
 	after, err := keys.Disconnect("laptop")
 	if err != nil || !slices.Equal(after.Lines, []string{web}) || len(after.Computers) != 0 {

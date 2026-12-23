@@ -24,6 +24,7 @@ import (
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/fake"
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/sandbox"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
@@ -285,12 +286,12 @@ func TestAwaitStopsAtDeadline(t *testing.T) {
 }
 
 func TestGrantsNameTheCallerOfAKeyAndTheOwnerOfEachWorkspace(t *testing.T) {
-	devKey := stranger(t)
+	devKey := hatchtest.PublicKey(t)
 	dev := newSandbox(agentsv1beta1.SandboxOperatingModeRunning, nil)
 	dev.Annotations = map[string]string{workspace.MCPKeyAnnotation: workspace.HostKeyLine(devKey)}
 	unlabeled := newSandbox(agentsv1beta1.SandboxOperatingModeRunning, nil)
 	unlabeled.Name, unlabeled.Labels = "plain", map[string]string{workspace.OwnerLabel: "ada"}
-	plainKey := stranger(t)
+	plainKey := hatchtest.PublicKey(t)
 	unlabeled.Annotations = map[string]string{workspace.MCPKeyAnnotation: workspace.HostKeyLine(plainKey)}
 	c, _ := newClient(dev, unlabeled)
 	g, err := c.Grants(context.Background())
@@ -303,7 +304,7 @@ func TestGrantsNameTheCallerOfAKeyAndTheOwnerOfEachWorkspace(t *testing.T) {
 	if got, err := g.Caller(devKey); err != nil || got != (workspace.Caller{User: "ada", Workspace: "dev"}) {
 		t.Fatalf("Caller(dev's MCP key) = %+v, %v; want ada from dev", got, err)
 	}
-	for name, key := range map[string]ssh.PublicKey{"an unknown key": stranger(t), "a Sandbox without the workspace label": plainKey} {
+	for name, key := range map[string]ssh.PublicKey{"an unknown key": hatchtest.PublicKey(t), "a Sandbox without the workspace label": plainKey} {
 		if _, err := g.Caller(key); !errors.Is(err, workspace.ErrKeyNotAuthorized) {
 			t.Fatalf("Caller(%s) error = %v, want ErrKeyNotAuthorized", name, err)
 		}
@@ -311,17 +312,4 @@ func TestGrantsNameTheCallerOfAKeyAndTheOwnerOfEachWorkspace(t *testing.T) {
 	if want := map[workspace.Name]workspace.Name{"dev": "ada"}; !maps.Equal(g.Workspaces, want) {
 		t.Fatalf("Workspaces = %v, want %v: only labeled Sandboxes are workspaces", g.Workspaces, want)
 	}
-}
-
-func stranger(t *testing.T) ssh.PublicKey {
-	t.Helper()
-	pub, _, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := ssh.NewPublicKey(pub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return key
 }

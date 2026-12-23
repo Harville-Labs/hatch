@@ -86,7 +86,7 @@ DOCKERFILE
   kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$ws" --timeout=180s >/dev/null
   expect_ok "the built image has the package" ssh_as "$work/client" "$ws" 'jq --version'
   expect_ok "the rebuilt workspace kept its home" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client $ws@127.0.0.1 cat '~/build-marker' | grep -qx built"
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $ws@127.0.0.1 cat '~/build-marker' | grep -qx built"
 
   expect_mcp_refused "build_image refuses a Dockerfile not FROM the base" 'must start FROM the hatch workspace base image' \
     "$work/client" build_image '{"dockerfile":"FROM docker.io/library/alpine:3\nRUN apk add jq"}'

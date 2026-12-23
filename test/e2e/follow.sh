@@ -42,7 +42,7 @@ prove_follow_default() {
     fail "the unused workspace runs '$running', mode $(follow_field sandbox '{.spec.operatingMode}')"
   kubectl -n "$namespace" wait --for=condition=Ready sandbox/follow --timeout=180s >/dev/null
   expect_ok "the restarted workspace keeps its home" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client follow@127.0.0.1 cat '~/follow-marker' | grep -qx kept"
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client follow@127.0.0.1 cat '~/follow-marker' | grep -qx kept"
   [ -z "$(follow_field sandbox '{.metadata.annotations.hatch\.harville\.dev/restarting}')" ] &&
     pass "the idler clears its restart mark once the workspace runs" || fail "the restart mark is still set"
 

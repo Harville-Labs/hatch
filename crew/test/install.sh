@@ -5,7 +5,6 @@ cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 net=crew-install-$$
 server=crew-release-$$
-# shellcheck disable=SC2329 # trap runs it
 cleanup() {
   docker rm -f "$server" >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true

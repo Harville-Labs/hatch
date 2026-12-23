@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -16,7 +17,7 @@ func line(key ssh.PublicKey) string {
 }
 
 func TestParseKeyLine(t *testing.T) {
-	key := newKey(t)
+	key := hatchtest.PublicKey(t)
 	plain := line(key)
 	cases := []struct {
 		name string
@@ -29,7 +30,7 @@ func TestParseKeyLine(t *testing.T) {
 		{"a .pub file's trailing newline and padding", "  " + plain + " work key\n", plain + " work key", nil},
 		{"a line with options", `from="10.0.0.1" ` + plain, "", workspace.ErrKeyOptions},
 		{"a command option", `command="true" ` + plain, "", workspace.ErrKeyOptions},
-		{"two lines", plain + "\n" + line(newKey(t)), "", workspace.ErrKeyMalformed},
+		{"two lines", plain + "\n" + line(hatchtest.PublicKey(t)), "", workspace.ErrKeyMalformed},
 		{"a carriage return in the comment", plain + " a\rb", "", workspace.ErrKeyMalformed},
 		{"garbage", "ssh-ed25519 not-base64!", "", workspace.ErrKeyMalformed},
 		{"empty", "", "", workspace.ErrKeyMalformed},
@@ -53,7 +54,7 @@ func TestParseKeyLine(t *testing.T) {
 }
 
 func TestAddKey(t *testing.T) {
-	have, other := newKey(t), newKey(t)
+	have, other := hatchtest.PublicKey(t), hatchtest.PublicKey(t)
 	lines := []string{line(have) + " laptop"}
 
 	next, err := workspace.AddKey(lines, line(other)+" desk")
@@ -71,7 +72,7 @@ func TestAddKey(t *testing.T) {
 	}
 	full := make([]string, 0, workspace.MaxKeys)
 	for range workspace.MaxKeys {
-		full = append(full, line(newKey(t)))
+		full = append(full, line(hatchtest.PublicKey(t)))
 	}
 	if _, err := workspace.AddKey(full, line(other)); !errors.Is(err, workspace.ErrTooManyKeys) {
 		t.Errorf("adding a key past %d: %v; want ErrTooManyKeys", workspace.MaxKeys, err)
@@ -79,14 +80,14 @@ func TestAddKey(t *testing.T) {
 }
 
 func TestRemoveKey(t *testing.T) {
-	a, b := newKey(t), newKey(t)
+	a, b := hatchtest.PublicKey(t), hatchtest.PublicKey(t)
 	lines := []string{line(a) + " one", line(b), `command="x" ` + line(a)}
 
 	next, err := workspace.RemoveKey(lines, ssh.FingerprintSHA256(a))
 	if err != nil || !slices.Equal(next, []string{line(b)}) {
 		t.Errorf("removing a = %q, %v; want every line of a gone, with or without options", next, err)
 	}
-	if _, err := workspace.RemoveKey(lines, ssh.FingerprintSHA256(newKey(t))); !errors.Is(err, workspace.ErrKeyNotFound) {
+	if _, err := workspace.RemoveKey(lines, ssh.FingerprintSHA256(hatchtest.PublicKey(t))); !errors.Is(err, workspace.ErrKeyNotFound) {
 		t.Errorf("removing a key the User doesn't have: %v; want ErrKeyNotFound", err)
 	}
 	if _, err := workspace.RemoveKey([]string{"garbage"}, ""); !errors.Is(err, workspace.ErrKeyNotFound) {
@@ -98,7 +99,7 @@ func TestRemoveKey(t *testing.T) {
 }
 
 func TestDescribeKeysShowsEveryLineInOrder(t *testing.T) {
-	a := newKey(t)
+	a := hatchtest.PublicKey(t)
 	got := workspace.DescribeKeys([]string{line(a) + " laptop", "not a key"})
 	want := []workspace.AuthorizedKey{
 		{Fingerprint: ssh.FingerprintSHA256(a), Type: "ssh-ed25519", Comment: "laptop", Line: line(a) + " laptop"},

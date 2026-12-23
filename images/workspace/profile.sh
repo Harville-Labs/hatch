@@ -1,3 +1,4 @@
+#!/bin/sh
 case ":$PATH:" in
 *":$HOME/.local/bin:"*) ;;
 *) PATH="$HOME/.local/bin:$HOME/.opencode/bin:$PATH" ;;

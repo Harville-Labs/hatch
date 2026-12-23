@@ -9,6 +9,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Harville-Labs/hatch/internal/gateway"
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -16,10 +17,10 @@ func apiGateway(t *testing.T, k keys) (*gateway.Gateway, *fakeSandboxes) {
 	t.Helper()
 	s := &fakeSandboxes{users: []workspace.Owner{
 		{Name: "ada", Exists: true, Keys: []ssh.PublicKey{k.user}},
-		{Name: "bob", Exists: true, Keys: []ssh.PublicKey{newPublicKey(t)}},
+		{Name: "bob", Exists: true, Keys: []ssh.PublicKey{hatchtest.PublicKey(t)}},
 	}}
 	g := k.gateway(s, time.Second)
-	g.API = gateway.API{Addr: "hatch-api.hatch.svc:22", HostKey: newPublicKey(t)}
+	g.API = gateway.API{Addr: "hatch-api.hatch.svc:22", HostKey: hatchtest.PublicKey(t)}
 	return g, s
 }
 
@@ -45,7 +46,7 @@ func TestConnectRoutesTheReservedUserToTheAPIAsTheKeysOwner(t *testing.T) {
 func TestConnectRoutesAWorkspacesMCPKeyToTheAPIAsItsOwnerFromThatWorkspace(t *testing.T) {
 	k := newKeys(t)
 	g, s := apiGateway(t, k)
-	mcpKey := newPublicKey(t)
+	mcpKey := hatchtest.PublicKey(t)
 	s.mcpKeys = []workspace.WorkspaceKey{{Workspace: "dev", Owner: "ada", Line: workspace.HostKeyLine(mcpKey)}}
 
 	up, err := g.Connect(context.Background(), conn("hatch", "c1"), mcpKey.Marshal())
@@ -59,7 +60,7 @@ func TestConnectRoutesAWorkspacesMCPKeyToTheAPIAsItsOwnerFromThatWorkspace(t *te
 
 func TestConnectRefusesAWorkspacesMCPKeyForEveryWorkspaceLogin(t *testing.T) {
 	k := newKeys(t)
-	mcpKey := newPublicKey(t)
+	mcpKey := hatchtest.PublicKey(t)
 	for _, target := range []string{"dev", "other"} {
 		s := &fakeSandboxes{
 			current: k.observation(workspace.Running, true, "10.0.0.7"),
@@ -78,7 +79,7 @@ func TestConnectRefusesAWorkspacesMCPKeyForEveryWorkspaceLogin(t *testing.T) {
 func TestConnectRefusesAnAPILoginWithAKeyNoUserHolds(t *testing.T) {
 	k := newKeys(t)
 	g, _ := apiGateway(t, k)
-	_, err := g.Connect(context.Background(), conn("hatch", "c1"), newPublicKey(t).Marshal())
+	_, err := g.Connect(context.Background(), conn("hatch", "c1"), hatchtest.PublicKey(t).Marshal())
 	if !errors.Is(err, workspace.ErrKeyNotAuthorized) {
 		t.Fatalf("Connect error = %v, want ErrKeyNotAuthorized", err)
 	}
@@ -90,7 +91,7 @@ func TestVerifyHostKeyPinsTheAPIToItsConfiguredKey(t *testing.T) {
 	if err := g.VerifyHostKey(context.Background(), conn("hatch", "c1"), g.API.HostKey.Marshal()); err != nil {
 		t.Fatalf("the API's own host key was refused: %v", err)
 	}
-	err := g.VerifyHostKey(context.Background(), conn("hatch", "c2"), newPublicKey(t).Marshal())
+	err := g.VerifyHostKey(context.Background(), conn("hatch", "c2"), hatchtest.PublicKey(t).Marshal())
 	if !errors.Is(err, gateway.ErrAPIHostKey) {
 		t.Fatalf("VerifyHostKey(other key) error = %v, want ErrAPIHostKey", err)
 	}

@@ -10,6 +10,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Harville-Labs/hatch/internal/gateway"
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -27,7 +28,7 @@ func (a *fakeAdmin) KillSession(_ context.Context, id string) (bool, error) {
 
 func sessionGateway(t *testing.T, k keys) (*gateway.Gateway, *fakeSandboxes, *fakeAdmin, ssh.PublicKey) {
 	t.Helper()
-	other := newPublicKey(t)
+	other := hatchtest.PublicKey(t)
 	s := &fakeSandboxes{
 		current: k.observation(workspace.Running, true, "10.0.0.7"),
 		users:   []workspace.Owner{{Name: "ada", Exists: true, Keys: []ssh.PublicKey{k.user, other}}},
@@ -37,7 +38,7 @@ func sessionGateway(t *testing.T, k keys) (*gateway.Gateway, *fakeSandboxes, *fa
 	admin := &fakeAdmin{}
 	g := k.gateway(s, time.Second)
 	g.Admin = admin
-	g.API = gateway.API{Addr: "hatch-api.hatch.svc:22", HostKey: newPublicKey(t)}
+	g.API = gateway.API{Addr: "hatch-api.hatch.svc:22", HostKey: hatchtest.PublicKey(t)}
 	return g, s, admin, other
 }
 
@@ -77,7 +78,7 @@ func (f *fakeSandboxes) recorded(t *testing.T, want int) []string {
 func TestEndRevokedClosesOnlyTheSessionsOfTheRevokedKey(t *testing.T) {
 	k := newKeys(t)
 	g, s, admin, other := sessionGateway(t, k)
-	stranger := newPublicKey(t)
+	stranger := hatchtest.PublicKey(t)
 
 	open(t, g, "dev", "laptop", stranger, other, k.user)
 	open(t, g, "dev", "desktop", other)
@@ -150,7 +151,7 @@ func TestAKeysUseIsRecordedOnItsUserAtMostOnceAnHour(t *testing.T) {
 func TestAWorkspacesMCPKeyRecordsNoUse(t *testing.T) {
 	k := newKeys(t)
 	g, s, _, _ := sessionGateway(t, k)
-	mcpKey := newPublicKey(t)
+	mcpKey := hatchtest.PublicKey(t)
 	s.mcpKeys = []workspace.WorkspaceKey{{Workspace: "dev", Owner: "ada", Line: workspace.HostKeyLine(mcpKey)}}
 
 	open(t, g, "hatch", "c1", mcpKey)

@@ -156,7 +156,7 @@ const maxModelServersRecord = 64 << 10
 func ModelServersRecord(servers []ModelServer) (string, error) {
 	out, err := json.Marshal(servers)
 	if err != nil {
-		panic(err)
+		return "", fmt.Errorf("encode model servers: %w", err)
 	}
 	if len(out) > maxModelServersRecord {
 		return "", ErrModelsTooLarge

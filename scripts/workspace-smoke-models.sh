@@ -9,7 +9,6 @@ prove_model_probe() {
     docker exec "$model_container" curl -fsS http://127.0.0.1:8001/health >/dev/null 2>&1 && break
     sleep 0.5
   done
-  # shellcheck disable=SC2329 # expect_ok runs it by name
   probe() {
     docker exec -e HATCH_MODEL_KEY="$2" "$model_container" sh -c \
       "hatch-login --models '$1' --result /tmp/probe >/dev/null 2>&1 && cat /tmp/probe" | jq -e "$3" >/dev/null

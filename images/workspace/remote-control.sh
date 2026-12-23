@@ -6,36 +6,36 @@ case $harness in
 claude)
   cli=claude
   installer=https://claude.ai/install.sh shell=bash
-  run="env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN"
-  args="remote-control --spawn=same-dir"
+  prepare="unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN"
+  set -- remote-control --spawn=same-dir
   ready="https://claude\.ai/code\?environment="
   ;;
 codex)
   cli=codex
   installer=https://chatgpt.com/codex/install.sh shell=sh
-  run=""
-  args="remote-control --no-daemon"
+  prepare=true
+  set -- remote-control --no-daemon
   ready="This machine is available for remote control as "
   ;;
 t3)
   cli=t3
   installer=https://t3.codes/install.sh shell=sh
-  run=""
-  args="serve --no-lan"
+  prepare=true
+  set -- serve --no-lan
   ready="tunnel connection registered"
   ;;
 opencode)
   cli=opencode
   installer=https://opencode.ai/v2/install shell=bash
-  run=""
-  args="serve --service"
+  prepare=true
+  set -- serve --service
   ready="server listening"
   ;;
 antigravity)
   cli=agy
   installer=https://antigravity.google/cli/install.sh shell=bash
-  run=""
-  args="--remote-control"
+  prepare=true
+  set -- --remote-control
   ready="Remote control on for this session\."
   ;;
 *)
@@ -48,6 +48,7 @@ installer=${HATCH_INSTALLER_URL:-$installer}
 backoff=${HATCH_INSTALL_BACKOFF:-20}
 tries_max=5
 
+# shellcheck source=images/workspace/profile.sh
 . /etc/profile.d/hatch.sh
 session=remote-control-$harness
 state=$HOME/.local/state/hatch
@@ -174,10 +175,9 @@ while :; do
     [ "$harness" = claude ] && answer_claude
     [ "$harness" = opencode ] && answer_opencode
     [ "$harness" = opencode ] && started_with=$(model_servers)
-    # shellcheck disable=SC2086 # $run and $args are word lists from the harness table
     if tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" \
-      sh -c '. /etc/profile.d/hatch.sh && exec "$@"' "$session" $run "$path" $args; then
-      log "started $path $args in tmux session $session"
+      sh -c ". /etc/profile.d/hatch.sh && $prepare && exec \"\$@\"" "$session" "$path" "$@"; then
+      log "started $path $* in tmux session $session"
       seen=started
     else
       log "tmux could not start session $session"

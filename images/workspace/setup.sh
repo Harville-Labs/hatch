@@ -4,6 +4,7 @@ set -uo pipefail
 backoff=${HATCH_SETUP_BACKOFF:-5}
 tries_max=3
 
+# shellcheck source=images/workspace/profile.sh
 . /etc/profile.d/hatch.sh
 state=$HOME/.local/state/hatch
 work=$HOME/work

@@ -69,9 +69,9 @@ VALUES
 }
 CONFIG
   expect_ok "OpenCode lists the model server's model" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client $workspace@127.0.0.1 'timeout 120 opencode models --standalone' | grep -qx e2e/stand-in"
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $workspace@127.0.0.1 'timeout 120 opencode models --standalone' | grep -qx e2e/stand-in"
   expect_ok "OpenCode answers from the model server with the owner's API key" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client $workspace@127.0.0.1 'cd && timeout 120 opencode run --standalone hi' 2>&1 | grep -q 'hello from the stand-in model server'"
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $workspace@127.0.0.1 'cd && timeout 120 opencode run --standalone hi' 2>&1 | grep -q 'hello from the stand-in model server'"
 
   client "$work/client" 'rm -rf ~/.config/opencode' >/dev/null 2>&1 || true
   helm upgrade hatch charts/hatch -n "$namespace" --reuse-values --set-json 'isolation.modelEndpoints=[]' --wait --timeout 120s >/dev/null

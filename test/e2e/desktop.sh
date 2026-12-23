@@ -1,13 +1,11 @@
 desktop=dev-desktop
 
 desktop_ssh() {
-  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-  ssh $ssh_opts -p "$port" -i "$work/client" "$desktop@127.0.0.1" "$@"
+  ssh -F "$ssh_config" -p "$port" -i "$work/client" "$desktop@127.0.0.1" "$@"
 }
 
 computer() {
-  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-  "$work/mcp" computer "$1" -- ssh $ssh_opts -T -p "$port" -i "$work/client" "$desktop@127.0.0.1" hatch-computer
+  "$work/mcp" computer "$1" -- ssh -F "$ssh_config" -T -p "$port" -i "$work/client" "$desktop@127.0.0.1" hatch-computer
 }
 
 expect_computer() {
@@ -79,7 +77,7 @@ prove_desktop() {
 
   step "prove every hatch-computer action on real X clients"
   expect_ok "an app started over ssh opens on the desktop" desktop_ssh \
-    'nohup xev -geometry 400x300+100+100 -name probe -event mouse -event keyboard >~/xev.log 2>&1 </dev/null & for i in $(seq 50); do xwininfo -name probe >/dev/null 2>&1 && exit; sleep 0.2; done; exit 1'
+    "nohup xev -geometry 400x300+100+100 -name probe -event mouse -event keyboard >~/xev.log 2>&1 </dev/null & for i in \$(seq 50); do xwininfo -name probe >/dev/null 2>&1 && exit; sleep 0.2; done; exit 1"
   shot=$work/desktop-computer.png
   if HATCH_MCP_IMAGE=$shot computer '{"action":"screenshot"}' >/dev/null && [ "$(png_size "$shot")" = 1280x800 ]; then
     pass "screenshot returns the 1280x800 screen"
@@ -132,7 +130,7 @@ prove_desktop() {
     pass "the dragged window moved by the drag" || fail "the dragged window moved by the drag: $before to $after"
 
   expect_ok "a text editor opens on the desktop" desktop_ssh \
-    'rm -f ~/typed.txt; nohup xterm -geometry 60x8+700+500 -title editor -e sh -c "cat >~/typed.txt" >/dev/null 2>&1 </dev/null & for i in $(seq 50); do xwininfo -name editor >/dev/null 2>&1 && exit; sleep 0.2; done; exit 1'
+    "rm -f ~/typed.txt; nohup xterm -geometry 60x8+700+500 -title editor -e sh -c \"cat >~/typed.txt\" >/dev/null 2>&1 </dev/null & for i in \$(seq 50); do xwininfo -name editor >/dev/null 2>&1 && exit; sleep 0.2; done; exit 1"
   HATCH_MCP_IMAGE=$work/editor-before.png computer '{"action":"zoom","region":[700,500,1100,620]}' >/dev/null || true
   expect_computer "left_click focuses the editor" "done" '{"action":"left_click","coordinate":[900,560]}'
   expect_computer "type types into the editor" "done" '{"action":"type","text":"Typed by hatch-computer: 42!"}'
@@ -150,7 +148,7 @@ prove_desktop() {
 
   step "prove screenshot_workspace"
   shot=${HATCH_E2E_DESKTOP_SHOT:-$work/desktop-api.png}
-  desktop_ssh 'nohup xterm -geometry 70x12+60+460 -title hatch -e sh -c "echo hatch desktop: $(uname -n); echo; ls ~; exec sleep 600" >/dev/null 2>&1 </dev/null &' || true
+  desktop_ssh "nohup xterm -geometry 70x12+60+460 -title hatch -e sh -c \"echo hatch desktop: \$(uname -n); echo; ls ~; exec sleep 600\" >/dev/null 2>&1 </dev/null &" || true
   sleep 2
   if HATCH_MCP_IMAGE=$shot mcp "$work/client" screenshot_workspace "{\"name\":\"$desktop\"}" >/dev/null && [ "$(png_size "$shot")" = 1280x800 ]; then
     pass "screenshot_workspace returns the owner's desktop"

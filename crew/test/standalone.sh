@@ -6,7 +6,6 @@ arch=$(docker version --format '{{.Server.Arch}}')
 work=$(mktemp -d)
 image=crew-standalone:test
 container=crew-standalone-$$
-# shellcheck disable=SC2329 # trap runs it
 cleanup() {
   docker rm -f "$container" >/dev/null 2>&1 || true
   rm -rf "$work"

@@ -44,5 +44,5 @@ prove_idle() {
   kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
   kubectl -n "$namespace" annotate sandbox "$workspace" hatch.harville.dev/idle-timeout- >/dev/null
   expect_ok "ssh wakes a workspace the idler suspended and keeps its home" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
 }

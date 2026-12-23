@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/Harville-Labs/hatch/internal/httpjson"
 )
 
 type grant struct {
@@ -91,7 +93,7 @@ func (i *Issuer) token(w http.ResponseWriter, r *http.Request) {
 	i.mu.Lock()
 	i.refresh[refresh] = grant{subject: g.subject, clientID: clientID}
 	i.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{
+	httpjson.Write(w, http.StatusOK, map[string]any{
 		"access_token":  idToken,
 		"token_type":    "Bearer",
 		"expires_in":    int(i.ttl().Seconds()),
@@ -126,5 +128,5 @@ func (i *Issuer) ttl() time.Duration {
 }
 
 func oauthError(w http.ResponseWriter, status int, code string) {
-	writeJSON(w, status, map[string]string{"error": code})
+	httpjson.Write(w, status, map[string]string{"error": code})
 }

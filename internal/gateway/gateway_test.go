@@ -2,8 +2,6 @@ package gateway_test
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"errors"
 	"maps"
 	"net/netip"
@@ -17,6 +15,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Harville-Labs/hatch/internal/gateway"
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -80,22 +79,9 @@ type keys struct {
 	upstream []byte
 }
 
-func newPublicKey(t *testing.T) ssh.PublicKey {
-	t.Helper()
-	pub, _, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := ssh.NewPublicKey(pub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return key
-}
-
 func newKeys(t *testing.T) keys {
 	t.Helper()
-	user := newPublicKey(t)
+	user := hatchtest.PublicKey(t)
 	return keys{user: user, wire: user.Marshal(), upstream: []byte("upstream private key bytes")}
 }
 
@@ -200,7 +186,7 @@ func TestConnectTimesOutWhenWorkspaceNeverBecomesReady(t *testing.T) {
 
 func TestConnectRefusesWithoutWaking(t *testing.T) {
 	k := newKeys(t)
-	stranger := newPublicKey(t)
+	stranger := hatchtest.PublicKey(t)
 	tests := []struct {
 		name string
 		user string
@@ -228,7 +214,7 @@ func TestConnectRefusesWithoutWaking(t *testing.T) {
 
 func TestConnectWakesOnlyAfterTheSameKeyIsOfferedTwiceInARow(t *testing.T) {
 	k := newKeys(t)
-	other := newPublicKey(t).Marshal()
+	other := hatchtest.PublicKey(t).Marshal()
 	tests := []struct {
 		name   string
 		offers []libplugin.ConnMetadata

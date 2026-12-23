@@ -122,6 +122,14 @@ linters:
           deny:
             - pkg: github.com/Harville-Labs/hatch/internal/login/logintest
               desc: the stand-in OpenCode must not ship in an image; use it only from _test.go files
+        hatchtest-in-tests-only:
+          files:
+            - "$all"
+            - "!$test"
+            - "!**/internal/hatchtest/*.go"
+          deny:
+            - pkg: github.com/Harville-Labs/hatch/internal/hatchtest
+              desc: test helpers must not ship in an image; use them only from _test.go files
   exclusions:
     presets:
       - std-error-handling
@@ -134,3 +142,8 @@ linters:
         linters:
           - forbidigo
         text: only cmd/ reads the environment
+      - path: ^internal/sandbox/selfservice\.go$
+        linters:
+          - staticcheck
+        text: ST1005
+        source: '"Kubernetes refused '

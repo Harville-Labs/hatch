@@ -1,31 +1,15 @@
 package workspace_test
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
 	"errors"
 	"testing"
 
-	"golang.org/x/crypto/ssh"
-
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-func newHostKey(t *testing.T) ssh.PublicKey {
-	t.Helper()
-	pub, _, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := ssh.NewPublicKey(pub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return key
-}
-
 func TestCheckHostKey(t *testing.T) {
-	key := newHostKey(t)
+	key := hatchtest.PublicKey(t)
 	line := workspace.HostKeyLine(key)
 	tests := []struct {
 		name      string
@@ -36,7 +20,7 @@ func TestCheckHostKey(t *testing.T) {
 		{"no pin learns the presented key", workspace.HostKeyPin{}, true, nil},
 		{"the pinned key is trusted", workspace.HostKeyPin{Pinned: true, Line: line}, false, nil},
 		{"the pinned key with a comment is trusted", workspace.HostKeyPin{Pinned: true, Line: line + " hatch-workspace"}, false, nil},
-		{"a different key is refused", workspace.HostKeyPin{Pinned: true, Line: workspace.HostKeyLine(newHostKey(t))}, false, workspace.ErrHostKeyChanged},
+		{"a different key is refused", workspace.HostKeyPin{Pinned: true, Line: workspace.HostKeyLine(hatchtest.PublicKey(t))}, false, workspace.ErrHostKeyChanged},
 		{"an empty pin is refused, not relearned", workspace.HostKeyPin{Pinned: true}, false, workspace.ErrHostKeyUnreadable},
 		{"a malformed pin is refused", workspace.HostKeyPin{Pinned: true, Line: "not a key"}, false, workspace.ErrHostKeyUnreadable},
 		{"a pin with options is refused", workspace.HostKeyPin{Pinned: true, Line: "restrict " + line}, false, workspace.ErrHostKeyUnreadable},

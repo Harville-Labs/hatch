@@ -112,8 +112,7 @@ prove_ci() {
     fail "a second delete: $(cat "$work/ci-gitlab.log")"
   gitlab_hatch create HATCH_ID_TOKEN="$gitlab_token" HATCH_NAME=ci-gl HATCH_IMAGE="$workspace_image" HATCH_DISK=1Gi \
     HATCH_WAIT=false >"$work/ci-gitlab.env" 2>"$work/ci-gitlab.log"
-  # shellcheck disable=SC1091 # the file is written above
-  if (. "$work/ci-gitlab.env" && [ "$HATCH_NAME" = ci-gl ] && echo "$HATCH_SSH" | grep -q 'ci-gl@'); then
+  if sh -c ". '$work/ci-gitlab.env' && [ \"\$HATCH_NAME\" = ci-gl ] && echo \"\$HATCH_SSH\" | grep -q 'ci-gl@'"; then
     pass "the GitLab path prints outputs a job can source"
   else
     fail "GitLab create: $(cat "$work/ci-gitlab.env" "$work/ci-gitlab.log")"

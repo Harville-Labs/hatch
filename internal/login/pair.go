@@ -44,10 +44,10 @@ var pairingPath = regexp.MustCompile(`^/auth/connect/[A-Za-z0-9_-]{8,128}$`)
 // hostile: an https link to OpenCode's /auth/connect/<code> with nothing after
 // it, that expires within MaxPairing. Its errors never hold the link.
 func ParsePairing(p Pairing) (Pairing, error) {
-	if !httpsURL(p.URL) {
+	u, err := url.Parse(p.URL)
+	if err != nil || !httpsURL(p.URL) {
 		return Pairing{}, fmt.Errorf("%w: the link isn't an https URL", ErrPairing)
 	}
-	u, _ := url.Parse(p.URL)
 	if !pairingPath.MatchString(u.EscapedPath()) || u.RawQuery != "" || u.Fragment != "" || strings.HasSuffix(p.URL, "?") || strings.HasSuffix(p.URL, "#") {
 		return Pairing{}, fmt.Errorf("%w: the link isn't a pairing link", ErrPairing)
 	}

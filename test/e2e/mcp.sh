@@ -2,8 +2,7 @@ mcp() {
   mcp_key=$1
   mcp_tool=$2
   mcp_args=${3:-'{}'}
-  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-  "$work/mcp" "$mcp_tool" "$mcp_args" -- ssh $ssh_opts -T -p "$port" -i "$mcp_key" hatch@127.0.0.1
+  "$work/mcp" "$mcp_tool" "$mcp_args" -- ssh -F "$ssh_config" -T -p "$port" -i "$mcp_key" hatch@127.0.0.1
 }
 
 expect_mcp() {
@@ -30,8 +29,7 @@ ssh_as() {
   ssh_as_key=$1
   ssh_as_user=$2
   shift 2
-  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-  ssh $ssh_opts -p "$port" -i "$ssh_as_key" "$ssh_as_user@127.0.0.1" "$@"
+  ssh -F "$ssh_config" -p "$port" -i "$ssh_as_key" "$ssh_as_user@127.0.0.1" "$@"
 }
 
 sandbox_field() {
@@ -40,7 +38,7 @@ sandbox_field() {
 
 pool_template() {
   sed -e '1,/^spec:$/d' -e '/runtimeClassName: kata/d' -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" \
-    -e '/hatch.harville.dev\/owner: ada/d' -e "/The owner's environment/d" \
+    -e '/hatch.harville.dev\/owner: ada/d' \
     -e '/^            - name: env$/,/readOnly: true/d' -e '/^        - name: env$/,/defaultMode: 0440/d' \
     examples/workspace.yaml
 }
@@ -81,7 +79,7 @@ prove_mcp() {
   expect_mcp "wake_workspace resumes it" '"name":"agent"' "$work/client" wake_workspace "{\"name\":\"$ws\"}"
   kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$ws" --timeout=180s >/dev/null
   expect_ok "the woken workspace kept its home" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client $ws@127.0.0.1 cat '~/mcp-marker' | grep -qx mcp"
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $ws@127.0.0.1 cat '~/mcp-marker' | grep -qx mcp"
 
   expect_mcp "update_workspace changes the image and restarts the pod" '"state"' "$work/client" update_workspace \
     "{\"name\":\"$ws\",\"image\":\"$next_image\"}"
@@ -89,7 +87,7 @@ prove_mcp() {
   pod_image=$(kubectl -n "$namespace" get pod "$ws" -o jsonpath='{.spec.containers[?(@.name=="workspace")].image}')
   [ "$pod_image" = "$next_image" ] && pass "the restarted pod runs the new image" || fail "the pod runs $pod_image"
   expect_ok "the updated workspace kept its home" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client $ws@127.0.0.1 cat '~/mcp-marker' | grep -qx mcp"
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $ws@127.0.0.1 cat '~/mcp-marker' | grep -qx mcp"
   prove_resize "$ws"
 
   step "prove one user can't see or delete another's workspaces"
