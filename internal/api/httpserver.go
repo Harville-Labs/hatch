@@ -91,9 +91,6 @@ func (s *HTTPServer) Handler() (http.Handler, error) {
 	}), nil
 }
 
-// installScript serves crew's install script, pinned to this hatch's version
-// and pointed at it, to anyone: it holds nothing per User or secret.
-// When it can't be pinned, it answers 503 and the rest of the API still runs.
 func installScript(version, origin string, log *slog.Logger) http.Handler {
 	script, err := install.Render(version, origin)
 	if err != nil {
@@ -110,9 +107,6 @@ func installScript(version, origin string, log *slog.Logger) http.Handler {
 	})
 }
 
-// identify verifies raw and maps its identity to the one User it names. It
-// wraps auth.ErrInvalidToken for a token it refuses, and errUnmapped as well
-// when no User or several map the identity.
 func identify(ctx context.Context, v Verifier, fleet Fleet, raw string) (workspace.Name, Token, error) {
 	token, err := v.Verify(ctx, raw)
 	if err != nil {
@@ -125,9 +119,6 @@ func identify(ctx context.Context, v Verifier, fleet Fleet, raw string) (workspa
 	return name, token, err
 }
 
-// verify maps a bearer token to its User. Every refusal gives the client the
-// same answer, so it can't tell a bad signature from an unmapped identity;
-// the reason goes to the debug log, without the token.
 func (s *HTTPServer) verify(ctx context.Context, raw string, _ *http.Request) (*auth.TokenInfo, error) {
 	name, expiry, err := s.Service.bearerCaller(ctx, s.Verifier, raw)
 	if err == nil {

@@ -25,8 +25,6 @@ func (a *fakeAdmin) KillSession(_ context.Context, id string) (bool, error) {
 	return true, nil
 }
 
-// sessionGateway is a gateway in front of workspace dev, owned by ada, whose
-// keys are k.user and other.
 func sessionGateway(t *testing.T, k keys) (*gateway.Gateway, *fakeSandboxes, *fakeAdmin, ssh.PublicKey) {
 	t.Helper()
 	other := newPublicKey(t)

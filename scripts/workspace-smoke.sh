@@ -41,15 +41,12 @@ ready_codex='This machine is available for remote control as smoke-box. Pairing 
 for harness in claude:12 codex:600; do
   seconds=${harness#*:} harness=${harness%:*}
   case $harness in (claude) ready=$ready_claude ;; (codex) ready=$ready_codex ;; esac
-  # While ~/<harness>-drive exists the stand-in runs on the CPU, as a harness does while someone drives it.
   printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "%s"
 i=0; while [ $i -lt %s ]; do i=$((i + 1)); if [ -e "$HOME/%s-drive" ]; then timeout 1 sh -c "while :; do :; done"; else sleep 1; fi; done\n' \
     "$harness" "$ready" "$seconds" "$harness" >"$work/home/.local/bin/$harness"
   chmod +x "$work/home/.local/bin/$harness"
 done
 mkdir -p "$work/home/.opencode/bin"
-# A stand-in OpenCode v2.5.1: `service set remote true` turns its relay on, and `serve --service` writes the service
-# file and answers /api/info and /api/pair on loopback with Basic auth, as the real one does.
 cat >"$work/home/.opencode/bin/opencode" <<'OPENCODE'
 #!/usr/bin/env python3
 import base64, http.server, json, os, sys
@@ -152,7 +149,10 @@ await_sshd
 
 failed=0
 pass() { echo "ok   $1"; }
-fail() { echo "FAIL $1" >&2; failed=1; }
+fail() {
+  echo "FAIL $1" >&2
+  failed=1
+}
 
 expect_ok() {
   name=$1
@@ -353,7 +353,9 @@ fresh_state() {
 }
 await_state() {
   for _ in $(seq 60); do
-    if [ "$(fresh_state)" = "$2" ]; then pass "$1"; return; fi
+    if [ "$(fresh_state)" = "$2" ]; then
+      pass "$1"; return
+    fi
     sleep 1
   done
   fail "$1: the state is $(fresh_state)"

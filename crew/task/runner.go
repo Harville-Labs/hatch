@@ -128,10 +128,6 @@ func Find(h harness.Harness, home string) (string, error) {
 	return "", fmt.Errorf("%s isn't installed on this machine: install it with `curl -fsSL %s | bash`, sign in with `crew login %s`, and check with `crew doctor`", h.CLI, h.Installer, h.Name)
 }
 
-// checkout clones the task's repo into its directory, or reuses a clone of
-// the same repo there, and checks out its branch, creating it when it
-// doesn't exist. git never prompts: a repo that needs credentials it lacks
-// fails.
 func checkout(ctx context.Context, m meta, log string) error {
 	stderr, err := os.OpenFile(log, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {

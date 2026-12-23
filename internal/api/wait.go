@@ -86,7 +86,6 @@ func (s *Service) waitSlots() *slots {
 	return s.waits
 }
 
-// waited fills in out and reports whether waiting is over.
 func (s *Service) waited(ctx context.Context, caller workspace.Name, out *Waited) bool {
 	w := out.Workspace
 	switch w.State {
@@ -145,8 +144,6 @@ const (
 	setupFailed
 )
 
-// setupProgress reports how w's repo and setup command are going, and what
-// the caller learns of it.
 func setupProgress(w control.Workspace, links appLinks) (setupState, string) {
 	retry := "Run hatch-setup over SSH, or sleep and wake the workspace, to try again; its output is in ~/.local/state/hatch/setup.log and in the workspace's log"
 	switch {
@@ -164,8 +161,6 @@ func setupProgress(w control.Workspace, links appLinks) (setupState, string) {
 	return setupPending, "its repo and setup are starting; an image not built from hatch's workspace image never reports them"
 }
 
-// remoteControlNext reports whether every harness is connected, and what its
-// owner must do when one can't go on without them.
 func remoteControlNext(signIns []SignIn, name string, links appLinks) (bool, string) {
 	connected := 0
 	for _, s := range signIns {

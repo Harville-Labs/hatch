@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Proves a workspace created without an image follows the default: after a new release the
-# API saves the new image into it, its running pod stays while someone uses it, and the idler restarts it onto
-# the new image, keeping its home, once nothing has used it for idler.updateAfter.
-
 follow_field() {
   kubectl -n "$namespace" get "$1" follow -o jsonpath="$2"
 }

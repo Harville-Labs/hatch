@@ -113,12 +113,6 @@ func (c Config) LoginVolumeClaim(user *hatchv1alpha1.User) *corev1.PersistentVol
 	}
 }
 
-// loginScript takes the login volume's mount, the home directory, and then
-// each login's Home and Key, with a directory's Home ending in a slash. It
-// creates the shared file empty, which a CLI reads as logged out, and the home
-// file and its directory as the workspace user, because kubelet would create a
-// missing bind target as root. A login the workspace already had moves to an
-// empty shared file or directory.
 const loginScript = `set -eu
 umask 077
 volume=$1 home=$2
@@ -141,9 +135,6 @@ while [ "$#" -gt 1 ]; do
 done
 `
 
-// withLogins binds each shared login file into the workspace container from
-// the owner's login volume when logins are enabled, and removes the binding
-// when they aren't. It replaces what an earlier call added, so it converges.
 func (c Config) withLogins(sb *agentsv1beta1.Sandbox) {
 	pod := &sb.Spec.PodTemplate.Spec
 	pod.Volumes = slices.DeleteFunc(pod.Volumes, func(v corev1.Volume) bool { return v.Name == LoginVolume })
@@ -162,8 +153,6 @@ func (c Config) withLogins(sb *agentsv1beta1.Sandbox) {
 	bindLogins(pod, ct, ct.VolumeMounts[home].MountPath, workspace.Name(owner), SharedLogins)
 }
 
-// bindLogins binds each of logins into ct from owner's login volume, after an
-// init container that creates the files as ct's user.
 func bindLogins(pod *corev1.PodSpec, ct *corev1.Container, homeDir string, owner workspace.Name, logins []Login) {
 	pod.Volumes = append(pod.Volumes, corev1.Volume{Name: LoginVolume, VolumeSource: corev1.VolumeSource{
 		PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: LoginClaim(owner)},

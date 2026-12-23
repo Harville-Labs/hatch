@@ -24,7 +24,6 @@ var (
 	ErrVMFixedSize    = errors.New("this GPU runtime class sizes its VM once, at boot")
 )
 
-// resizable are the resources Kubernetes changes in a running container.
 var resizable = []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory}
 
 // LiveResize returns the workspace container's new resources when the running
@@ -56,8 +55,6 @@ func (c Config) LiveResize(prev, next *agentsv1beta1.Sandbox, node Arch) (corev1
 	return after.Resources, nil
 }
 
-// onlyComputeDiffers reports whether next is prev with nothing changed but
-// the workspace container's CPU and memory, whose resources in prev are was.
 func onlyComputeDiffers(prev, next agentsv1beta1.PodTemplate, was corev1.ResourceRequirements) bool {
 	next = *next.DeepCopy()
 	ct := workspaceOf(&next.Spec)

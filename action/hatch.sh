@@ -1,17 +1,4 @@
 #!/bin/sh
-# Creates or deletes a hatch workspace from a CI job, authenticated by the job's own identity token, so the
-# repository stores no secret. The GitHub Action (action.yml) and the GitLab CI template (gitlab/hatch.yml) both run
-# it. Needs curl and jq.
-#
-#   hatch.sh create   makes a workspace, waits for it, and writes its outputs
-#   hatch.sh delete   deletes the workspace HATCH_NAME names; one already gone is no error
-#
-# HATCH_URL is the hatch API's URL, such as https://hatch.example.com; the token's audience must be exactly it. The
-# token is HATCH_ID_TOKEN (GitLab's id_tokens), or else one GitHub Actions mints for the job (permissions: id-token:
-# write). create reads HATCH_NAME, HATCH_IMAGE, HATCH_SIZE, HATCH_DISK, HATCH_TTL, HATCH_ARCH, HATCH_DOCKER,
-# HATCH_DESKTOP, HATCH_REMOTE_CONTROL (comma-separated), HATCH_WAIT (true or false) and HATCH_WAIT_MINUTES. It
-# writes name, page, ssh, ready, next, remote-control-url and remote-control-name to $GITHUB_OUTPUT on GitHub,
-# and otherwise prints them to stdout as HATCH_<NAME>='value' lines that sh can source.
 set -eu
 
 die() {
@@ -25,8 +12,8 @@ done
 url=${HATCH_URL:-}
 url=${url%/}
 case $url in
-  https://* | http://*) ;;
-  *) die "set url to the hatch API's URL, such as https://hatch.example.com" ;;
+https://* | http://*) ;;
+*) die "set url to the hatch API's URL, such as https://hatch.example.com" ;;
 esac
 
 id_token() {
@@ -40,8 +27,6 @@ id_token() {
   fi
 }
 
-# api method path [body] prints the answer's body, or stops with the API's error. A fresh token for every call
-# outlives GitHub's short-lived ones.
 api() {
   method=$1
   path=$2
@@ -54,10 +39,10 @@ api() {
   status=$(printf '%s\n' "$answer" | tail -n 1)
   body=$(printf '%s\n' "$answer" | sed '$d')
   case $status in
-    2??) printf '%s\n' "$body" ;;
-    404) return 4 ;;
-    401) die "$method $path: 401. hatch has no rule that trusts this job; an operator adds one to the chart's api.ci.rules (see docs/use/ci.md)" ;;
-    *) die "$method $path: $status $(printf '%s' "$body" | jq -r '.error // .' 2>/dev/null || printf '%s' "$body")" ;;
+  2??) printf '%s\n' "$body" ;;
+  404) return 4 ;;
+  401) die "$method $path: 401. hatch has no rule that trusts this job; an operator adds one to the chart's api.ci.rules (see docs/use/ci.md)" ;;
+  *) die "$method $path: $status $(printf '%s' "$body" | jq -r '.error // .' 2>/dev/null || printf '%s' "$body")" ;;
   esac
 }
 
@@ -87,13 +72,15 @@ create() {
   waited=$(printf '%s' "$created" | jq -c '{workspace: ., ready: false, next: "not waited for"}')
   if [ "${HATCH_WAIT:-true}" = true ]; then
     minutes=${HATCH_WAIT_MINUTES:-10}
-    case $minutes in '' | *[!0-9]*) die "wait-minutes must be a whole number of minutes, such as 10" ;; esac
+    case $minutes in
+    '' | *[!0-9]*) die "wait-minutes must be a whole number of minutes, such as 10" ;;
+    esac
     deadline=$(($(date +%s) + minutes * 60))
     while :; do
       waited=$(api GET "/api/workspaces/$name/wait?timeout=50s")
       case $(printf '%s' "$waited" | jq -r .next) in
-        "still not ready"*) [ "$(date +%s)" -lt "$deadline" ] || break ;;
-        *) break ;;
+      "still not ready"*) [ "$(date +%s)" -lt "$deadline" ] || break ;;
+      *) break ;;
       esac
     done
   fi
@@ -118,7 +105,7 @@ delete() {
 }
 
 case ${1:-} in
-  create) create ;;
-  delete) delete ;;
-  *) die "usage: hatch.sh create|delete" ;;
+create) create ;;
+delete) delete ;;
+*) die "usage: hatch.sh create|delete" ;;
 esac

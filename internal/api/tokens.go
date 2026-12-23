@@ -107,9 +107,6 @@ func (s *Service) changeTokens(ctx context.Context, caller workspace.Name, chang
 	return err
 }
 
-// bearerCaller maps a bearer token to its User: an API token by its hash,
-// and anything else as an ID token from the issuer v trusts. It wraps
-// auth.ErrInvalidToken for a token it refuses.
 func (s *Service) bearerCaller(ctx context.Context, v Verifier, raw string) (workspace.Name, time.Time, error) {
 	if !workspace.IsToken(raw) {
 		name, token, err := identify(ctx, v, s.Fleet, raw)
@@ -146,8 +143,6 @@ func (s *webServer) tokenRoutes(mux *http.ServeMux) {
 	}))
 }
 
-// signedIn runs h only for a browser session, never for a bearer token, so
-// a leaked token can't make itself a successor.
 func (s *webServer) signedIn(h webHandler) http.Handler {
 	authed := s.authed(h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

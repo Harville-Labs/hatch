@@ -1,7 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Drives the hatch MCP server through the gateway with the Go SDK's MCP client over
-# `ssh -T hatch@<gateway>`, the way an agent harness does, and checks what each tool did in the cluster.
-
 mcp() {
   mcp_key=$1
   mcp_tool=$2
@@ -42,7 +38,6 @@ sandbox_field() {
   kubectl -n "$namespace" get sandbox "$1" -o jsonpath="$2" 2>&1
 }
 
-# The spec of examples/workspace.yaml without its owner: the owner label and the owner's environment Secret.
 pool_template() {
   sed -e '1,/^spec:$/d' -e '/runtimeClassName: kata/d' -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" \
     -e '/hatch.harville.dev\/owner: ada/d' -e "/The owner's environment/d" \

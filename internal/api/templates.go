@@ -61,8 +61,6 @@ func (s *Service) changeTemplates(ctx context.Context, caller workspace.Name, ch
 	return templateList(saved), nil
 }
 
-// fromTemplate fills the settings in leaves empty from the caller's template
-// it names, if it names one.
 func (s *Service) fromTemplate(ctx context.Context, caller workspace.Name, in control.CreateInput) (control.CreateInput, error) {
 	if in.Template == "" {
 		return in, nil

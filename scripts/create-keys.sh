@@ -1,8 +1,4 @@
 #!/bin/sh
-# Creates the three SSH key pairs hatch needs as Secrets in a namespace, before `helm install`.
-# Helm can't write OpenSSH public keys, so the chart reads these Secrets instead of making them.
-#
-# Usage: scripts/create-keys.sh <namespace>
 set -eu
 
 if [ $# -ne 1 ]; then

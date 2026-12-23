@@ -5,21 +5,21 @@ import type { Logins } from "../logins.svelte.ts";
 import SignInSteps from "./SignInSteps.svelte";
 
 let {
-	id,
-	choices,
-	value = $bindable(""),
-	current = [],
-	off = false,
-	logins,
-	class: className = "",
+  id,
+  choices,
+  value = $bindable(""),
+  current = [],
+  off = false,
+  logins,
+  class: className = "",
 }: {
-	id: string;
-	choices: string[];
-	value?: string | null;
-	current?: string[];
-	off?: boolean;
-	logins: Logins;
-	class?: string;
+  id: string;
+  choices: string[];
+  value?: string | null;
+  current?: string[];
+  off?: boolean;
+  logins: Logins;
+  class?: string;
 } = $props();
 
 const several = $derived(current.length > 1 && value === null);

@@ -30,8 +30,6 @@ echo "   YMD4-LLKBW"
 sleep 30
 `
 
-// signInServer is a workspace's sign-in server, reached at its pod's address
-// with the token the API read from the Sandbox.
 type signInServer struct {
 	mu     sync.Mutex
 	called []string
@@ -76,8 +74,6 @@ func (f *signInServer) Pair(ctx context.Context, addr netip.AddrPort, token, har
 	return f.agent.Pair(ctx, f.addr, token, harness)
 }
 
-// serveSignIns runs a real sign-in server for codex and opencode with a
-// stand-in codex, behind the token of the workspace named name.
 func serveSignIns(t *testing.T, h *webHarness, name string) *signInServer {
 	t.Helper()
 	sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), name, metav1.GetOptions{})

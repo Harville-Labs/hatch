@@ -5,16 +5,20 @@ import type { Template } from "../api.ts";
 import { describeTemplate } from "../create.ts";
 
 let {
-	templates,
-	value = $bindable(""),
-	onPick,
-}: { templates: Template[]; value?: string; onPick: (template: Template | undefined) => void } = $props();
+  templates,
+  value = $bindable(""),
+  onPick,
+}: {
+  templates: Template[];
+  value?: string;
+  onPick: (template: Template | undefined) => void;
+} = $props();
 
 const blank = "(blank)";
 
 function pick(next: string) {
-	value = next === blank ? "" : next;
-	onPick(templates.find((t) => t.name === value));
+  value = next === blank ? "" : next;
+  onPick(templates.find((t) => t.name === value));
 }
 </script>
 

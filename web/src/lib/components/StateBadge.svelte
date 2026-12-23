@@ -3,10 +3,10 @@ import type { BadgeVariant } from "@sivir-ui/svelte/components/badge";
 import type { Tone } from "../format.ts";
 
 export const toneVariant: Record<Tone, BadgeVariant> = {
-	success: "success",
-	info: "info",
-	neutral: "secondary",
-	danger: "error",
+  success: "success",
+  info: "info",
+  neutral: "secondary",
+  danger: "error",
 };
 </script>
 

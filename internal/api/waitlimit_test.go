@@ -13,8 +13,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/api"
 )
 
-// readsOf sends on the returned channel each time the Sandbox name is read.
-// A wait reads its workspace once and then every few seconds.
 func readsOf(h *webHarness, name string) <-chan struct{} {
 	reads := make(chan struct{}, 64)
 	h.sandbox.PrependReactor("get", "sandboxes", func(action k8stesting.Action) (bool, runtime.Object, error) {

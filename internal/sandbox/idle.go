@@ -80,8 +80,6 @@ func (f *IdleFleet) Resume(ctx context.Context, name string) error {
 	return f.patch(ctx, name, agentsv1beta1.SandboxOperatingModeRunning, nil)
 }
 
-// patch sets the operating mode and the RestartingAnnotation, removed when
-// restarting is nil, in one write.
 func (f *IdleFleet) patch(ctx context.Context, name string, mode agentsv1beta1.SandboxOperatingMode, restarting any) error {
 	patch, err := json.Marshal(map[string]any{
 		"metadata": map[string]any{"annotations": map[string]any{idle.RestartingAnnotation: restarting}},
@@ -119,7 +117,6 @@ type runningPod struct {
 	spec corev1.PodSpec
 }
 
-// runningPods maps each Sandbox's UID to the running pod it controls.
 func runningPods(pods []corev1.Pod) map[types.UID]runningPod {
 	running := make(map[types.UID]runningPod, len(pods))
 	for _, pod := range pods {

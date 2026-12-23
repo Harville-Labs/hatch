@@ -1,14 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after isolation.sh. Proves the Docker workspace in examples/workspace-docker.yaml:
-# admission refuses its privileged daemon without the VM runtime, and with it the workspace builds and
-# runs containers on a daemon of its own, not the node's container runtime.
-#
-# kind can't run Kata. The "VM runtime" here is RuntimeClass e2e-vm with handler runc, a stand-in that
-# lets the privileged sidecar start so the rest can be tested. It isolates nothing; never use it outside
-# this test. The daemon image is the one run.sh builds and loads.
-
-# kind's local-path StorageClass can't provision the block volume a Docker workspace's daemon needs, so
-# attach_docker_disk binds the claim of workspace $1 to a loop device on the node instead.
 docker_disk=
 docker_disk_node=
 
@@ -42,8 +31,6 @@ docker_sandbox() {
     -e "s/runtimeClassName: kata/runtimeClassName: $2/" -e '/runtimeClassName: $/d' examples/workspace-docker.yaml
 }
 
-# Waits until the live policy admits a pod only the new setting admits: a privileged pod under runtime
-# class $1, or a workspace pod with no runtime class when $1 is empty.
 set_runtime_class() {
   helm upgrade hatch charts/hatch -n "$namespace" --reuse-values --set "isolation.runtimeClassName=$1" \
     --wait --timeout 120s >/dev/null

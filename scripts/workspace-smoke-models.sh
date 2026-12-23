@@ -1,9 +1,3 @@
-# shellcheck shell=sh disable=SC2016,SC2154 # workspace-smoke.sh sets the variables this file reads, then sources it; single-quoted strings are scripts for the container's shell
-# Sourced by workspace-smoke.sh. Proves that hatch-login --models, which a model probe pod runs, reports a stand-in
-# OpenAI-compatible server's models, a refused key, and each way a server can't be reached, within its 10 second bound.
-# Then proves a workspace gives OpenCode the model servers from the Account page: every session points OPENCODE_CONFIG
-# at hatch's file and exports each server's key, and the supervisor restarts OpenCode when they change.
-
 model_container=hatch-models-smoke-$$
 
 prove_model_probe() {
@@ -11,7 +5,10 @@ prove_model_probe() {
     'python3 /opt/standin.py 8000 stand-in sk-smoke-model & python3 /opt/standin.py 8001 keyless &
      python3 -c "import socket, time; s = socket.socket(); s.bind((\"127.0.0.1\", 8002)); s.listen(); time.sleep(600)" &
      sleep 600' >/dev/null
-  for _ in $(seq 20); do docker exec "$model_container" curl -fsS http://127.0.0.1:8001/health >/dev/null 2>&1 && break; sleep 0.5; done
+  for _ in $(seq 20); do
+    docker exec "$model_container" curl -fsS http://127.0.0.1:8001/health >/dev/null 2>&1 && break
+    sleep 0.5
+  done
   # shellcheck disable=SC2329 # expect_ok runs it by name
   probe() {
     docker exec -e HATCH_MODEL_KEY="$2" "$model_container" sh -c \

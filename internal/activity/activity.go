@@ -125,8 +125,6 @@ func Processes(proc fs.FS) ([]idle.Process, error) {
 
 const maxState = 64
 
-// readState reads a short file the workspace writes, trimmed, and reports
-// whether it could.
 func readState(dir fs.FS, name string) (string, bool) {
 	f, err := dir.Open(name)
 	if err != nil {

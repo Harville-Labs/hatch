@@ -7,11 +7,8 @@ import { harnessLabel, signInUrl } from "../harnesses.ts";
 import type { WorkspaceSignIns } from "../signins.svelte.ts";
 import TextField from "./TextField.svelte";
 
-let {
-	name,
-	signIn,
-	signIns,
-}: { name: string; signIn: SignIn; signIns: WorkspaceSignIns } = $props();
+let { name, signIn, signIns }: { name: string; signIn: SignIn; signIns: WorkspaceSignIns } =
+  $props();
 
 let code = $state("");
 
@@ -21,9 +18,9 @@ const url = $derived(signInUrl(pending?.url));
 const busy = $derived(signIns.busy[signIn.harness]);
 
 function send() {
-	const sent = code.trim();
-	code = "";
-	if (sent !== "") signIns.sendCode(signIn.harness, sent);
+  const sent = code.trim();
+  code = "";
+  if (sent !== "") signIns.sendCode(signIn.harness, sent);
 }
 </script>
 

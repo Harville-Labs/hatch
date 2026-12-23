@@ -1,7 +1,9 @@
 #!/bin/sh
-# Stand-in Claude Code: answers in the stream-json shape `claude -p --verbose --output-format stream-json` prints.
 echo "claude $*" >>"$HOME/runs"
-case "$*" in auth\ status) echo '{"loggedIn": true}'; exit 0 ;; --version) echo "2.1.352 (Claude Code)"; exit 0 ;; esac
+case "$*" in
+auth\ status) echo '{"loggedIn": true}'; exit 0 ;;
+--version) echo "2.1.352 (Claude Code)"; exit 0 ;;
+esac
 prompt=$(cat)
 sid=11111111-2222-3333-4444-555555555555
 echo '{"type":"system","subtype":"init","session_id":"'$sid'"}'

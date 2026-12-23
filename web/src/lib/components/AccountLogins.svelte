@@ -8,7 +8,8 @@ import ConfirmDialog, { type Confirmation } from "./ConfirmDialog.svelte";
 import ProviderCard from "./ProviderCard.svelte";
 import SignInSteps from "./SignInSteps.svelte";
 
-let { logins, offered, now }: { logins: Logins; offered: string[] | undefined; now: Date } = $props();
+let { logins, offered, now }: { logins: Logins; offered: string[] | undefined; now: Date } =
+  $props();
 
 let confirmation = $state<Confirmation | null>(null);
 
@@ -17,20 +18,20 @@ const claude = $derived(logins.flow("claude"));
 const claudeController = $derived(logins.controller("claude"));
 
 function confirmSignOut() {
-	const controller = claudeController;
-	if (!controller) return;
-	confirmation = {
-		title: "Unlink Claude?",
-		description:
-			"All your workspaces lose this Claude login, and Claude Remote Control stops in each of them. You can link it again here.",
-		action: "Unlink",
-		pendingLabel: "Unlinking",
-		run: async () => {
-			await controller.end();
-			const error = logins.flow("claude")?.error;
-			if (error) throw new Error(error);
-		},
-	};
+  const controller = claudeController;
+  if (!controller) return;
+  confirmation = {
+    title: "Unlink Claude?",
+    description:
+      "All your workspaces lose this Claude login, and Claude Remote Control stops in each of them. You can link it again here.",
+    action: "Unlink",
+    pendingLabel: "Unlinking",
+    run: async () => {
+      await controller.end();
+      const error = logins.flow("claude")?.error;
+      if (error) throw new Error(error);
+    },
+  };
 }
 </script>
 

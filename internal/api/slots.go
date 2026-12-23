@@ -6,7 +6,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-// slots bounds long-lived calls, per User and in all.
 type slots struct {
 	perUser, total int
 

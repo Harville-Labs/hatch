@@ -2,12 +2,12 @@
 import { Button } from "@sivir-ui/svelte/components/button";
 import { Checkbox } from "@sivir-ui/svelte/components/checkbox";
 import {
-	initialPicks,
-	maxServerModels,
-	offeredModels,
-	parseModelIDs,
-	samePicks,
-	serverStatus,
+  initialPicks,
+  maxServerModels,
+  offeredModels,
+  parseModelIDs,
+  samePicks,
+  serverStatus,
 } from "../modelServers.ts";
 import type { ModelCheck, ModelServer, ModelServerList } from "../modelServersApi.ts";
 import { checkModelServer, setServerModels } from "../modelServersApi.ts";
@@ -16,15 +16,15 @@ import ProviderCard from "./ProviderCard.svelte";
 import TextField from "./TextField.svelte";
 
 let {
-	server,
-	check,
-	onList,
-	onRemove,
+  server,
+  check,
+  onList,
+  onRemove,
 }: {
-	server: ModelServer;
-	check: ModelCheck | undefined;
-	onList: (list: ModelServerList) => void;
-	onRemove: () => void;
+  server: ModelServer;
+  check: ModelCheck | undefined;
+  onList: (list: ModelServerList) => void;
+  onRemove: () => void;
 } = $props();
 
 const own = $derived(check?.server === server.name ? check : undefined);
@@ -38,34 +38,36 @@ let busy = $state<"" | "save" | "check" | "typed">("");
 let error = $state("");
 
 $effect(() => {
-	picks = initialPicks(server, offered);
+  picks = initialPicks(server, offered);
 });
 
 const changed = $derived(!samePicks(picks, server.models));
 
 function toggle(model: string, on: boolean) {
-	picks = on ? [...picks.filter((m) => m !== model), model] : picks.filter((m) => m !== model);
+  picks = on ? [...picks.filter((m) => m !== model), model] : picks.filter((m) => m !== model);
 }
 
 async function run(kind: "save" | "check" | "typed", action: () => Promise<ModelServerList>) {
-	busy = kind;
-	error = "";
-	try {
-		onList(await action());
-	} catch (err) {
-		error = err instanceof Error ? err.message : String(err);
-	} finally {
-		busy = "";
-	}
+  busy = kind;
+  error = "";
+  try {
+    onList(await action());
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy = "";
+  }
 }
 
 function saveTyped(event: SubmitEvent) {
-	event.preventDefault();
-	const models = parseModelIDs(typed);
-	if (models.length === 0) return;
-	run("typed", () => setServerModels(server.name, [...new Set([...server.models, ...models])])).then(() => {
-		if (!error) typed = "";
-	});
+  event.preventDefault();
+  const models = parseModelIDs(typed);
+  if (models.length === 0) return;
+  run("typed", () =>
+    setServerModels(server.name, [...new Set([...server.models, ...models])]),
+  ).then(() => {
+    if (!error) typed = "";
+  });
 }
 </script>
 

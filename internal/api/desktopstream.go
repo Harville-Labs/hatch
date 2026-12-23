@@ -32,17 +32,11 @@ var (
 	ErrStreamAnswer   = errors.New("the desktop didn't accept the stream")
 )
 
-// streamHeaders are the only request headers a desktop sees, and the only
-// answer headers the browser sees: never the session cookie, a token, or a
-// cookie the workspace sets.
 var (
 	streamRequestHeaders = []string{"Connection", "Upgrade", "Sec-Websocket-Key", "Sec-Websocket-Version", "Sec-Websocket-Protocol"}
 	streamAnswerHeaders  = []string{"Connection", "Upgrade", "Sec-Websocket-Accept", "Sec-Websocket-Protocol"}
 )
 
-// sameOrigin reports whether a browser sent the request from a page this
-// server served. A WebSocket handshake is a GET, which CrossOriginProtection
-// lets through, so the stream checks Origin itself.
 func sameOrigin(r *http.Request) bool {
 	origin, err := url.Parse(r.Header.Get("Origin"))
 	return err == nil && origin.Host != "" && strings.EqualFold(origin.Host, r.Host)
@@ -53,10 +47,6 @@ func isWebSocket(r *http.Request) bool {
 		strings.Contains(strings.ToLower(r.Header.Get("Connection")), "upgrade")
 }
 
-// desktopStream carries the noVNC client's WebSocket to the desktop sidecar
-// of the caller's own workspace, which hands it to websockify on loopback.
-// The workspace is untrusted: it gets no header but the handshake's, its
-// answer must switch to WebSocket, and the stream ends after StreamDuration.
 func (s *webServer) desktopStream(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 	switch {
 	case !sameOrigin(r):

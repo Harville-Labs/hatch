@@ -78,7 +78,6 @@ func (b *Backend) forget() {
 	}
 }
 
-// call calls one of hatch's tools and decodes its structured answer.
 func (b *Backend) call(ctx context.Context, tool string, in, out any) error {
 	session, err := b.connect(ctx)
 	if err != nil {

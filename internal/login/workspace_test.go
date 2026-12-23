@@ -21,8 +21,6 @@ import (
 
 const workspaceToken = "workspace-token"
 
-// fakeCodex prints what codex-cli 0.177.4 prints for --device-auth, then signs
-// in once $HOME/approve exists.
 const fakeCodex = `#!/bin/sh
 printf '\nWelcome to Codex [v\033[90m0.177.4\033[0m]\n'
 echo "Follow these steps to sign in with ChatGPT using device code authorization:"
@@ -35,8 +33,6 @@ mkdir -p "$HOME/.codex" && echo '{"tokens":{}}' >"$HOME/.codex/auth.json"
 echo "Successfully logged in"
 `
 
-// fakeT3 prints what t3 v0.1.16 prints for up --connect --headless, writes its
-// credential once approved, and then fails to install its service.
 const fakeT3 = `#!/bin/sh
 echo "Sign in to T3 Connect. Open on any device:"
 echo "  https://accounts.t3.codes/device?user_code=LFVJ-HDNB"

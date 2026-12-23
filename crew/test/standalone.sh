@@ -1,6 +1,4 @@
 #!/bin/sh
-# Runs crew on its own in a container holding only the crew binary and stand-in agent CLIs that print the real JSON
-# shapes: every harness's task, follow-up and cancel, over stdio MCP and over streamable HTTP with a bearer token.
 set -eu
 cd "$(dirname "$0")/../.."
 

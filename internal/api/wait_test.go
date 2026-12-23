@@ -21,9 +21,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/login"
 )
 
-// serveRemoteControl runs a workspace's sign-in server whose codex
-// supervisor reports state, and has found the machine name box. Like the
-// real supervisor, it reports installing once asked to retry an install.
 func serveRemoteControl(t *testing.T, h *webHarness, name, state string) {
 	t.Helper()
 	sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), name, metav1.GetOptions{})

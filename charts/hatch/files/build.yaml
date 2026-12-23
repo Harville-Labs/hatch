@@ -42,9 +42,6 @@ spec:
               cpu: "2"
               memory: 4Gi
               ephemeral-storage: 20Gi
-          # Rootless BuildKit creates a user namespace, which RuntimeDefault seccomp and AppArmor forbid, and maps
-          # its IDs with newuidmap and newgidmap, which need privilege escalation into their SETUID and SETGID file
-          # capabilities. The admission policy allows this container alone to loosen these. It holds no credentials.
           securityContext:
             seccompProfile:
               type: Unconfined

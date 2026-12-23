@@ -47,24 +47,18 @@ func (c *fakeClock) Advance(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
-// webHarness serves the API with the web app on, signing in through a test
-// issuer that maps ada-sub to ada and bob-sub to bob. carol has no spec.oidc.
-// A second test issuer stands in for a CI platform, whose tokens for the
-// repository acme/app on refs/heads/main act as ada.
 type webHarness struct {
-	url      string
-	issuer   *oidctest.Issuer
-	ciIssuer *oidctest.Issuer
-	clock    *fakeClock
-	kube     *kubefake.Clientset
-	sandbox  *fake.Clientset
-	service  *api.Service
-	logs     *lockedBuffer
-	// dialDesktop stands in for the network to desktop sidecars.
+	url         string
+	issuer      *oidctest.Issuer
+	ciIssuer    *oidctest.Issuer
+	clock       *fakeClock
+	kube        *kubefake.Clientset
+	sandbox     *fake.Clientset
+	service     *api.Service
+	logs        *lockedBuffer
 	dialDesktop func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
-// lockedBuffer collects the server's log at debug level.
 type lockedBuffer struct {
 	mu  sync.Mutex
 	buf strings.Builder
@@ -147,8 +141,6 @@ func newWebHarness(t *testing.T, secret string) *webHarness {
 	return h
 }
 
-// browser keeps cookies and stops at every redirect, so each step of the
-// sign-in is visible.
 type browser struct {
 	t      *testing.T
 	base   string
@@ -164,8 +156,6 @@ func (h *webHarness) browser(t *testing.T) *browser {
 	return &browser{t: t, base: h.url, client: &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
-// signIn signs in as subject at the test issuer and returns where the app
-// sent the browser afterwards.
 func (b *browser) signIn(subject string) string {
 	b.t.Helper()
 	authorize := b.redirect(b.base + "/auth/login")
@@ -186,8 +176,6 @@ func (b *browser) redirect(u string) string {
 	return resp.Header.Get("Location")
 }
 
-// do sends a request with the browser's cookies and returns the status, the
-// body and the answer's headers.
 func (b *browser) do(method, path, body string, header ...string) (int, string, http.Header) {
 	b.t.Helper()
 	req, err := http.NewRequest(method, b.base+path, strings.NewReader(body))

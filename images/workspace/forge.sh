@@ -1,8 +1,4 @@
 #!/bin/bash
-# hatch-forge login github|gitlab <host> <scopes>
-# hatch-forge logout github|gitlab <host>
-# hatch-login reads what login prints: gh's device code and URL, or GitLab's token page, and last
-# `Linked as @<user> on <host>.` A GitLab token is the one line on stdin, never printed or passed as an argument.
 set -euo pipefail
 
 usage() {
@@ -12,9 +8,9 @@ usage() {
 [ "$#" -ge 3 ] || usage
 action=$1 forge=$2 host=$3 scopes=${4:-}
 case $forge in
-  github) config=$HOME/.config/gh ;;
-  gitlab) config=$HOME/.config/glab-cli ;;
-  *) usage ;;
+github) config=$HOME/.config/gh ;;
+gitlab) config=$HOME/.config/glab-cli ;;
+*) usage ;;
 esac
 gitconfig=$config/hatch.gitconfig
 mkdir -p "$config"
@@ -46,11 +42,11 @@ gitlab_login() {
     granted=
   for scope in ${scopes//,/ }; do
     case ",$granted," in
-      *",$scope,"*) ;;
-      *)
-        echo "The token doesn't have the $scope scope. Make one with ${scopes//,/ and } and paste it."
-        exit 1
-        ;;
+    *",$scope,"*) ;;
+    *)
+      echo "The token doesn't have the $scope scope. Make one with ${scopes//,/ and } and paste it."
+      exit 1
+      ;;
     esac
   done
   rm -f "$gitconfig"
@@ -81,7 +77,7 @@ gitlab_logout() {
 }
 
 case $action in
-  login) "${forge}_login" ;;
-  logout) "${forge}_logout" ;;
-  *) usage ;;
+login) "${forge}_login" ;;
+logout) "${forge}_logout" ;;
+*) usage ;;
 esac

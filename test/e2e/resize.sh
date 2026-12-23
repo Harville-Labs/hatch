@@ -1,7 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Proves update_workspace resizes a running workspace's pod in place for a bigger size, keeping the
-# pod and its processes, and restarts it for less memory.
-
 pod_field() {
   kubectl -n "$namespace" get pod "$1" -o jsonpath="$2"
 }

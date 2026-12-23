@@ -108,7 +108,6 @@ spec:
               - key: authorized_keys
                 path: authorized_keys
             defaultMode: 0444
-        # The owner's environment: each key of Secret hatch-env-<owner> is a variable in every SSH session.
         - name: env
           secret:
             secretName: hatch-env-ada

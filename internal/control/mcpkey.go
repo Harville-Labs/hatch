@@ -15,10 +15,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-// A workspace the API creates gets its own key to the hatch MCP server: a
-// Secret it alone mounts at MCPDir, holding the private key, the gateway's
-// pinned host key and an ssh config entry for MCPHost. The Sandbox's
-// MCPKeyAnnotation holds the public key the gateway accepts.
 const (
 	MCPVolume       = "mcp"
 	MCPDir          = "/etc/hatch/mcp"

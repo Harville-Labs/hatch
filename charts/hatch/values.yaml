@@ -12,26 +12,13 @@ gateway:
 isolation:
   runtimeClassName: kata
   allowRunc: false
-  # RuntimeClasses that pass a GPU through to a VM, such as kata-qemu-nvidia-gpu. A GPU size may name one, and
-  # admission allows them only for pods that request workspaces.gpuResource. They may run privileged containers.
   gpuRuntimeClassNames: []
-  # RuntimeClasses that give a container a GPU on the node's kernel, such as nvidia (the NVIDIA container runtime
-  # under runc). GPU sizes under them lose the VM boundary, so the chart won't render with any listed unless
-  # allowRuncGPU is true. They may not run privileged containers, so their workspaces can't run Docker.
   runcGPURuntimeClassNames: []
   allowRuncGPU: false
   deniedCIDRs:
     pods: [10.244.0.0/16]
     services: [10.96.0.0/12]
     nodes: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
-  # Model servers workspaces may reach despite deniedCIDRs, such as vLLM, llama.cpp or Ollama on the LAN or in the
-  # cluster. Each entry needs ports, and either cidr, or namespace with podLabels. Every entry opens those ports to
-  # every workspace and image build. Empty by default.
-  #   - cidr: 10.1.10.50/32
-  #     ports: [8000]
-  #   - namespace: inference
-  #     podLabels: {app.kubernetes.io/name: vllm}
-  #     ports: [8000]
   modelEndpoints: []
   dns:
     namespace: kube-system
@@ -45,26 +32,15 @@ api:
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 256Mi}
-  # Host and port the ssh commands and ~/.ssh/config entries it reports point
-  # at. Empty means the gateway Service's in-cluster name and port.
   sshHost: ""
   sshPort: 0
-  # Lets an MCP session from inside a workspace call connect_computer and disconnect_computer, which add and remove
-  # its owner's SSH keys. Off, a process in a workspace can't give itself, or anyone, a key to the others.
   computersFromWorkspaces: false
-  # Users who may see every User and workspace in the web app's Operator page and the /api/admin routes, and sleep,
-  # wake or delete any workspace. Each action is logged at info level with the operator's name.
   operators: []
-  # The MCP server over Streamable HTTP with OAuth, for clients that can't run ssh, such as claude.ai. hatch checks
-  # tokens from one OpenID Connect issuer and maps each to the User whose spec.oidc names its issuer and subject.
   http:
     enabled: false
     port: 8080
-    # Issuer URL of the OpenID Connect provider, exactly as its tokens' iss claim reads.
     issuer: ""
-    # The aud claim every token must carry: usually the OAuth client ID your MCP clients sign in with.
     audience: ""
-    # Public URL of the MCP endpoint, the OAuth resource. Empty means https://<ingress.host>/mcp.
     url: ""
     ingress:
       enabled: true
@@ -73,121 +49,65 @@ api:
       annotations: {}
       tls:
         enabled: true
-        # Secret holding the certificate for host. Empty uses the ingress controller's default certificate.
         secretName: ""
-  # CI jobs on GitHub Actions or GitLab CI that may create and delete workspaces with their job's identity token,
-  # with no secret stored anywhere. Each rule maps an issuer and claims to the User the job acts as; the first rule
-  # whose claims the token all holds wins, and a token no rule matches is refused. Every rule pins one of
-  # repository, repository_id, repository_owner, repository_owner_id, project_path, project_id, namespace_path,
-  # namespace_id or sub. Tokens must carry the origin of api.http.url, such as https://hatch.example.com, as their
-  # audience. A job's token reaches only the workspace routes of the web API, so this needs api.web.enabled. See
-  # docs/use/ci.md.
-  #   - issuer: https://token.actions.githubusercontent.com
-  #     claims: {repository: my-org/my-repo, ref: refs/heads/main}
-  #     user: ada
-  #   - issuer: https://gitlab.com
-  #     claims: {project_path: my-group/my-project, ref_protected: "true"}
-  #     user: ada
   ci:
     rules: []
-  # The web app: people sign in with api.http's issuer and create and manage their workspaces in a browser. It is
-  # served on api.http's port and host, so it needs api.http.enabled. Register https://<host>/auth/callback as a
-  # redirect URI on the OAuth client.
   web:
     enabled: false
-    # OAuth client ID the web app signs in as. It must be a confidential client. Empty means api.http.audience.
     clientID: ""
-    # Secret in the release namespace holding the client's secret, which also seals the session cookies (at least
-    # 32 bytes). Required when enabled.
     clientSecret:
       name: ""
       key: client-secret
 images:
-  # Images create_workspace and update_workspace accept: an exact reference,
-  # or a repository without a tag, which allows any tag or digest of it.
   allowed:
     - ghcr.io/harville-labs/hatch/workspace
-  # Repository build_image pushes workspace images to, such as ghcr.io/example/hatch-workspaces. Each User's builds
-  # go to <buildRepository>/<user>, and a workspace may run only its owner's, pinned by digest. Empty turns
-  # build_image off.
   buildRepository: ""
-  # A kubernetes.io/dockerconfigjson Secret that can push to buildRepository. Workspaces pull built images with it.
   pushSecret: ""
-  # Every build_image Dockerfile must build on this repository: the stage it builds starts FROM a tag or digest of it.
   buildBase: ghcr.io/harville-labs/hatch/workspace
 builds:
-  # How long build_image and build_status wait for a build before reporting it as still running. Keep it under
-  # your MCP clients' tool call timeout.
   wait: 50s
-  # Reach buildRepository's registry over plain HTTP. For test registries only.
   insecureRegistry: false
 workspaces:
-  # cpu and memory are the workspace container's limits, which quota counts. requests, which the
-  # scheduler reserves, default to them; a request may be lower but never higher. A GPU size adds gpu, how
-  # many of gpuResource it requests and is limited to, and runtimeClassName, one of the isolation GPU
-  # RuntimeClasses; for example gpu: {cpu: "4", memory: 8Gi, gpu: 1, runtimeClassName: kata-qemu-nvidia-gpu}.
   sizes:
     small: {cpu: "1", memory: 2Gi, requests: {cpu: 500m}}
     medium: {cpu: "2", memory: 4Gi, requests: {cpu: "1"}}
     large: {cpu: "4", memory: 8Gi, requests: {cpu: "2"}}
   defaultSize: small
-  # The extended resource a GPU size requests: nvidia.com/gpu from NVIDIA's device plugin, or nvidia.com/pgpu
-  # from its sandbox device plugin for Kata passthrough.
   gpuResource: nvidia.com/gpu
   disk: 10Gi
   requestTTL: 1h
-  # Longest ttl a request_workspace caller may ask for. A claimed workspace lives until its ttl ends.
   maxRequestTTL: 24h
 logins:
-  # Share each User's Claude Code login across their workspaces through a ReadWriteMany volume per User,
-  # hatch-login-<user>. A workspace takes it when it is created, or at its next start after update_workspace.
   enabled: false
-  # A StorageClass that provisions ReadWriteMany volumes, such as Longhorn's with NFS. Required when enabled.
   storageClassName: ""
   size: 64Mi
 idler:
   enabled: true
   timeout: never
-  # How long a running workspace whose pod runs older images than it is set to, such as one that follows
-  # the default image after an upgrade, must go unused before the idler restarts it onto them. Its home
-  # volume stays. 0 or never turns it off; the workspace then updates at its next start.
   updateAfter: 15m
   interval: 1m
   resources:
     requests: {cpu: 10m, memory: 64Mi}
     limits: {memory: 128Mi}
 logging:
-  # text or json, for the gateway (sshpiperd and the hatch plugin), the API and the idler.
   format: text
-  # debug, info, warn or error. At debug the API logs why it refused each bearer token, never the token.
   level: info
 metrics:
-  # Port the gateway, API and idler serve /metrics, /healthz and /readyz on. The probes use it too.
   port: 9090
   networkPolicy:
-    # NetworkPolicies that admit each component's metrics port only from the monitoring namespace,
-    # and its SSH and HTTP ports from anywhere, as before.
     enabled: true
-    # Namespace whose pods may scrape the metrics ports.
     namespace: monitoring
-    # Further limit scrapers to pods with these labels, such as app.kubernetes.io/name: prometheus.
     podLabels: {}
-  # A PodMonitor for the Prometheus Operator. Set labels to what your Prometheus selects, such as
-  # release: kube-prometheus-stack.
   podMonitor:
     enabled: false
     interval: 30s
     labels: {}
-  # A ConfigMap holding the hatch Grafana dashboard, for Grafana's dashboard sidecar.
   dashboard:
     enabled: false
-    # Namespace of the ConfigMap. Empty means the release namespace; the sidecar must search it.
     namespace: ""
     labels:
       grafana_dashboard: "1"
     annotations: {}
-  # A PrometheusRule with hatch's alerts: gateway, API or idler down, wakes failing or slow,
-  # builds failing, the inventory failing, and a User at quota.
   prometheusRule:
     enabled: false
     labels: {}

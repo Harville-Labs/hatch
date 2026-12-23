@@ -107,8 +107,6 @@ func moveTo(p image.Point) []string {
 	return []string{"mousemove", strconv.Itoa(p.X), strconv.Itoa(p.Y)}
 }
 
-// moveFirst moves to the coordinate when one is given; without one the
-// action happens where the pointer is.
 func moveFirst(in Input, size image.Point) ([]string, error) {
 	if in.Coordinate == nil {
 		return nil, nil
@@ -148,8 +146,6 @@ func drag(in Input, size image.Point) (Step, error) {
 	if err != nil {
 		return Step{}, err
 	}
-	// Window managers and toolkits start a drag on motion after the press,
-	// so the pointer passes the midpoint with pauses before it lands.
 	mid := from.Add(to).Div(2)
 	args := slices.Concat(moveTo(from), []string{"mousedown", "1", "sleep", dragPause}, moveTo(mid),
 		[]string{"sleep", dragPause}, moveTo(to), []string{"sleep", dragPause, "mouseup", "1"})
@@ -242,7 +238,6 @@ func withModifiers(text string, args []string) (Step, error) {
 
 var keyName = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
-// aliases maps names models often use to X keysym names.
 var aliases = map[string]string{
 	"enter": "Return", "return": "Return", "esc": "Escape", "escape": "Escape", "backspace": "BackSpace",
 	"del": "Delete", "delete": "Delete", "pageup": "Page_Up", "pagedown": "Page_Down", "tab": "Tab",
@@ -250,8 +245,6 @@ var aliases = map[string]string{
 	"control": "ctrl", "arrowup": "Up", "arrowdown": "Down", "arrowleft": "Left", "arrowright": "Right",
 }
 
-// parseKeys reads space-separated chords such as ctrl+shift+t. Only key
-// names reach xdotool, so no argument can read as one of its options.
 func parseKeys(text string) ([]string, error) {
 	chords := strings.Fields(text)
 	if len(chords) == 0 {

@@ -87,8 +87,6 @@ type Service struct {
 	waits *slots
 }
 
-// lock serializes the changes one caller makes, so two concurrent creates
-// can't both pass the quota check. The API runs as a single replica.
 func (s *Service) lock(caller workspace.Name) func() {
 	s.mu.Lock()
 	if s.locks == nil {
@@ -238,9 +236,6 @@ func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.
 	}
 }
 
-// resize saves next and resizes the running pod of prev in place. When the
-// runtime can't apply the new size live, or the kubelet doesn't, it restarts
-// the pod with the change and reports why.
 func (s *Service) resize(ctx context.Context, prev, next *agentsv1beta1.Sandbox) (control.Workspace, error) {
 	pod, arch, err := s.Fleet.RunningPod(ctx, prev)
 	if err != nil {
@@ -269,9 +264,6 @@ func (s *Service) resize(ctx context.Context, prev, next *agentsv1beta1.Sandbox)
 	return w, nil
 }
 
-// restartWith saves next suspended and resumes it once its pod has stopped,
-// so the pod starts again with the change. why is the reason a new size
-// didn't resize the pod in place, if it was one.
 func (s *Service) restartWith(ctx context.Context, next *agentsv1beta1.Sandbox, why error) (control.Workspace, error) {
 	next.Spec.OperatingMode = agentsv1beta1.SandboxOperatingModeSuspended
 	saved, err := s.Fleet.Update(ctx, next)
@@ -294,9 +286,6 @@ func (s *Service) restarted(sb *agentsv1beta1.Sandbox, err, why error) (control.
 	return w, nil
 }
 
-// restart resumes a workspace once the controller has stopped the pod of the
-// generation that suspended it. It outlives the caller's request, so a client
-// that gives up mid-restart can't leave the workspace suspended.
 func (s *Service) restart(ctx context.Context, suspended *agentsv1beta1.Sandbox) (*agentsv1beta1.Sandbox, error) {
 	name := workspace.Name(suspended.Name)
 	wait, cancel := context.WithTimeout(ctx, s.RestartTimeout)
@@ -346,8 +335,6 @@ func (s *Service) Delete(ctx context.Context, caller workspace.Caller, in contro
 	return s.Fleet.Delete(ctx, sb)
 }
 
-// ensureLogins makes the caller's login volume claim before a workspace
-// mounts it, when logins are enabled.
 func (s *Service) ensureLogins(ctx context.Context, caller workspace.Name) error {
 	if !s.Config.Logins.Enabled {
 		return nil
@@ -359,8 +346,6 @@ func (s *Service) ensureLogins(ctx context.Context, caller workspace.Name) error
 	return s.Fleet.EnsureVolumeClaim(ctx, s.Config.LoginVolumeClaim(user))
 }
 
-// owned returns the caller's workspace, and the same not-found error for a
-// missing Sandbox and for one someone else owns.
 func (s *Service) owned(ctx context.Context, caller workspace.Name, raw string) (*agentsv1beta1.Sandbox, error) {
 	name, err := workspace.ParseName(raw)
 	if err != nil {
@@ -412,8 +397,6 @@ func (s *Service) holdings(ctx context.Context, caller workspace.Name) (*hatchv1
 	return user, owned, nil
 }
 
-// admit checks the caller's quota for replacing the workspace named replaces
-// (none when empty) with one built from next.
 func (s *Service) admit(ctx context.Context, caller, replaces workspace.Name, next *agentsv1beta1.SandboxBlueprint) error {
 	user, owned, err := s.holdings(ctx, caller)
 	if err != nil {
@@ -447,7 +430,6 @@ func existsError(sb *agentsv1beta1.Sandbox) error {
 	return fmt.Errorf("workspace %s: %w", sb.Name, ErrExists)
 }
 
-// newName picks a workspace name for a create that gave none.
 func newName() string {
 	return "ws-" + strings.ToLower(rand.Text()[:6])
 }

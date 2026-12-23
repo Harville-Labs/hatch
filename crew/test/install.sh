@@ -1,7 +1,4 @@
 #!/bin/sh
-# Runs crew's real install script in clean Linux containers (amd64 with curl, arm64 with busybox wget) against a
-# stand-in release served on a Docker network: it must install, run doctor, upgrade in place on a second run, and
-# refuse a download whose checksum doesn't match.
 set -eu
 cd "$(dirname "$0")/../.."
 

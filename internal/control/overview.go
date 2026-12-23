@@ -96,8 +96,6 @@ func (c Config) FleetUsers(users []*hatchv1alpha1.User, sandboxes []agentsv1beta
 	return views
 }
 
-// lastTransition is when the workspace's conditions last changed: when it
-// last started, became ready, was suspended or expired.
 func lastTransition(sb *agentsv1beta1.Sandbox) *time.Time {
 	times := make([]metav1.Time, 0, len(sb.Status.Conditions))
 	for _, c := range sb.Status.Conditions {
@@ -110,7 +108,6 @@ func lastKeyUse(used map[string]metav1.Time) *time.Time {
 	return latest(slices.Collect(maps.Values(used)))
 }
 
-// latest is the latest of times in UTC, or nil when none is set.
 func latest(times []metav1.Time) *time.Time {
 	var last time.Time
 	for _, t := range times {

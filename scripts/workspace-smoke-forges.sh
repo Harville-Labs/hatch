@@ -1,9 +1,3 @@
-# shellcheck shell=sh disable=SC2016,SC2154 # workspace-smoke.sh sets the variables this file reads, then sources it; single-quoted strings are scripts for the container's shell
-# Sourced by workspace-smoke.sh. Links GitHub and GitLab from login containers the way a login pod does: hatch-login
-# runs hatch-forge, which runs stand-in gh and glab that print what the real CLIs print. It proves hatch-login shows gh's
-# device code and the account, that a GitLab token is checked for its scopes and never logged, that the shared
-# directory a link leaves makes the real gh and git in another container signed in, and that logout clears it.
-
 forge_container=hatch-forge-smoke-$$
 forge_port=${HATCH_SMOKE_FORGE_PORT:-8227}
 
@@ -59,7 +53,6 @@ GLAB
   docker run --rm -u 0 -v "$work:/w" --entrypoint sh "$image" -c 'chown -R 1000:1000 /w/forge && chmod 0777 /w/forge/state'
 }
 
-# forge_run runs the image with the stand-ins first on PATH and forge's shared directory as its config directory.
 forge_run() {
   forge=$1 dir=$2
   shift 2

@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Proves the idler: only it reaches a workspace's activity report, a workspace
-# with a process left running after its SSH session ends or a running agent task stays Running and
-# says so on its Sandbox, an idle one is suspended, and ssh wakes it again.
-
 workspace_mode() {
   kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}'
 }

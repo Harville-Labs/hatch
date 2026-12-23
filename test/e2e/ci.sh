@@ -1,10 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after web.sh, whose test issuer image, HTTP endpoint and web app it reuses. Runs a second test
-# issuer that stands in for a CI platform, trusts its tokens for acme/app on refs/heads/main as ada, and drives the
-# GitHub Action (action/hatch.mts with GitHub's environment) and the GitLab path (action/hatch.sh with an ID token):
-# create, wait, outputs, the post step's delete, keep for hand-off, and refusals of other repositories, audiences
-# and routes.
-
 ci_issuer=http://ci.$oidc_namespace.svc:8080
 ci_port=$((port + 102))
 ci_job='{"repository":"acme/app","repository_owner":"acme","ref":"refs/heads/main","run_id":"4242","run_attempt":"1"}'
@@ -39,13 +32,10 @@ YAML
   forward_port "$oidc_namespace" ci "$ci_port:8080"
 }
 
-# ci_mint audience claims prints a token from the CI stand-in.
 ci_mint() {
   curl -sf "http://127.0.0.1:$ci_port/mint?sub=repo:acme/app&ttl=10m&aud=$(jq -rn --arg a "$1" '$a|@uri')&claims=$(jq -rn --arg c "$2" '$c|@uri')"
 }
 
-# github_action phase env... runs action/hatch.mts as the GitHub runner runs a step of it, with the job's token
-# endpoint pointed at the CI stand-in.
 github_action() {
   env GITHUB_ACTIONS=true GITHUB_OUTPUT="$work/ci-output" GITHUB_STATE="$work/ci-state" \
     ACTIONS_ID_TOKEN_REQUEST_URL="http://127.0.0.1:$ci_port/mint?format=actions&sub=repo:acme/app&ttl=5m&claims=$(jq -rn --arg c "$ci_job" '$c|@uri')" \
@@ -54,13 +44,10 @@ github_action() {
 
 ci_output() { sed -n "s/^$1=//p" "$work/ci-output"; }
 
-# github_post env... runs the action's post step with the state its main step saved.
 github_post() {
   github_action STATE_isPost="$(sed -n 's/^isPost=//p' "$work/ci-state")" STATE_name="$(sed -n 's/^name=//p' "$work/ci-state")" "$@"
 }
 
-# gitlab_hatch command env... runs action/hatch.sh as a GitLab job does, without the GitHub runner's environment the
-# test itself may run in.
 gitlab_hatch() {
   command=$1
   shift

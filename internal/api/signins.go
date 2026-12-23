@@ -209,8 +209,6 @@ func (s *Service) signInHarness(ctx context.Context, caller workspace.Name, name
 	return t, control.Harness(harness), nil
 }
 
-// harnessSignIn reads one harness's sign-in from the workspace again, after a
-// change to the User's shared login.
 func (s *Service) harnessSignIn(ctx context.Context, caller workspace.Name, t signInTarget, harness string) (SignIn, error) {
 	st, err := s.SignInAgent.Status(ctx, t.addr, t.token)
 	if err != nil {
@@ -224,8 +222,6 @@ func (s *Service) harnessSignIn(ctx context.Context, caller workspace.Name, t si
 	return SignIn{}, fmt.Errorf("workspace %s, harness %q: %w", t.sb.Name, harness, ErrNoRemoteControl)
 }
 
-// signIn reports a harness the workspace answered for. A shared login's
-// sign-in runs in the User's login pod, so its URL comes from there.
 func (s *Service) signIn(ctx context.Context, caller workspace.Name, h login.HarnessStatus) (SignIn, error) {
 	harness, _ := login.HarnessNamed(h.Harness)
 	v := SignIn{
@@ -258,8 +254,6 @@ func sharedStatus(l control.LoginView) *login.Status {
 	return nil
 }
 
-// answer reports the workspace's answer about harness, which must be about
-// harness.
 func (s *Service) answer(ctx context.Context, caller workspace.Name, harness string, st login.HarnessStatus, err error) (SignIn, error) {
 	if err != nil {
 		return SignIn{}, unreachable(err)
@@ -270,8 +264,6 @@ func (s *Service) answer(ctx context.Context, caller workspace.Name, harness str
 	return s.signIn(ctx, caller, st)
 }
 
-// unreachable reports a sign-in server that doesn't answer as one that is
-// still starting, as it is right after its workspace starts.
 func unreachable(err error) error {
 	if errors.Is(err, ErrSignInPeer) && errors.Is(err, errNoAnswer) {
 		return ErrSignInStarting
@@ -279,8 +271,6 @@ func unreachable(err error) error {
 	return err
 }
 
-// scrubbed keeps code out of an error the API logs or returns: a refusal
-// has it redacted, and any other error holding it is replaced.
 func scrubbed(err error, code string) error {
 	if err == nil {
 		return nil

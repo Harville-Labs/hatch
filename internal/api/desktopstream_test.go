@@ -14,8 +14,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/api"
 )
 
-// fakeDesktop is a desktop sidecar that answers /vnc with answer and then
-// echoes the stream, recording each request it gets and where it was sent.
 type fakeDesktop struct {
 	mu       sync.Mutex
 	requests []*http.Request
@@ -49,8 +47,6 @@ func (f *fakeDesktop) serve(t *testing.T, h *webHarness, answer string) {
 
 const switched = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSet-Cookie: hatch_session=stolen\r\n\r\n"
 
-// stream opens a WebSocket handshake to the desktop route with the browser's
-// cookies, from origin, and returns the answer.
 func (b *browser) stream(path, origin string) *http.Response {
 	b.t.Helper()
 	req, err := http.NewRequest(http.MethodGet, b.base+path, nil)

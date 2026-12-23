@@ -9,24 +9,26 @@ import SizeSelect from "./SizeSelect.svelte";
 import TextField from "./TextField.svelte";
 
 let {
-	options,
-	architectures,
-	fields = $bindable(),
+  options,
+  architectures,
+  fields = $bindable(),
 }: { options: Session["options"]; architectures?: string[]; fields: CreateFields } = $props();
 
 const suggestions = $derived(options.images.map(imageSuggestion));
-const imageNeedsTag = $derived(fields.image.endsWith(":") || (fields.image !== "" && needsTag(fields.image)));
+const imageNeedsTag = $derived(
+  fields.image.endsWith(":") || (fields.image !== "" && needsTag(fields.image)),
+);
 const summary = $derived(
-	[
-		fields.name.trim() || "named by hatch",
-		fields.size,
-		fields.disk,
-		fields.docker && "Docker",
-		fields.desktop && "Desktop",
-		fields.arch,
-	]
-		.filter(Boolean)
-		.join(" · "),
+  [
+    fields.name.trim() || "named by hatch",
+    fields.size,
+    fields.disk,
+    fields.docker && "Docker",
+    fields.desktop && "Desktop",
+    fields.arch,
+  ]
+    .filter(Boolean)
+    .join(" · "),
 );
 </script>
 

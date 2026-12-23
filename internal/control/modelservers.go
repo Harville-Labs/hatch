@@ -150,8 +150,6 @@ func ReadModelServers(annotations map[string]string) []ModelServer {
 	return servers
 }
 
-// maxModelServersRecord keeps ModelServersAnnotation, and the OpenCode config
-// beside it, well under Kubernetes' 256 KiB for all of a Secret's annotations.
 const maxModelServersRecord = 64 << 10
 
 // ModelServersRecord is what ModelServersAnnotation holds for servers.

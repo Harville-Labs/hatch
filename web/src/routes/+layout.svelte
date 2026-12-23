@@ -16,10 +16,10 @@ import { page } from "$app/state";
 let { children }: { children: Snippet } = $props();
 
 type View =
-	| { kind: "loading" }
-	| { kind: "signedOut"; problem: SignInProblem | null }
-	| { kind: "failed"; message: string }
-	| { kind: "ready" };
+  | { kind: "loading" }
+  | { kind: "signedOut"; problem: SignInProblem | null }
+  | { kind: "failed"; message: string }
+  | { kind: "ready" };
 
 const holder = $state<{ app: App | null }>({ app: null });
 provideApp(holder);
@@ -29,53 +29,53 @@ let signingOut = $state(false);
 let signOutError = $state("");
 
 $effect(() => {
-	const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-	const apply = () => document.documentElement.classList.toggle("dark", scheme.matches);
-	apply();
-	scheme.addEventListener("change", apply);
-	return () => scheme.removeEventListener("change", apply);
+  const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+  const apply = () => document.documentElement.classList.toggle("dark", scheme.matches);
+  apply();
+  scheme.addEventListener("change", apply);
+  return () => scheme.removeEventListener("change", apply);
 });
 
 onMount(() => {
-	const problem = signInProblem(page.url.searchParams);
-	if (problem) replaceState(page.url.pathname, {});
-	let app: App | null = null;
-	const ticker = setInterval(() => {
-		if (app) app.now = new Date();
-	}, 30_000);
-	getSession()
-		.then((session) => {
-			if (session === null) {
-				view = { kind: "signedOut", problem };
-				return;
-			}
-			app = new App(session);
-			if (app.remoteControl) app.logins.load();
-			holder.app = app;
-			view = { kind: "ready" };
-		})
-		.catch((err) => {
-			view = { kind: "failed", message: err instanceof Error ? err.message : String(err) };
-		});
-	return () => {
-		clearInterval(ticker);
-		app?.logins.dispose();
-	};
+  const problem = signInProblem(page.url.searchParams);
+  if (problem) replaceState(page.url.pathname, {});
+  let app: App | null = null;
+  const ticker = setInterval(() => {
+    if (app) app.now = new Date();
+  }, 30_000);
+  getSession()
+    .then((session) => {
+      if (session === null) {
+        view = { kind: "signedOut", problem };
+        return;
+      }
+      app = new App(session);
+      if (app.remoteControl) app.logins.load();
+      holder.app = app;
+      view = { kind: "ready" };
+    })
+    .catch((err) => {
+      view = { kind: "failed", message: err instanceof Error ? err.message : String(err) };
+    });
+  return () => {
+    clearInterval(ticker);
+    app?.logins.dispose();
+  };
 });
 
 async function handleSignOut() {
-	signingOut = true;
-	signOutError = "";
-	try {
-		await signOut();
-		holder.app?.logins.dispose();
-		holder.app = null;
-		view = { kind: "signedOut", problem: null };
-	} catch (err) {
-		signOutError = `Couldn't sign out: ${err instanceof Error ? err.message : String(err)}`;
-	} finally {
-		signingOut = false;
-	}
+  signingOut = true;
+  signOutError = "";
+  try {
+    await signOut();
+    holder.app?.logins.dispose();
+    holder.app = null;
+    view = { kind: "signedOut", problem: null };
+  } catch (err) {
+    signOutError = `Couldn't sign out: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    signingOut = false;
+  }
 }
 </script>
 

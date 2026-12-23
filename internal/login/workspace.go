@@ -118,8 +118,6 @@ func (w *Workspace) status(ctx context.Context, h Harness, rc string) HarnessSta
 	return st
 }
 
-// found reads what h's supervisor found in its session's output, from
-// .local/state/hatch/remote-control-<harness>.<kind>.
 func (w *Workspace) found(h Harness, kind string) string {
 	f, err := w.HomeFS.Open(path.Join(stateDir, "remote-control-"+h.Name+"."+kind))
 	if err != nil {
@@ -156,8 +154,6 @@ func (w *Workspace) Start(ctx context.Context, h Harness) (HarnessStatus, error)
 	return w.awaitURL(ctx, h), nil
 }
 
-// awaitURL waits briefly for a new sign-in to print its URL, so the first
-// answer usually carries it.
 func (w *Workspace) awaitURL(ctx context.Context, h Harness) HarnessStatus {
 	deadline := time.After(5 * time.Second)
 	for {

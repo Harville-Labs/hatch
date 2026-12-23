@@ -112,8 +112,6 @@ func (g *Gateway) connect(ctx context.Context, conn libplugin.ConnMetadata, wire
 	return g.upstream(ip), nil
 }
 
-// wake answers the address of the workspace's pod once key may log in to it,
-// and the User who owns it.
 func (g *Gateway) wake(ctx context.Context, name workspace.Name, login workspace.Login) (_ netip.Addr, _ workspace.Name, err error) {
 	obs, err := g.Sandboxes.Observe(ctx, name)
 	if err != nil {

@@ -244,7 +244,6 @@ func TestSleepAndWakeSetTheOperatingMode(t *testing.T) {
 	if mode() != agentsv1beta1.SandboxOperatingModeSuspended {
 		t.Fatal("sleep_workspace left the Sandbox running")
 	}
-	// A suspended workspace takes a new image without a restart.
 	if got := mustCall(t, ada, "update_workspace", map[string]any{"name": "dev", "image": "ghcr.io/harville-labs/hatch/workspace:next"}); got["image"] != "ghcr.io/harville-labs/hatch/workspace:next" {
 		t.Fatalf("update_workspace = %v", got)
 	}

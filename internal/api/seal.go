@@ -15,9 +15,6 @@ const sealInfo = "hatch web cookie v1"
 
 var errUnsealed = errors.New("the cookie isn't one this API sealed")
 
-// sealer encrypts and authenticates cookie values with AES-256-GCM under a key
-// derived from the OAuth client secret. Each value is bound to its cookie's
-// name, so one cookie can't stand in for another.
 type sealer struct {
 	aead cipher.AEAD
 }

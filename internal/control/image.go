@@ -89,7 +89,6 @@ func (c Config) pin(sb *agentsv1beta1.Sandbox, image string) {
 	}
 }
 
-// containerImages maps each container of a pod spec to its image.
 func containerImages(spec corev1.PodSpec) map[string]string {
 	images := make(map[string]string, len(spec.Containers))
 	for _, ct := range spec.Containers {

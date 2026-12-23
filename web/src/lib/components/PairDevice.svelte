@@ -6,23 +6,20 @@ import type { Pairing } from "../api.ts";
 import { countdown, qrPath } from "../qr.ts";
 import CopyLine from "./CopyLine.svelte";
 
-let {
-	name,
-	pairing,
-	onDone,
-}: { name: string; pairing: Pairing | undefined; onDone: () => void } = $props();
+let { name, pairing, onDone }: { name: string; pairing: Pairing | undefined; onDone: () => void } =
+  $props();
 
 const qr = $derived(pairing ? qrPath(pairing.url) : undefined);
 let left = $state(0);
 
 $effect(() => {
-	if (!pairing) return;
-	const ends = Date.now() + pairing.expiresIn * 1000;
-	left = pairing.expiresIn;
-	const tick = setInterval(() => {
-		left = (ends - Date.now()) / 1000;
-	}, 1000);
-	return () => clearInterval(tick);
+  if (!pairing) return;
+  const ends = Date.now() + pairing.expiresIn * 1000;
+  left = pairing.expiresIn;
+  const tick = setInterval(() => {
+    left = (ends - Date.now()) / 1000;
+  }, 1000);
+  return () => clearInterval(tick);
 });
 </script>
 

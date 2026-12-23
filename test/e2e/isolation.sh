@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Proves the chart's NetworkPolicy and admission policies from inside real pods:
-# a workspace can't reach the cluster or the metadata address, while an unlabeled control pod in the
-# same namespace can, so a refusal is the policy and not a missing route.
-
 in_pod() {
   in_pod_name=$1
   shift
@@ -95,7 +90,10 @@ TARGET
   expect_unreachable "$workspace-2" "another workspace's sshd" "$workspace_ip" 2222
   expect_unreachable control "a workspace's sshd" "$workspace_ip" 2222
   in_pod "$workspace" 'nohup python3 -m http.server 8224 >/dev/null 2>&1 &'
-  for _ in $(seq 10); do connects "$workspace" 127.0.0.1 8224 && break; sleep 1; done
+  for _ in $(seq 10); do
+    connects "$workspace" 127.0.0.1 8224 && break
+    sleep 1
+  done
   expect_unreachable "$workspace-2" "a login pod's port 8224 in another workspace" "$workspace_ip" 8224
   expect_unreachable control "a login pod's port 8224 in a workspace" "$workspace_ip" 8224
   in_pod "$workspace" 'pkill -f "http.server 8224"' || true

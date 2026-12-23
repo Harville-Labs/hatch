@@ -1,6 +1,4 @@
 #!/bin/sh
-# Regenerates the CRDs in charts/hatch/crds from the Go types in api/.
-# Usage: scripts/generate.sh [output-dir]
 set -eu
 cd "$(dirname "$0")/.."
 

@@ -8,8 +8,6 @@ COPY internal/screen ./internal/screen
 ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch-desktop ./cmd/hatch-desktop
 
-# noVNC is static files that websockify serves. Debian's package depends on Node.js for its build tools,
-# so the files are copied from a stage of their own and Node.js stays out of the image.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS novnc
 RUN apt-get update && apt-get install -y --no-install-recommends novnc
 

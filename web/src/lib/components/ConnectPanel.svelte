@@ -11,8 +11,10 @@ let { workspace }: { workspace: Workspace } = $props();
 
 const guides = $derived(harnesses(workspace.name));
 const snippets = $derived([
-	...(workspace.sshConfig ? [{ label: "SSH config", lang: "text", code: workspace.sshConfig }] : []),
-	{ label: "Command", lang: "bash", code: workspace.ssh },
+  ...(workspace.sshConfig
+    ? [{ label: "SSH config", lang: "text", code: workspace.sshConfig }]
+    : []),
+  { label: "Command", lang: "bash", code: workspace.ssh },
 ]);
 </script>
 

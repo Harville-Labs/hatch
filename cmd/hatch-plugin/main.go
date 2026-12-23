@@ -24,9 +24,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/telemetry"
 )
 
-// logConfig is set from the flags before sshpiperd asks the plugin to
-// configure its logger. The plugin ignores the level sshpiperd passes, so
-// HATCH_LOG_LEVEL governs the plugin as it does the other binaries.
 var logConfig telemetry.Log
 
 func main() {
@@ -136,10 +133,6 @@ func createConfig(c *cli.Context) (*libplugin.SshPiperPluginConfig, error) {
 	return g.PluginConfig(), nil
 }
 
-// serveTelemetry serves the plugin's metrics from its own listener. The plugin
-// runs as a child of sshpiperd, which speaks gRPC to it over stdin and stdout
-// and has no way to pass on a scrape, so the plugin listens itself, in the
-// pod's network namespace.
 func serveTelemetry(addr, sshpiperd string, registry *prometheus.Registry) error {
 	l, err := net.Listen("tcp", addr)
 	if err != nil {

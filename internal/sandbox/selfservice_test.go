@@ -25,8 +25,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-// newSelfServiceFleet answers a failed JSON patch test as the API server does,
-// with 422 Unprocessable Entity.
 func newSelfServiceFleet(t *testing.T, secrets ...runtime.Object) (*sandbox.Fleet, *kubefake.Clientset) {
 	t.Helper()
 	user := newUser("ada", adaLine())

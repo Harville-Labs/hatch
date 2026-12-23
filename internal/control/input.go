@@ -101,8 +101,6 @@ func (c Config) ParseCreate(caller workspace.Name, in CreateInput) (Create, erro
 	return create, err
 }
 
-// parseSettings checks the settings a create and a template share, and
-// returns a Create without its name.
 func (c Config) parseSettings(caller workspace.Name, in hatchv1alpha1.WorkspaceSettings) (Create, error) {
 	image := in.Image
 	if image == ImageDefault {
@@ -227,8 +225,6 @@ func parseWorkspaceName(s string) (workspace.Name, error) {
 	return name, nil
 }
 
-// allowImage accepts an image listed exactly, any tag or digest of a
-// repository listed without one, and the caller's own builds pinned by digest.
 func (c Config) allowImage(caller workspace.Name, image string) error {
 	if c.builtBy(caller, image) {
 		return nil
@@ -267,7 +263,6 @@ func (c Config) pullSecret(caller workspace.Name, image string) string {
 	return ""
 }
 
-// inRepository reports whether image is a tag or digest of repository.
 func inRepository(image, repository string) bool {
 	rest, ok := strings.CutPrefix(image, repository)
 	return ok && len(rest) > 1 && (rest[0] == ':' || rest[0] == '@') && !strings.ContainsAny(rest[1:], "/")

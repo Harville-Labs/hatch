@@ -25,8 +25,6 @@ const (
 	patToken   = "glpat-e2e-secret-token"
 )
 
-// fakeForgeLogin is a forge's login pod: it answers status, and takes a token
-// as its code.
 type fakeForgeLogin struct {
 	mu     sync.Mutex
 	status login.Status
@@ -84,7 +82,6 @@ func loginClaim(t *testing.T, h *webHarness) map[string]string {
 	return claim.Annotations
 }
 
-// finishJobs stands in for the Job controller finishing each logout Job.
 func finishJobs(t *testing.T, h *webHarness, forge string) {
 	t.Helper()
 	go func() {

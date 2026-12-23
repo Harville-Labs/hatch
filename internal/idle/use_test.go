@@ -8,10 +8,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/idle"
 )
 
-// The process tree of a workspace running Claude Code's Remote Control, as
-// `ps --forest` shows it in a hatch pod: tini, hatch-activity, sshd's listener,
-// the supervisor and its sleep, then the tmux server tini adopted, the
-// harness, and the session it spawned.
 var (
 	base       = idle.Baseline{Init: 1, Reporter: 2, Listener: 7}
 	tini       = idle.Process{PID: 1, Start: 1, CPU: 100}

@@ -63,8 +63,6 @@ func (c Config) Census(users []*hatchv1alpha1.User, sandboxes []agentsv1beta1.Sa
 	return census
 }
 
-// buildState reads a build's state from its Job alone. ViewBuild also fails a
-// completed build whose push reported no digest; that needs the pod's output.
 func buildState(job *batchv1.Job) string {
 	switch {
 	case condition(job, batchv1.JobFailed) != nil:

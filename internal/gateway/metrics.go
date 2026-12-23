@@ -16,8 +16,6 @@ const (
 	targetAPI       = "api"
 )
 
-// refusalReasons names why a login was refused, most specific first. A label
-// value must come from this table, never from the error's text.
 var refusalReasons = []struct {
 	err    error
 	reason string

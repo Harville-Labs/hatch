@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2015,SC2016,SC2154 # workspace-smoke.sh sets the variables this file reads, then sources it; single-quoted strings are scripts for the container's shell; pass never fails, so `a && pass || fail` is an if-else
-# Sourced by workspace-smoke.sh. Runs hatch-setup the way a workspace with a repo and setup command starts it: it
-# clones a branch into ~/work once, runs the setup command there until it succeeds once, reports each state for
-# hatch-activity, and reports a clone that fails without leaving a half-made folder.
-
 setup_run() {
   home=$1
   shift

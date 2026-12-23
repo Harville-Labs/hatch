@@ -18,31 +18,31 @@ let error = $state("");
 let view = $state<HTMLPreElement>();
 
 async function load() {
-	pending = true;
-	try {
-		const atEnd = view === undefined || view.scrollTop + view.clientHeight >= view.scrollHeight - 8;
-		logs = await getLogs(name, container);
-		container = logs.container;
-		error = "";
-		if (atEnd) requestAnimationFrame(() => view?.scrollTo({ top: view.scrollHeight }));
-	} catch (err) {
-		error = err instanceof Error ? err.message : String(err);
-	} finally {
-		pending = false;
-	}
+  pending = true;
+  try {
+    const atEnd = view === undefined || view.scrollTop + view.clientHeight >= view.scrollHeight - 8;
+    logs = await getLogs(name, container);
+    container = logs.container;
+    error = "";
+    if (atEnd) requestAnimationFrame(() => view?.scrollTo({ top: view.scrollHeight }));
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    pending = false;
+  }
 }
 
 onMount(load);
 
 $effect(() => {
-	if (!follow) return;
-	const timer = setInterval(load, followEvery);
-	return () => clearInterval(timer);
+  if (!follow) return;
+  const timer = setInterval(load, followEvery);
+  return () => clearInterval(timer);
 });
 
 function pick(next: string) {
-	container = next;
-	load();
+  container = next;
+  load();
 }
 </script>
 

@@ -10,7 +10,3 @@ spec:
     cpu: "8"
     memory: 16Gi
     storage: 100Gi
-  # Optional: the OpenID Connect account whose tokens act as ada on the hatch API's HTTPS endpoint.
-  # oidc:
-  #   issuer: https://auth.example.com/application/o/hatch/
-  #   subject: 8c6a1f0e2b...

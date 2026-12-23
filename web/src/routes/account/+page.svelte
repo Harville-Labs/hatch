@@ -12,7 +12,7 @@ import QuotaSummary from "#lib/components/QuotaSummary.svelte";
 const app = useApp();
 
 onMount(() => {
-	app.refresh();
+  app.refresh();
 });
 </script>
 

@@ -1,13 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh, which runs it last because it turns logins on. Proves two of ada's workspaces share one
-# ~/.claude/.credentials.json through hatch-login-ada, that update_workspace gives an existing workspace the shared
-# login and moves its own login there, and that admission keeps the claim to ada's pods and the API to login claims,
-# whose annotations alone it may change. The browser login's pod isn't run here: it uses the chart template's
-# workspace image, :latest, which kind would pull from the registry instead of this build.
-# It first sets isolation.runtimeClassName back to empty, as docker.sh leaves it, so dev, which has none, can start.
-# A hostPath PersistentVolume stands in for a ReadWriteMany volume on kind's one node; admission refuses hostPath on
-# pods, not on volumes.
-
 login_pod() {
   cat <<POD
 apiVersion: v1
@@ -33,8 +23,6 @@ spec: {accessModes: [ReadWriteMany], storageClassName: hatch-e2e-rwx, resources:
 PVC
 }
 
-# A real GitHub sign-in can't run here, so dev writes what a link leaves in the shared ~/.config/gh: gh's hosts.yml
-# with a stand-in token, and the hatch.gitconfig hatch-forge writes. login-b must then have a working gh and git.
 # shellcheck disable=SC2016 # the single-quoted strings are scripts for the workspace's shell
 prove_forge_links() {
   client "$work/client" 'printf "github.com:\n    users:\n        octo-e2e:\n            oauth_token: gho_e2e_standin\n    git_protocol: https\n    oauth_token: gho_e2e_standin\n    user: octo-e2e\n" >~/.config/gh/hosts.yml &&

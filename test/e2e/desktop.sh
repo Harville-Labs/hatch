@@ -1,10 +1,3 @@
-# shellcheck shell=sh disable=SC2154,SC2016 # run.sh sets the variables this file reads, then sources it; single-quoted strings are commands for the workspace's shell
-# Sourced by run.sh after isolation.sh and mcp.sh. Proves the desktop workspace in
-# examples/workspace-desktop.yaml: the display alone doesn't keep it awake, VNC listens only on loopback
-# and is reached through an SSH port forward, only the hatch API reaches its screenshot port, every
-# action of hatch-computer works on real X clients (xev logs the events it gets, xterm saves what is typed
-# into it), and screenshot_workspace returns the screen to the owner and to no one else.
-
 desktop=dev-desktop
 
 desktop_ssh() {
@@ -12,7 +5,6 @@ desktop_ssh() {
   ssh $ssh_opts -p "$port" -i "$work/client" "$desktop@127.0.0.1" "$@"
 }
 
-# computer calls the computer tool of hatch-computer, run in the workspace over ssh as a stdio MCP server.
 computer() {
   # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
   "$work/mcp" computer "$1" -- ssh $ssh_opts -T -p "$port" -i "$work/client" "$desktop@127.0.0.1" hatch-computer
@@ -24,12 +16,10 @@ expect_computer() {
   if out=$(computer "$3" 2>&1) && echo "$out" | grep -q "$pattern"; then pass "$name"; else fail "$name: $out"; fi
 }
 
-# png_size prints a PNG's width and height from its header.
 png_size() {
   od -An -tu1 -j16 -N8 "$1" 2>/dev/null | awk 'NF { printf "%dx%d\n", $1*16777216 + $2*65536 + $3*256 + $4, $5*16777216 + $6*65536 + $7*256 + $8; exit }'
 }
 
-# events counts the X events xev logged: events ButtonPress 'button 1,'.
 events() {
   desktop_ssh "awk -v kind='$1' -v detail='$2' '\$1 == kind { e = 1; next } e && index(\$0, detail) { n++; e = 0 } /^\$/ { e = 0 } END { print n + 0 }' ~/xev.log"
 }
@@ -50,7 +40,6 @@ listens_off_loopback() {
     awk -v port="$1" '$4 == "0A" { split($2, a, ":"); if (a[2] == port && a[1] != "0100007F" && a[1] != "00000000000000000000000001000000") found = 1 } END { exit !found }'
 }
 
-# start_desktop applies examples/workspace-desktop.yaml with this run's images and waits until it is ready.
 start_desktop() {
   sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e "s#ghcr.io/harville-labs/hatch/desktop:latest#$desktop_image#" \
     -e '/runtimeClassName: kata/d' examples/workspace-desktop.yaml | kubectl -n "$namespace" apply -f - >/dev/null

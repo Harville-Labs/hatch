@@ -32,9 +32,6 @@ type claudeLine struct {
 	} `json:"message"`
 }
 
-// claudeEvent reads `claude -p --output-format stream-json`: a system init
-// line with the session, assistant messages whose content is text and
-// tool_use blocks, and a result line that ends the turn.
 func claudeEvent(line []byte) Event {
 	var l claudeLine
 	if json.Unmarshal(line, &l) != nil {
@@ -79,8 +76,6 @@ type codexLine struct {
 	} `json:"item"`
 }
 
-// codexEvent reads `codex exec --json`: thread.started with the session,
-// item events for messages and commands, and turn.completed or turn.failed.
 func codexEvent(line []byte) Event {
 	var l codexLine
 	if json.Unmarshal(line, &l) != nil {
@@ -136,9 +131,6 @@ type opencodeError struct {
 	Message string `json:"message"`
 }
 
-// opencodeEvent reads `opencode run --format json`: every line names the
-// session; text and tool_use parts are what the agent did, an error line why
-// it failed, and a step_finish whose reason is stop ends the turn.
 func opencodeEvent(line []byte) Event {
 	var l opencodeLine
 	if json.Unmarshal(line, &l) != nil {

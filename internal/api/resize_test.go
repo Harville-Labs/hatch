@@ -15,8 +15,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
-// runningPod gives the workspace dev a running pod on an amd64 node, and
-// returns that pod's UID.
 func runningPod(t *testing.T, cs *fake.Clientset, kube *kubefake.Clientset) string {
 	t.Helper()
 	ctx := context.Background()
@@ -42,8 +40,6 @@ func runningPod(t *testing.T, cs *fake.Clientset, kube *kubefake.Clientset) stri
 	return string(pod.UID)
 }
 
-// kubelet plays the kubelet for pod dev until the test ends: it applies each
-// resize, or reports it infeasible.
 func kubelet(t *testing.T, kube *kubefake.Clientset, infeasible bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -70,8 +66,6 @@ func kubelet(t *testing.T, kube *kubefake.Clientset, infeasible bool) {
 	}()
 }
 
-// stopOnSuspend reports the pod stopped as soon as the workspace is suspended,
-// as the controller would, and sends whether it ever was.
 func stopOnSuspend(cs *fake.Clientset) <-chan bool {
 	sandboxes := cs.AgentsV1beta1().Sandboxes(namespace)
 	suspended := make(chan bool, 1)

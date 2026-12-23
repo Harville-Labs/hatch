@@ -1,7 +1,9 @@
 #!/bin/sh
-# Stand-in OpenCode: answers in the JSON lines `opencode run --format json` prints.
 echo "opencode $*" >>"$HOME/runs"
-case "$*" in auth\ list) echo "No authenticated integrations"; exit 0 ;; --version) echo "opencode v2.6.4"; exit 0 ;; esac
+case "$*" in
+auth\ list) echo "No authenticated integrations"; exit 0 ;;
+--version) echo "opencode v2.6.4"; exit 0 ;;
+esac
 prompt=$(cat)
 s=ses_d76cc445fffeOULCPqCrElcByJ
 echo '{"type":"step_start","sessionID":"'$s'","part":{"type":"step-start"}}'

@@ -1,9 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Drives what an agent does for "connect me to my hatch workspace": create_workspace with only
-# Remote Control, wait_workspace, then connect_computer from a computer with no key, whose answer alone gets it in.
-# Then proves the gateway records the computer's last login and cuts its open session when its key expires or is
-# disconnected.
-
 prove_computers() {
   step "prove create, wait and connect_computer"
   if ! out=$(mcp "$work/client" create_workspace "{\"image\":\"$workspace_image\",\"remoteControl\":[\"claude\"]}" 2>&1); then
@@ -36,7 +30,6 @@ prove_computers() {
       -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$work/known_hosts" "$rc" "$@"
   }
   from_computer() { on_computer true; }
-  # open_session starts `sleep 300` over ssh in the background and waits until it runs; its pid is in $session.
   open_session() {
     on_computer 'echo up; exec sleep 300' </dev/null >"$work/session.out" 2>&1 &
     session=$!
@@ -46,7 +39,6 @@ prove_computers() {
     done
     return 1
   }
-  # cut_within waits up to $1 seconds for the session's ssh to exit.
   cut_within() {
     for _ in $(seq "$1"); do
       kill -0 "$session" 2>/dev/null || return 0

@@ -81,7 +81,6 @@ func main() {
 	}
 }
 
-// environment is everything crew reads from the environment, read once here.
 type environment struct {
 	Home      string
 	StateDir  string
@@ -116,7 +115,6 @@ func readEnv() environment {
 	return e
 }
 
-// backendFlags are the flags mcp and serve share.
 type backendFlags struct {
 	backend  string
 	stateDir string
@@ -129,7 +127,6 @@ func (b *backendFlags) register(fs *flag.FlagSet, env environment) {
 	fs.StringVar(&b.workDir, "work-dir", env.WorkDir, "where local tasks run and clone repos (CREW_WORK_DIR)")
 }
 
-// open picks the backend and says whether its tasks take a workspace.
 func (b *backendFlags) open(env environment) (tools.Backend, bool, error) {
 	cfg, err := loadConfig(env.ConfigDir)
 	if err != nil {
@@ -212,8 +209,6 @@ func runLogin(env environment, args []string) error {
 	return cmd.Run()
 }
 
-// runTask runs one turn of a task, as the store launched it: file
-// descriptor 3 is the task's alive lock, held until this process ends.
 func runTask(ctx context.Context, env environment, args []string) error {
 	fs := flag.NewFlagSet("crew run-task", flag.ContinueOnError)
 	stateDir := fs.String("state-dir", env.StateDir, "the task's state directory")

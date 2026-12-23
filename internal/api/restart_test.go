@@ -15,7 +15,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
-// bumpGenerations makes the fake API server count spec changes as the real one does.
 func bumpGenerations(cs *fake.Clientset) {
 	cs.PrependReactor("create", "sandboxes", func(action k8stesting.Action) (bool, runtime.Object, error) {
 		action.(k8stesting.CreateAction).GetObject().(*agentsv1beta1.Sandbox).Generation = 1

@@ -13,8 +13,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/login"
 )
 
-// ghLogin prints what gh 2.107.0's `gh auth login --web` prints without a
-// terminal, then what hatch-forge prints once the owner approved the code.
 const ghLogin = `#!/bin/sh
 echo '! Failed to copy one-time code to clipboard'
 echo '! First copy your one-time code: 4F2A-9C1B'

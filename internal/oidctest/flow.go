@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// grant is what a code or refresh token stands for.
 type grant struct {
 	subject     string
 	clientID    string
@@ -29,8 +28,6 @@ var form = template.Must(template.New("authorize").Parse(`<!doctype html>
 </form>
 `))
 
-// authorize asks for a subject, then sends the browser back to the client's
-// redirect_uri with a code for that subject and the client's state.
 func (i *Issuer) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	subject := q.Get("subject")
@@ -65,9 +62,6 @@ func (i *Issuer) authorize(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, redirect.String(), http.StatusFound)
 }
 
-// token answers the authorization_code grant, checking the client secret,
-// the redirect URI and the PKCE verifier, and the refresh_token grant, which
-// rotates the refresh token.
 func (i *Issuer) token(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		oauthError(w, http.StatusBadRequest, "invalid_request")
@@ -106,7 +100,6 @@ func (i *Issuer) token(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// redeem spends a code or refresh token once.
 func (i *Issuer) redeem(form url.Values) (grant, bool) {
 	i.mu.Lock()
 	defer i.mu.Unlock()

@@ -100,7 +100,6 @@ func withGPU(u *unstructured.Unstructured, gpu int64) *unstructured.Unstructured
 	return u
 }
 
-// newService returns a Service on fake Kubernetes clients holding users.
 func newService(t *testing.T, users ...runtime.Object) (*api.Service, *fake.Clientset, *kubefake.Clientset) {
 	t.Helper()
 	template, err := os.ReadFile("../../charts/hatch/files/workspace.yaml")
@@ -124,8 +123,6 @@ func newService(t *testing.T, users ...runtime.Object) (*api.Service, *fake.Clie
 		Metrics: api.NewMetrics(prometheus.NewRegistry())}, cs, kube
 }
 
-// harness runs the API's SSH server on a loopback port against fake
-// Kubernetes clients, as the users ada and bob.
 type harness struct {
 	addr    string
 	gateway ssh.Signer
@@ -138,7 +135,6 @@ type harness struct {
 	metrics *prometheus.Registry
 }
 
-// fakeScreens answers every screenshot with a 1x1 PNG and records where it was asked.
 type fakeScreens struct {
 	mu    sync.Mutex
 	asked []netip.AddrPort
@@ -186,8 +182,6 @@ func (h *harness) dial(t *testing.T, user string, key ssh.Signer) (*ssh.Client, 
 	})
 }
 
-// connect opens an MCP session as user, the way `ssh -T` does: a session
-// channel with a shell request and no terminal.
 func (h *harness) connect(t *testing.T, user string) *mcp.ClientSession {
 	t.Helper()
 	client, err := h.dial(t, user, h.gateway)
@@ -220,7 +214,6 @@ func (h *harness) connect(t *testing.T, user string) *mcp.ClientSession {
 	return cs
 }
 
-// call runs a tool and returns its structured result, or its error text.
 func call(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any) (map[string]any, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

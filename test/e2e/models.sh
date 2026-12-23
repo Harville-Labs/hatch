@@ -1,9 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after isolation.sh and agents.sh. Proves isolation.modelEndpoints opens the workspace
-# NetworkPolicy to the listed model servers on the listed ports only: by pod selector for one in the cluster and
-# by CIDR for one outside it. OpenCode in the workspace then answers from the in-cluster stand-in, with the API
-# key from the owner's hatch-env Secret.
-
 model_pod() {
   cat <<POD
 apiVersion: v1
@@ -48,7 +42,10 @@ isolation:
     - cidr: $lan_ip/32
       ports: [8000]
 VALUES
-  for _ in $(seq 30); do connects "$workspace" "$selected" 8000 && break; sleep 1; done
+  for _ in $(seq 30); do
+    connects "$workspace" "$selected" 8000 && break
+    sleep 1
+  done
   expect_reachable "$workspace" "a model server listed by pod labels" "$selected" 8000
   expect_reachable "$workspace" "a model server listed by CIDR" "$lan_ip" 8000
   expect_unreachable "$workspace" "a listed model server on an unlisted port" "$selected" 8001

@@ -135,8 +135,6 @@ func (c Config) apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
 	c.withLogins(sb)
 }
 
-// sized sets the cpu, memory and GPU requests and limits to the size's, and
-// keeps the template's other resources.
 func (c Config) sized(r corev1.ResourceRequirements, s Size) corev1.ResourceRequirements {
 	r = *r.DeepCopy()
 	r.Requests = withQuantity(r.Requests, corev1.ResourceCPU, s.Requests.CPU)

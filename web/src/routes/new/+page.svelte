@@ -4,13 +4,13 @@ import { Button } from "@sivir-ui/svelte/components/button";
 import * as Card from "@sivir-ui/svelte/components/card";
 import { onMount } from "svelte";
 import {
-	createWorkspace,
-	getWorkspace,
-	listKeys,
-	listTemplates,
-	type SshKey,
-	type Template,
-	type Workspace,
+  createWorkspace,
+  getWorkspace,
+  listKeys,
+  listTemplates,
+  type SshKey,
+  type Template,
+  type Workspace,
 } from "#lib/api.ts";
 import { useApp } from "#lib/app.svelte.ts";
 import AddKeyForm from "#lib/components/AddKeyForm.svelte";
@@ -26,7 +26,13 @@ import SaveTemplate from "#lib/components/SaveTemplate.svelte";
 import StateBadge from "#lib/components/StateBadge.svelte";
 import TemplateSelect from "#lib/components/TemplateSelect.svelte";
 import { usableKeys } from "#lib/computers.ts";
-import { createBody, createFields, fromTemplate, keepTemplateHarnesses, settingsBody } from "#lib/create.ts";
+import {
+  createBody,
+  createFields,
+  fromTemplate,
+  keepTemplateHarnesses,
+  settingsBody,
+} from "#lib/create.ts";
 import { remoteControlChoices, remoteControlField } from "#lib/harnesses.ts";
 import { poll } from "#lib/poll.ts";
 import { page } from "$app/state";
@@ -48,66 +54,68 @@ let templateName = $state("");
 let savedHarnesses = $state<string[] | undefined>(undefined);
 
 const harnesses = $derived(
-	mode === "remote" ? keepTemplateHarnesses(remoteControlField(choices, harness), savedHarnesses) : undefined,
+  mode === "remote"
+    ? keepTemplateHarnesses(remoteControlField(choices, harness), savedHarnesses)
+    : undefined,
 );
 const canCreate = $derived(mode === "ssh" || harnesses !== undefined);
 const detailPath = $derived(created ? `/workspaces/${encodeURIComponent(created.name)}` : "/");
 
 onMount(() => {
-	listKeys()
-		.then((list) => (keys = list))
-		.catch(() => (keys = null));
-	listTemplates()
-		.then((list) => {
-			templates = list;
-			const asked = list.find((t) => t.name === page.url.searchParams.get("template"));
-			if (asked) {
-				picked = asked.name;
-				startFrom(asked);
-			}
-		})
-		.catch(() => (templates = []));
+  listKeys()
+    .then((list) => (keys = list))
+    .catch(() => (keys = null));
+  listTemplates()
+    .then((list) => {
+      templates = list;
+      const asked = list.find((t) => t.name === page.url.searchParams.get("template"));
+      if (asked) {
+        picked = asked.name;
+        startFrom(asked);
+      }
+    })
+    .catch(() => (templates = []));
 });
 
 function startFrom(template: Template | undefined) {
-	if (template === undefined) {
-		fields = createFields(options);
-		templateName = "";
-		savedHarnesses = undefined;
-		return;
-	}
-	const filled = fromTemplate(options, template);
-	fields = filled.fields;
-	harness = choices.includes(filled.harness) ? filled.harness : harness;
-	mode = filled.harness !== "" && choices.includes(filled.harness) ? "remote" : "ssh";
-	templateName = template.name;
-	savedHarnesses = template.remoteControl;
+  if (template === undefined) {
+    fields = createFields(options);
+    templateName = "";
+    savedHarnesses = undefined;
+    return;
+  }
+  const filled = fromTemplate(options, template);
+  fields = filled.fields;
+  harness = choices.includes(filled.harness) ? filled.harness : harness;
+  mode = filled.harness !== "" && choices.includes(filled.harness) ? "remote" : "ssh";
+  templateName = template.name;
+  savedHarnesses = template.remoteControl;
 }
 
 async function refresh() {
-	if (created === null) return;
-	created = await getWorkspace(created.name).catch(() => created);
+  if (created === null) return;
+  created = await getWorkspace(created.name).catch(() => created);
 }
 
 $effect(() => {
-	if (created === null) return;
-	return poll(refresh, 3000);
+  if (created === null) return;
+  return poll(refresh, 3000);
 });
 
 async function submit(event: SubmitEvent) {
-	event.preventDefault();
-	if (!canCreate) return;
-	pending = true;
-	error = "";
-	try {
-		created = await createWorkspace(createBody(fields, harnesses));
-		window.scrollTo({ top: 0 });
-		refresh();
-	} catch (err) {
-		error = err instanceof Error ? err.message : String(err);
-	} finally {
-		pending = false;
-	}
+  event.preventDefault();
+  if (!canCreate) return;
+  pending = true;
+  error = "";
+  try {
+    created = await createWorkspace(createBody(fields, harnesses));
+    window.scrollTo({ top: 0 });
+    refresh();
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    pending = false;
+  }
 }
 </script>
 

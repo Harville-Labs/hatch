@@ -16,8 +16,6 @@ import (
 )
 
 const (
-	// openCodeService is the file the running `opencode serve --service`
-	// writes with its address and password, and removes when it stops.
 	openCodeService = ".local/state/opencode/service.json"
 	maxOpenCode     = 64 << 10
 	// MaxPairing is the longest a pairing link may live: OpenCode's last 5
@@ -59,16 +57,11 @@ func ParsePairing(p Pairing) (Pairing, error) {
 	return p, nil
 }
 
-// openCodeServer is what the running service says about itself.
 type openCodeServer struct {
 	URL      string `json:"url"`
 	Password string `json:"password"`
 }
 
-// pairOpenCode asks the workspace's own OpenCode service for a pairing code,
-// as `opencode pair --remote` does, and builds the link on its relay address.
-// It reaches the service only on loopback, with the password the service
-// wrote for its own CLI, and never starts one.
 func pairOpenCode(ctx context.Context, home fs.FS, client *http.Client) (Pairing, error) {
 	server, err := readOpenCodeServer(home)
 	if err != nil {

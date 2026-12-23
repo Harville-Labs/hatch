@@ -4,16 +4,16 @@ import { Label } from "@sivir-ui/svelte/components/label";
 import type { Snippet } from "svelte";
 
 let {
-	id,
-	label,
-	hint,
-	value = $bindable(""),
-	...rest
+  id,
+  label,
+  hint,
+  value = $bindable(""),
+  ...rest
 }: {
-	id: string;
-	label: Snippet;
-	hint?: Snippet;
-	value?: string;
+  id: string;
+  label: Snippet;
+  hint?: Snippet;
+  value?: string;
 } & Omit<InputProps, "id" | "value" | "label"> = $props();
 </script>
 

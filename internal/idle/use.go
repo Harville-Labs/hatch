@@ -114,10 +114,6 @@ func InUse(prev, cur Sample, base Baseline, harnessBusy uint64) []Use {
 	return uses
 }
 
-// classify gives each process in s the role of its nearest ancestor, itself
-// included, that is a supervisor, a harness, or sshd's listener. The tmux
-// server hosting a harness is ignored, but not the user's sessions it also
-// runs.
 func classify(s Sample, base Baseline) map[int]role {
 	parent := make(map[int]int, len(s.Processes))
 	for _, p := range s.Processes {

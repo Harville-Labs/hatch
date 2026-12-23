@@ -30,7 +30,6 @@ func (f *Fleet) Logs(ctx context.Context, sb *agentsv1beta1.Sandbox, opts *corev
 	return raw, nil
 }
 
-// newestPod returns the newest pod sb controls, and ErrNoPod when it has none.
 func (f *Fleet) newestPod(ctx context.Context, sb *agentsv1beta1.Sandbox) (*corev1.Pod, error) {
 	pods, err := f.pods.List(ctx, metav1.ListOptions{})
 	if err != nil {

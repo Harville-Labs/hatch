@@ -148,10 +148,6 @@ func (f *Fleet) UnsetEnv(ctx context.Context, owner workspace.Name, name string)
 	return keyNames(secret, err)
 }
 
-// patchEnv merge-patches annotations and data into owner's environment
-// Secret, labeling it with its owner as the hatch-api-secrets admission
-// policy requires. It returns the Kubernetes error as is when the Secret
-// doesn't exist.
 func (f *Fleet) patchEnv(ctx context.Context, owner workspace.Name, annotations map[string]string, data map[string]any) (*corev1.Secret, error) {
 	metadata := map[string]any{"labels": map[string]string{workspace.OwnerLabel: string(owner)}}
 	if len(annotations) > 0 {
@@ -175,10 +171,6 @@ func (f *Fleet) patchEnv(ctx context.Context, owner workspace.Name, annotations 
 	return patched, nil
 }
 
-// envError names a refusal the caller can act on without wrapping the
-// Kubernetes error, so the web app shows it as the caller's mistake rather
-// than as an outage. An admission refusal is Invalid too, and its message
-// holds no Secret data.
 func envError(owner workspace.Name, err error) error {
 	secret := control.EnvSecret(owner)
 	switch {
@@ -226,11 +218,8 @@ func TokensOf(user *hatchv1alpha1.User) []workspace.APIToken {
 	return tokens
 }
 
-// tokenTTL bounds how long another replica's revocation takes to apply.
 const tokenTTL = 5 * time.Second
 
-// tokenCache keeps every User's API tokens for tokenTTL, so a stream of
-// tokens costs one list of Users each tokenTTL, not one per request.
 type tokenCache struct {
 	mu      sync.Mutex
 	holders []workspace.TokenHolder

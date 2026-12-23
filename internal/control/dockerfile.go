@@ -17,9 +17,6 @@ var (
 
 type stage struct{ base, name string }
 
-// checkBase refuses a Dockerfile whose last stage, the image it builds, does
-// not start FROM base, directly or through earlier stages. Other stages may
-// start from any image: only what they copy into the last stage ships.
 func checkBase(dockerfile, base string) error {
 	if _, _, _, ok := parser.DetectSyntax([]byte(dockerfile)); ok {
 		return ErrSyntaxDirective

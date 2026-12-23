@@ -1,10 +1,4 @@
 #!/bin/sh
-# Installs agent-sandbox and the chart on a kind cluster and proves SSH through the gateway reaches a
-# workspace, including waking a suspended one, runs agent CLIs installed in it, drives the MCP server, and scrapes each
-# component's metrics, and GPU sizes against a fake GPU. Needs docker, kind, kubectl, helm, go,
-# node, jq, ssh and sftp.
-# HATCH_E2E_KEEP=1 keeps the cluster afterwards.
-# HATCH_E2E_SKIP_BUILD=1 uses the images already loaded as :$HATCH_E2E_TAG instead of building them.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -27,7 +21,10 @@ forward=
 cleanup() {
   status=$?
   # shellcheck disable=SC2086 # $forward is a list of port-forward PIDs
-  if [ -n "$forward" ]; then kill $forward 2>/dev/null || true; wait $forward 2>/dev/null || true; fi
+  if [ -n "$forward" ]; then
+    kill $forward 2>/dev/null || true
+    wait $forward 2>/dev/null || true
+  fi
   if [ "$status" != 0 ]; then
     kubectl -n "$namespace" get sandbox,pod,pvc -o wide >&2 || true
     kubectl -n "$namespace" logs deploy/hatch-gateway --tail=50 >&2 || true
@@ -127,7 +124,10 @@ client() {
 
 failed=0
 pass() { echo "ok   $1"; }
-fail() { echo "FAIL $1" >&2; failed=1; }
+fail() {
+  echo "FAIL $1" >&2
+  failed=1
+}
 expect_ok() {
   name=$1
   shift

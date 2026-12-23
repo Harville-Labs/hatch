@@ -9,8 +9,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/oidctest"
 )
 
-// mainJob is what GitHub Actions puts in the identity token of a job on
-// acme/app's main branch.
 func mainJob() map[string]any {
 	return map[string]any{
 		"repository": "acme/app", "repository_owner": "acme", "ref": "refs/heads/main",

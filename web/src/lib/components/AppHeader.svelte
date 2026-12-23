@@ -3,22 +3,22 @@ import { Button } from "@sivir-ui/svelte/components/button";
 import { page } from "$app/state";
 
 let {
-	user,
-	operator = false,
-	onSignOut,
-	signingOut,
+  user,
+  operator = false,
+  onSignOut,
+  signingOut,
 }: { user: string; operator?: boolean; onSignOut: () => void; signingOut: boolean } = $props();
 
 const links = $derived([
-	{
-		href: "/",
-		label: "Workspaces",
-		active: (path: string) => path !== "/account" && path !== "/admin",
-	},
-	{ href: "/account", label: "Account", active: (path: string) => path === "/account" },
-	...(operator
-		? [{ href: "/admin", label: "Operator", active: (path: string) => path === "/admin" }]
-		: []),
+  {
+    href: "/",
+    label: "Workspaces",
+    active: (path: string) => path !== "/account" && path !== "/admin",
+  },
+  { href: "/account", label: "Account", active: (path: string) => path === "/account" },
+  ...(operator
+    ? [{ href: "/admin", label: "Operator", active: (path: string) => path === "/admin" }]
+    : []),
 ]);
 </script>
 

@@ -11,24 +11,24 @@ let { logins, now }: { logins: Logins; now: Date } = $props();
 let confirmation = $state<Confirmation | null>(null);
 
 function confirmSignOut(name: ForgeName) {
-	const controller = logins.controller(name);
-	const login = logins.flow(name)?.login;
-	if (!controller || !login) return;
-	const { label } = forges[name];
-	confirmation = {
-		title: `Sign out of ${label}?`,
-		description:
-			name === "github"
-				? `Every workspace loses ${label}, and hatch asks ${login.host} to revoke the token. You can link it again here.`
-				: `Every workspace loses ${label}, and hatch revokes the token on ${login.host}. You can link it again here.`,
-		action: "Sign out",
-		pendingLabel: "Signing out",
-		run: async () => {
-			await controller.end();
-			const error = logins.flow(name)?.error;
-			if (error) throw new Error(error);
-		},
-	};
+  const controller = logins.controller(name);
+  const login = logins.flow(name)?.login;
+  if (!controller || !login) return;
+  const { label } = forges[name];
+  confirmation = {
+    title: `Sign out of ${label}?`,
+    description:
+      name === "github"
+        ? `Every workspace loses ${label}, and hatch asks ${login.host} to revoke the token. You can link it again here.`
+        : `Every workspace loses ${label}, and hatch revokes the token on ${login.host}. You can link it again here.`,
+    action: "Sign out",
+    pendingLabel: "Signing out",
+    run: async () => {
+      await controller.end();
+      const error = logins.flow(name)?.error;
+      if (error) throw new Error(error);
+    },
+  };
 }
 </script>
 

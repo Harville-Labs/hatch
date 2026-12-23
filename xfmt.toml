@@ -1,0 +1,7 @@
+required-version = "0.2.0"
+exclude = ["/charts/hatch/crds/", "/test/rbac.golden.yaml"]
+
+[[allow]]
+rule = "comment"
+paths = ["/docs/assets/diagrams/*.svg"]
+reason = "scripts/diagrams.sh writes each drawing's source hash as a comment, and scripts/check.sh reads it. Excalidraw's own comments hold the drawing."

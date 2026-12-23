@@ -43,10 +43,6 @@ type SignInAgent interface {
 	Pair(ctx context.Context, addr netip.AddrPort, token, harness string) (login.Pairing, error)
 }
 
-// peer talks to hatch-login in a login pod, or to a workspace's sign-in
-// server. Either is treated as hostile: each answer is bounded in time and
-// size and must parse, and redirects and proxies are refused. Errors never
-// carry a code.
 type peer struct {
 	quick, slow *http.Client
 	unusable    error
@@ -63,7 +59,6 @@ func newPeer(quick, slow time.Duration, unusable error) peer {
 	return peer{quick: client(quick), slow: client(slow), unusable: unusable}
 }
 
-// refusal is a workspace's own explanation of why it refused a request.
 type refusal string
 
 func (r refusal) Error() string { return string(r) }

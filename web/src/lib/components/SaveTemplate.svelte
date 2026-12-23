@@ -5,28 +5,32 @@ import ErrorNotice from "./ErrorNotice.svelte";
 import TextField from "./TextField.svelte";
 
 let {
-	settings,
-	name = $bindable(""),
-	onSaved,
-}: { settings: () => WorkspaceSettings; name?: string; onSaved: (templates: Template[]) => void } = $props();
+  settings,
+  name = $bindable(""),
+  onSaved,
+}: {
+  settings: () => WorkspaceSettings;
+  name?: string;
+  onSaved: (templates: Template[]) => void;
+} = $props();
 
 let pending = $state(false);
 let error = $state("");
 let saved = $state("");
 
 async function save() {
-	pending = true;
-	error = "";
-	saved = "";
-	try {
-		const templates = await saveTemplate(name.trim(), settings());
-		saved = name.trim();
-		onSaved(templates);
-	} catch (err) {
-		error = err instanceof Error ? err.message : String(err);
-	} finally {
-		pending = false;
-	}
+  pending = true;
+  error = "";
+  saved = "";
+  try {
+    const templates = await saveTemplate(name.trim(), settings());
+    saved = name.trim();
+    onSaved(templates);
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    pending = false;
+  }
 }
 </script>
 

@@ -146,8 +146,6 @@ func ParsePrompt(p string) error {
 	return nil
 }
 
-// repoDir checks a repo URL and names the directory it clones into: its last
-// path element without .git.
 func repoDir(repo string) (string, error) {
 	if !httpsRepo.MatchString(repo) && !scpRepo.MatchString(repo) {
 		return "", ErrRepo

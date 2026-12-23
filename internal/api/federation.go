@@ -40,9 +40,6 @@ func NewFederation(client *http.Client, audience string, rules []ci.Rule) *Feder
 	return f
 }
 
-// verifier returns the verifier of the issuer raw names, or nil when no rule
-// trusts that issuer. It reads the issuer without checking the signature,
-// only to pick which issuer's keys check it.
 func (f *Federation) verifier(raw string) *OIDCVerifier {
 	if f == nil {
 		return nil
@@ -58,8 +55,6 @@ func (f *Federation) verifier(raw string) *OIDCVerifier {
 	return f.verifiers[claims.Issuer]
 }
 
-// identify verifies a token from v's issuer and returns the User a rule maps
-// it to, with the job it names as log attributes.
 func (f *Federation) identify(ctx context.Context, v *OIDCVerifier, raw string) (workspace.Name, []any, error) {
 	token, err := v.idToken(ctx, raw)
 	if err != nil {

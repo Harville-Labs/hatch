@@ -23,9 +23,7 @@ import (
 
 const (
 	probeTimeout = 3 * time.Second
-	// stallGrace is how long past three intervals a round may take before
-	// the liveness probe reports the idler stalled.
-	stallGrace = time.Minute
+	stallGrace   = time.Minute
 )
 
 func main() {

@@ -24,23 +24,23 @@ let confirmation = $state<Confirmation | null>(null);
 const groups = $derived(keys === null ? null : keyGroups(keys, now));
 
 onMount(async () => {
-	try {
-		keys = await listKeys();
-	} catch (err) {
-		loadError = `Couldn't load your computers and keys: ${err instanceof Error ? err.message : String(err)}`;
-	}
+  try {
+    keys = await listKeys();
+  } catch (err) {
+    loadError = `Couldn't load your computers and keys: ${err instanceof Error ? err.message : String(err)}`;
+  }
 });
 
 function confirmRevoke(key: SshKey, title: string, description: string) {
-	confirmation = {
-		title,
-		description,
-		action: "Revoke",
-		pendingLabel: "Revoking",
-		run: async () => {
-			keys = await removeKey(key.fingerprint);
-		},
-	};
+  confirmation = {
+    title,
+    description,
+    action: "Revoke",
+    pendingLabel: "Revoking",
+    run: async () => {
+      keys = await removeKey(key.fingerprint);
+    },
+  };
 }
 </script>
 
