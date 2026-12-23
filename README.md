@@ -47,7 +47,8 @@ ssh -o IdentitiesOnly=yes -p 2222 dev@127.0.0.1           # after kubectl port-f
 ## Development
 
 ```sh
-scripts/check.sh              # everything the check CI job runs, including the strict docs build
+xfmt .                        # format, and run every linter, type check and custom check
+scripts/check.sh              # everything CI checks, including the tests and the strict docs build
 scripts/generate.sh           # regenerate charts/hatch/crds after changing api/
 scripts/diagrams.sh           # render docs/assets/diagrams/*.excalidraw to SVG (needs Node 22.18+)
 scripts/workspace-smoke.sh    # build the workspace image and test SSH against it (needs Docker)
@@ -55,7 +56,7 @@ test/e2e/run.sh               # kind cluster end to end (needs Docker, kind, kub
 uv run --group docs zensical serve   # preview the docs at http://localhost:8000
 ```
 
-[AGENTS.md](AGENTS.md) has the layout; `scripts/check.sh` enforces the rules each change must keep. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up and send a change.
+[AGENTS.md](AGENTS.md) has the layout; `xfmt.toml` lists the rules each change must keep. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up and send a change.
 
 ## License
 

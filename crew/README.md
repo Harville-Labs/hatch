@@ -109,4 +109,4 @@ test/standalone.sh             # crew alone in a container with stand-in CLIs, o
 test/install.sh                # the install script in clean amd64 and arm64 containers
 ```
 
-`scripts/check.sh` at the repository root runs crew's vet, lint and tests. Its depguard rule fails any import of hatch's packages.
+`scripts/check.sh` at the repository root runs crew's lint and tests. The check `crew-is-standalone` in `xfmt.toml` fails any import of hatch's packages.

@@ -1,10 +1,10 @@
-required-version = "0.2.0"
+required-version = "0.3.0"
 exclude = ["/charts/hatch/crds/", "/test/rbac.golden.yaml"]
 
 [[allow]]
 rule = "comment"
 paths = ["/docs/assets/diagrams/*.svg"]
-reason = "scripts/diagrams.sh writes each drawing's source hash as a comment, and scripts/check.sh reads it. Excalidraw's own comments hold the drawing."
+reason = "scripts/diagrams.sh writes each drawing's source hash as a comment, and scripts/check-diagrams.sh reads it. Excalidraw's own comments hold the drawing."
 
 [[allow]]
 rule = "comment"
@@ -25,3 +25,195 @@ reason = "scripts/release.sh requires `:latest` here and replaces it with the re
 rule = "scattered-environment"
 paths = ["/action/hatch.mts"]
 reason = "GitHub passes an action its inputs and state only as environment variables, and the action is this one file."
+
+[[check]]
+name = "pure-packages-do-no-io"
+message = "This package holds pure rules. Do the I/O in the caller, and pass the data in."
+paths = ["/internal/workspace/*.go", "/internal/control/*.go", "/internal/idle/*.go", "!*_test.go"]
+forbid-import = ["os", "net/http"]
+bad = ['import "os"', 'import "os/exec"', 'import "net/http"']
+good = ['import "net/url"', 'import "net/netip"']
+
+[[check]]
+name = "pure-packages-open-no-connections"
+message = "This package holds pure rules. Connect in the caller, and pass the data in."
+paths = ["/internal/workspace/*.go", "/internal/control/*.go", "/internal/idle/*.go", "!*_test.go"]
+forbid = '"net"'
+bad = 'import "net"'
+good = 'import "net/netip"'
+
+[[check]]
+name = "no-kubernetes"
+message = "Read Kubernetes in internal/sandbox, and pass the data in. Pods of workspaces and logins hold no Kubernetes credentials."
+paths = [
+  "/internal/workspace/*.go",
+  "/internal/idle/*.go",
+  "/internal/activity/*.go",
+  "/internal/login/**/*.go",
+  "!*_test.go",
+]
+forbid-import = ["k8s.io", "sigs.k8s.io"]
+bad = ['import "k8s.io/api/core/v1"', 'import "sigs.k8s.io/agent-sandbox/api/v1beta1"']
+good = 'import "github.com/Harville-Labs/hatch/internal/workspace"'
+
+[[check]]
+name = "sshpiper-stays-in-the-gateway"
+message = "Call sshpiper from internal/gateway."
+paths = ["/internal/workspace/*.go", "!*_test.go"]
+forbid-import = "github.com/tg123/sshpiper"
+bad = 'import "github.com/tg123/sshpiper/libplugin"'
+good = 'import "net/netip"'
+
+[[check]]
+name = "kubernetes-through-interfaces"
+message = "Reach Kubernetes through an interface such as Fleet, Builds or Sandboxes, and implement it in internal/sandbox."
+paths = [
+  "/internal/control/*.go",
+  "/internal/api/*.go",
+  "/internal/gateway/*.go",
+  "/internal/idler/*.go",
+  "!*_test.go",
+]
+forbid-import = ["k8s.io/client-go", "sigs.k8s.io/agent-sandbox/clients"]
+bad = [
+  'import "k8s.io/client-go/kubernetes"',
+  'import "sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned"',
+]
+good = 'import "k8s.io/api/core/v1"'
+
+[[check]]
+name = "screen-sends-no-input"
+message = "internal/screen only reads the display. Send input through the xdotool plan of internal/computer."
+paths = ["/internal/screen/*.go", "!*_test.go"]
+forbid-import = ["os/exec", "github.com/jezek/xgb/xtest"]
+bad = ['import "os/exec"', 'import "github.com/jezek/xgb/xtest"']
+good = 'import "github.com/jezek/xgb/xproto"'
+
+[[check]]
+name = "test-helpers-do-not-ship"
+message = "Test helpers must not ship in an image. Use them only from _test.go files."
+paths = [
+  "*.go",
+  "!*_test.go",
+  "!/internal/hatchtest/",
+  "!/internal/oidctest/",
+  "!/internal/login/logintest/",
+  "!/test/e2e/oidc/",
+]
+forbid-import = [
+  "github.com/Harville-Labs/hatch/internal/hatchtest",
+  "github.com/Harville-Labs/hatch/internal/oidctest",
+  "github.com/Harville-Labs/hatch/internal/login/logintest",
+]
+bad = [
+  'import "github.com/Harville-Labs/hatch/internal/hatchtest"',
+  'import "github.com/Harville-Labs/hatch/internal/oidctest"',
+  'import "github.com/Harville-Labs/hatch/internal/login/logintest"',
+]
+good = 'import "github.com/Harville-Labs/hatch/internal/login"'
+
+[[check]]
+name = "crew-is-standalone"
+message = "crew is its own project and never imports hatch or Kubernetes. hatch imports crew, and crew reaches hatch through its MCP endpoint in crew/hatch."
+paths = ["/crew/**/*.go"]
+forbid-import = [
+  "github.com/Harville-Labs/hatch/internal",
+  "github.com/Harville-Labs/hatch/api",
+  "github.com/Harville-Labs/hatch/cmd",
+  "k8s.io",
+]
+bad = [
+  'import "github.com/Harville-Labs/hatch/internal/login"',
+  'import "github.com/Harville-Labs/hatch/api/v1alpha1"',
+  'import "github.com/Harville-Labs/hatch/cmd/hatch-login"',
+  'import "k8s.io/api/core/v1"',
+]
+good = 'import "github.com/Harville-Labs/hatch/crew/task"'
+
+[[check]]
+name = "environment-in-cmd"
+message = "Only cmd/ reads the environment. Read it with the command's flags, and pass the value in."
+paths = ["/api/**/*.go", "/internal/**/*.go", "/crew/**/*.go", "!/crew/cmd/", "!*_test.go"]
+forbid = ["os.LookupEnv(...)", "os.Environ()", "os.ExpandEnv(...)"]
+bad = [
+  'home, ok := os.LookupEnv("HOME")',
+  "cmd.Env = os.Environ()",
+  'dir := os.ExpandEnv("$HOME/x")',
+]
+good = 'cmd.Env = append(env, "HOME="+home)'
+
+[[check]]
+name = "agent-sandbox-fake"
+message = "agent-sandbox's NewClientset can't map the sandboxes resource. Use NewSimpleClientset."
+paths = ["*.go"]
+forbid = ["fake.NewClientset(...)", "extensionsfake.NewClientset(...)"]
+bad = ["cs := fake.NewClientset()", "cs := extensionsfake.NewClientset()"]
+good = ["cs := fake.NewSimpleClientset()", "kube := kubefake.NewClientset(secrets...)"]
+
+[[check]]
+name = "go-lint"
+paths = ["*.go", "!/crew/", "/go.mod", "/.golangci.yml"]
+timeout = 600
+run = "go tool -modfile=tools/golangci-lint/go.mod golangci-lint run --allow-serial-runners ./..."
+
+[[check]]
+name = "crew-lint"
+directory = "crew"
+paths = ["/crew/**/*.go", "/crew/go.mod", "/.golangci.yml"]
+timeout = 600
+run = "go tool -modfile=../tools/golangci-lint/go.mod golangci-lint run --allow-serial-runners ./..."
+
+[[check]]
+name = "shellcheck"
+paths = ["*.sh"]
+run = "git ls-files -z '*.sh' | xargs -0 awk 'FNR == 1 && /^#!/ { print FILENAME }' | xargs uv run --locked --group lint shellcheck -x -a -f gcc"
+
+[[check]]
+name = "svelte-check"
+directory = "web"
+paths = [
+  "/web/src/",
+  "/web/package-lock.json",
+
+  "/web/tsconfig.json",
+  "/web/vite.config.ts",
+]
+timeout = 300
+run = "{ [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci; } && npm run check"
+
+[[check]]
+name = "component-length"
+message = "Split this component by responsibility. It has over 500 lines."
+paths = ["*.svelte"]
+run = "git ls-files -z '*.svelte' | xargs -0 awk 'FNR == 501 { print FILENAME \":501:1\"; long = 1 } END { exit long }'"
+
+[[check]]
+name = "helm-lint"
+paths = ["/charts/hatch/"]
+run = "helm lint --strict charts/hatch"
+
+[[check]]
+name = "kubernetes-grants"
+paths = ["/charts/hatch/", "/test/rbac.golden.yaml"]
+run = "scripts/check-rbac.sh"
+
+[[check]]
+name = "current-crds"
+message = "charts/hatch/crds is out of date with api/. Run `scripts/generate.sh`."
+paths = ["/api/**/*.go", "/charts/hatch/crds/"]
+timeout = 300
+run = "scripts/check-crds.sh"
+
+[[check]]
+name = "current-diagrams"
+paths = ["/docs/assets/diagrams/"]
+run = "scripts/check-diagrams.sh"
+
+[[check]]
+name = "pinned-dependencies"
+paths = ["/.github/workflows/*.yml", "/images/*/Dockerfile"]
+run = "scripts/check-pins.sh"
+
+[[check]]
+name = "changelog"
+run = "scripts/check-changelog.sh"
