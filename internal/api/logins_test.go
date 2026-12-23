@@ -28,8 +28,6 @@ const (
 	badCode      = "bad-code#secret-state"
 )
 
-// fakeLoginAgent is a login pod's hatch-login: it accepts goodCode and
-// answers any other code with a message that echoes it.
 type fakeLoginAgent struct {
 	mu     sync.Mutex
 	state  login.State
@@ -65,7 +63,6 @@ func loginHarness(t *testing.T) (*webHarness, *fakeLoginAgent) {
 	return h, agent
 }
 
-// runLoginPod stands in for the Job controller: it starts the Job's pod.
 func runLoginPod(t *testing.T, h *webHarness, job *batchv1.Job, ip string) {
 	t.Helper()
 	pod := &corev1.Pod{

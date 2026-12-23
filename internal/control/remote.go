@@ -93,9 +93,6 @@ func RemoteControlOf(sb *agentsv1beta1.Sandbox) []string {
 	return strings.Split(value, remoteControlJoiner)
 }
 
-// withSignIn gives the workspace container the token its sign-in and task
-// server takes, keeping one it has. The token is set only when given, so an
-// update that doesn't restart the workspace leaves its pod template alone.
 func withSignIn(sb *agentsv1beta1.Sandbox, token string) {
 	if token == "" {
 		return

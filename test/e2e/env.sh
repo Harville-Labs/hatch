@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after mcp.sh. Proves a User's environment Secret, hatch-env-<user>, reaches that User's SSH
-# sessions and no one else's, never shows in tool output, the Sandbox or the logs, and that admission refuses a
-# pod or a warm pool template that mounts another User's Secret.
-
 env_pod() {
   cat <<POD
 apiVersion: v1

@@ -2,7 +2,9 @@
   "name": "hatch-diagrams",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "devDependencies": {
     "@excalidraw/excalidraw": "0.18.1",
     "esbuild": "0.28.2",

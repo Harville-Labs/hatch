@@ -10,17 +10,17 @@ import ProviderCard from "./ProviderCard.svelte";
 import TextField from "./TextField.svelte";
 
 let {
-	name,
-	flow,
-	controller,
-	now,
-	onSignOut,
+  name,
+  flow,
+  controller,
+  now,
+  onSignOut,
 }: {
-	name: ForgeName;
-	flow: LoginFlow;
-	controller: LoginController;
-	now: Date;
-	onSignOut: () => void;
+  name: ForgeName;
+  flow: LoginFlow;
+  controller: LoginController;
+  now: Date;
+  onSignOut: () => void;
 } = $props();
 
 const forge = $derived(forges[name]);
@@ -32,14 +32,14 @@ let host = $state("");
 let token = $state("");
 
 function link() {
-	const chosen = host.trim();
-	controller.start(chosen === "" ? flow.login.host : chosen);
+  const chosen = host.trim();
+  controller.start(chosen === "" ? flow.login.host : chosen);
 }
 
 function sendToken() {
-	const sent = token.trim();
-	token = "";
-	if (sent !== "") controller.sendCode(sent);
+  const sent = token.trim();
+  token = "";
+  if (sent !== "") controller.sendCode(sent);
 }
 </script>
 

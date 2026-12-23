@@ -17,6 +17,7 @@ import (
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/httpjson"
 	"github.com/Harville-Labs/hatch/internal/login"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
@@ -137,14 +138,10 @@ func (s *webServer) routes(mux *http.ServeMux) {
 	})
 }
 
-// authed runs h as the caller a bearer token names, or else the session
-// cookie's User. A request with a token is never judged by its cookie. A CI
-// job's token is refused.
 func (s *webServer) authed(h webHandler) http.Handler {
 	return s.authedAs(false, h)
 }
 
-// authedCI is authed that also runs h for a CI job's token.
 func (s *webServer) authedCI(h webHandler) http.Handler {
 	return s.authedAs(true, h)
 }
@@ -187,8 +184,6 @@ func (s *webServer) caller(w http.ResponseWriter, r *http.Request, allowCI bool)
 	return user, sessionError(err)
 }
 
-// ciCaller maps a CI job's token to its User, and logs every request it
-// makes, allowed or not, with the job's repository and run.
 func (s *webServer) ciCaller(r *http.Request, v *OIDCVerifier, raw string, allowed bool) (workspace.Name, error) {
 	user, job, err := s.web.CI.identify(r.Context(), v, raw)
 	if err != nil {
@@ -270,16 +265,11 @@ func decode(r *http.Request, v any) error {
 	return d.Decode(v)
 }
 
-// respond writes v, or the error a Service method returned: 404 for a
-// workspace, key, login, template or model server the caller doesn't have, 403 for a caller who isn't
-// an operator on an operator route, 502 for a login pod that
-// failed, 500 for a failure to reach Kubernetes, and 400 with the message as
-// the MCP tools show it for the rest.
 func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error) {
 	var kube apierrors.APIStatus
 	switch {
 	case err == nil:
-		writeJSON(w, status, v)
+		httpjson.Write(w, status, v)
 	case taskStatus(err) != 0:
 		writeJSONError(w, taskStatus(err), err.Error())
 	case errors.Is(err, ErrNotOperator):
@@ -301,19 +291,10 @@ func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error)
 	}
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
 func writeJSONError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
+	httpjson.Write(w, status, map[string]string{"error": message})
 }
 
-// static serves the app's files, and index.html for any path that names no
-// file, so the app's own router handles it. SvelteKit's hashed files under
-// _app/immutable never change; everything else is revalidated.
 func (s *webServer) static() http.Handler {
 	root := os.DirFS(s.web.Dir)
 	files := http.FileServerFS(root)

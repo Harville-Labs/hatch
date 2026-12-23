@@ -230,9 +230,6 @@ func (c Config) LoginJob(owner workspace.Name, l Login, action LoginAction, host
 	return helperJob(name, owner, labels, annotations, pod, loginDeadline), nil
 }
 
-// helperPod is the pod of a Job the API runs for a User, such as a login:
-// the workspace image under the workspace security context and RuntimeClass,
-// with an empty home directory, which it returns.
 func (c Config) helperPod() (corev1.PodSpec, string) {
 	tmpl := c.Template.Spec.PodTemplate.Spec
 	ws := tmpl.Containers[slices.IndexFunc(tmpl.Containers, func(ct corev1.Container) bool { return ct.Name == Container })]
@@ -267,9 +264,6 @@ func (c Config) helperPod() (corev1.PodSpec, string) {
 	return pod, homeDir
 }
 
-// helperJob runs pod once for owner, for at most deadline, and leaves the
-// finished Job for loginTTL. Its pod carries labels and the workspace label,
-// so the workspace NetworkPolicy and admission checks hold it.
 func helperJob(name string, owner workspace.Name, labels, annotations map[string]string, pod corev1.PodSpec, deadline time.Duration) *batchv1.Job {
 	labels = maps.Clone(labels)
 	labels[workspace.Label], labels[workspace.OwnerLabel] = "true", string(owner)

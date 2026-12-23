@@ -1,9 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Proves each component's /metrics, /healthz and /readyz from a pod in the
-# monitoring namespace, that the NetworkPolicy keeps the metrics ports from other pods, that a wake
-# and refused logins move the gateway's counters, that the API counts tool calls, token refusals and
-# every workspace, that every component logs JSON, and checks the chart's alert rules with promtool.
-
 monitoring=monitoring
 promtool_image=quay.io/prometheus/prometheus:v3.17.0@sha256:6f3b8b7ead4fb2d146b89503b5d244ee51dfa58316badee0fabbbca78c141438
 
@@ -16,12 +10,10 @@ scrape() {
   kubectl -n "$monitoring" exec scraper -- curl -fsS --max-time 5 "http://$(component_ip "$1"):9090$2"
 }
 
-# metric prints the value of one series, written as the exposition format writes it, or 0.
 metric() {
   scrape "$1" /metrics | awk -v series="$2" '$1 == series { print $2; found = 1 } END { if (!found) print 0 }'
 }
 
-# start_scraper runs a pod in the monitoring namespace and records the counters prove_metrics checks.
 start_scraper() {
   step "start a scraper in the $monitoring namespace"
   kubectl create namespace "$monitoring" --dry-run=client -o yaml | kubectl apply -f - >/dev/null

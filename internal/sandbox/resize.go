@@ -81,9 +81,6 @@ func compute(l corev1.ResourceList) map[corev1.ResourceName]string {
 	return out
 }
 
-// resizeDone reports whether the kubelet has seen the pod's spec of
-// generation, finished resizing, and runs container with the spec's CPU and
-// memory, and fails when the kubelet reports it can't resize the pod.
 func resizeDone(pod *corev1.Pod, generation int64, container string) (bool, error) {
 	for _, c := range pod.Status.Conditions {
 		switch {

@@ -1,9 +1,4 @@
 #!/bin/sh
-# Replaces a workspace's key to the hatch MCP server. The gateway refuses the old key as soon as this
-# returns; the workspace sees the new one once kubelet refreshes the mounted Secret, usually within
-# a minute or two.
-#
-# Usage: scripts/rotate-mcp-key.sh <namespace> <workspace>
 set -eu
 
 if [ $# -ne 2 ]; then

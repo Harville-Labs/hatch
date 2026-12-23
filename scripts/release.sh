@@ -57,8 +57,6 @@ chart() {
   echo "$package"
 }
 
-# crew builds the crew binary for each platform its install script supports, and crew-checksums.txt, which the
-# script checks every download against.
 crew() {
   mkdir -p "$3"
   out=$(cd "$3" && pwd)
@@ -70,8 +68,8 @@ crew() {
 }
 
 case $command in
-  (notes) [ $# -eq 2 ] || usage; notes ;;
-  (chart) [ $# -eq 3 ] || usage; chart "$@" ;;
-  (crew) [ $# -eq 3 ] || usage; crew "$@" ;;
-  (*) usage ;;
+(notes) [ $# -eq 2 ] || usage; notes ;;
+(chart) [ $# -eq 3 ] || usage; chart "$@" ;;
+(crew) [ $# -eq 3 ] || usage; crew "$@" ;;
+(*) usage ;;
 esac

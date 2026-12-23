@@ -8,9 +8,9 @@ import ConfirmDialog, { type Confirmation } from "./ConfirmDialog.svelte";
 import HarnessCard from "./HarnessCard.svelte";
 
 let {
-	workspace,
-	logins,
-	onChanged,
+  workspace,
+  logins,
+  onChanged,
 }: { workspace: Workspace; logins: Logins; onChanged: () => void } = $props();
 
 let signIns = $state<WorkspaceSignIns | undefined>();
@@ -21,24 +21,24 @@ const running = $derived(workspace.state === "running");
 const name = $derived(workspace.name);
 
 $effect(() => {
-	if (!running) {
-		signIns = undefined;
-		return;
-	}
-	const next = new WorkspaceSignIns(name, () => onChanged());
-	signIns = next;
-	return next.start();
+  if (!running) {
+    signIns = undefined;
+    return;
+  }
+  const next = new WorkspaceSignIns(name, () => onChanged());
+  signIns = next;
+  return next.start();
 });
 
 function confirmSignOut(signIn: SignIn) {
-	const label = harnessLabel(signIn.harness);
-	confirmation = {
-		title: `Sign out of ${label}?`,
-		description: `${workspace.name} loses its ${label} login, and its ${label} Remote Control stops until you sign in again.`,
-		action: "Sign out",
-		pendingLabel: "Signing out",
-		run: async () => signIns?.signOut(signIn.harness),
-	};
+  const label = harnessLabel(signIn.harness);
+  confirmation = {
+    title: `Sign out of ${label}?`,
+    description: `${workspace.name} loses its ${label} login, and its ${label} Remote Control stops until you sign in again.`,
+    action: "Sign out",
+    pendingLabel: "Signing out",
+    run: async () => signIns?.signOut(signIn.harness),
+  };
 }
 </script>
 

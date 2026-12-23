@@ -103,8 +103,6 @@ func (s *Store) queue(m meta, prompt string) error {
 	return nil
 }
 
-// launch starts the runner holding the task's alive lock, in a session of its
-// own so it outlives this process and cancel can signal its process group.
 func (s *Store) launch(id ID) error {
 	dir := s.taskDir(id)
 	lock, err := lockAlive(dir)
@@ -200,8 +198,6 @@ func (s *Store) view(ctx context.Context, id ID, tail int64) (View, error) {
 	return v, nil
 }
 
-// reconcile answers the task's state, and fails a queued or running task
-// whose runner is gone, as after the machine restarted.
 func (s *Store) reconcile(dir string, turn int) (State, error) {
 	state, err := readState(dir)
 	if err != nil || state.Done() || alive(dir) {
@@ -314,7 +310,6 @@ func (s *Store) List(ctx context.Context, in ListInput) (List, error) {
 	return out, nil
 }
 
-// prune deletes the oldest finished tasks past Keep.
 func (s *Store) prune() {
 	ids, err := s.ids()
 	if err != nil || len(ids) <= Keep {

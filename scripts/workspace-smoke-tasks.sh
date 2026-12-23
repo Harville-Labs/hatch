@@ -1,9 +1,3 @@
-# shellcheck shell=sh disable=SC2016,SC2154 # workspace-smoke.sh sets the variables this file reads, then sources it; single-quoted strings are scripts for the container's shell
-# Sourced by workspace-smoke.sh. Runs agent tasks through a workspace's task server the way hatch's API does: a
-# workspace with a sign-in token and no Remote Control serves /tasks behind it, and crew runs a stand-in claude that
-# prints what `claude -p --verbose --output-format stream-json` prints. It proves the state file reads running while
-# the agent runs, a follow-up resumes the session, cancel stops it, and no prompt or answer reaches the log.
-
 tasks_container=hatch-tasks-smoke-$$
 tasks_port=${HATCH_SMOKE_TASKS_PORT:-8228}
 

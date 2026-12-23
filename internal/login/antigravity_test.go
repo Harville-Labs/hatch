@@ -12,9 +12,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/login"
 )
 
-// fakeAgy prints what agy 1.5.30 prints for login --no-browser on pipes, signs
-// in when it reads the code good-code, and answers login --status and logout
-// with the exit codes agy documents.
 const fakeAgy = `#!/bin/sh
 signed="$HOME/.agy-signed-in"
 case "$1 $2" in

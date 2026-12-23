@@ -1,7 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Proves coding-agent CLIs install into a workspace's home with their official installers and
-# run from a non-interactive `ssh ws cmd`, the way remote launchers start them, and that tmux outlives a session.
-
 installs_within_three_tries() {
   expect_ok "$1" client "$work/client" "set -o pipefail; for try in 1 2 3; do ($2) && exit 0; echo \"try \$try failed\" >&2; sleep 10; done; exit 1"
 }

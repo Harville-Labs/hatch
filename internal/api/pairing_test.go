@@ -22,8 +22,6 @@ import (
 
 const pairingRelay = "https://a9220d1e43f54ae6.xgjkbt76bmkk.opentunnel.xyz"
 
-// servePairing runs a real sign-in server for codex and a connected
-// opencode, whose stand-in service pairs on pairingRelay.
 func servePairing(t *testing.T, h *webHarness, name string) *logintest.OpenCode {
 	t.Helper()
 	sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), name, metav1.GetOptions{})

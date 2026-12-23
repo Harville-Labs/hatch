@@ -14,7 +14,6 @@ import (
 
 const dockerfile = "FROM ghcr.io/harville-labs/hatch/workspace:latest\nRUN apt-get install -y jq"
 
-// nameGenerated makes the fake clientset fill generateName, as the API server does.
 func nameGenerated(h *harness) {
 	n := 0
 	h.kube.PrependReactor("create", "jobs", func(action k8stesting.Action) (bool, runtime.Object, error) {
@@ -27,7 +26,6 @@ func nameGenerated(h *harness) {
 	})
 }
 
-// finish marks the build Job complete, with a pod whose push container wrote pushed.
 func finish(t *testing.T, h *harness, name, pushed string) {
 	t.Helper()
 	ctx := context.Background()

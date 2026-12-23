@@ -6,11 +6,11 @@ import type { Tone } from "../format.ts";
 import { toneVariant } from "./StateBadge.svelte";
 
 let {
-	title,
-	status,
-	tone,
-	pulse = false,
-	children,
+  title,
+  status,
+  tone,
+  pulse = false,
+  children,
 }: { title: string; status: string; tone: Tone; pulse?: boolean; children: Snippet } = $props();
 </script>
 

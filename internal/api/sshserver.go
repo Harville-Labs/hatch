@@ -98,9 +98,6 @@ func (s *SSHServer) handle(ctx context.Context, conn net.Conn, config *ssh.Serve
 	}
 }
 
-// session waits for a shell request, as `ssh -T hatch@<gateway>` sends, and
-// then speaks MCP over the channel. It refuses commands, terminals and
-// subsystems.
 func (s *SSHServer) session(ctx context.Context, caller workspace.Caller, channel ssh.Channel, reqs <-chan *ssh.Request) {
 	defer channel.Close()
 	for req := range reqs {

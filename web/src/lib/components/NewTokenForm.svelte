@@ -8,8 +8,8 @@ import ErrorNotice from "./ErrorNotice.svelte";
 import TextField from "./TextField.svelte";
 
 let {
-	onCreated,
-	class: className = "",
+  onCreated,
+  class: className = "",
 }: { onCreated: (created: CreatedToken) => void; class?: string } = $props();
 
 let name = $state("");
@@ -22,20 +22,20 @@ const problem = $derived(tokenNameProblem(trimmed));
 const lifetime = $derived(lifetimes.find((l) => l.expiresIn === expiresIn));
 
 async function submit(event: SubmitEvent) {
-	event.preventDefault();
-	if (trimmed === "" || problem !== null) return;
-	pending = true;
-	error = "";
-	try {
-		const created = await createToken(trimmed, expiresIn);
-		name = "";
-		expiresIn = defaultLifetime;
-		onCreated(created);
-	} catch (err) {
-		error = err instanceof Error ? err.message : String(err);
-	} finally {
-		pending = false;
-	}
+  event.preventDefault();
+  if (trimmed === "" || problem !== null) return;
+  pending = true;
+  error = "";
+  try {
+    const created = await createToken(trimmed, expiresIn);
+    name = "";
+    expiresIn = defaultLifetime;
+    onCreated(created);
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    pending = false;
+  }
 }
 </script>
 

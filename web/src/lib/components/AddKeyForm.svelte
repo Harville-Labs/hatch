@@ -7,9 +7,9 @@ import { addKey, type SshKey } from "../api.ts";
 import ErrorNotice from "./ErrorNotice.svelte";
 
 let {
-	onAdded,
-	onCancel,
-	class: className = "",
+  onAdded,
+  onCancel,
+  class: className = "",
 }: { onAdded: (keys: SshKey[]) => void; onCancel?: () => void; class?: string } = $props();
 
 let line = $state("");
@@ -20,19 +20,19 @@ const summary = $derived(summarizeKeyLine(line));
 const sendable = $derived(summary.kind === "key" || summary.kind === "problem");
 
 async function submit(event: SubmitEvent) {
-	event.preventDefault();
-	if (!sendable) return;
-	pending = true;
-	error = "";
-	try {
-		const keys = await addKey(line.trim());
-		line = "";
-		onAdded(keys);
-	} catch (err) {
-		error = err instanceof Error ? err.message : String(err);
-	} finally {
-		pending = false;
-	}
+  event.preventDefault();
+  if (!sendable) return;
+  pending = true;
+  error = "";
+  try {
+    const keys = await addKey(line.trim());
+    line = "";
+    onAdded(keys);
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    pending = false;
+  }
 }
 </script>
 

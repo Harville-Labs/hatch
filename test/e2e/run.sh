@@ -1,10 +1,4 @@
 #!/bin/sh
-# Installs agent-sandbox and the chart on a kind cluster and proves SSH through the gateway reaches a
-# workspace, including waking a suspended one, runs agent CLIs installed in it, drives the MCP server, and scrapes each
-# component's metrics, and GPU sizes against a fake GPU. Needs docker, kind, kubectl, helm, go,
-# node, jq, ssh and sftp.
-# HATCH_E2E_KEEP=1 keeps the cluster afterwards.
-# HATCH_E2E_SKIP_BUILD=1 uses the images already loaded as :$HATCH_E2E_TAG instead of building them.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -22,12 +16,12 @@ desktop_image=ghcr.io/harville-labs/hatch/desktop:$tag
 docker_image=ghcr.io/harville-labs/hatch/docker:$tag
 work=$(mktemp -d)
 forward=
-
-# shellcheck disable=SC2329 # trap runs it
 cleanup() {
   status=$?
-  # shellcheck disable=SC2086 # $forward is a list of port-forward PIDs
-  if [ -n "$forward" ]; then kill $forward 2>/dev/null || true; wait $forward 2>/dev/null || true; fi
+  for pid in $forward; do
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
   if [ "$status" != 0 ]; then
     kubectl -n "$namespace" get sandbox,pod,pvc -o wide >&2 || true
     kubectl -n "$namespace" logs deploy/hatch-gateway --tail=50 >&2 || true
@@ -117,35 +111,31 @@ for _ in $(seq 30); do
   sleep 1
 done
 
-ssh_opts="-F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts"
+ssh_config=$work/ssh_config
+cat >"$ssh_config" <<CONFIG
+BatchMode yes
+IdentitiesOnly yes
+StrictHostKeyChecking yes
+UserKnownHostsFile $work/known_hosts
+CONFIG
 client() {
   key=$1
   shift
-  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-  ssh $ssh_opts -p "$port" -i "$key" "$workspace@127.0.0.1" "$@"
+  ssh -F "$ssh_config" -p "$port" -i "$key" "$workspace@127.0.0.1" "$@"
 }
 
-failed=0
-pass() { echo "ok   $1"; }
-fail() { echo "FAIL $1" >&2; failed=1; }
-expect_ok() {
-  name=$1
-  shift
-  if out=$("$@" 2>&1); then pass "$name"; else fail "$name: $out"; fi
-}
+. test/checks.sh
 
 step "prove SSH through the gateway"
 expect_ok "ssh through the gateway runs a command" client "$work/client" true
-# shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-if out=$(ssh $ssh_opts -o UpdateHostKeys=yes -p "$port" -i "$work/client" "$workspace@127.0.0.1" true 2>&1); then
+if out=$(ssh -F "$ssh_config" -o UpdateHostKeys=yes -p "$port" -i "$work/client" "$workspace@127.0.0.1" true 2>&1); then
   echo "$out" | grep -q 'bad signature' && fail "a login with UpdateHostKeys warns: $out" ||
     pass "a login with UpdateHostKeys shows no host key warning"
 else
   fail "a login with UpdateHostKeys failed: $out"
 fi
 expect_ok "a file written in the home directory" client "$work/client" 'echo kept >~/e2e-marker'
-# shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-expect_ok "sftp lists the home directory" sh -c "echo ls | sftp -q $ssh_opts -P $port -i $work/client $workspace@127.0.0.1 | grep -q e2e-marker"
+expect_ok "sftp lists the home directory" sh -c "echo ls | sftp -q -F $ssh_config -P $port -i $work/client $workspace@127.0.0.1 | grep -q e2e-marker"
 expect_refused() {
   name=$1
   if out=$(client "$2" true 2>&1); then
@@ -174,7 +164,7 @@ expect_refused "a client that only knows the public key is refused" "$work/query
 mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')
 [ "$mode" = Suspended ] && pass "an unsigned key query does not wake the workspace" || fail "an unsigned key query left the workspace $mode"
 expect_ok "ssh wakes the suspended workspace and keeps its home" sh -c \
-  "$(command -v ssh) $ssh_opts -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
+  "$(command -v ssh) -F $ssh_config -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
 mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')
 [ "$mode" = Running ] && pass "the workspace is Running after the wake" || fail "the workspace is $mode after the wake"
 
@@ -218,4 +208,4 @@ prove_docker
 prove_gpu
 prove_logins
 
-exit "$failed"
+[ "$failed" = 0 ]

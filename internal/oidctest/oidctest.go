@@ -8,7 +8,6 @@ package oidctest
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"sync"
@@ -16,6 +15,8 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
+
+	"github.com/Harville-Labs/hatch/internal/httpjson"
 )
 
 const keyID = "test"
@@ -61,7 +62,7 @@ func (i *Issuer) Handler() http.Handler {
 		if authorize == "" {
 			authorize = i.URL
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		httpjson.Write(w, http.StatusOK, map[string]any{
 			"issuer":                                i.URL,
 			"authorization_endpoint":                authorize + "/authorize",
 			"token_endpoint":                        i.URL + "/token",
@@ -74,7 +75,7 @@ func (i *Issuer) Handler() http.Handler {
 		})
 	})
 	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &i.key.PublicKey, KeyID: keyID, Algorithm: "RS256", Use: "sig"}}})
+		httpjson.Write(w, http.StatusOK, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &i.key.PublicKey, KeyID: keyID, Algorithm: "RS256", Use: "sig"}}})
 	})
 	mux.HandleFunc("GET /authorize", i.authorize)
 	mux.HandleFunc("POST /token", i.token)
@@ -119,10 +120,4 @@ func (i *Issuer) now() time.Time {
 		return i.Now()
 	}
 	return time.Now()
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
 }

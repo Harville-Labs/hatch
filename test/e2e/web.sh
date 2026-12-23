@@ -1,15 +1,5 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after http.sh, whose test issuer and HTTP endpoint it reuses. Turns on the web app and drives it
-# with curl and a cookie jar per person: ada signs in through the issuer's /authorize, lists, creates, sleeps, wakes
-# and deletes a workspace; other can't see or delete it; an unmapped subject is sent back with signin=unmapped; a
-# cross-origin write is refused; and prove_web_desktop streams ada's desktop to her browser only.
-# prove_web_self_service then has ada add an SSH key in the browser and log in with it, set a credential with a
-# bearer token from a script and read it in a session, and shows admission and RBAC keep the API's ServiceAccount
-# to sshKeys and hatch-env-* Secrets, unable to read any Secret.
-
 web_url=http://127.0.0.1:$http_port
 
-# web_signin signs in as subject with a fresh cookie jar named for who, and prints where the app sent the browser.
 web_signin() {
   jar=$work/web-$1.jar
   rm -f "$jar"
@@ -18,7 +8,6 @@ web_signin() {
   curl -s -o /dev/null -w '%{redirect_url}' -c "$jar" -b "$jar" "$callback"
 }
 
-# web_call who method path [body] prints the answer's body, then its status on a line of its own.
 web_call() {
   jar=$work/web-$1.jar
   touch "$jar"
@@ -29,15 +18,12 @@ web_call() {
   fi
 }
 
-# web_stream who workspace origin opens a desktop stream's WebSocket for 3 seconds, keeps what came through in
-# $work/web-stream, and prints the handshake's status.
 web_stream() {
   curl -s --http1.1 -b "$work/web-$1.jar" --max-time 3 -o "$work/web-stream" -w '%{http_code}' \
     -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
     -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H "Origin: $3" "$web_url/api/workspaces/$2/desktop" || true
 }
 
-# web_asleep_since workspace succeeds once ada's asleep workspace reports when it fell asleep.
 web_asleep_since() {
   web_call ada GET "/api/workspaces/$1" | grep -q '"state":"suspended".*"since":"20'
 }
@@ -106,7 +92,9 @@ prove_web() {
   to=$(web_signin other other-sub)
   [ "$to" = "$web_url/" ] && pass "other signs in" || fail "other's sign-in ended at '$to'"
   out=$(web_call other GET /api/workspaces)
-  if printf "%s\n" "$out" | grep -q '"name":"webapp"'; then fail "other lists ada's workspace: $out"; else
+  if printf "%s\n" "$out" | grep -q '"name":"webapp"'; then
+    fail "other lists ada's workspace: $out"
+  else
     pass "other doesn't list ada's workspace"
   fi
   expect_web "other can't get ada's workspace" 404 'no workspace with that name' other GET /api/workspaces/webapp
@@ -133,7 +121,6 @@ prove_web() {
   expect_web "the signed-out jar gets 401" 401 '"error"' ada GET /api/session
 }
 
-# eventually name command... passes once command succeeds within a minute.
 eventually() {
   name=$1
   shift
@@ -147,8 +134,6 @@ eventually() {
 refused_login() { ! client "$1" true; }
 session_env() { [ "$(client "$work/client" "printenv $1 || echo unset" 2>/dev/null)" = "$2" ]; }
 
-# bearer method path [body] calls the API as a script does, with ada's token and no cookie, and prints the body,
-# then the status on a line of its own.
 bearer() {
   if [ -n "${3:-}" ]; then
     curl -s -X "$1" -H "Authorization: Bearer $web_token" -H 'Content-Type: application/json' --data "$3" \
@@ -158,8 +143,6 @@ bearer() {
   fi
 }
 
-# expect_api_refused name pattern command... passes when command, run as the API's ServiceAccount, fails with
-# pattern in its output and none of the gateway keys' values.
 expect_api_refused() {
   name=$1
   pattern=$2
@@ -220,8 +203,6 @@ prove_web_self_service() {
 
   expect_api_refused "the API's ServiceAccount can't kubectl patch hatch-gateway-keys with {}, and gets no key data" \
     'forbidden' patch secret hatch-gateway-keys --type=merge -p '{}'
-  # kubectl patch reads the object first, which RBAC refuses before admission sees anything. A server-side apply
-  # sends the PATCH itself, so this one reaches the hatch-api-secrets policy.
   printf 'apiVersion: v1\nkind: Secret\nmetadata: {name: hatch-gateway-keys}\n' >"$work/empty-secret.yaml"
   expect_api_refused "admission refuses an empty PATCH of hatch-gateway-keys by the API, and returns no key data" \
     'may create or change only' apply --server-side --validate=false --field-manager=e2e -f "$work/empty-secret.yaml"
@@ -233,9 +214,6 @@ prove_web_self_service() {
   done
 }
 
-# prove_web_desktop streams ada's desktop through the API, as the web app's noVNC client does, and sees the VNC
-# server's banner come back. It uses examples/workspace-desktop.yaml, since the chart's template names the
-# published desktop image, not this run's.
 prove_web_desktop() {
   if ! start_desktop; then
     fail "the desktop workspace for the stream becomes ready"

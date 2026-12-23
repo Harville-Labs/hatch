@@ -111,8 +111,6 @@ func (c *Client) Await(ctx context.Context, name workspace.Name, done func(works
 	return last, err
 }
 
-// watch calls check with each version of the Sandbox, or nil while it doesn't
-// exist, until check returns true or ctx ends.
 func (c *Client) watch(ctx context.Context, name workspace.Name, check func(*agentsv1beta1.Sandbox) (bool, error)) error {
 	selector := fields.OneTermEqualSelector("metadata.name", string(name)).String()
 	lw := cache.ToListWatcherWithWatchListSemantics(&cache.ListWatch{
@@ -301,8 +299,6 @@ func decodeUser(content map[string]any) (*hatchv1alpha1.User, error) {
 	return &user, nil
 }
 
-// ownerOf reads a User's keys that may log in now: a connected computer's
-// key stops at its expiry.
 func ownerOf(user *hatchv1alpha1.User) workspace.Owner {
 	return workspace.Owner{Name: workspace.Name(user.Name), Exists: true, Keys: workspace.ParseKeys(KeysOf(user).Active(time.Now()))}
 }

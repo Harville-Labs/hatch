@@ -1,21 +1,11 @@
-# shellcheck shell=sh disable=SC2154,SC2016 # run.sh sets the variables this file reads, then sources it; single-quoted strings are commands for the workspace's shell
-# Sourced by run.sh after isolation.sh and mcp.sh. Proves the desktop workspace in
-# examples/workspace-desktop.yaml: the display alone doesn't keep it awake, VNC listens only on loopback
-# and is reached through an SSH port forward, only the hatch API reaches its screenshot port, every
-# action of hatch-computer works on real X clients (xev logs the events it gets, xterm saves what is typed
-# into it), and screenshot_workspace returns the screen to the owner and to no one else.
-
 desktop=dev-desktop
 
 desktop_ssh() {
-  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-  ssh $ssh_opts -p "$port" -i "$work/client" "$desktop@127.0.0.1" "$@"
+  ssh -F "$ssh_config" -p "$port" -i "$work/client" "$desktop@127.0.0.1" "$@"
 }
 
-# computer calls the computer tool of hatch-computer, run in the workspace over ssh as a stdio MCP server.
 computer() {
-  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-  "$work/mcp" computer "$1" -- ssh $ssh_opts -T -p "$port" -i "$work/client" "$desktop@127.0.0.1" hatch-computer
+  "$work/mcp" computer "$1" -- ssh -F "$ssh_config" -T -p "$port" -i "$work/client" "$desktop@127.0.0.1" hatch-computer
 }
 
 expect_computer() {
@@ -24,12 +14,10 @@ expect_computer() {
   if out=$(computer "$3" 2>&1) && echo "$out" | grep -q "$pattern"; then pass "$name"; else fail "$name: $out"; fi
 }
 
-# png_size prints a PNG's width and height from its header.
 png_size() {
   od -An -tu1 -j16 -N8 "$1" 2>/dev/null | awk 'NF { printf "%dx%d\n", $1*16777216 + $2*65536 + $3*256 + $4, $5*16777216 + $6*65536 + $7*256 + $8; exit }'
 }
 
-# events counts the X events xev logged: events ButtonPress 'button 1,'.
 events() {
   desktop_ssh "awk -v kind='$1' -v detail='$2' '\$1 == kind { e = 1; next } e && index(\$0, detail) { n++; e = 0 } /^\$/ { e = 0 } END { print n + 0 }' ~/xev.log"
 }
@@ -50,7 +38,6 @@ listens_off_loopback() {
     awk -v port="$1" '$4 == "0A" { split($2, a, ":"); if (a[2] == port && a[1] != "0100007F" && a[1] != "00000000000000000000000001000000") found = 1 } END { exit !found }'
 }
 
-# start_desktop applies examples/workspace-desktop.yaml with this run's images and waits until it is ready.
 start_desktop() {
   sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e "s#ghcr.io/harville-labs/hatch/desktop:latest#$desktop_image#" \
     -e '/runtimeClassName: kata/d' examples/workspace-desktop.yaml | kubectl -n "$namespace" apply -f - >/dev/null
@@ -90,7 +77,7 @@ prove_desktop() {
 
   step "prove every hatch-computer action on real X clients"
   expect_ok "an app started over ssh opens on the desktop" desktop_ssh \
-    'nohup xev -geometry 400x300+100+100 -name probe -event mouse -event keyboard >~/xev.log 2>&1 </dev/null & for i in $(seq 50); do xwininfo -name probe >/dev/null 2>&1 && exit; sleep 0.2; done; exit 1'
+    "nohup xev -geometry 400x300+100+100 -name probe -event mouse -event keyboard >~/xev.log 2>&1 </dev/null & for i in \$(seq 50); do xwininfo -name probe >/dev/null 2>&1 && exit; sleep 0.2; done; exit 1"
   shot=$work/desktop-computer.png
   if HATCH_MCP_IMAGE=$shot computer '{"action":"screenshot"}' >/dev/null && [ "$(png_size "$shot")" = 1280x800 ]; then
     pass "screenshot returns the 1280x800 screen"
@@ -143,7 +130,7 @@ prove_desktop() {
     pass "the dragged window moved by the drag" || fail "the dragged window moved by the drag: $before to $after"
 
   expect_ok "a text editor opens on the desktop" desktop_ssh \
-    'rm -f ~/typed.txt; nohup xterm -geometry 60x8+700+500 -title editor -e sh -c "cat >~/typed.txt" >/dev/null 2>&1 </dev/null & for i in $(seq 50); do xwininfo -name editor >/dev/null 2>&1 && exit; sleep 0.2; done; exit 1'
+    "rm -f ~/typed.txt; nohup xterm -geometry 60x8+700+500 -title editor -e sh -c \"cat >~/typed.txt\" >/dev/null 2>&1 </dev/null & for i in \$(seq 50); do xwininfo -name editor >/dev/null 2>&1 && exit; sleep 0.2; done; exit 1"
   HATCH_MCP_IMAGE=$work/editor-before.png computer '{"action":"zoom","region":[700,500,1100,620]}' >/dev/null || true
   expect_computer "left_click focuses the editor" "done" '{"action":"left_click","coordinate":[900,560]}'
   expect_computer "type types into the editor" "done" '{"action":"type","text":"Typed by hatch-computer: 42!"}'
@@ -161,7 +148,7 @@ prove_desktop() {
 
   step "prove screenshot_workspace"
   shot=${HATCH_E2E_DESKTOP_SHOT:-$work/desktop-api.png}
-  desktop_ssh 'nohup xterm -geometry 70x12+60+460 -title hatch -e sh -c "echo hatch desktop: $(uname -n); echo; ls ~; exec sleep 600" >/dev/null 2>&1 </dev/null &' || true
+  desktop_ssh "nohup xterm -geometry 70x12+60+460 -title hatch -e sh -c \"echo hatch desktop: \$(uname -n); echo; ls ~; exec sleep 600\" >/dev/null 2>&1 </dev/null &" || true
   sleep 2
   if HATCH_MCP_IMAGE=$shot mcp "$work/client" screenshot_workspace "{\"name\":\"$desktop\"}" >/dev/null && [ "$(png_size "$shot")" = 1280x800 ]; then
     pass "screenshot_workspace returns the owner's desktop"

@@ -13,7 +13,13 @@ import { useApp } from "#lib/app.svelte.ts";
 import ErrorNotice from "#lib/components/ErrorNotice.svelte";
 import TemplatesSection from "#lib/components/TemplatesSection.svelte";
 import WorkspaceRow from "#lib/components/WorkspaceRow.svelte";
-import { countByState, filterFrom, filterWorkspaces, type StateFilter, stateFilters } from "#lib/filter.ts";
+import {
+  countByState,
+  filterFrom,
+  filterWorkspaces,
+  type StateFilter,
+  stateFilters,
+} from "#lib/filter.ts";
 import { anyStarting } from "#lib/format.ts";
 import { poll } from "#lib/poll.ts";
 
@@ -27,44 +33,48 @@ let templates = $state<Template[]>([]);
 
 const filterable = $derived((workspaces?.length ?? 0) >= filterFrom);
 const shown = $derived(
-	workspaces === null ? [] : filterable ? filterWorkspaces(workspaces, query, stateFilter) : workspaces,
+  workspaces === null
+    ? []
+    : filterable
+    ? filterWorkspaces(workspaces, query, stateFilter)
+    : workspaces,
 );
 const counts = $derived(countByState(workspaces ?? []));
 
 const busy = $derived(
-	workspaces !== null &&
-		(anyStarting(workspaces) ||
-			workspaces.some((w) => Object.values(w.remoteControlStatus ?? {}).includes("starting"))),
+  workspaces !== null &&
+    (anyStarting(workspaces) ||
+      workspaces.some((w) => Object.values(w.remoteControlStatus ?? {}).includes("starting"))),
 );
 const claude = $derived(app.logins.flow("claude"));
 const linkClaude = $derived(
-	claude !== undefined &&
-		claude.login.state !== "loggedIn" &&
-		(workspaces?.length === 0 ||
-			(workspaces ?? []).some((w) => w.remoteControl?.includes("claude"))),
+  claude !== undefined &&
+    claude.login.state !== "loggedIn" &&
+    (workspaces?.length === 0 ||
+      (workspaces ?? []).some((w) => w.remoteControl?.includes("claude"))),
 );
 
 async function refresh() {
-	try {
-		workspaces = await listWorkspaces();
-		error = "";
-	} catch (err) {
-		error = `Couldn't load your workspaces: ${err instanceof Error ? err.message : String(err)}`;
-	}
+  try {
+    workspaces = await listWorkspaces();
+    error = "";
+  } catch (err) {
+    error = `Couldn't load your workspaces: ${err instanceof Error ? err.message : String(err)}`;
+  }
 }
 
 onMount(() => {
-	refresh();
-	listTemplates()
-		.then((list) => (templates = list))
-		.catch(() => (templates = []));
+  refresh();
+  listTemplates()
+    .then((list) => (templates = list))
+    .catch(() => (templates = []));
 });
 
 $effect(() => poll(refresh, busy ? 3000 : 15000));
 
 function clearFilter() {
-	query = "";
-	stateFilter = "all";
+  query = "";
+  stateFilter = "all";
 }
 </script>
 

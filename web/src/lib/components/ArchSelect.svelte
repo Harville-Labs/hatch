@@ -3,7 +3,11 @@ import { Label } from "@sivir-ui/svelte/components/label";
 import * as Select from "@sivir-ui/svelte/components/select";
 import { archChoices, describeArch } from "../arch.ts";
 
-let { id, available, value = $bindable("") }: { id: string; available: string[] | undefined; value?: string } = $props();
+let {
+  id,
+  available,
+  value = $bindable(""),
+}: { id: string; available: string[] | undefined; value?: string } = $props();
 
 const choices = $derived(archChoices(available));
 </script>

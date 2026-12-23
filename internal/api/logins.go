@@ -52,7 +52,6 @@ type LoginStartInput struct {
 	Host string `json:"host"`
 }
 
-// codeRefused is the CLI's own answer to a code it didn't accept.
 type codeRefused string
 
 func (c codeRefused) Error() string { return string(c) }
@@ -233,9 +232,6 @@ func (s *Service) probeLogin(ctx context.Context, job *batchv1.Job) *login.Statu
 	return &st
 }
 
-// settleLogin records how a login Job ended on the caller's claim, where it
-// outlives the Job, and then deletes the Job. A logout Job ended with the
-// zero Status: no login, no account, no host.
 func (s *Service) settleLogin(ctx context.Context, caller workspace.Name, l control.Login, job *batchv1.Job, ended login.Status) (control.LoginView, error) {
 	at := s.Now().UTC().Truncate(time.Second)
 	outcome := control.LoginOutcome{State: string(ended.State)}
@@ -255,7 +251,6 @@ func (s *Service) settleLogin(ctx context.Context, caller workspace.Name, l cont
 	return control.ViewLogin(l, &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Annotations: record}}, nil, nil), nil
 }
 
-// loginJob returns the caller's login Job for l, or nil.
 func (s *Service) loginJob(ctx context.Context, caller workspace.Name, l control.Login) (*batchv1.Job, error) {
 	job, err := s.LoginPods.Job(ctx, control.LoginJobName(caller, l.Name))
 	if err != nil || job == nil {

@@ -91,8 +91,6 @@ func (b taskBackend) Start(ctx context.Context, in task.StartInput) (task.View, 
 	return labeled(name, v, err)
 }
 
-// create makes the workspace when it is missing, with the harness's Remote
-// Control, which installs its CLI and keeps it signed in.
 func (b taskBackend) create(ctx context.Context, name workspace.Name, h string) error {
 	existing, err := b.s.Fleet.Get(ctx, name)
 	if err != nil || existing != nil {
@@ -102,8 +100,6 @@ func (b taskBackend) create(ctx context.Context, name workspace.Name, h string) 
 	return err
 }
 
-// ready wakes the workspace, giving it a task server first if it has none,
-// and waits until the server answers.
 func (b taskBackend) ready(ctx context.Context, name workspace.Name) (tools.Backend, error) {
 	sb, err := b.s.owned(ctx, b.caller, string(name))
 	if err != nil {
@@ -150,8 +146,6 @@ func (b taskBackend) ready(ctx context.Context, name workspace.Name) (tools.Back
 	}
 }
 
-// wake gives a sleeping workspace a task server if it has none and starts it,
-// reading it again under the caller's lock so concurrent wakes agree.
 func (b taskBackend) wake(ctx context.Context, name workspace.Name) (*agentsv1beta1.Sandbox, error) {
 	defer b.s.lock(b.caller)()
 	sb, err := b.s.owned(ctx, b.caller, string(name))
@@ -170,7 +164,6 @@ func (b taskBackend) wake(ctx context.Context, name workspace.Name) (*agentsv1be
 	return b.s.Fleet.SetMode(ctx, name, agentsv1beta1.SandboxOperatingModeRunning)
 }
 
-// reach finds a workspace's running task server without waking it.
 func (b taskBackend) reach(ctx context.Context, name workspace.Name) (tools.Backend, error) {
 	sb, err := b.s.owned(ctx, b.caller, string(name))
 	if err != nil {
@@ -314,7 +307,6 @@ func (s *webServer) taskRoutes(mux *http.ServeMux) {
 	}))
 }
 
-// taskStatus is the status of a task error the web API answers.
 func taskStatus(err error) int {
 	var peer *taskhttp.Error
 	switch {
@@ -328,8 +320,6 @@ func taskStatus(err error) int {
 	return 0
 }
 
-// peerError names the workspace in err, and hides how its task server
-// failed to answer, which names the pod's address, behind ErrTaskPeer.
 func peerError(name workspace.Name, err error) error {
 	var peer *taskhttp.Error
 	var transport *url.Error

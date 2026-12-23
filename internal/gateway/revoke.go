@@ -16,8 +16,6 @@ import (
 
 const recordTimeout = 10 * time.Second
 
-// uses remembers when this gateway last recorded each User's key, so a login
-// within workspace.UseInterval of it neither reads nor writes the User.
 type uses struct {
 	mu sync.Mutex
 	at map[string]time.Time
@@ -42,7 +40,6 @@ func (u *uses) forget(key string) {
 	delete(u.at, key)
 }
 
-// prune forgets the keys that are due again anyway.
 func (u *uses) prune(now time.Time) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -60,8 +57,6 @@ func (g *Gateway) now() time.Time {
 	return time.Now()
 }
 
-// started records that the key of a connection whose pipe just started
-// logged in. It writes in the background so the pipe never waits on it.
 func (g *Gateway) started(conn libplugin.ConnMetadata) {
 	login, ok := g.sessions.start(conn.UniqueID())
 	if !ok {

@@ -3,25 +3,17 @@ package idler_test
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
-	"net/netip"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/idler"
 )
 
-func serve(t *testing.T, h http.HandlerFunc) netip.AddrPort {
-	t.Helper()
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
-	return netip.MustParseAddrPort(srv.Listener.Addr().String())
-}
-
 func TestHTTPProbeReadsTheReport(t *testing.T) {
-	addr := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+	addr := hatchtest.Serve(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"idleSeconds":95,"remoteControl":{"claude":"connected"}}`))
 	})
 	got, err := idler.HTTPProbe(time.Second)(context.Background(), addr)
@@ -32,7 +24,7 @@ func TestHTTPProbeReadsTheReport(t *testing.T) {
 
 func TestHTTPProbeRefusesHostileAnswers(t *testing.T) {
 	var redirected atomic.Bool
-	target := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+	target := hatchtest.Serve(t, func(w http.ResponseWriter, _ *http.Request) {
 		redirected.Store(true)
 		_, _ = w.Write([]byte(`{"idleSeconds":99999}`))
 	})
@@ -68,7 +60,7 @@ func TestHTTPProbeRefusesHostileAnswers(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			addr := serve(t, tt.handler)
+			addr := hatchtest.Serve(t, tt.handler)
 			got, err := idler.HTTPProbe(200*time.Millisecond)(context.Background(), addr)
 			if err == nil {
 				t.Fatalf("probe accepted %v", got)

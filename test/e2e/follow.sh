@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Proves a workspace created without an image follows the default: after a new release the
-# API saves the new image into it, its running pod stays while someone uses it, and the idler restarts it onto
-# the new image, keeping its home, once nothing has used it for idler.updateAfter.
-
 follow_field() {
   kubectl -n "$namespace" get "$1" follow -o jsonpath="$2"
 }
@@ -47,7 +42,7 @@ prove_follow_default() {
     fail "the unused workspace runs '$running', mode $(follow_field sandbox '{.spec.operatingMode}')"
   kubectl -n "$namespace" wait --for=condition=Ready sandbox/follow --timeout=180s >/dev/null
   expect_ok "the restarted workspace keeps its home" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client follow@127.0.0.1 cat '~/follow-marker' | grep -qx kept"
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client follow@127.0.0.1 cat '~/follow-marker' | grep -qx kept"
   [ -z "$(follow_field sandbox '{.metadata.annotations.hatch\.harville\.dev/restarting}')" ] &&
     pass "the idler clears its restart mark once the workspace runs" || fail "the restart mark is still set"
 

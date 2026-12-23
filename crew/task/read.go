@@ -60,7 +60,6 @@ func ReadTurn(h harness.Harness, out []byte) Turn {
 	return t
 }
 
-// lines yields each line of out up to maxLine bytes, and skips longer ones.
 func lines(out []byte) func(yield func([]byte) bool) {
 	return func(yield func([]byte) bool) {
 		r := bufio.NewReaderSize(bytes.NewReader(out), maxLine)

@@ -21,9 +21,6 @@ type API struct {
 	HostKey ssh.PublicKey
 }
 
-// connectAPI routes a login as the reserved user to the API, signed in as the
-// one User whose sshKeys hold key, or as the owner of the one workspace whose
-// MCP key it is.
 func (g *Gateway) connectAPI(ctx context.Context, conn libplugin.ConnMetadata, key ssh.PublicKey) (*libplugin.Upstream, error) {
 	grants, err := g.Sandboxes.Grants(ctx)
 	if err != nil {

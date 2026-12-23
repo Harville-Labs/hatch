@@ -19,8 +19,6 @@ const (
 	built = "registry.example.com/hatch/built/ada@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
 
-// releaseConfig is the test config with the chart template pinned to tag, as
-// a release's chart is.
 func releaseConfig(t *testing.T, tag string) control.Config {
 	t.Helper()
 	template := bytes.ReplaceAll(chartTemplate(t), []byte(":latest"), []byte(":"+tag))

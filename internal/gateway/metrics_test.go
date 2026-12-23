@@ -10,6 +10,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Harville-Labs/hatch/internal/gateway"
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/telemetry/telemetrytest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
@@ -32,8 +33,8 @@ func TestConnectCountsRefusalsByReasonAndLoginsByTarget(t *testing.T) {
 		{Name: "ada", Exists: true, Keys: []ssh.PublicKey{k.user}},
 	}}
 	g, reg := measured(k, s, time.Second)
-	g.API = gateway.API{Addr: "hatch-api:22", HostKey: newPublicKey(t)}
-	stranger := newPublicKey(t).Marshal()
+	g.API = gateway.API{Addr: "hatch-api:22", HostKey: hatchtest.PublicKey(t)}
+	stranger := hatchtest.PublicKey(t).Marshal()
 
 	_, _ = g.Connect(context.Background(), conn("dev", "c1"), stranger)
 	_, _ = g.Connect(context.Background(), conn("Dev/x", "c2"), k.wire)
@@ -112,9 +113,9 @@ func TestPipeCallbacksCountOpenSessionsByTarget(t *testing.T) {
 func TestVerifyHostKeyCountsRefusals(t *testing.T) {
 	k := newKeys(t)
 	g, reg := measured(k, &fakeSandboxes{}, time.Second)
-	g.API = gateway.API{Addr: "hatch-api:22", HostKey: newPublicKey(t)}
+	g.API = gateway.API{Addr: "hatch-api:22", HostKey: hatchtest.PublicKey(t)}
 
-	_ = g.VerifyHostKey(context.Background(), conn("hatch", "c1"), newPublicKey(t).Marshal())
+	_ = g.VerifyHostKey(context.Background(), conn("hatch", "c1"), hatchtest.PublicKey(t).Marshal())
 
 	if got := telemetrytest.Value(t, reg, "hatch_gateway_host_key_refusals_total", map[string]string{"target": "api"}); got != 1 {
 		t.Errorf("api host key refusals = %v, want 1", got)

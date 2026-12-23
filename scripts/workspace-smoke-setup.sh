@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2015,SC2016,SC2154 # workspace-smoke.sh sets the variables this file reads, then sources it; single-quoted strings are scripts for the container's shell; pass never fails, so `a && pass || fail` is an if-else
-# Sourced by workspace-smoke.sh. Runs hatch-setup the way a workspace with a repo and setup command starts it: it
-# clones a branch into ~/work once, runs the setup command there until it succeeds once, reports each state for
-# hatch-activity, and reports a clone that fails without leaving a half-made folder.
-
 setup_run() {
   home=$1
   shift
@@ -27,17 +22,15 @@ prove_setup() {
     git checkout -q -b feature && touch feature-only &&
     git add feature-only && git -c user.name=smoke -c user.email=smoke@example.com commit -q -m feature &&
     git clone -q --bare /tmp/app /w/upstream/app.git && chown -R 1000:1000 /w/upstream /w/ok /w/missing /w/failing /w/background /w/taken'
-  repo="-e HATCH_REPO=/srv/upstream/app.git -e HATCH_BRANCH=feature"
+  set -- -e HATCH_REPO=/srv/upstream/app.git -e HATCH_BRANCH=feature
 
-  # shellcheck disable=SC2086 # $repo is a word list of docker options
   expect_ok "hatch-setup clones the branch into ~/work and runs the setup command there" \
-    setup_run ok $repo -e 'HATCH_SETUP=pwd >>~/setup-runs'
+    setup_run ok "$@" -e 'HATCH_SETUP=pwd >>~/setup-runs'
   [ -f "$work/setup/ok/work/app/feature-only" ] && [ "$(cat "$work/setup/ok/setup-runs")" = /home/hatch/work/app ] &&
     [ "$(setup_state ok)" = ready ] && pass "the clone has the branch, the command ran in it, and the state is ready" ||
     fail "after the first run: state $(setup_state ok), runs '$(cat "$work/setup/ok/setup-runs" 2>&1)'"
   setup_touch ok/work/app/local-change
-  # shellcheck disable=SC2086 # $repo is a word list of docker options
-  setup_run ok $repo -e 'HATCH_SETUP=pwd >>~/setup-runs' >/dev/null 2>&1
+  setup_run ok "$@" -e 'HATCH_SETUP=pwd >>~/setup-runs' >/dev/null 2>&1
   [ -f "$work/setup/ok/work/app/local-change" ] && [ "$(wc -l <"$work/setup/ok/setup-runs")" -eq 1 ] &&
     [ "$(setup_state ok)" = ready ] && pass "a second start keeps the clone and doesn't run the command again" ||
     fail "a second start recloned or reran: $(wc -l <"$work/setup/ok/setup-runs") runs"
@@ -52,16 +45,14 @@ prove_setup() {
       fail "a failed clone: state $(setup_state missing), work $(ls -A "$work/setup/missing/work"), output $out"
   fi
 
-  # shellcheck disable=SC2086 # $repo is a word list of docker options
-  if setup_run failing $repo -e 'HATCH_SETUP=test -f ~/allowed' >/dev/null 2>&1; then
+  if setup_run failing "$@" -e 'HATCH_SETUP=test -f ~/allowed' >/dev/null 2>&1; then
     fail "a failing setup command exits 0"
   else
     [ "$(setup_state failing)" = setup-failed ] && pass "a failing setup command reports setup-failed" ||
       fail "a failing setup command reports $(setup_state failing)"
   fi
   setup_touch failing/allowed
-  # shellcheck disable=SC2086 # $repo is a word list of docker options
-  setup_run failing $repo -e 'HATCH_SETUP=test -f ~/allowed' >/dev/null 2>&1 && [ "$(setup_state failing)" = ready ] &&
+  setup_run failing "$@" -e 'HATCH_SETUP=test -f ~/allowed' >/dev/null 2>&1 && [ "$(setup_state failing)" = ready ] &&
     pass "the setup command runs again on the next start until it succeeds" || fail "a fixed setup command reports $(setup_state failing)"
 
   out=$(docker run --rm -u 1000:1000 -v "$work/setup/background:/home/hatch" -e HATCH_SETUP='sleep 30 & false' \
@@ -70,8 +61,7 @@ prove_setup() {
     fail "a process the setup command leaves running holds hatch-setup's lock: $out" ||
     pass "a process the setup command leaves running doesn't block the next hatch-setup"
 
-  # shellcheck disable=SC2086 # $repo is a word list of docker options
-  if setup_run taken $repo >/dev/null 2>&1; then
+  if setup_run taken "$@" >/dev/null 2>&1; then
     fail "a folder in the clone's place exits 0"
   else
     [ "$(setup_state taken)" = clone-failed ] && [ -f "$work/setup/taken/work/app/notes" ] &&

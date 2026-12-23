@@ -1,8 +1,4 @@
 #!/bin/bash
-# Runs the workspace desktop: Xvnc serves display :0 on /tmp/.X11-unix, which the workspace container
-# shares, and VNC and noVNC on loopback only, for an SSH port forward. hatch-desktop serves screenshots
-# and the VNC stream to the hatch API. It starts last, once Xvnc and websockify listen, so its port is
-# the container's readiness. When any of them exits, so does the container, and the kubelet restarts it.
 set -euo pipefail
 
 wait_for() {

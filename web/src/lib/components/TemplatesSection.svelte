@@ -16,28 +16,28 @@ let error = $state("");
 let confirmation = $state<Confirmation | null>(null);
 
 async function create(template: Template) {
-	creating = template.name;
-	error = "";
-	try {
-		const created = await createWorkspace({ template: template.name });
-		await goto(`/workspaces/${encodeURIComponent(created.name)}`);
-	} catch (err) {
-		error = `Couldn't create from ${template.name}: ${err instanceof Error ? err.message : String(err)}`;
-	} finally {
-		creating = "";
-	}
+  creating = template.name;
+  error = "";
+  try {
+    const created = await createWorkspace({ template: template.name });
+    await goto(`/workspaces/${encodeURIComponent(created.name)}`);
+  } catch (err) {
+    error = `Couldn't create from ${template.name}: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    creating = "";
+  }
 }
 
 function askDelete(template: Template) {
-	confirmation = {
-		title: `Delete template ${template.name}?`,
-		description: "Workspaces made from it keep running as they are.",
-		action: "Delete template",
-		pendingLabel: "Deleting",
-		run: async () => {
-			templates = await deleteTemplate(template.name);
-		},
-	};
+  confirmation = {
+    title: `Delete template ${template.name}?`,
+    description: "Workspaces made from it keep running as they are.",
+    action: "Delete template",
+    pendingLabel: "Deleting",
+    run: async () => {
+      templates = await deleteTemplate(template.name);
+    },
+  };
 }
 </script>
 

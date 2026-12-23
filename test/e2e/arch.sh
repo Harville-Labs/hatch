@@ -1,9 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Proves arch: get_quota lists the kind node's own architecture, a workspace pinned to it runs on
-# that node, and a workspace pinned to the other is refused at once, with no Sandbox made. A Node object of the other
-# architecture with no kubelet behind it never becomes ready, so it stays unoffered; cordoning the real node takes its
-# architecture away too.
-
 prove_arch() {
   step "prove arch"
   ssh-keygen -q -t ed25519 -N '' -C lin -f "$work/lin"
@@ -11,8 +5,8 @@ prove_arch() {
   node=$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')
   arch=$(kubectl get node "$node" -o jsonpath='{.metadata.labels.kubernetes\.io/arch}')
   case $arch in
-    amd64) other=arm64 ;;
-    *) other=amd64 ;;
+  amd64) other=arm64 ;;
+  *) other=amd64 ;;
   esac
   kubectl apply -f - >/dev/null <<NODE
 apiVersion: v1

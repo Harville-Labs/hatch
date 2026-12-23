@@ -9,18 +9,18 @@ import Terminal from "@lucide/svelte/icons/terminal";
 let { mode = $bindable() }: { mode: Mode } = $props();
 
 const choices = [
-	{
-		value: "remote",
-		icon: RadioTower,
-		title: "Remote Control",
-		text: "Drive it from Claude, Codex, T3 Code, OpenCode or Antigravity on any device. hatch runs the agent in the workspace.",
-	},
-	{
-		value: "ssh",
-		icon: Terminal,
-		title: "SSH",
-		text: "Connect from a terminal, an editor, or an agent on your computer.",
-	},
+  {
+    value: "remote",
+    icon: RadioTower,
+    title: "Remote Control",
+    text: "Drive it from Claude, Codex, T3 Code, OpenCode or Antigravity on any device. hatch runs the agent in the workspace.",
+  },
+  {
+    value: "ssh",
+    icon: Terminal,
+    title: "SSH",
+    text: "Connect from a terminal, an editor, or an agent on your computer.",
+  },
 ] as const;
 </script>
 

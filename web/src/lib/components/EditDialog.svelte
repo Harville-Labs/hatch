@@ -14,19 +14,19 @@ import SizeSelect from "./SizeSelect.svelte";
 import TextField from "./TextField.svelte";
 
 let {
-	workspace,
-	options,
-	logins,
-	now,
-	onClose,
-	onSaved,
+  workspace,
+  options,
+  logins,
+  now,
+  onClose,
+  onSaved,
 }: {
-	workspace: Workspace | null;
-	options: Session["options"];
-	logins: Logins;
-	now: Date;
-	onClose: () => void;
-	onSaved: (applied: Applied | null, remoteControlAdded: boolean) => void;
+  workspace: Workspace | null;
+  options: Session["options"];
+  logins: Logins;
+  now: Date;
+  onClose: () => void;
+  onSaved: (applied: Applied | null, remoteControlAdded: boolean) => void;
 } = $props();
 
 let shown = $state<Workspace | null>(null);
@@ -40,40 +40,44 @@ let error = $state("");
 
 const choices = $derived(remoteControlChoices(options.remoteControl));
 const suggestions = $derived(options.images.map(imageSuggestion));
-const body = $derived(shown ? updateBody(shown, { followDefault, image, size, ttl, remoteControl }, choices) : {});
+const body = $derived(
+  shown ? updateBody(shown, { followDefault, image, size, ttl, remoteControl }, choices) : {},
+);
 const changed = $derived(Object.keys(body).length > 0);
 const onPod = $derived(shown !== null && shown.state !== "suspended" ? podEffect(body) : "none");
 
 $effect(() => {
-	if (workspace === null) return;
-	const form = editForm(workspace);
-	shown = workspace;
-	followDefault = form.followDefault;
-	image = form.image;
-	size = form.size;
-	ttl = form.ttl;
-	remoteControl = form.remoteControl;
-	error = "";
+  if (workspace === null) return;
+  const form = editForm(workspace);
+  shown = workspace;
+  followDefault = form.followDefault;
+  image = form.image;
+  size = form.size;
+  ttl = form.ttl;
+  remoteControl = form.remoteControl;
+  error = "";
 });
 
 function openChange(open: boolean) {
-	if (!open) onClose();
+  if (!open) onClose();
 }
 
 async function submit(event: SubmitEvent) {
-	event.preventDefault();
-	if (shown === null || !changed) return;
-	pending = true;
-	error = "";
-	try {
-		const saved = await updateWorkspace(shown.name, body);
-		const added = (saved.remoteControl ?? []).some((harness) => !(shown?.remoteControl ?? []).includes(harness));
-		onSaved(applied(saved), added);
-	} catch (err) {
-		error = err instanceof Error ? err.message : String(err);
-	} finally {
-		pending = false;
-	}
+  event.preventDefault();
+  if (shown === null || !changed) return;
+  pending = true;
+  error = "";
+  try {
+    const saved = await updateWorkspace(shown.name, body);
+    const added = (saved.remoteControl ?? []).some(
+      (harness) => !(shown?.remoteControl ?? []).includes(harness),
+    );
+    onSaved(applied(saved), added);
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    pending = false;
+  }
 }
 </script>
 

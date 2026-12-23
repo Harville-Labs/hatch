@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after web.sh, whose signed-in cookie jars it reuses. Makes other the chart's one operator and
-# shows that other sees and acts on ada's workspaces through /api/admin while ada is refused, that no answer holds
-# a key, and that the API logs each operator action with the operator's name.
-
 prove_web_operator() {
   step "prove the operator view"
   helm upgrade hatch charts/hatch -n "$namespace" --reuse-values --wait --timeout 180s \
@@ -22,7 +17,9 @@ prove_web_operator() {
   expect_web "other sees ada's workspace" 200 "\"name\":\"opsapp\",\"owner\":\"ada\"" other GET /api/admin/workspaces
   expect_web "other sees ada's use and quota" 200 '"name":"ada","quota"' other GET /api/admin/users
   out=$(web_call other GET /api/admin/users)$(web_call other GET /api/admin/workspaces)
-  if printf "%s\n" "$out" | grep -qE 'ssh-ed25519|SHA256:|sshConfig|ada-sub'; then fail "an operator answer holds a key or identity: $out"; else
+  if printf "%s\n" "$out" | grep -qE 'ssh-ed25519|SHA256:|sshConfig|ada-sub'; then
+    fail "an operator answer holds a key or identity: $out"
+  else
     pass "no operator answer holds a key, fingerprint, ssh config or OIDC subject"
   fi
   expect_web "other puts ada's workspace to sleep" 200 '"action":"sleep".*"owner":"ada"' other POST \

@@ -1,13 +1,6 @@
 #!/bin/bash
-# Prepares a workspace made with a repo or a setup command, each time it starts and whenever its owner runs it again:
-# clones HATCH_REPO, at HATCH_BRANCH if set, into ~/work/$HATCH_REPO_DIR unless that clone exists, then runs HATCH_SETUP
-# there (in ~/work without a repo) with a login bash, unless it once succeeded. A private repository on GitHub or GitLab
-# clones as the account linked on the Account page, through the credential helper /etc/gitconfig includes. Writes
-# ~/.local/state/hatch/setup.state for hatch-activity to report: cloning, clone-failed, setting-up, setup-failed or
-# ready. Its output goes to setup.log beside it and to the workspace's log.
 set -uo pipefail
 
-# The image's smoke test sets this on the container to retry quickly.
 backoff=${HATCH_SETUP_BACKOFF:-5}
 tries_max=3
 
@@ -32,7 +25,6 @@ say() {
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) hatch-setup: $*"
 }
 
-# A clone never stops to ask for a password or to trust an SSH host it hasn't seen.
 export GIT_TERMINAL_PROMPT=0
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
 
@@ -44,7 +36,6 @@ clone() {
     return 1
   fi
   report cloning
-  # The clone goes to a folder of its own and moves into place whole, so a clone cut short never looks finished.
   partial=$work/.$HATCH_REPO_DIR.hatch-clone
   for tries in $(seq "$tries_max"); do
     rm -rf "$partial"

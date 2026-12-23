@@ -22,8 +22,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
-// taskServer stands in for a workspace's task server: it records where the
-// API reached it and answers like task.Store.
 type taskServer struct {
 	mu      sync.Mutex
 	reached []string
@@ -69,7 +67,6 @@ func (f *taskServer) Cancel(_ context.Context, in task.IDInput) (task.View, erro
 	return task.View{ID: in.ID, State: task.Cancelled}, nil
 }
 
-// serveTasks puts a stand-in task server behind every workspace's address.
 func serveTasks(t *testing.T, h *webHarness) *taskServer {
 	t.Helper()
 	f := &taskServer{tasks: map[string]task.View{}}

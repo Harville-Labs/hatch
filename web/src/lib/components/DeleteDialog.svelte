@@ -6,15 +6,15 @@ import ErrorNotice from "./ErrorNotice.svelte";
 import TextField from "./TextField.svelte";
 
 let {
-	name,
-	onClose,
-	onDeleted,
-	remove = deleteWorkspace,
+  name,
+  onClose,
+  onDeleted,
+  remove = deleteWorkspace,
 }: {
-	name: string | null;
-	onClose: () => void;
-	onDeleted: (name: string) => void;
-	remove?: (name: string) => Promise<void>;
+  name: string | null;
+  onClose: () => void;
+  onDeleted: (name: string) => void;
+  remove?: (name: string) => Promise<void>;
 } = $props();
 
 let typed = $state("");
@@ -23,29 +23,29 @@ let error = $state("");
 let shown = $state("");
 
 $effect(() => {
-	if (name === null) return;
-	shown = name;
-	typed = "";
-	error = "";
+  if (name === null) return;
+  shown = name;
+  typed = "";
+  error = "";
 });
 
 function openChange(open: boolean) {
-	if (!open) onClose();
+  if (!open) onClose();
 }
 
 async function submit(event: SubmitEvent) {
-	event.preventDefault();
-	if (name === null || typed !== name) return;
-	pending = true;
-	error = "";
-	try {
-		await remove(name);
-		onDeleted(name);
-	} catch (err) {
-		error = err instanceof Error ? err.message : String(err);
-	} finally {
-		pending = false;
-	}
+  event.preventDefault();
+  if (name === null || typed !== name) return;
+  pending = true;
+  error = "";
+  try {
+    await remove(name);
+    onDeleted(name);
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    pending = false;
+  }
 }
 </script>
 

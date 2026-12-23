@@ -16,28 +16,28 @@ let unavailable = $state(false);
 let error = $state("");
 
 async function load(workspace: string) {
-	try {
-		tasks = await listTasks(workspace);
-		unavailable = false;
-		error = "";
-	} catch (err) {
-		if (err instanceof ApiError && err.status === 409) {
-			unavailable = true;
-			error = "";
-		} else {
-			error = `Couldn't load tasks: ${err instanceof Error ? err.message : String(err)}`;
-		}
-	}
+  try {
+    tasks = await listTasks(workspace);
+    unavailable = false;
+    error = "";
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) {
+      unavailable = true;
+      error = "";
+    } else {
+      error = `Couldn't load tasks: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
 }
 
 $effect(() => {
-	tasks = null;
-	unavailable = false;
-	error = "";
-	if (!running) return;
-	const workspace = name;
-	load(workspace);
-	return poll(() => load(workspace), 10000);
+  tasks = null;
+  unavailable = false;
+  error = "";
+  if (!running) return;
+  const workspace = name;
+  load(workspace);
+  return poll(() => load(workspace), 10000);
 });
 </script>
 

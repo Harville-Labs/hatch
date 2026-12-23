@@ -6,7 +6,9 @@ import TextField from "./TextField.svelte";
 let { fields = $bindable() }: { fields: CreateFields } = $props();
 
 const summary = $derived(
-	[fields.repo.trim() || "none", fields.branch.trim(), fields.setup.trim() && "setup command"].filter(Boolean).join(" · "),
+  [fields.repo.trim() || "none", fields.branch.trim(), fields.setup.trim() && "setup command"]
+    .filter(Boolean)
+    .join(" · "),
 );
 </script>
 

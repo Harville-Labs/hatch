@@ -22,13 +22,11 @@ import (
 	"github.com/Harville-Labs/hatch/internal/api"
 )
 
-// runPod starts the pod of the workspace name in the fake cluster, at ip.
 func (h *harness) runPod(t *testing.T, name, ip string) {
 	t.Helper()
 	startPod(t, h.sandbox, h.kube, name, ip)
 }
 
-// startPod adds a running pod that the Sandbox name controls.
 func startPod(t *testing.T, sandbox *fake.Clientset, kube *kubefake.Clientset, name, ip string) {
 	t.Helper()
 	ctx := context.Background()

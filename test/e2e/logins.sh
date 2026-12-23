@@ -1,13 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh, which runs it last because it turns logins on. Proves two of ada's workspaces share one
-# ~/.claude/.credentials.json through hatch-login-ada, that update_workspace gives an existing workspace the shared
-# login and moves its own login there, and that admission keeps the claim to ada's pods and the API to login claims,
-# whose annotations alone it may change. The browser login's pod isn't run here: it uses the chart template's
-# workspace image, :latest, which kind would pull from the registry instead of this build.
-# It first sets isolation.runtimeClassName back to empty, as docker.sh leaves it, so dev, which has none, can start.
-# A hostPath PersistentVolume stands in for a ReadWriteMany volume on kind's one node; admission refuses hostPath on
-# pods, not on volumes.
-
 login_pod() {
   cat <<POD
 apiVersion: v1
@@ -32,15 +22,11 @@ metadata:
 spec: {accessModes: [ReadWriteMany], storageClassName: hatch-e2e-rwx, resources: {requests: {storage: 64Mi}}}
 PVC
 }
-
-# A real GitHub sign-in can't run here, so dev writes what a link leaves in the shared ~/.config/gh: gh's hosts.yml
-# with a stand-in token, and the hatch.gitconfig hatch-forge writes. login-b must then have a working gh and git.
-# shellcheck disable=SC2016 # the single-quoted strings are scripts for the workspace's shell
 prove_forge_links() {
-  client "$work/client" 'printf "github.com:\n    users:\n        octo-e2e:\n            oauth_token: gho_e2e_standin\n    git_protocol: https\n    oauth_token: gho_e2e_standin\n    user: octo-e2e\n" >~/.config/gh/hosts.yml &&
-    f=~/.config/gh/hatch.gitconfig && git config --file $f credential.https://github.com.helper "" &&
-    git config --file $f --add credential.https://github.com.helper "!/usr/local/bin/gh auth git-credential" &&
-    git config --file $f user.name octo-e2e && git config --file $f user.email 7+octo-e2e@users.noreply.github.com'
+  client "$work/client" "printf \"github.com:\n    users:\n        octo-e2e:\n            oauth_token: gho_e2e_standin\n    git_protocol: https\n    oauth_token: gho_e2e_standin\n    user: octo-e2e\n\" >~/.config/gh/hosts.yml &&
+    f=~/.config/gh/hatch.gitconfig && git config --file \$f credential.https://github.com.helper \"\" &&
+    git config --file \$f --add credential.https://github.com.helper \"!/usr/local/bin/gh auth git-credential\" &&
+    git config --file \$f user.name octo-e2e && git config --file \$f user.email 7+octo-e2e@users.noreply.github.com"
   got=$(ssh_as "$work/client" login-b 'gh auth token --hostname github.com' 2>&1 || true)
   [ "$got" = gho_e2e_standin ] && pass "a GitHub link made in one workspace signs gh in in another" ||
     fail "login-b's gh token is '$got', want the shared stand-in"

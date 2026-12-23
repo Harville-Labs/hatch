@@ -103,10 +103,6 @@ func (i *Idler) Stalled(since time.Time, stall time.Duration) func(context.Conte
 	}
 }
 
-// check reads a running workspace's report, records its Remote Control
-// status, its setup status, what it is in use by and whether an update is
-// pending, then takes its idle.Next step. A workspace that isn't running loses
-// those records, and one the idler restarted resumes once its pod stops.
 func (i *Idler) check(ctx context.Context, w idle.Workspace) {
 	log := i.Log.With("workspace", w.Name)
 	if !w.Running || !w.PodIP.IsValid() {

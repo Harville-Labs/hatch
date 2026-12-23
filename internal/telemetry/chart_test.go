@@ -18,7 +18,6 @@ var (
 	descName    = regexp.MustCompile(`fqName: "([a-z_]+)"`)
 )
 
-// recorder is a Registerer that keeps the name of every metric registered.
 type recorder map[string]bool
 
 func (r recorder) Register(c prometheus.Collector) error {
@@ -41,7 +40,6 @@ func (r recorder) MustRegister(cs ...prometheus.Collector) {
 
 func (r recorder) Unregister(prometheus.Collector) bool { return false }
 
-// exported lists every metric name the gateway, API and idler register.
 func exported() recorder {
 	names := recorder{}
 	gateway.NewMetrics(names)

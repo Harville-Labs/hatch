@@ -176,7 +176,6 @@ func tool[In, Out any](caller workspace.Name, op func(context.Context, workspace
 	}
 }
 
-// clientOf names the MCP client that sent req, as it introduced itself.
 func clientOf(req *mcp.CallToolRequest) string {
 	if req == nil || req.Session == nil {
 		return "an MCP client"
@@ -189,6 +188,4 @@ func clientOf(req *mcp.CallToolRequest) string {
 	return string(name[:min(len(name), maxClientName)])
 }
 
-// maxClientName leaves room in a computer's origin for the workspace that
-// connected it.
 const maxClientName = 128

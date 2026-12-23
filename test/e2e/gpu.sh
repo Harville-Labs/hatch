@@ -1,13 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after docker.sh, which leaves isolation.runtimeClassName at e2e-vm. Proves GPU sizes: admission
-# allows a GPU RuntimeClass only for pods that request a GPU and keeps privileged containers out of a runc one, the
-# default RuntimeClass still holds for every other workspace, and a GPU workspace schedules and counts against the
-# User's gpu quota.
-#
-# kind has no GPU. The node advertises a fake nvidia.com/gpu through a node status patch, as Kubernetes documents for
-# extended resources, and RuntimeClass e2e-gpu is plain runc standing in for the NVIDIA runtime. Nothing here touches
-# a real GPU.
-
 gpu_pod() {
   cat <<POD
 apiVersion: v1

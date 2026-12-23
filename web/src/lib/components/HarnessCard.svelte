@@ -5,7 +5,13 @@ import { Badge } from "@sivir-ui/svelte/components/badge";
 import { Button } from "@sivir-ui/svelte/components/button";
 import { TaskSteps } from "@sivir-ui/svelte/components/task-steps";
 import type { SignIn, WorkspaceState } from "../api.ts";
-import { harnessApp, harnessLabel, isRemoteControlState, remoteControlStatus, sshSignIn } from "../harnesses.ts";
+import {
+  harnessApp,
+  harnessLabel,
+  isRemoteControlState,
+  remoteControlStatus,
+  sshSignIn,
+} from "../harnesses.ts";
 import type { Logins } from "../logins.svelte.ts";
 import { openLink, progress, signInDestination } from "../remote.ts";
 import type { WorkspaceSignIns } from "../signins.svelte.ts";
@@ -18,34 +24,34 @@ import { toneVariant } from "./StateBadge.svelte";
 import StepList from "./StepList.svelte";
 
 let {
-	name,
-	workspaceState,
-	harness,
-	reported,
-	signIn,
-	signIns,
-	logins,
-	onSignOut,
+  name,
+  workspaceState,
+  harness,
+  reported,
+  signIn,
+  signIns,
+  logins,
+  onSignOut,
 }: {
-	name: string;
-	workspaceState: WorkspaceState;
-	harness: string;
-	reported: string | undefined;
-	signIn: SignIn | undefined;
-	signIns: WorkspaceSignIns | undefined;
-	logins: Logins;
-	onSignOut: (signIn: SignIn) => void;
+  name: string;
+  workspaceState: WorkspaceState;
+  harness: string;
+  reported: string | undefined;
+  signIn: SignIn | undefined;
+  signIns: WorkspaceSignIns | undefined;
+  logins: Logins;
+  onSignOut: (signIn: SignIn) => void;
 } = $props();
 
 const label = $derived(harnessLabel(harness));
 const state = $derived(signIn?.remoteControl ?? reported);
 const shown = $derived(progress(harness, workspaceState, state));
 const badge = $derived(
-	shown.kind === "asleep"
-		? { label: "asleep", tone: "neutral" as const }
-		: isRemoteControlState(state)
-			? remoteControlStatus[state]
-			: { label: "waiting", tone: "neutral" as const },
+  shown.kind === "asleep"
+    ? { label: "asleep", tone: "neutral" as const }
+    : isRemoteControlState(state)
+    ? remoteControlStatus[state]
+    : { label: "waiting", tone: "neutral" as const },
 );
 const link = $derived(signIn ? openLink(signIn, name) : null);
 const destination = $derived(signIn ? signInDestination(signIn) : null);

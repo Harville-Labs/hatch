@@ -1,14 +1,10 @@
 #!/bin/sh
-# Runs crew's real install script in clean Linux containers (amd64 with curl, arm64 with busybox wget) against a
-# stand-in release served on a Docker network: it must install, run doctor, upgrade in place on a second run, and
-# refuse a download whose checksum doesn't match.
 set -eu
 cd "$(dirname "$0")/../.."
 
 work=$(mktemp -d)
 net=crew-install-$$
 server=crew-release-$$
-# shellcheck disable=SC2329 # trap runs it
 cleanup() {
   docker rm -f "$server" >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true

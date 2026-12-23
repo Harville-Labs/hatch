@@ -9,40 +9,40 @@ inputs:
     required: true
   name:
     description: Workspace name; empty picks one such as ws-k3v9q2.
-    default: ''
+    default: ""
   image:
     description: Container image, from the chart's images.allowed; empty means hatch's own workspace image.
-    default: ''
+    default: ""
   size:
     description: Size name; empty means the chart's default size.
-    default: ''
+    default: ""
   disk:
     description: Home volume size, such as 20Gi; empty means the chart's default.
-    default: ''
+    default: ""
   ttl:
     description: Stop the workspace after this long, such as 8h; its home is kept. Empty means never.
-    default: ''
+    default: ""
   arch:
     description: CPU architecture, amd64 or arm64; empty means any node.
-    default: ''
+    default: ""
   docker:
     description: Run a Docker daemon of its own beside the workspace.
-    default: 'false'
+    default: "false"
   desktop:
     description: Run a desktop beside the workspace.
-    default: 'false'
+    default: "false"
   remote-control:
     description: Comma-separated harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity.
-    default: ''
+    default: ""
   wait:
     description: Wait until the workspace runs and each Remote Control harness connects or needs its owner.
-    default: 'true'
+    default: "true"
   wait-minutes:
     description: How long to wait, in minutes.
-    default: '10'
+    default: "10"
   keep:
     description: Keep the workspace when the job ends, to hand it off. Otherwise a post step deletes it, even when the job fails or is cancelled.
-    default: 'false'
+    default: "false"
 outputs:
   name:
     description: The workspace's name.

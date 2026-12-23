@@ -32,9 +32,6 @@ import (
 
 var version = "dev"
 
-// followInterval is how often the API saves the default images into the
-// workspaces that follow them. The default changes only when the API starts
-// with a new chart, so later passes retry what conflicted.
 const followInterval = 5 * time.Minute
 
 func main() {
@@ -173,8 +170,6 @@ func run(c *cli.Context) error {
 	return group.Wait()
 }
 
-// newHTTPServer returns the MCP Streamable HTTP server, with the web app
-// when --web-dir is set, or nil when --http-listen is empty.
 func newHTTPServer(c *cli.Context, service *api.Service, rules []ci.Rule, log *slog.Logger) (*api.HTTPServer, error) {
 	if c.String("http-listen") == "" {
 		if c.Path("web-dir") != "" {
@@ -221,8 +216,6 @@ func newHTTPServer(c *cli.Context, service *api.Service, rules []ci.Rule, log *s
 	}, nil
 }
 
-// newFederation trusts the CI identity tokens rules match. Each token's
-// audience must be the origin of --mcp-url, such as https://hatch.example.com.
 func newFederation(c *cli.Context, client *http.Client, rules []ci.Rule) (*api.Federation, error) {
 	for _, issuer := range ci.Issuers(rules) {
 		if issuer == c.String("oidc-issuer") {
@@ -236,7 +229,6 @@ func newFederation(c *cli.Context, client *http.Client, rules []ci.Rule) (*api.F
 	return api.NewFederation(client, resource.Scheme+"://"+resource.Host, rules), nil
 }
 
-// newWeb returns the web app, or nil when --web-dir is empty.
 func newWeb(c *cli.Context, client *http.Client) (*api.Web, error) {
 	if c.Path("web-dir") == "" {
 		return nil, nil

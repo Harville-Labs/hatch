@@ -1,14 +1,7 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after web.sh, whose signed-in cookie jars it reuses. ada makes an API token in the browser; a
-# script uses it on /mcp to wake her workspace with a task server and run a task in it with a stand-in claude that prints claude's stream-json, read
-# it, follow it up and list it; the token can't make tokens, stops working once revoked, and never reaches the log.
-
-# task_call tool args calls a hatch MCP tool with the API token.
 task_call() {
   mcp_http "$api_token" "$1" "$2"
 }
 
-# await_task id jq-filter polls get_task until its answer matches.
 await_task() {
   for _ in $(seq 20); do
     task_call get_task "{\"id\":\"$1\",\"wait\":5}" 2>/dev/null | jq -e "$2" >/dev/null && return
@@ -21,7 +14,10 @@ prove_web_tasks() {
   step "prove API tokens and agent tasks"
   out=$(web_call ada POST /api/tokens '{"name":"e2e-bot","expiresIn":"24h"}')
   api_token=$(printf "%s\n" "$out" | sed '$d' | jq -r .token)
-  case $api_token in hatch_*) pass "ada makes an API token in the browser" ;; *) fail "POST /api/tokens: $out" ;; esac
+  case $api_token in
+  hatch_*) pass "ada makes an API token in the browser" ;;
+  *) fail "POST /api/tokens: $out" ;;
+  esac
   stored=$(kubectl -n "$namespace" get user ada -o jsonpath='{.spec.apiTokens}')
   printf "%s\n" "$stored" | jq -e '.[0].name == "e2e-bot" and (.[0].hash | test("^[0-9a-f]{64}$"))' >/dev/null &&
     ! printf "%s\n" "$stored" | grep -q "$api_token" && pass "ada's User keeps the token's hash only" ||
@@ -38,7 +34,10 @@ prove_web_tasks() {
   kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
   started=$(task_call start_task "{\"workspace\":\"$workspace\",\"harness\":\"claude\",\"prompt\":\"e2e secret prompt\"}" 2>&1 || true)
   id=$(printf "%s\n" "$started" | jq -r .id)
-  case $id in "$workspace".t*) pass "start_task wakes it with a task server and runs a task with the token" ;; *) fail "start_task: $started" ;; esac
+  case $id in
+  "$workspace".t*) pass "start_task wakes it with a task server and runs a task with the token" ;;
+  *) fail "start_task: $started" ;;
+  esac
   await_task "$id" '.state == "succeeded" and (.answer | contains("e2e secret prompt")) and .pullRequests == ["https://github.com/o/r/pull/9"]' >/dev/null &&
     pass "get_task reports the agent's answer and pull request" || fail "get_task: $(task_call get_task "{\"id\":\"$id\"}")"
   [ "$(client "$work/client" "cat ~/.local/state/hatch/tasks/${id#*.}/state")" = succeeded ] &&
@@ -58,8 +57,13 @@ prove_web_tasks() {
 
   expect_web "ada revokes the token" 200 '"tokens"' ada DELETE /api/tokens/e2e-bot
   if task_call list_tasks '{}' >/dev/null 2>&1; then fail "a revoked token still calls /mcp"; else pass "a revoked token is refused on /mcp"; fi
-  logs=$(kubectl -n "$namespace" logs deploy/hatch-api; kubectl -n "$namespace" logs "$workspace" 2>/dev/null || true)
-  if printf "%s\n" "$logs" | grep -q -e "$api_token" -e 'e2e secret prompt'; then fail "the token or a prompt reached a log"; else
+  logs=$(
+    kubectl -n "$namespace" logs deploy/hatch-api
+    kubectl -n "$namespace" logs "$workspace" 2>/dev/null || true
+  )
+  if printf "%s\n" "$logs" | grep -q -e "$api_token" -e 'e2e secret prompt'; then
+    fail "the token or a prompt reached a log"
+  else
     pass "neither the token nor the prompt reaches the API's or the workspace's log"
   fi
 }

@@ -28,52 +28,52 @@ const replacing = $derived(names?.includes(trimmedName) ?? false);
 const canSave = $derived(trimmedName !== "" && nameProblem === null && value !== "");
 
 function message(err: unknown): string {
-	return err instanceof Error ? err.message : String(err);
+  return err instanceof Error ? err.message : String(err);
 }
 
 onMount(async () => {
-	try {
-		names = await listEnv();
-	} catch (err) {
-		loadError = `Couldn't load your credentials: ${message(err)}`;
-	}
+  try {
+    names = await listEnv();
+  } catch (err) {
+    loadError = `Couldn't load your credentials: ${message(err)}`;
+  }
 });
 
 async function submit(event: SubmitEvent) {
-	event.preventDefault();
-	if (!canSave) return;
-	pending = true;
-	error = "";
-	saved = "";
-	try {
-		names = await setEnv(trimmedName, value);
-		saved = trimmedName;
-		name = "";
-		value = "";
-	} catch (err) {
-		error = message(err);
-	} finally {
-		pending = false;
-	}
+  event.preventDefault();
+  if (!canSave) return;
+  pending = true;
+  error = "";
+  saved = "";
+  try {
+    names = await setEnv(trimmedName, value);
+    saved = trimmedName;
+    name = "";
+    value = "";
+  } catch (err) {
+    error = message(err);
+  } finally {
+    pending = false;
+  }
 }
 
 function choose(picked: string) {
-	name = picked;
-	saved = "";
-	document.getElementById("env-value")?.focus();
+  name = picked;
+  saved = "";
+  document.getElementById("env-value")?.focus();
 }
 
 function confirmClear(cleared: string) {
-	confirmation = {
-		title: `Clear ${cleared}?`,
-		description: `New SSH sessions in your workspaces won't have ${cleared}. Agents already running keep it until you restart them.`,
-		action: "Clear",
-		pendingLabel: "Clearing",
-		run: async () => {
-			names = await clearEnv(cleared);
-			saved = "";
-		},
-	};
+  confirmation = {
+    title: `Clear ${cleared}?`,
+    description: `New SSH sessions in your workspaces won't have ${cleared}. Agents already running keep it until you restart them.`,
+    action: "Clear",
+    pendingLabel: "Clearing",
+    run: async () => {
+      names = await clearEnv(cleared);
+      saved = "";
+    },
+  };
 }
 </script>
 

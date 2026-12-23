@@ -28,7 +28,6 @@ import (
 
 const probeTimeout = 15 * time.Second
 
-// doctorReport is what doctor finds, printed as text or, with --json, as is.
 type doctorReport struct {
 	Version  string        `json:"version"`
 	Ready    bool          `json:"ready"`
@@ -62,7 +61,6 @@ const (
 	tokenWorks   = "works"
 )
 
-// runDoctor reports each harness's CLI and sign-in, and the hatch backend.
 func runDoctor(ctx context.Context, env environment, args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("crew doctor", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "print the report as JSON, for a script or agent")
@@ -191,7 +189,6 @@ func probe(ctx context.Context, env environment, h harness.Harness) agentReport 
 	return a
 }
 
-// runMCPConfig prints the MCP client config that runs this crew over stdio.
 func runMCPConfig(out io.Writer) error {
 	self, err := os.Executable()
 	if err != nil {
@@ -206,8 +203,6 @@ func runMCPConfig(out io.Writer) error {
 	return enc.Encode(map[string]map[string]server{"mcpServers": {"crew": {Command: self, Args: []string{"mcp"}}}})
 }
 
-// runServe serves the task tools over streamable HTTP at /mcp, for callers
-// with the bearer token in --token-file, which it makes when missing.
 func runServe(ctx context.Context, env environment, args []string) error {
 	fs := flag.NewFlagSet("crew serve", flag.ContinueOnError)
 	var b backendFlags

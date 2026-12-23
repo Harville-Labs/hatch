@@ -1,14 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after isolation.sh. Proves the Docker workspace in examples/workspace-docker.yaml:
-# admission refuses its privileged daemon without the VM runtime, and with it the workspace builds and
-# runs containers on a daemon of its own, not the node's container runtime.
-#
-# kind can't run Kata. The "VM runtime" here is RuntimeClass e2e-vm with handler runc, a stand-in that
-# lets the privileged sidecar start so the rest can be tested. It isolates nothing; never use it outside
-# this test. The daemon image is the one run.sh builds and loads.
-
-# kind's local-path StorageClass can't provision the block volume a Docker workspace's daemon needs, so
-# attach_docker_disk binds the claim of workspace $1 to a loop device on the node instead.
 docker_disk=
 docker_disk_node=
 
@@ -42,8 +31,6 @@ docker_sandbox() {
     -e "s/runtimeClassName: kata/runtimeClassName: $2/" -e '/runtimeClassName: $/d' examples/workspace-docker.yaml
 }
 
-# Waits until the live policy admits a pod only the new setting admits: a privileged pod under runtime
-# class $1, or a workspace pod with no runtime class when $1 is empty.
 set_runtime_class() {
   helm upgrade hatch charts/hatch -n "$namespace" --reuse-values --set "isolation.runtimeClassName=$1" \
     --wait --timeout 120s >/dev/null
@@ -58,8 +45,7 @@ set_runtime_class() {
 }
 
 docker_client() {
-  # shellcheck disable=SC2086 # $ssh_opts is a word list of ssh options
-  ssh $ssh_opts -p "$port" -i "$work/client" "$1@127.0.0.1" "$2"
+  ssh -F "$ssh_config" -p "$port" -i "$work/client" "$1@127.0.0.1" "$2"
 }
 
 prove_docker() {
@@ -100,8 +86,8 @@ RC
     'docker run --rm mirror.gcr.io/library/hello-world | grep -q "Hello from Docker"'
   expect_ok "the Docker workspace builds an image" docker_client dev-docker \
     'printf "FROM mirror.gcr.io/library/hello-world\n" | docker build -q -t e2e-build - && docker image inspect e2e-build >/dev/null'
-  # shellcheck disable=SC2016 # an awk program
-  source=$(kubectl -n "$namespace" exec dev-docker -c docker -- awk '$2 == "/var/lib/docker" { print $1 }' /proc/mounts | tail -1)
+  source=$(kubectl -n "$namespace" exec dev-docker -c docker -- cat /proc/mounts |
+    grep '^[^ ]* /var/lib/docker ' | cut -d' ' -f1 | tail -1)
   [ "$source" = /dev/hatch-docker ] && pass "the daemon keeps its images on the workspace's block volume" ||
     fail "the daemon keeps its images on the workspace's block volume: /var/lib/docker is mounted from '$source'"
   daemon=$(docker_client dev-docker "docker info --format '{{.Name}}'" 2>&1 || true)

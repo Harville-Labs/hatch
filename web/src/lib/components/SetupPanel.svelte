@@ -12,7 +12,9 @@ let { workspace }: { workspace: Workspace } = $props();
 const status = $derived(setupStatus(workspace));
 const folder = $derived(workspace.repoDir ? `~/work/${workspace.repoDir}` : "~/work");
 const waiting = $derived(
-	workspace.state === "running" ? "Waiting for the workspace to report." : "Runs when the workspace starts.",
+  workspace.state === "running"
+    ? "Waiting for the workspace to report."
+    : "Runs when the workspace starts.",
 );
 </script>
 

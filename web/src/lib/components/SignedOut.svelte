@@ -7,10 +7,10 @@ import ErrorNotice from "./ErrorNotice.svelte";
 let { problem }: { problem: SignInProblem | null } = $props();
 
 const messages: Record<SignInProblem, string> = {
-	failed:
-		"Sign-in didn't finish. Try again; if it keeps failing, ask your administrator to check the hatch-api logs.",
-	unmapped:
-		"No hatch User maps your account; ask your administrator to set spec.oidc on your User.",
+  failed:
+    "Sign-in didn't finish. Try again; if it keeps failing, ask your administrator to check the hatch-api logs.",
+  unmapped:
+    "No hatch User maps your account; ask your administrator to set spec.oidc on your User.",
 };
 </script>
 

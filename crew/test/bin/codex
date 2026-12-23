@@ -1,7 +1,9 @@
 #!/bin/sh
-# Stand-in Codex: answers in the JSONL shape `codex exec --json` prints.
 echo "codex $*" >>"$HOME/runs"
-case "$*" in login\ status) echo "Logged in using ChatGPT"; exit 0 ;; --version) echo "codex-cli 0.179.0"; exit 0 ;; esac
+case "$*" in
+login\ status) echo "Logged in using ChatGPT"; exit 0 ;;
+--version) echo "codex-cli 0.179.0"; exit 0 ;;
+esac
 prompt=$(cat)
 echo '{"type":"thread.started","thread_id":"01a28933-6eed-7450-904c-4044554ddb2b"}'
 echo '{"type":"turn.started"}'

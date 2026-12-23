@@ -35,7 +35,9 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path != "/v1/models":
             self.reply(404, "{}")
         elif self.authorized():
-            self.reply(200, json.dumps({"object": "list", "data": [{"id": MODEL, "object": "model"}]}))
+            self.reply(
+                200, json.dumps({"object": "list", "data": [{"id": MODEL, "object": "model"}]})
+            )
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
@@ -48,7 +50,9 @@ class Handler(BaseHTTPRequestHandler):
         if not request.get("stream"):
             message = {"role": "assistant", "content": REPLY}
             choice = {"index": 0, "message": message, "finish_reason": "stop"}
-            return self.reply(200, json.dumps(dict(base, object="chat.completion", choices=[choice], usage=usage)))
+            return self.reply(
+                200, json.dumps(dict(base, object="chat.completion", choices=[choice], usage=usage))
+            )
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()

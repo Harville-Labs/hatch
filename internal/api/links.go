@@ -2,7 +2,6 @@ package api
 
 import "net/url"
 
-// Account page sections, by the id of the card that does each step.
 const (
 	sectionLogins       = "logins"
 	sectionForges       = "forges"
@@ -12,9 +11,6 @@ const (
 	sectionTokens       = "tokens"
 )
 
-// appLinks points a person at the page of the hatch web app that does a step:
-// its URL when this hatch serves the web app at origin, or else the page's
-// name.
 type appLinks struct{ origin string }
 
 func (l appLinks) account(section string) string {

@@ -43,10 +43,6 @@ type SignInAgent interface {
 	Pair(ctx context.Context, addr netip.AddrPort, token, harness string) (login.Pairing, error)
 }
 
-// peer talks to hatch-login in a login pod, or to a workspace's sign-in
-// server. Either is treated as hostile: each answer is bounded in time and
-// size and must parse, and redirects and proxies are refused. Errors never
-// carry a code.
 type peer struct {
 	quick, slow *http.Client
 	unusable    error
@@ -63,25 +59,29 @@ func newPeer(quick, slow time.Duration, unusable error) peer {
 	return peer{quick: client(quick), slow: client(slow), unusable: unusable}
 }
 
-// refusal is a workspace's own explanation of why it refused a request.
 type refusal string
 
 func (r refusal) Error() string { return string(r) }
 
-func fetch[T any](ctx context.Context, p peer, client *http.Client, method, url, token string, body any, parse func(T) (T, error)) (T, error) {
+type call struct {
+	method, url, token string
+	body               any
+}
+
+func fetch[T any](ctx context.Context, p peer, client *http.Client, c call, parse func(T) (T, error)) (T, error) {
 	var zero T
 	var payload []byte
-	if body != nil {
+	if c.body != nil {
 		var err error
-		if payload, err = json.Marshal(body); err != nil {
+		if payload, err = json.Marshal(c.body); err != nil {
 			return zero, err
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, c.method, c.url, bytes.NewReader(payload))
 	if err != nil {
-		return zero, fmt.Errorf("%w: %s", p.unusable, method)
+		return zero, fmt.Errorf("%w: %s", p.unusable, c.method)
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
@@ -127,11 +127,11 @@ func HTTPLoginAgent(statusTimeout, codeTimeout time.Duration) LoginAgent {
 type httpLoginAgent struct{ peer }
 
 func (h httpLoginAgent) Status(ctx context.Context, addr netip.AddrPort, token string) (login.Status, error) {
-	return fetch(ctx, h.peer, h.quick, http.MethodGet, "http://"+addr.String()+"/", token, nil, login.ParseStatus)
+	return fetch(ctx, h.peer, h.quick, call{method: http.MethodGet, url: "http://" + addr.String() + "/", token: token}, login.ParseStatus)
 }
 
 func (h httpLoginAgent) Code(ctx context.Context, addr netip.AddrPort, token, code string) (login.Status, error) {
-	return fetch(ctx, h.peer, h.slow, http.MethodPost, "http://"+addr.String()+"/code", token, login.CodeInput{Code: code}, login.ParseStatus)
+	return fetch(ctx, h.peer, h.slow, call{method: http.MethodPost, url: "http://" + addr.String() + "/code", token: token, body: login.CodeInput{Code: code}}, login.ParseStatus)
 }
 
 // HTTPSignInAgent talks to a workspace's sign-in server: quick bounds a
@@ -143,27 +143,27 @@ func HTTPSignInAgent(quick, slow time.Duration) SignInAgent {
 type httpSignInAgent struct{ peer }
 
 func (h httpSignInAgent) Status(ctx context.Context, addr netip.AddrPort, token string) (login.WorkspaceStatus, error) {
-	return fetch(ctx, h.peer, h.quick, http.MethodGet, "http://"+addr.String()+"/", token, nil, login.ParseWorkspaceStatus)
+	return fetch(ctx, h.peer, h.quick, call{method: http.MethodGet, url: "http://" + addr.String() + "/", token: token}, login.ParseWorkspaceStatus)
 }
 
 func (h httpSignInAgent) Start(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error) {
-	return fetch(ctx, h.peer, h.quick, http.MethodPost, h.url(addr, harness, "login"), token, nil, login.ParseHarnessStatus)
+	return fetch(ctx, h.peer, h.quick, call{method: http.MethodPost, url: h.url(addr, harness, "login"), token: token}, login.ParseHarnessStatus)
 }
 
 func (h httpSignInAgent) Code(ctx context.Context, addr netip.AddrPort, token, harness, code string) (login.HarnessStatus, error) {
-	return fetch(ctx, h.peer, h.slow, http.MethodPost, h.url(addr, harness, "code"), token, login.CodeInput{Code: code}, login.ParseHarnessStatus)
+	return fetch(ctx, h.peer, h.slow, call{method: http.MethodPost, url: h.url(addr, harness, "code"), token: token, body: login.CodeInput{Code: code}}, login.ParseHarnessStatus)
 }
 
 func (h httpSignInAgent) Logout(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error) {
-	return fetch(ctx, h.peer, h.slow, http.MethodPost, h.url(addr, harness, "logout"), token, nil, login.ParseHarnessStatus)
+	return fetch(ctx, h.peer, h.slow, call{method: http.MethodPost, url: h.url(addr, harness, "logout"), token: token}, login.ParseHarnessStatus)
 }
 
 func (h httpSignInAgent) RetryInstall(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error) {
-	return fetch(ctx, h.peer, h.quick, http.MethodPost, h.url(addr, harness, "install"), token, nil, login.ParseHarnessStatus)
+	return fetch(ctx, h.peer, h.quick, call{method: http.MethodPost, url: h.url(addr, harness, "install"), token: token}, login.ParseHarnessStatus)
 }
 
 func (h httpSignInAgent) Pair(ctx context.Context, addr netip.AddrPort, token, harness string) (login.Pairing, error) {
-	return fetch(ctx, h.peer, h.quick, http.MethodPost, h.url(addr, harness, "pair"), token, nil, login.ParsePairing)
+	return fetch(ctx, h.peer, h.quick, call{method: http.MethodPost, url: h.url(addr, harness, "pair"), token: token}, login.ParsePairing)
 }
 
 func (httpSignInAgent) url(addr netip.AddrPort, harness, action string) string {

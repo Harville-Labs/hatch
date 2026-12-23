@@ -9,7 +9,14 @@ import * as Card from "@sivir-ui/svelte/components/card";
 import * as Collapsible from "@sivir-ui/svelte/components/collapsible";
 import { Skeleton } from "@sivir-ui/svelte/components/skeleton";
 import * as Tabs from "@sivir-ui/svelte/components/tabs";
-import { ApiError, getWorkspace, listKeys, sleepWorkspace, type Workspace, wakeWorkspace } from "#lib/api.ts";
+import {
+  ApiError,
+  getWorkspace,
+  listKeys,
+  sleepWorkspace,
+  type Workspace,
+  wakeWorkspace,
+} from "#lib/api.ts";
 import { useApp } from "#lib/app.svelte.ts";
 import ConnectPanel from "#lib/components/ConnectPanel.svelte";
 import DeleteDialog from "#lib/components/DeleteDialog.svelte";
@@ -44,57 +51,59 @@ let keyCount = $state<number | null>(null);
 let activity = $state("logs");
 
 const extras = $derived(
-	workspace ? [workspace.docker && "Docker", workspace.desktop && "Desktop"].filter((x) => x !== false) : [],
+  workspace
+    ? [workspace.docker && "Docker", workspace.desktop && "Desktop"].filter((x) => x !== false)
+    : [],
 );
 const remote = $derived((workspace?.remoteControl ?? []).length > 0);
 const stopped = $derived(workspace?.state === "suspended" || workspace?.state === "expired");
 const busy = $derived(
-	workspace !== null &&
-		(workspace.state === "starting" ||
-			Object.values(workspace.remoteControlStatus ?? {}).includes("starting") ||
-			preparing(workspace) ||
-			restarting(change)),
+  workspace !== null &&
+    (workspace.state === "starting" ||
+      Object.values(workspace.remoteControlStatus ?? {}).includes("starting") ||
+      preparing(workspace) ||
+      restarting(change)),
 );
 
 async function refresh() {
-	try {
-		const next = await getWorkspace(name);
-		workspace = next;
-		if (change) change = restartFinished(change, next);
-		missing = "";
-	} catch (err) {
-		if (err instanceof ApiError && err.status === 404) missing = err.message;
-		else error = `Couldn't refresh: ${err instanceof Error ? err.message : String(err)}`;
-	}
+  try {
+    const next = await getWorkspace(name);
+    workspace = next;
+    if (change) change = restartFinished(change, next);
+    missing = "";
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) missing = err.message;
+    else error = `Couldn't refresh: ${err instanceof Error ? err.message : String(err)}`;
+  }
 }
 
 $effect(() => {
-	if (name === "") return;
-	workspace = null;
-	refresh();
-	listKeys()
-		.then((keys) => (keyCount = usableKeys(keys, new Date())))
-		.catch(() => (keyCount = null));
+  if (name === "") return;
+  workspace = null;
+  refresh();
+  listKeys()
+    .then((keys) => (keyCount = usableKeys(keys, new Date())))
+    .catch(() => (keyCount = null));
 });
 
 $effect(() => poll(refresh, busy ? 3000 : 10000));
 
 async function run(action: (name: string) => Promise<Workspace>) {
-	pending = true;
-	error = "";
-	try {
-		workspace = await action(name);
-	} catch (err) {
-		error = err instanceof Error ? err.message : String(err);
-	} finally {
-		pending = false;
-	}
+  pending = true;
+  error = "";
+  try {
+    workspace = await action(name);
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    pending = false;
+  }
 }
 
 function handleEdited(applied: Applied | null) {
-	editing = null;
-	change = applied;
-	refresh();
+  editing = null;
+  change = applied;
+  refresh();
 }
 </script>
 

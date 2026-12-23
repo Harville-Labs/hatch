@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Turns on the hatch API's Streamable HTTP endpoint against a test OpenID Connect issuer
-# (test/e2e/oidc) running in the cluster, and drives it with the Go SDK's MCP client and curl: one User's token
-# acts as that User only, and missing, expired, wrong-audience and unmapped tokens are refused.
-
 oidc_namespace=hatch-e2e-oidc
 oidc_issuer=http://oidc.$oidc_namespace.svc:8080
 oidc_audience=hatch-e2e
@@ -93,7 +88,6 @@ expect_http_refused() {
   fi
 }
 
-# expect_401 checks the raw answer: 401 with a challenge that points at the resource metadata.
 expect_401() {
   name=$1
   shift

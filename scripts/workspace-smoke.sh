@@ -1,5 +1,5 @@
 #!/bin/sh
-# shellcheck disable=SC2016 # single-quoted strings here are scripts and commands for the workspace's shell, which expands them
+# shellcheck disable=SC2015,SC2016 # pass never fails, so `a && pass || fail` is an if-else; single-quoted strings are scripts for the workspace's shell
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -14,8 +14,6 @@ work=$(mktemp -d)
 container=hatch-workspace-smoke-$$
 login_container=hatch-login-smoke-$$
 install_container=hatch-install-smoke-$$
-
-# shellcheck disable=SC2329 # trap runs it
 cleanup() {
   docker rm -f "$container" "$login_container" "$install_container" "$forge_container" "$tasks_container" "$model_container" >/dev/null 2>&1 || true
   docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/fresh /w/upstream /w/env /w/login /w/forge /w/tasks /w/setup >/dev/null 2>&1 || true
@@ -41,15 +39,12 @@ ready_codex='This machine is available for remote control as smoke-box. Pairing 
 for harness in claude:12 codex:600; do
   seconds=${harness#*:} harness=${harness%:*}
   case $harness in (claude) ready=$ready_claude ;; (codex) ready=$ready_codex ;; esac
-  # While ~/<harness>-drive exists the stand-in runs on the CPU, as a harness does while someone drives it.
   printf '#!/bin/sh\necho "$(pwd) ${ANTHROPIC_API_KEY-unset} $*" >>"$HOME/%s-runs"\necho "%s"
 i=0; while [ $i -lt %s ]; do i=$((i + 1)); if [ -e "$HOME/%s-drive" ]; then timeout 1 sh -c "while :; do :; done"; else sleep 1; fi; done\n' \
     "$harness" "$ready" "$seconds" "$harness" >"$work/home/.local/bin/$harness"
   chmod +x "$work/home/.local/bin/$harness"
 done
 mkdir -p "$work/home/.opencode/bin"
-# A stand-in OpenCode v2.5.1: `service set remote true` turns its relay on, and `serve --service` writes the service
-# file and answers /api/info and /api/pair on loopback with Basic auth, as the real one does.
 cat >"$work/home/.opencode/bin/opencode" <<'OPENCODE'
 #!/usr/bin/env python3
 import base64, http.server, json, os, sys
@@ -150,15 +145,7 @@ await_sshd() {
 }
 await_sshd
 
-failed=0
-pass() { echo "ok   $1"; }
-fail() { echo "FAIL $1" >&2; failed=1; }
-
-expect_ok() {
-  name=$1
-  shift
-  if out=$("$@" 2>&1); then pass "$name"; else fail "$name: $out"; fi
-}
+. test/checks.sh
 
 expect_publickey_refusal() {
   name=$1
@@ -242,7 +229,6 @@ expect_ok "codex with an empty login file isn't started" client -i "$work/upstre
   '! tmux has-session -t =remote-control-codex 2>/dev/null && ! test -e ~/codex-runs &&
    grep -q "waiting: codex is not signed in" ~/.local/state/hatch/remote-control-codex.log &&
    grep -qx waiting-login ~/.local/state/hatch/remote-control-codex.state'
-# shellcheck disable=SC2329 # expect_ok runs it by name
 signins() {
   curl -fsS -H 'Authorization: Bearer smoke-signin' "http://127.0.0.1:$signin_port/" | jq -e "$1" >/dev/null
 }
@@ -279,7 +265,6 @@ eventually "the supervisor reports opencode connected once its server listens" 2
   'grep -qx connected ~/.local/state/hatch/remote-control-opencode.state'
 expect_ok "the supervisor turns on opencode's relay once, before it starts the server" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'test "$(grep -n -x -e "service set remote true" -e "serve --service" ~/opencode-runs | cut -d: -f2 | head -n 2 | paste -sd,)" = "service set remote true,serve --service"'
-# shellcheck disable=SC2329 # expect_ok runs it by name
 pair() {
   curl -fsS -D "$work/pair-headers" -X POST -H 'Authorization: Bearer smoke-signin' "http://127.0.0.1:$signin_port/opencode/pair" >"$work/pairing" &&
     jq -e --arg n "$1" '.url == "https://smoke.opentunnel.example/auth/connect/SmokePairingCode_\($n)" and .expiresIn == 300' "$work/pairing" >/dev/null &&
@@ -310,7 +295,6 @@ expect_ok "antigravity stays connected after the ready line is gone, and keeps n
 if docker logs "$container" 2>&1 | grep -q "unknown harness 'bogus'"; then pass "an unknown harness is logged and ignored"; else fail "an unknown harness is logged and ignored"; fi
 
 client -i "$work/upstream_key" hatch@127.0.0.1 'tmux kill-session -t smoke'
-# shellcheck disable=SC2329 # expect_ok runs it by name
 report_shows() {
   for _ in $(seq 60); do
     if curl -fsS "http://127.0.0.1:$activity_port/" | jq -e "$1" >/dev/null; then return; fi
@@ -353,7 +337,9 @@ fresh_state() {
 }
 await_state() {
   for _ in $(seq 60); do
-    if [ "$(fresh_state)" = "$2" ]; then pass "$1"; return; fi
+    if [ "$(fresh_state)" = "$2" ]; then
+      pass "$1"; return
+    fi
     sleep 1
   done
   fail "$1: the state is $(fresh_state)"
@@ -425,4 +411,4 @@ prove_setup
 prove_model_probe
 
 if [ "$failed" != 0 ]; then docker logs "$container" >&2; fi
-exit "$failed"
+[ "$failed" = 0 ]

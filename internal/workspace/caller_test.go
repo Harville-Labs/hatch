@@ -6,11 +6,12 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 func TestKeyCaller(t *testing.T) {
-	ada, bob, shared, dev, orphan := newKey(t), newKey(t), newKey(t), newKey(t), newKey(t)
+	ada, bob, shared, dev, orphan := hatchtest.PublicKey(t), hatchtest.PublicKey(t), hatchtest.PublicKey(t), hatchtest.PublicKey(t), hatchtest.PublicKey(t)
 	users := []workspace.Owner{
 		{Name: "ada", Exists: true, Keys: []ssh.PublicKey{ada, shared}},
 		{Name: "bob", Exists: true, Keys: []ssh.PublicKey{bob, shared}},
@@ -29,7 +30,7 @@ func TestKeyCaller(t *testing.T) {
 		{"a User's key speaks for that User", bob, workspace.Caller{User: "bob"}, nil},
 		{"a workspace's key speaks for its owner, from that workspace", dev, workspace.Caller{User: "ada", Workspace: "dev"}, nil},
 		{"a workspace whose owner has no User speaks for no one", orphan, workspace.Caller{}, workspace.ErrKeyNotAuthorized},
-		{"an unknown key speaks for no one", newKey(t), workspace.Caller{}, workspace.ErrKeyNotAuthorized},
+		{"an unknown key speaks for no one", hatchtest.PublicKey(t), workspace.Caller{}, workspace.ErrKeyNotAuthorized},
 		{"a key two Users list speaks for neither", shared, workspace.Caller{}, workspace.ErrKeyShared},
 	}
 	for _, c := range cases {

@@ -1,4 +1,3 @@
-# promtool test rules test/prometheus/rules_test.yaml; test/e2e/run.sh runs it.
 rule_files:
   - ../../charts/hatch/files/prometheus-rules.yaml
 evaluation_interval: 1m

@@ -8,36 +8,33 @@ import ErrorNotice from "./ErrorNotice.svelte";
 import StateBadge, { toneVariant } from "./StateBadge.svelte";
 import WorkspaceMeta from "./WorkspaceMeta.svelte";
 
-let {
-	workspace,
-	now,
-	onChanged,
-}: { workspace: Workspace; now: Date; onChanged: () => void } = $props();
+let { workspace, now, onChanged }: { workspace: Workspace; now: Date; onChanged: () => void } =
+  $props();
 
 let pending = $state(false);
 let error = $state("");
 
 const href = $derived(`/workspaces/${encodeURIComponent(workspace.name)}`);
 const extras = $derived(
-	[workspace.docker && "Docker", workspace.desktop && "Desktop"].filter((x) => x !== false),
+  [workspace.docker && "Docker", workspace.desktop && "Desktop"].filter((x) => x !== false),
 );
 const remote = $derived(
-	remoteControlEntries(workspace.remoteControl, workspace.remoteControlStatus),
+  remoteControlEntries(workspace.remoteControl, workspace.remoteControlStatus),
 );
 const canWake = $derived(workspace.state === "suspended");
 const canSleep = $derived(workspace.state === "running" || workspace.state === "starting");
 
 async function run(action: (name: string) => Promise<Workspace>) {
-	pending = true;
-	error = "";
-	try {
-		await action(workspace.name);
-		onChanged();
-	} catch (err) {
-		error = err instanceof Error ? err.message : String(err);
-	} finally {
-		pending = false;
-	}
+  pending = true;
+  error = "";
+  try {
+    await action(workspace.name);
+    onChanged();
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    pending = false;
+  }
 }
 </script>
 

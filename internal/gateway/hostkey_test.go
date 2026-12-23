@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -13,7 +14,7 @@ func TestVerifyHostKeyPinsTheFirstKeyAndThenRequiresIt(t *testing.T) {
 	k := newKeys(t)
 	s := &fakeSandboxes{current: k.observation(workspace.Running, true, "10.0.0.7")}
 	g := k.gateway(s, time.Second)
-	host := newPublicKey(t)
+	host := hatchtest.PublicKey(t)
 
 	if err := g.VerifyHostKey(context.Background(), conn("dev", "c1"), host.Marshal()); err != nil {
 		t.Fatalf("first host key error = %v, want it pinned", err)
@@ -24,7 +25,7 @@ func TestVerifyHostKeyPinsTheFirstKeyAndThenRequiresIt(t *testing.T) {
 	if err := g.VerifyHostKey(context.Background(), conn("dev", "c2"), host.Marshal()); err != nil {
 		t.Fatalf("pinned host key error = %v, want it trusted", err)
 	}
-	err := g.VerifyHostKey(context.Background(), conn("dev", "c3"), newPublicKey(t).Marshal())
+	err := g.VerifyHostKey(context.Background(), conn("dev", "c3"), hatchtest.PublicKey(t).Marshal())
 	if !errors.Is(err, workspace.ErrHostKeyChanged) {
 		t.Fatalf("changed host key error = %v, want ErrHostKeyChanged", err)
 	}
@@ -35,7 +36,7 @@ func TestVerifyHostKeyPinsTheFirstKeyAndThenRequiresIt(t *testing.T) {
 
 func TestVerifyHostKeyRefusesWithoutPinning(t *testing.T) {
 	k := newKeys(t)
-	host := newPublicKey(t).Marshal()
+	host := hatchtest.PublicKey(t).Marshal()
 	tests := []struct {
 		name string
 		user string

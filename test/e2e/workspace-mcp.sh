@@ -1,9 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after mcp.sh. Proves an agent inside a workspace drives the hatch MCP server as its owner
-# with the key hatch minted for that workspace (`ssh hatch-mcp`), sees only its owner's workspaces, can't
-# delete the workspace it runs in, and that the key opens no workspace's sshd, stops working when rotated
-# and when its workspace is deleted.
-
 in_ws() {
   ssh_as "$work/client" "$ws_mcp" "$@"
 }

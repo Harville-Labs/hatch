@@ -77,8 +77,6 @@ func TestAUserKeepsAtMostMaxTemplates(t *testing.T) {
 	}
 }
 
-// everySetting sets each field of WorkspaceSettings to a value of its own, so
-// a field FromTemplate skips shows up.
 func everySetting(text string, flag bool) hatchv1alpha1.WorkspaceSettings {
 	var s hatchv1alpha1.WorkspaceSettings
 	v := reflect.ValueOf(&s).Elem()

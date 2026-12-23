@@ -3,25 +3,23 @@ import type { Workspace } from "../api.ts";
 import { describeExpiry, describeInUse, describeLimits, describeSince } from "../format.ts";
 
 let {
-	workspace,
-	now,
-	disk = false,
-	class: className = "",
+  workspace,
+  now,
+  disk = false,
+  class: className = "",
 }: { workspace: Workspace; now: Date; disk?: boolean; class?: string } = $props();
 
 const specs = $derived([
-	describeLimits(workspace),
-	...(workspace.arch ? [workspace.arch] : []),
-	...(disk ? [`${workspace.disk} disk`] : []),
+  describeLimits(workspace),
+  ...(workspace.arch ? [workspace.arch] : []),
+  ...(disk ? [`${workspace.disk} disk`] : []),
 ]);
 const times = $derived(
-	[
-		describeSince(workspace, now),
-		describeInUse(workspace),
-		workspace.expiresAt ? describeExpiry(workspace.expiresAt, now) : null,
-	].filter(
-		(t) => t !== null,
-	),
+  [
+    describeSince(workspace, now),
+    describeInUse(workspace),
+    workspace.expiresAt ? describeExpiry(workspace.expiresAt, now) : null,
+  ].filter((t) => t !== null),
 );
 </script>
 

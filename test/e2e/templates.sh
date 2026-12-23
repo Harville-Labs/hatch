@@ -1,10 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after build.sh, whose registry network it shares. Serves a git repository over HTTP from a
-# container on that network, outside isolation.deniedCIDRs, then proves a User saves a template with a repo, branch
-# and setup command, makes a workspace from it with one create_workspace call, and finds the branch cloned into
-# ~/work and the command run; that a repository that can't be cloned shows as clone-failed in get_workspace and in
-# the workspace's log; and that templates are the User's own.
-
 git_server=$cluster-git
 git_url=http://$registry_subnet.200:8080
 

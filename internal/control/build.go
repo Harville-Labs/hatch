@@ -17,9 +17,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-// The chart's build Job runs BuildContainer as an init container, which
-// builds the image with no credentials, then PushContainer, which pushes it
-// and writes the pushed reference to its termination message.
 const (
 	BuildContainer       = "buildkit"
 	PushContainer        = "push"

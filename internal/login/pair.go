@@ -16,8 +16,6 @@ import (
 )
 
 const (
-	// openCodeService is the file the running `opencode serve --service`
-	// writes with its address and password, and removes when it stops.
 	openCodeService = ".local/state/opencode/service.json"
 	maxOpenCode     = 64 << 10
 	// MaxPairing is the longest a pairing link may live: OpenCode's last 5
@@ -46,10 +44,10 @@ var pairingPath = regexp.MustCompile(`^/auth/connect/[A-Za-z0-9_-]{8,128}$`)
 // hostile: an https link to OpenCode's /auth/connect/<code> with nothing after
 // it, that expires within MaxPairing. Its errors never hold the link.
 func ParsePairing(p Pairing) (Pairing, error) {
-	if !httpsURL(p.URL) {
+	u, err := url.Parse(p.URL)
+	if err != nil || !httpsURL(p.URL) {
 		return Pairing{}, fmt.Errorf("%w: the link isn't an https URL", ErrPairing)
 	}
-	u, _ := url.Parse(p.URL)
 	if !pairingPath.MatchString(u.EscapedPath()) || u.RawQuery != "" || u.Fragment != "" || strings.HasSuffix(p.URL, "?") || strings.HasSuffix(p.URL, "#") {
 		return Pairing{}, fmt.Errorf("%w: the link isn't a pairing link", ErrPairing)
 	}
@@ -59,16 +57,11 @@ func ParsePairing(p Pairing) (Pairing, error) {
 	return p, nil
 }
 
-// openCodeServer is what the running service says about itself.
 type openCodeServer struct {
 	URL      string `json:"url"`
 	Password string `json:"password"`
 }
 
-// pairOpenCode asks the workspace's own OpenCode service for a pairing code,
-// as `opencode pair --remote` does, and builds the link on its relay address.
-// It reaches the service only on loopback, with the password the service
-// wrote for its own CLI, and never starts one.
 func pairOpenCode(ctx context.Context, home fs.FS, client *http.Client) (Pairing, error) {
 	server, err := readOpenCodeServer(home)
 	if err != nil {

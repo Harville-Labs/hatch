@@ -105,11 +105,6 @@ func (h Harness) Check(ctx context.Context, home fs.FS, env fs.FS, run Run) Sign
 	return Unknown
 }
 
-// configuredProvider is Yes when OpenCode lists a model of a provider its
-// config sets, such as a keyless model server, No when it lists only its own
-// free models, and Unknown when it can't list them, so a slow start doesn't
-// stop a running session. `models` reads every config OpenCode does: its global
-// directory, OPENCODE_CONFIG, which hatch's model servers set, and the rest.
 func (h Harness) configuredProvider(ctx context.Context, run Run) SignedIn {
 	out, err := run(ctx, h.CLI, "models", "--standalone")
 	if err != nil {

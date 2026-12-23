@@ -44,7 +44,6 @@ func loadConfig(dir string) (config, error) {
 	return c, nil
 }
 
-// writePrivate replaces a file in dir that only its owner can read.
 func writePrivate(dir, name string, data []byte) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -104,9 +103,6 @@ func runHatch(env environment, args []string, in *os.File, out io.Writer) error 
 	return fmt.Errorf("unknown hatch command %q; expected url, login or logout", args[0])
 }
 
-// readToken reads one token from stdin, or asks for it without echoing it
-// when stdin is a terminal. It never takes one from the command line, where
-// other users and shell history would see it.
 func readToken(in *os.File, out io.Writer) (string, error) {
 	var raw string
 	if term.IsTerminal(int(in.Fd())) {

@@ -141,8 +141,6 @@ func (s *Service) modelServer(ctx context.Context, caller workspace.Name, name s
 	return servers, i, nil
 }
 
-// saveModelServers records servers and writes their OpenCode config, with
-// keys, in one change to the caller's environment Secret.
 func (s *Service) saveModelServers(ctx context.Context, caller workspace.Name, servers []control.ModelServer, keys map[string][]byte) error {
 	data := map[string][]byte{control.OpenCodeConfigEnv: control.OpenCodeConfig(servers)}
 	for name, value := range keys {
@@ -181,7 +179,6 @@ func (s *Service) modelProbeJob(ctx context.Context, caller workspace.Name) (*ba
 	return job, nil
 }
 
-// modelServerList adds the latest check, while its server is still there.
 func (s *Service) modelServerList(ctx context.Context, caller workspace.Name, servers []control.ModelServer) (ModelServerList, error) {
 	list := ModelServerList{Servers: servers}
 	job, err := s.modelProbeJob(ctx, caller)

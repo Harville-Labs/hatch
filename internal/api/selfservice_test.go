@@ -15,8 +15,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// keyWithASlash returns an authorized_keys line whose fingerprint holds a
-// '/', so its DELETE path needs escaping.
 func keyWithASlash(t *testing.T) (line, fingerprint string) {
 	t.Helper()
 	for range 200 {

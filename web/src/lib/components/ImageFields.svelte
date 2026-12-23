@@ -3,17 +3,17 @@ import * as RadioGroup from "@sivir-ui/svelte/components/radio-group";
 import TextField from "./TextField.svelte";
 
 let {
-	id,
-	suggestions,
-	followDefault = $bindable(true),
-	image = $bindable(""),
-	class: className = "",
+  id,
+  suggestions,
+  followDefault = $bindable(true),
+  image = $bindable(""),
+  class: className = "",
 }: {
-	id: string;
-	suggestions: string[];
-	followDefault?: boolean;
-	image?: string;
-	class?: string;
+  id: string;
+  suggestions: string[];
+  followDefault?: boolean;
+  image?: string;
+  class?: string;
 } = $props();
 </script>
 

@@ -86,9 +86,6 @@ func (s *Service) OperatorDelete(ctx context.Context, caller workspace.Name, in 
 	return action, s.Fleet.Delete(ctx, sb)
 }
 
-// anyWorkspace returns the hatch workspace named, whoever owns it, to an
-// operator, and the same not-found error for a missing Sandbox and one that
-// isn't a workspace.
 func (s *Service) anyWorkspace(ctx context.Context, caller workspace.Name, raw string) (*agentsv1beta1.Sandbox, error) {
 	if !s.Config.Operator(caller) {
 		return nil, ErrNotOperator
@@ -134,8 +131,6 @@ func (s *webServer) operatorRoutes(mux *http.ServeMux) {
 	}))
 }
 
-// audit logs every operator action, done or refused, at info level with the
-// User who asked.
 func (s *webServer) audit(operator workspace.Name, a OperatorAction, err error) {
 	result := "done"
 	if err != nil {

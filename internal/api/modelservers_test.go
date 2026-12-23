@@ -54,9 +54,6 @@ func probeJob(t *testing.T, h *webHarness, user string) *batchv1.Job {
 	return job
 }
 
-// finishProbe stands in for the Job controller, kubelet and garbage
-// collector: the probe pod, the only one, ends with message as its
-// termination message.
 func finishProbe(t *testing.T, h *webHarness, job *batchv1.Job, message string) {
 	t.Helper()
 	ctx := context.Background()

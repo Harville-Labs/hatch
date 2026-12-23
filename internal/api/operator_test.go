@@ -14,9 +14,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-// operatorHarness serves the web app with bob as the one operator, and ada's
-// workspace web, which runs codex's Remote Control and so holds a sign-in
-// token.
 func operatorHarness(t *testing.T) (h *webHarness, ada, bob *browser) {
 	t.Helper()
 	h = newWebHarness(t, webSecret)

@@ -7,11 +7,12 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 func TestGrantsAllowASessionOnlyWhileItsKeySpeaksForWhomItDid(t *testing.T) {
-	ada, bob, dev := newKey(t), newKey(t), newKey(t)
+	ada, bob, dev := hatchtest.PublicKey(t), hatchtest.PublicKey(t), hatchtest.PublicKey(t)
 	g := workspace.Grants{
 		Users: []workspace.Owner{
 			{Name: "ada", Exists: true, Keys: []ssh.PublicKey{ada}},
@@ -26,13 +27,13 @@ func TestGrantsAllowASessionOnlyWhileItsKeySpeaksForWhomItDid(t *testing.T) {
 		want    bool
 	}{
 		{"the owner's key in their workspace", workspace.Session{Login: "web", Key: ada, As: "ada"}, true},
-		{"a key its User no longer has", workspace.Session{Login: "web", Key: newKey(t), As: "ada"}, false},
+		{"a key its User no longer has", workspace.Session{Login: "web", Key: hatchtest.PublicKey(t), As: "ada"}, false},
 		{"a workspace that changed owner", workspace.Session{Login: "db", Key: ada, As: "ada"}, false},
 		{"a workspace that is gone", workspace.Session{Login: "old", Key: ada, As: "ada"}, false},
 		{"the API as the key's User", workspace.Session{Login: workspace.Reserved, Key: bob, As: "bob"}, true},
 		{"the API as a User the key no longer speaks for", workspace.Session{Login: workspace.Reserved, Key: bob, As: "ada"}, false},
 		{"the API as a workspace's MCP key", workspace.Session{Login: workspace.Reserved, Key: dev, As: "ada/web"}, true},
-		{"the API as a key no one has", workspace.Session{Login: workspace.Reserved, Key: newKey(t), As: "ada"}, false},
+		{"the API as a key no one has", workspace.Session{Login: workspace.Reserved, Key: hatchtest.PublicKey(t), As: "ada"}, false},
 	}
 	for _, c := range cases {
 		if got := g.Allows(c.session); got != c.want {
@@ -82,7 +83,7 @@ func TestUseIsRecordedAtMostOncePerInterval(t *testing.T) {
 }
 
 func TestUsePatchRecordsTheKeyAndForgetsRemovedOnes(t *testing.T) {
-	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(newKey(t))))
+	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(hatchtest.PublicKey(t))))
 	fp := workspace.DescribeKeys([]string{line})[0].Fingerprint
 	at := time.Date(2026, 12, 13, 12, 0, 0, 500, time.UTC)
 

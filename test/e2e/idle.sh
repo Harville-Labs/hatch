@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Proves the idler: only it reaches a workspace's activity report, a workspace
-# with a process left running after its SSH session ends or a running agent task stays Running and
-# says so on its Sandbox, an idle one is suspended, and ssh wakes it again.
-
 workspace_mode() {
   kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}'
 }
@@ -49,5 +44,5 @@ prove_idle() {
   kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
   kubectl -n "$namespace" annotate sandbox "$workspace" hatch.harville.dev/idle-timeout- >/dev/null
   expect_ok "ssh wakes a workspace the idler suspended and keeps its home" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
 }

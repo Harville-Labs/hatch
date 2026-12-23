@@ -74,10 +74,8 @@ type webLogin struct {
 }
 
 type webServer struct {
-	web     *Web
-	service *Service
-	// bearer checks the tokens of requests that send one instead of a
-	// cookie: the /mcp endpoint's Verifier, with its audience.
+	web       *Web
+	service   *Service
 	bearer    Verifier
 	log       *slog.Logger
 	sealer    sealer
@@ -174,8 +172,6 @@ func (s *webServer) callback(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// finishSignIn checks the issuer's answer against the login cookie, trades
-// the code for tokens, and checks the ID token, its nonce and its User.
 func (s *webServer) finishSignIn(r *http.Request) (webSession, error) {
 	var l webLogin
 	c, err := r.Cookie(loginCookie)
@@ -216,8 +212,6 @@ func (s *webServer) logout(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// user returns the session's User. When the ID token no longer verifies and
-// the session holds a refresh token, it refreshes once and re-seals the cookie.
 func (s *webServer) user(w http.ResponseWriter, r *http.Request) (workspace.Name, error) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
@@ -241,9 +235,6 @@ func (s *webServer) user(w http.ResponseWriter, r *http.Request) (workspace.Name
 	return user, s.setCookie(w, sessionCookie, "/", sessionMaxAge, session)
 }
 
-// refresh trades a refresh token for a new ID token. Concurrent requests with
-// the same session share one refresh, since an issuer that rotates refresh
-// tokens accepts each only once.
 func (s *webServer) refresh(ctx context.Context, refreshToken string) (webSession, error) {
 	v, err, _ := s.refreshes.Do(refreshToken, func() (any, error) {
 		cfg, err := s.oauth(ctx)
@@ -266,8 +257,6 @@ func (s *webServer) refresh(ctx context.Context, refreshToken string) (webSessio
 	return v.(webSession), nil
 }
 
-// refusedByIssuer marks an OAuth error answer from the issuer as a refusal,
-// and leaves a failure to reach it as is.
 func refusedByIssuer(err error) error {
 	var answer *oauth2.RetrieveError
 	if errors.As(err, &answer) {

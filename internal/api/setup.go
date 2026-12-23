@@ -113,8 +113,6 @@ func (s *Service) GetSetup(ctx context.Context, caller workspace.Caller) (Setup,
 	return st, nil
 }
 
-// sharedLogins reports each shared login from the outcome recorded on the
-// caller's login claim and any login Job, without asking a login pod.
 func (s *Service) sharedLogins(ctx context.Context, caller workspace.Name) ([]SetupLogin, error) {
 	if !s.Config.Logins.Enabled {
 		return []SetupLogin{}, nil
@@ -142,7 +140,6 @@ func linkedHost(l control.Login, v control.LoginView) string {
 	return v.Host
 }
 
-// setupSteps decides what is left to set up from what st found.
 func setupSteps(st Setup, links appLinks, fromWorkspace, loginsOn bool, workspaces []control.Workspace, now time.Time) []SetupStep {
 	steps := []SetupStep{}
 	owner := func(section, step string) {
@@ -195,8 +192,6 @@ func setupSteps(st Setup, links appLinks, fromWorkspace, loginsOn bool, workspac
 	return steps
 }
 
-// modelServerSteps fixes a failed check and picks models for a server that
-// has none.
 func modelServerSteps(list ModelServerList, links appLinks, fromWorkspace bool) []SetupStep {
 	var steps []SetupStep
 	check := list.Check

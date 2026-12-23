@@ -7,7 +7,7 @@ import ErrorNotice from "./ErrorNotice.svelte";
 import TextField from "./TextField.svelte";
 
 let { id, flow, controller }: { id: string; flow: LoginFlow; controller: LoginController } =
-	$props();
+  $props();
 
 let code = $state("");
 
@@ -16,16 +16,16 @@ const loginState = $derived(flow.login.state);
 const url = $derived(signInUrl(flow.login.url));
 
 async function send() {
-	const sent = code.trim();
-	code = "";
-	if (sent === "") return;
-	await controller.sendCode(sent);
+  const sent = code.trim();
+  code = "";
+  if (sent === "") return;
+  await controller.sendCode(sent);
 }
 
 function sendOnEnter(event: KeyboardEvent) {
-	if (event.key !== "Enter") return;
-	event.preventDefault();
-	send();
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  send();
 }
 </script>
 

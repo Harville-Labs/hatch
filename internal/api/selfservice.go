@@ -85,8 +85,6 @@ func (s *Service) UnsetEnv(ctx context.Context, caller workspace.Name, name stri
 	return envList(s.Fleet.UnsetEnv(ctx, caller, name))
 }
 
-// envList leaves out the variables hatch itself keeps there, such as the
-// model servers' keys, whose names start with HATCH_ as no credential's may.
 func envList(names []string, err error) (EnvList, error) {
 	if err != nil {
 		return EnvList{}, err

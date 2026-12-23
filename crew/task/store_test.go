@@ -28,9 +28,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// standIn is a claude that answers in its real stream-json shape: it records
-// its arguments, sleeps on "sleep", fails on "fail" and else answers what it
-// was asked with a pull request link.
 const standIn = `#!/bin/sh
 echo "$*" >>"$HOME/claude-args"
 prompt=$(cat)

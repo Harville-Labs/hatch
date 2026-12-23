@@ -13,11 +13,6 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 )
 
-// A workspace made with a repo or a setup command prepares itself each time
-// it starts: hatch-setup in the workspace image clones the repo into
-// ~/work/<dir> unless that clone exists, then runs the command there unless
-// it already succeeded. The container's environment carries them, and the
-// idler records the state hatch-setup reports in idle.SetupStatusAnnotation.
 const (
 	RepoEnv    = "HATCH_REPO"
 	BranchEnv  = "HATCH_BRANCH"
@@ -75,8 +70,6 @@ func ParseSetup(repo, branchName, command string) (Setup, error) {
 	return s, nil
 }
 
-// parseRepo accepts the URLs git clones over a network with the workspace's
-// own credentials, and returns the folder the clone goes to.
 func parseRepo(repo string) (string, error) {
 	if len(repo) > MaxRepo || strings.HasPrefix(repo, "-") || strings.IndexFunc(repo, func(r rune) bool { return r <= ' ' || r == 0x7f }) >= 0 {
 		return "", fmt.Errorf("%q: %w", repo, ErrRepo)

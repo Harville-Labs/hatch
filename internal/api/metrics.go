@@ -41,8 +41,6 @@ func NewMetrics(r prometheus.Registerer) *Metrics {
 	return m
 }
 
-// countToolCalls counts each tools/call by the tool it named, when known holds
-// that name, and by whether it succeeded.
 func (m *Metrics) countToolCalls(known map[string]bool) mcp.Middleware {
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {

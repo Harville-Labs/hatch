@@ -12,7 +12,7 @@ import (
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
-var supervisorArm = regexp.MustCompile(`(?m)^  ([a-z0-9-]+)\)$`)
+var supervisorArm = regexp.MustCompile(`(?m)^([a-z0-9-]+)\)$`)
 
 func TestTheSupervisorRunsExactlyTheHarnessesTheAPIAccepts(t *testing.T) {
 	script, err := os.ReadFile("../../images/workspace/remote-control.sh")

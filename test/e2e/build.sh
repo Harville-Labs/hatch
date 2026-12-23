@@ -1,8 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh. Runs a plain registry beside the kind cluster as the chart's build repository, on a Docker
-# network outside isolation.deniedCIDRs so build pods may reach it, and drives build_image through the MCP server:
-# a build that adds a package, a workspace restarted on it with its home intact, and the refusals.
-
 registry_name=$cluster-registry
 registry_subnet=${HATCH_E2E_REGISTRY_SUBNET:-100.64.250}
 registry=$registry_subnet.2:5000
@@ -33,7 +28,6 @@ stop_registry() {
   docker network rm "$registry_name" >/dev/null 2>&1 || true
 }
 
-# Calls build_image with Dockerfile $2 as the User of key $1 and follows it with build_status until it ends.
 build() {
   build_out=$(mcp "$1" build_image "$(jq -nc --arg d "$2" '{dockerfile: $d}')") || return 1
   build_name=$(printf "%s\n" "$build_out" | jq -r .build)
@@ -73,15 +67,15 @@ RUN for target in $api_ip:443 $node_ip:6443; do \
     done; echo "the build pod can't reach the Kubernetes API"
 USER 1000:1000
 DOCKERFILE
-)
+  )
   if ! out=$(build "$work/client" "$dockerfile" 2>&1); then
     fail "build_image builds an image: $out"
     return
   fi
   image=$(printf "%s\n" "$out" | jq -r '.image // empty')
   case $image in
-    "$registry/hatch-workspaces/ada@sha256:"*) pass "build_image pushes the image to the caller's path and reports it pinned by digest" ;;
-    *) fail "build_image builds an image: $out" ;;
+  "$registry/hatch-workspaces/ada@sha256:"*) pass "build_image pushes the image to the caller's path and reports it pinned by digest" ;;
+  *) fail "build_image builds an image: $out" ;;
   esac
   printf "%s\n" "$out" | jq -r .log | grep -q "can't reach the Kubernetes API" &&
     pass "the build pod can't reach the Kubernetes API" || fail "the build pod can't reach the Kubernetes API: $out"
@@ -92,7 +86,7 @@ DOCKERFILE
   kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$ws" --timeout=180s >/dev/null
   expect_ok "the built image has the package" ssh_as "$work/client" "$ws" 'jq --version'
   expect_ok "the rebuilt workspace kept its home" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client $ws@127.0.0.1 cat '~/build-marker' | grep -qx built"
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $ws@127.0.0.1 cat '~/build-marker' | grep -qx built"
 
   expect_mcp_refused "build_image refuses a Dockerfile not FROM the base" 'must start FROM the hatch workspace base image' \
     "$work/client" build_image '{"dockerfile":"FROM docker.io/library/alpine:3\nRUN apk add jq"}'

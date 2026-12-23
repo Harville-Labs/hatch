@@ -1,11 +1,3 @@
-# shellcheck shell=sh disable=SC2154 # run.sh sets the variables this file reads, then sources it
-# Sourced by run.sh after models.sh and web.sh. ada adds model servers through the web API, as the Account page's
-# Model servers card does: a probe pod, which the workspace NetworkPolicy holds, says plainly that a server not in
-# isolation.modelEndpoints can't be reached, then lists its models once it is listed. The models ada picks reach every
-# workspace's OpenCode, with the key only in her environment Secret, and a keyless server alone counts OpenCode as
-# signed in for Remote Control.
-
-# model_check prints the state of ada's latest model server check once it is no longer checking.
 model_check() {
   for _ in $(seq 60); do
     state=$(bearer GET /api/model-servers | sed '$d' | jq -r '.check.state // "none"')
@@ -15,9 +7,6 @@ model_check() {
   echo "$state"
 }
 
-# template_image points the chart's workspace template from image $1 to $2. The probe pod runs the template's image,
-# which the chart pins to :latest, so kind would pull the last release, not this build. The API reads the template
-# when it starts, so the template must be the chart's again before each helm upgrade, which would conflict with it.
 template_image() {
   kubectl -n "$namespace" get configmap hatch-api -o json |
     jq --arg from "$1" --arg to "$2" '.data["workspace.yaml"] |= (split($from) | join($to))' |
@@ -32,7 +21,6 @@ restart_api() {
   forward_port "$namespace" hatch-api "$http_port:80"
 }
 
-# probe_said prints ada's model servers and what her latest probe pod logged and how it ended, for a failed check.
 probe_said() {
   bearer GET /api/model-servers
   kubectl -n "$namespace" logs job/hatch-models-ada --tail=20 2>&1
@@ -81,15 +69,13 @@ VALUES
     ! echo "$config" | grep -qF "$env_value" && pass "the OpenCode config names the key's variable, which holds the key" ||
     fail "hatch-env-ada: config $config"
 
-  # shellcheck disable=SC2329 # eventually runs it by name
   opencode_lists() { client "$work/client" 'timeout 120 opencode models --standalone' 2>/dev/null | grep -qx "$1"; }
   eventually "a new session's OpenCode lists the model, as lab/stand-in" opencode_lists lab/stand-in
   expect_ok "OpenCode answers from the model server with the key from ada's environment" sh -c \
-    "$(command -v ssh) $ssh_opts -p $port -i $work/client $workspace@127.0.0.1 'cd && timeout 120 opencode run --standalone -m lab/stand-in hi' 2>&1 |
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $workspace@127.0.0.1 'cd && timeout 120 opencode run --standalone -m lab/stand-in hi' 2>&1 |
      grep -q 'hello from the stand-in model server'"
 
   bearer DELETE /api/model-servers/lab >/dev/null
-  # shellcheck disable=SC2329 # eventually runs it by name
   signed_out() { client "$work/client" 'hatch-login --check opencode; test $? = 1'; }
   eventually "with no model server and no provider, OpenCode isn't signed in" signed_out
   bearer POST /api/model-servers "{\"name\":\"keyless\",\"baseURL\":\"$keyless\"}" >/dev/null
@@ -97,7 +83,6 @@ VALUES
   bearer PUT /api/model-servers/keyless/models '{"models":["stand-in"]}' >/dev/null
   [ -z "$(kubectl -n "$namespace" get secret hatch-env-ada -o jsonpath='{.data.HATCH_MODEL_LAB_KEY}')" ] &&
     pass "removing a server deletes its key" || fail "HATCH_MODEL_LAB_KEY outlived its server"
-  # shellcheck disable=SC2329 # eventually runs it by name
   keyless_signed_in() {
     client "$work/client" 'opencode models --standalone | grep -qx keyless/stand-in && hatch-login --check opencode'
   }

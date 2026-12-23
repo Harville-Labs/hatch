@@ -8,19 +8,16 @@ import { remoteControlEntries } from "../harnesses.ts";
 import ErrorNotice from "./ErrorNotice.svelte";
 import StateBadge, { toneVariant } from "./StateBadge.svelte";
 
-let {
-	fleet,
-	now,
-	onDelete,
-}: { fleet: Fleet; now: Date; onDelete: (name: string) => void } = $props();
+let { fleet, now, onDelete }: { fleet: Fleet; now: Date; onDelete: (name: string) => void } =
+  $props();
 
 const header = "px-3 py-2 text-left text-xs font-medium text-foreground-muted first:pl-5 last:pr-5";
 const cell = "px-3 py-3 align-top first:pl-5 last:pr-5";
 
 function extras(w: FleetWorkspace): string[] {
-	return [w.docker && "Docker", w.desktop && "Desktop", w.requested && "Requested"].filter(
-		(x) => x !== false,
-	);
+  return [w.docker && "Docker", w.desktop && "Desktop", w.requested && "Requested"].filter(
+    (x) => x !== false,
+  );
 }
 </script>
 

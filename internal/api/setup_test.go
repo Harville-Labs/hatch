@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -39,34 +38,25 @@ func envData(t *testing.T, h *harness, user string) map[string][]byte {
 	return secret.Data
 }
 
-func asJSON(t *testing.T, v any) string {
-	t.Helper()
-	data, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
 func TestAnAgentAddsAModelServerOverMCPWithoutEverSeeingItsKey(t *testing.T) {
 	h := setupHarness(t)
 	ada := h.connect(t, "ada")
 
 	added := mustCall(t, ada, "add_model_server", map[string]any{"name": "vllm-lab", "baseURL": "http://vllm.inference.svc:8000/v1", "apiKey": modelKey})
-	if got := asJSON(t, added); strings.Contains(got, modelKey) || !strings.Contains(got, `"key":true`) || !strings.Contains(got, `"state":"checking"`) {
+	if got := toJSON(t, added); strings.Contains(got, modelKey) || !strings.Contains(got, `"key":true`) || !strings.Contains(got, `"state":"checking"`) {
 		t.Fatalf("add_model_server = %s; want the server with a key and a check running, never the key", got)
 	}
 	if string(envData(t, h, "ada")["HATCH_MODEL_VLLM_LAB_KEY"]) != modelKey {
 		t.Fatal("the key isn't in ada's environment Secret")
 	}
-	if got := asJSON(t, mustCall(t, ada, "list_model_servers", nil)); strings.Contains(got, modelKey) || !strings.Contains(got, "vllm-lab") {
+	if got := toJSON(t, mustCall(t, ada, "list_model_servers", nil)); strings.Contains(got, modelKey) || !strings.Contains(got, "vllm-lab") {
 		t.Fatalf("list_model_servers = %s; want the server without its key", got)
 	}
-	if got := asJSON(t, mustCall(t, ada, "check_model_server", map[string]any{"name": "vllm-lab"})); strings.Contains(got, modelKey) {
+	if got := toJSON(t, mustCall(t, ada, "check_model_server", map[string]any{"name": "vllm-lab"})); strings.Contains(got, modelKey) {
 		t.Fatalf("check_model_server = %s; want no key", got)
 	}
 	picked := mustCall(t, ada, "set_model_server_models", map[string]any{"name": "vllm-lab", "models": []string{"qwen3:8b"}})
-	if got := asJSON(t, picked); !strings.Contains(got, `"models":["qwen3:8b"]`) || strings.Contains(got, modelKey) {
+	if got := toJSON(t, picked); !strings.Contains(got, `"models":["qwen3:8b"]`) || strings.Contains(got, modelKey) {
 		t.Fatalf("set_model_server_models = %s", got)
 	}
 	if !strings.Contains(string(envData(t, h, "ada")[control.OpenCodeConfigEnv]), "qwen3:8b") {
@@ -89,21 +79,21 @@ func TestAnAgentSetsACredentialItCanNeverReadBack(t *testing.T) {
 	ada := h.connect(t, "ada")
 
 	set := mustCall(t, ada, "set_credential", map[string]any{"name": "ANTHROPIC_API_KEY", "value": credentialValue})
-	if got := asJSON(t, set); got != `{"names":["ANTHROPIC_API_KEY"]}` {
+	if got := toJSON(t, set); got != `{"names":["ANTHROPIC_API_KEY"]}` {
 		t.Fatalf("set_credential = %s; want only the name", got)
 	}
 	if string(envData(t, h, "ada")["ANTHROPIC_API_KEY"]) != credentialValue {
 		t.Fatal("the value isn't in ada's environment Secret")
 	}
 	for _, tool := range []string{"list_credentials", "get_setup"} {
-		if got := asJSON(t, mustCall(t, ada, tool, nil)); strings.Contains(got, credentialValue) || !strings.Contains(got, "ANTHROPIC_API_KEY") {
+		if got := toJSON(t, mustCall(t, ada, tool, nil)); strings.Contains(got, credentialValue) || !strings.Contains(got, "ANTHROPIC_API_KEY") {
 			t.Fatalf("%s = %s; want the name and never the value", tool, got)
 		}
 	}
 	if _, errText := call(t, ada, "set_credential", map[string]any{"name": "HATCH_X", "value": "x"}); !strings.Contains(errText, "reserved") {
 		t.Fatalf("set_credential HATCH_X: %q; want the reserved-name refusal", errText)
 	}
-	if got := asJSON(t, mustCall(t, ada, "delete_credential", map[string]any{"name": "ANTHROPIC_API_KEY"})); got != `{"names":[]}` {
+	if got := toJSON(t, mustCall(t, ada, "delete_credential", map[string]any{"name": "ANTHROPIC_API_KEY"})); got != `{"names":[]}` {
 		t.Fatalf("delete_credential = %s", got)
 	}
 }
@@ -126,7 +116,7 @@ func TestASessionFromInsideAWorkspaceCantChangeWhatEveryWorkspaceGets(t *testing
 	}
 	mustCall(t, inside, "list_credentials", nil)
 	setup := mustCall(t, inside, "get_setup", nil)
-	if strings.Contains(asJSON(t, setup["next"]), "connect_computer") {
+	if strings.Contains(toJSON(t, setup["next"]), "connect_computer") {
 		t.Errorf("get_setup from a workspace asks it to connect a computer: %v", setup["next"])
 	}
 }
@@ -152,7 +142,7 @@ func TestGetSetupListsWhatIsLeftWithTheOwnersLinksAndNoCodes(t *testing.T) {
 	mustCall(t, ada, "create_workspace", map[string]any{"name": "rc", "image": image, "remoteControl": []string{"claude", "codex"}})
 
 	setup := mustCall(t, ada, "get_setup", nil)
-	got := asJSON(t, setup)
+	got := toJSON(t, setup)
 	if strings.Contains(got, modelKey) || strings.Contains(got, "userCode") {
 		t.Fatalf("get_setup = %s; want no key or device code", got)
 	}
@@ -167,7 +157,7 @@ func TestGetSetupListsWhatIsLeftWithTheOwnersLinksAndNoCodes(t *testing.T) {
 	}
 	next, _ := setup["next"].([]any)
 	if len(next) != len(want) {
-		t.Fatalf("next = %s; want %d steps", asJSON(t, next), len(want))
+		t.Fatalf("next = %s; want %d steps", toJSON(t, next), len(want))
 	}
 	for i, w := range want {
 		step, _ := next[i].(map[string]any)
@@ -190,8 +180,8 @@ func TestGetSetupAsksToRenewAComputerKeyAboutToExpire(t *testing.T) {
 
 	setup := mustCall(t, ada, "get_setup", nil)
 	computers, _ := setup["computers"].([]any)
-	next := asJSON(t, setup["next"])
+	next := toJSON(t, setup["next"])
 	if len(computers) != 1 || !strings.Contains(next, `"tool":"connect_computer"`) || !strings.Contains(next, "computer laptop expires") {
-		t.Fatalf("get_setup = %s; want the laptop and a step to renew its key", asJSON(t, setup))
+		t.Fatalf("get_setup = %s; want the laptop and a step to renew its key", toJSON(t, setup))
 	}
 }

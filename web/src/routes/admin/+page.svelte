@@ -17,17 +17,17 @@ let deleting = $state<string | null>(null);
 
 const stateOptions: StateFilter[] = ["all", ...states];
 const summary = $derived(
-	states.filter((s) => fleet.counts[s] > 0).map((s) => `${fleet.counts[s]} ${s}`),
+  states.filter((s) => fleet.counts[s] > 0).map((s) => `${fleet.counts[s]} ${s}`),
 );
 
 onMount(() => {
-	if (app.session.operator) fleet.load();
+  if (app.session.operator) fleet.load();
 });
 
 $effect(() => {
-	if (!app.session.operator) return;
-	const timer = setInterval(() => fleet.load(), fleet.starting ? 3000 : 15000);
-	return () => clearInterval(timer);
+  if (!app.session.operator) return;
+  const timer = setInterval(() => fleet.load(), fleet.starting ? 3000 : 15000);
+  return () => clearInterval(timer);
 });
 </script>
 

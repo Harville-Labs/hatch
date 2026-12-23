@@ -12,9 +12,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-// A workspace mounts its owner's environment Secret at EnvDir, one file per
-// key, and every SSH session exports those keys as variables. The Sandbox
-// names the Secret only; the values stay in it.
 const (
 	EnvVolume       = "env"
 	EnvDir          = "/etc/hatch/env"
@@ -50,8 +47,6 @@ const (
 var (
 	envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-	// reservedEnv are names hatch, sshd or the shell set in every session,
-	// which a variable from the Secret would replace or break.
 	reservedEnv = []string{
 		"PATH", "LANG", "HOME", "USER", "LOGNAME", "SHELL", "PWD", "OLDPWD", "TERM", "MAIL",
 		"DISPLAY", "DOCKER_HOST", "IFS", "ENV", "BASH_ENV", "SHLVL", "_",

@@ -32,8 +32,6 @@ func withOIDC(u *unstructured.Unstructured, issuer, subject string) *unstructure
 	return u
 }
 
-// httpHarness serves the API over HTTP with tokens from a test issuer that
-// maps ada-sub to ada and bob-sub to bob.
 type httpHarness struct {
 	url     string
 	issuer  *oidctest.Issuer

@@ -1,0 +1,27 @@
+required-version = "0.2.0"
+exclude = ["/charts/hatch/crds/", "/test/rbac.golden.yaml"]
+
+[[allow]]
+rule = "comment"
+paths = ["/docs/assets/diagrams/*.svg"]
+reason = "scripts/diagrams.sh writes each drawing's source hash as a comment, and scripts/check.sh reads it. Excalidraw's own comments hold the drawing."
+
+[[allow]]
+rule = "comment"
+paths = ["/images/workspace/remote-control.sh", "/images/workspace/setup.sh"]
+reason = "ShellCheck needs `# shellcheck source=` to find profile.sh, which the image installs as /etc/profile.d/hatch.sh."
+
+[[allow]]
+rule = "suppression"
+paths = ["/scripts/workspace-smoke.sh"]
+reason = "SC2016: its single-quoted strings are scripts that the workspace's shell expands. SC2015: `pass` never fails, so `a && pass || fail` is an if-else."
+
+[[allow]]
+rule = "unpinned-version"
+paths = ["/charts/hatch/files/workspace.yaml"]
+reason = "scripts/release.sh requires `:latest` here and replaces it with the release's tag."
+
+[[allow]]
+rule = "scattered-environment"
+paths = ["/action/hatch.mts"]
+reason = "GitHub passes an action its inputs and state only as environment variables, and the action is this one file."

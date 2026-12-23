@@ -4,7 +4,12 @@ import * as Card from "@sivir-ui/svelte/components/card";
 import { Skeleton } from "@sivir-ui/svelte/components/skeleton";
 import { onMount } from "svelte";
 import { baseURLProblem, serverNameProblem } from "../modelServers.ts";
-import { addModelServer, listModelServers, type ModelServerList, removeModelServer } from "../modelServersApi.ts";
+import {
+  addModelServer,
+  listModelServers,
+  type ModelServerList,
+  removeModelServer,
+} from "../modelServersApi.ts";
 import { poll } from "../poll.ts";
 import ConfirmDialog, { type Confirmation } from "./ConfirmDialog.svelte";
 import ErrorNotice from "./ErrorNotice.svelte";
@@ -23,56 +28,58 @@ let confirmation = $state<Confirmation | null>(null);
 const nameProblem = $derived(serverNameProblem(name.trim()));
 const urlProblem = $derived(baseURLProblem(baseURL.trim()));
 const replacing = $derived(list?.servers.some((s) => s.name === name.trim()) ?? false);
-const canAdd = $derived(name.trim() !== "" && baseURL.trim() !== "" && nameProblem === null && urlProblem === null);
+const canAdd = $derived(
+  name.trim() !== "" && baseURL.trim() !== "" && nameProblem === null && urlProblem === null,
+);
 const checking = $derived(list?.check?.state === "checking");
 
 function message(err: unknown): string {
-	return err instanceof Error ? err.message : String(err);
+  return err instanceof Error ? err.message : String(err);
 }
 
 async function refresh() {
-	try {
-		list = await listModelServers();
-		loadError = "";
-	} catch (err) {
-		loadError = `Couldn't load your model servers: ${message(err)}`;
-	}
+  try {
+    list = await listModelServers();
+    loadError = "";
+  } catch (err) {
+    loadError = `Couldn't load your model servers: ${message(err)}`;
+  }
 }
 
 onMount(refresh);
 
 $effect(() => {
-	if (!checking) return;
-	return poll(refresh, 2000);
+  if (!checking) return;
+  return poll(refresh, 2000);
 });
 
 async function add(event: SubmitEvent) {
-	event.preventDefault();
-	if (!canAdd) return;
-	pending = true;
-	error = "";
-	try {
-		list = await addModelServer({ name: name.trim(), baseURL: baseURL.trim(), apiKey });
-		name = "";
-		baseURL = "";
-		apiKey = "";
-	} catch (err) {
-		error = message(err);
-	} finally {
-		pending = false;
-	}
+  event.preventDefault();
+  if (!canAdd) return;
+  pending = true;
+  error = "";
+  try {
+    list = await addModelServer({ name: name.trim(), baseURL: baseURL.trim(), apiKey });
+    name = "";
+    baseURL = "";
+    apiKey = "";
+  } catch (err) {
+    error = message(err);
+  } finally {
+    pending = false;
+  }
 }
 
 function confirmRemove(removed: string) {
-	confirmation = {
-		title: `Remove ${removed}?`,
-		description: `OpenCode in your workspaces stops offering ${removed}'s models, and hatch deletes its API key. Running OpenCode servers restart to pick up the change.`,
-		action: "Remove",
-		pendingLabel: "Removing",
-		run: async () => {
-			list = await removeModelServer(removed);
-		},
-	};
+  confirmation = {
+    title: `Remove ${removed}?`,
+    description: `OpenCode in your workspaces stops offering ${removed}'s models, and hatch deletes its API key. Running OpenCode servers restart to pick up the change.`,
+    action: "Remove",
+    pendingLabel: "Removing",
+    run: async () => {
+      list = await removeModelServer(removed);
+    },
+  };
 }
 </script>
 

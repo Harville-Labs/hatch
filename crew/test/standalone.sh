@@ -1,6 +1,4 @@
 #!/bin/sh
-# Runs crew on its own in a container holding only the crew binary and stand-in agent CLIs that print the real JSON
-# shapes: every harness's task, follow-up and cancel, over stdio MCP and over streamable HTTP with a bearer token.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -8,7 +6,6 @@ arch=$(docker version --format '{{.Server.Arch}}')
 work=$(mktemp -d)
 image=crew-standalone:test
 container=crew-standalone-$$
-# shellcheck disable=SC2329 # trap runs it
 cleanup() {
   docker rm -f "$container" >/dev/null 2>&1 || true
   rm -rf "$work"

@@ -22,31 +22,31 @@ let confirmation = $state<Confirmation | null>(null);
 let origin = $state("");
 
 onMount(async () => {
-	origin = window.location.origin;
-	try {
-		tokens = await listTokens();
-	} catch (err) {
-		loadError = `Couldn't load your API tokens: ${err instanceof Error ? err.message : String(err)}`;
-	}
+  origin = window.location.origin;
+  try {
+    tokens = await listTokens();
+  } catch (err) {
+    loadError = `Couldn't load your API tokens: ${err instanceof Error ? err.message : String(err)}`;
+  }
 });
 
 function created(next: CreatedToken) {
-	fresh = next;
-	const { token: _secret, ...listed } = next;
-	tokens = [...(tokens ?? []).filter((t) => t.name !== next.name), listed];
+  fresh = next;
+  const { token: _secret, ...listed } = next;
+  tokens = [...(tokens ?? []).filter((t) => t.name !== next.name), listed];
 }
 
 function confirmRevoke(token: ApiToken) {
-	confirmation = {
-		title: `Revoke ${token.name}?`,
-		description: `Anything that uses ${token.name} can no longer reach hatch.`,
-		action: "Revoke",
-		pendingLabel: "Revoking",
-		run: async () => {
-			tokens = await revokeToken(token.name);
-			if (fresh?.name === token.name) fresh = null;
-		},
-	};
+  confirmation = {
+    title: `Revoke ${token.name}?`,
+    description: `Anything that uses ${token.name} can no longer reach hatch.`,
+    action: "Revoke",
+    pendingLabel: "Revoking",
+    run: async () => {
+      tokens = await revokeToken(token.name);
+      if (fresh?.name === token.name) fresh = null;
+    },
+  };
 }
 </script>
 
