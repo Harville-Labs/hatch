@@ -17,10 +17,10 @@ Read [AGENTS.md](AGENTS.md) for the layout. The rules each change must keep are 
 You need:
 
 - Go, at the version in `go.mod`.
-- [xfmt](https://harville-labs.github.io/xfmt/), at the version in `xfmt.toml`. Run `xfmt .` to format.
+- [xfmt](https://harville-labs.github.io/xfmt/), at the version in `xfmt.toml`. Run `xfmt .` to format and to run every linter, type check and custom check in `xfmt.toml`.
 - Docker, for the images and the end-to-end test.
-- [kind](https://kind.sigs.k8s.io/), `kubectl`, `helm`, and `jq`, for the end-to-end test.
-- [uv](https://docs.astral.sh/uv/), for the docs build. `scripts/check.sh` runs it.
+- [kind](https://kind.sigs.k8s.io/), `kubectl`, and `jq`, for the end-to-end test.
+- `helm`, Node at the version in `web/.nvmrc`, and [uv](https://docs.astral.sh/uv/), for the checks.
 
 Clone the repository and run the check:
 
@@ -38,7 +38,7 @@ Run the check command before every commit. CI runs the same script, with xfmt in
 scripts/check.sh
 ```
 
-It runs xfmt and the other linters, the Go tests, the chart and RBAC checks, the web app's checks and the strict docs build. Each failure names its fix.
+It runs `xfmt --check .`, then what a linter can't do: govulncheck, the Go and web tests, the chart tests and the strict docs build. Each failure names its fix.
 
 Run the end-to-end test when you change the gateway, the API, the idler, the chart, the images, or anything in `examples/`:
 

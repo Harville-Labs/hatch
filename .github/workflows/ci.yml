@@ -23,14 +23,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
-        with:
-          fetch-depth: 2
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff  # v5.6.0
         with:
           go-version-file: go.mod
           cache-dependency-path: |
             go.sum
-            tools/golangci-lint/go.sum
+            crew/go.sum
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
@@ -38,8 +36,6 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: scripts/check.sh
-        env:
-          CHANGELOG_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
       - if: github.ref_type == 'tag'
         run: scripts/release.sh notes "$GITHUB_REF_NAME" >/dev/null
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -50,9 +46,21 @@ jobs:
   xfmt:
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    env:
+      CHANGELOG_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
-      - uses: Harville-Labs/xfmt@77f9a6a811d8f402354c6fc06aca6453ee7948a7  # v0.2.0
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff  # v5.6.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: Harville-Labs/xfmt@e6026d407a4bfc1fdea91feca05cc2f0f2720624  # v0.3.0
 
   build:
     needs: [check, xfmt]

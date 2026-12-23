@@ -48,7 +48,6 @@ installer=${HATCH_INSTALLER_URL:-$installer}
 backoff=${HATCH_INSTALL_BACKOFF:-20}
 tries_max=5
 
-# shellcheck source=images/workspace/profile.sh
 . /etc/profile.d/hatch.sh
 session=remote-control-$harness
 state=$HOME/.local/state/hatch

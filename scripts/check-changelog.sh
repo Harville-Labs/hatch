@@ -8,6 +8,5 @@ changed=$(git diff --name-only "$base" -- api cmd internal charts/hatch images w
 [ -n "$changed" ] || exit 0
 git diff --quiet "$base" -- CHANGELOG.md || exit 0
 if git log --format=%B "$base..HEAD" | grep -qx 'Changelog: none'; then exit 0; fi
-echo "error: this change touches code users run but adds nothing to CHANGELOG.md. Add a line under its heading in \`## [Unreleased]\` (Added, Changed, Fixed, Removed or Security), or, if no user will notice it, end the last commit's message with the trailer \`Changelog: none\`. Changed:" >&2
-echo "$changed" >&2
+echo "CHANGELOG.md:1:1 This change touches code users run but adds nothing to CHANGELOG.md. Add a line under its heading in \`## [Unreleased]\` (Added, Changed, Fixed, Removed or Security), or, if no user will notice it, end the last commit's message with the trailer \`Changelog: none\`. Changed: $(echo "$changed" | paste -sd " " -)"
 exit 1
