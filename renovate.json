@@ -102,22 +102,6 @@
       ]
     },
     {
-      "description": "golangci-lint is a go tool in tools/golangci-lint/go.mod, where Go marks its require indirect",
-      "matchManagers": [
-        "gomod"
-      ],
-      "matchFileNames": [
-        "tools/golangci-lint/go.mod"
-      ],
-      "matchPackageNames": [
-        "github.com/golangci/golangci-lint/v2"
-      ],
-      "matchDepTypes": [
-        "indirect"
-      ],
-      "enabled": true
-    },
-    {
       "description": "gh and glab: the workspace image checks each tarball against a pinned sha256",
       "matchPackageNames": [
         "cli/cli",

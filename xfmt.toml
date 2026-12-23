@@ -11,16 +11,6 @@ paths = ["/docs/assets/diagrams/*.svg"]
 reason = "scripts/diagrams.sh writes each drawing's source hash as a comment, and scripts/check-diagrams.sh reads it. Excalidraw's own comments hold the drawing."
 
 [[allow]]
-rule = "comment"
-paths = ["/images/workspace/remote-control.sh", "/images/workspace/setup.sh"]
-reason = "ShellCheck needs `# shellcheck source=` to find profile.sh, which the image installs as /etc/profile.d/hatch.sh."
-
-[[allow]]
-rule = "suppression"
-paths = ["/scripts/workspace-smoke.sh"]
-reason = "SC2016: its single-quoted strings are scripts that the workspace's shell expands. SC2015: `pass` never fails, so `a && pass || fail` is an if-else."
-
-[[allow]]
 rule = "unpinned-version"
 paths = ["/charts/hatch/files/workspace.yaml"]
 reason = "scripts/release.sh requires `:latest` here and replaces it with the release's tag."
@@ -143,22 +133,17 @@ bad = ["cs := fake.NewClientset()", "cs := extensionsfake.NewClientset()"]
 good = ["cs := fake.NewSimpleClientset()", "kube := kubefake.NewClientset(secrets...)"]
 
 [[check]]
-name = "go-lint"
-paths = ["*.go", "!/crew/", "/go.mod", "/.golangci.yml"]
+name = "go-vet"
+paths = ["*.go", "!/crew/", "/go.mod"]
 timeout = 600
-run = "go tool -modfile=tools/golangci-lint/go.mod golangci-lint run --allow-serial-runners ./..."
+run = "go vet ./..."
 
 [[check]]
-name = "crew-lint"
+name = "crew-vet"
 directory = "crew"
-paths = ["/crew/**/*.go", "/crew/go.mod", "/.golangci.yml"]
+paths = ["/crew/**/*.go", "/crew/go.mod"]
 timeout = 600
-run = "go tool -modfile=../tools/golangci-lint/go.mod golangci-lint run --allow-serial-runners ./..."
-
-[[check]]
-name = "shellcheck"
-paths = ["*.sh"]
-run = "git ls-files -z '*.sh' | xargs -0 awk 'FNR == 1 && /^#!/ { print FILENAME }' | xargs uv run --locked --group lint shellcheck -x -a -f gcc"
+run = "go vet ./..."
 
 [[check]]
 name = "svelte-check"

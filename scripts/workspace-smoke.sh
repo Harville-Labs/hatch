@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck disable=SC2015,SC2016 # pass never fails, so `a && pass || fail` is an if-else; single-quoted strings are scripts for the workspace's shell
 set -eu
 cd "$(dirname "$0")/.."
 
