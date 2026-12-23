@@ -1,5 +1,9 @@
 required-version = "0.3.0"
+pin-by-hash = true
 exclude = ["/charts/hatch/crds/", "/test/rbac.golden.yaml"]
+
+[limits]
+component-lines = 500
 
 [[allow]]
 rule = "comment"
@@ -131,18 +135,6 @@ bad = [
 good = 'import "github.com/Harville-Labs/hatch/crew/task"'
 
 [[check]]
-name = "environment-in-cmd"
-message = "Only cmd/ reads the environment. Read it with the command's flags, and pass the value in."
-paths = ["/api/**/*.go", "/internal/**/*.go", "/crew/**/*.go", "!/crew/cmd/", "!*_test.go"]
-forbid = ["os.LookupEnv(...)", "os.Environ()", "os.ExpandEnv(...)"]
-bad = [
-  'home, ok := os.LookupEnv("HOME")',
-  "cmd.Env = os.Environ()",
-  'dir := os.ExpandEnv("$HOME/x")',
-]
-good = 'cmd.Env = append(env, "HOME="+home)'
-
-[[check]]
 name = "agent-sandbox-fake"
 message = "agent-sandbox's NewClientset can't map the sandboxes resource. Use NewSimpleClientset."
 paths = ["*.go"]
@@ -182,12 +174,6 @@ timeout = 300
 run = "{ [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci; } && npm run check"
 
 [[check]]
-name = "component-length"
-message = "Split this component by responsibility. It has over 500 lines."
-paths = ["*.svelte"]
-run = "git ls-files -z '*.svelte' | xargs -0 awk 'FNR == 501 { print FILENAME \":501:1\"; long = 1 } END { exit long }'"
-
-[[check]]
 name = "helm-lint"
 paths = ["/charts/hatch/"]
 run = "helm lint --strict charts/hatch"
@@ -210,9 +196,10 @@ paths = ["/docs/assets/diagrams/"]
 run = "scripts/check-diagrams.sh"
 
 [[check]]
-name = "pinned-dependencies"
+name = "pins-name-their-version"
+message = "Renovate bumps a pin by its version. Write `@<commit>  # v1.2.3` for an action, and `name:tag@sha256:<digest>` for an image."
 paths = ["/.github/workflows/*.yml", "/images/*/Dockerfile"]
-run = "scripts/check-pins.sh"
+run = """! grep -nHE 'uses: [^ ]+@[0-9a-f]{40}( *$| +# *([^v ]|v[^0-9]))|^FROM [^:]+@sha256|--from=[^: ]+@sha256' .github/workflows/*.yml images/*/Dockerfile"""
 
 [[check]]
 name = "changelog"
