@@ -2,12 +2,26 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-scripts/check-file-length.sh
+if [ "${GITHUB_ACTIONS:-}" != true ]; then
+  if ! command -v xfmt >/dev/null; then
+    echo "error: xfmt is not installed; install the version xfmt.toml names from https://github.com/Harville-Labs/xfmt#install" >&2
+    exit 1
+  fi
+  xfmt --check .
+fi
+
+long=$(git ls-files -z '*.svelte' | xargs -0 wc -l | awk '$2 != "total" && $1 > 500')
+if [ -n "$long" ]; then
+  echo "error: split these components by responsibility; each has over 500 lines, and xfmt counts only their scripts:" >&2
+  echo "$long" >&2
+  exit 1
+fi
+
 scripts/check-changelog.sh
 
-unpinned=$(grep -nE '^[[:space:]-]*uses:' .github/workflows/*.yml | grep -vE 'uses: [^@[:space:]]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+unpinned=$(grep -nE '^[[:space:]-]*uses:' .github/workflows/*.yml | grep -vE 'uses: [^@[:space:]]+@[0-9a-f]{40} +# v[0-9]+\.[0-9]+\.[0-9]+$' || true)
 if [ -n "$unpinned" ]; then
-  echo "error: pin each action by its full commit SHA with the release as a comment, like \`uses: actions/checkout@<40-hex sha> # v4.4.0\`:" >&2
+  echo "error: pin each action by its full commit SHA with the release as a comment, like \`uses: actions/checkout@<40-hex sha>  # v4.4.0\`:" >&2
   echo "$unpinned" >&2
   exit 1
 fi
@@ -40,13 +54,6 @@ if [ -n "$unexplained" ]; then
   exit 1
 fi
 
-unformatted=$(gofmt -l .)
-if [ -n "$unformatted" ]; then
-  echo "error: gofmt would change these files; run \`gofmt -w .\`:" >&2
-  echo "$unformatted" >&2
-  exit 1
-fi
-
 generated=$(mktemp -d)
 trap 'rm -rf "$generated"' EXIT
 scripts/generate.sh "$generated"
@@ -57,7 +64,7 @@ fi
 
 go vet ./...
 go tool -modfile=tools/golangci-lint/go.mod golangci-lint run ./...
-git ls-files -z '*.sh' | xargs -0 uv run --locked --group lint shellcheck -x
+git ls-files -z '*.sh' | xargs -0 awk 'FNR == 1 && /^#!/ { print FILENAME }' | xargs uv run --locked --group lint shellcheck -x -a
 go tool govulncheck ./...
 go test ./...
 (cd crew && go vet ./... && go tool -modfile=../tools/golangci-lint/go.mod golangci-lint run ./... && go test ./...)
@@ -124,5 +131,5 @@ if [ -n "$stale" ]; then
   echo "$stale" >&2
   exit 1
 fi
-(cd web && npm ci && npm run check && npx biome ci --config-path=. ../action/hatch.mts)
+(cd web && npm ci && npm run check)
 uv run --locked --group docs zensical build --strict --clean

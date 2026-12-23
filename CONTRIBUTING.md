@@ -17,6 +17,7 @@ Read [AGENTS.md](AGENTS.md) for the layout. The rules each change must keep are 
 You need:
 
 - Go, at the version in `go.mod`.
+- [xfmt](https://harville-labs.github.io/xfmt/), at the version in `xfmt.toml`. Run `xfmt .` to format.
 - Docker, for the images and the end-to-end test.
 - [kind](https://kind.sigs.k8s.io/), `kubectl`, `helm`, and `jq`, for the end-to-end test.
 - [uv](https://docs.astral.sh/uv/), for the docs build. `scripts/check.sh` runs it.
@@ -31,13 +32,13 @@ scripts/check.sh
 
 ## Check your change
 
-Run the check command before every commit. CI runs the same script:
+Run the check command before every commit. CI runs the same script, with xfmt in a job of its own:
 
 ```sh
 scripts/check.sh
 ```
 
-It runs the linters, the Go tests, the chart and RBAC checks, the web app's checks and the strict docs build. Each failure names its fix.
+It runs xfmt and the other linters, the Go tests, the chart and RBAC checks, the web app's checks and the strict docs build. Each failure names its fix.
 
 Run the end-to-end test when you change the gateway, the API, the idler, the chart, the images, or anything in `examples/`:
 

@@ -47,8 +47,15 @@ jobs:
         with:
           path: site
 
+  xfmt:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: Harville-Labs/xfmt@77f9a6a811d8f402354c6fc06aca6453ee7948a7  # v0.2.0
+
   build:
-    needs: check
+    needs: [check, xfmt]
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
