@@ -151,7 +151,6 @@ directory = "web"
 paths = [
   "/web/src/",
   "/web/package-lock.json",
-
   "/web/tsconfig.json",
   "/web/vite.config.ts",
 ]
