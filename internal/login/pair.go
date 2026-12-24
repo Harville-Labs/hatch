@@ -124,14 +124,14 @@ func callOpenCode(ctx context.Context, client *http.Client, s openCodeServer, me
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return errors.New("OpenCode's service didn't answer; its Remote Control may be restarting")
+		return fmt.Errorf("OpenCode's service didn't answer; its Remote Control may be restarting: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("OpenCode's service refused %s %s with status %d", method, path, resp.StatusCode)
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxOpenCode)).Decode(into); err != nil {
-		return fmt.Errorf("OpenCode's service answered %s %s with something that isn't JSON", method, path)
+		return fmt.Errorf("OpenCode's service answered %s %s with something that isn't JSON: %w", method, path, err)
 	}
 	return nil
 }

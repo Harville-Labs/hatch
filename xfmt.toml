@@ -1,4 +1,4 @@
-required-version = "0.4.0"
+required-version = "0.6.0"
 pin-by-hash = true
 exclude = ["/charts/hatch/crds/", "/test/rbac.golden.yaml"]
 

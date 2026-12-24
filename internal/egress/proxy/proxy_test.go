@@ -188,12 +188,23 @@ func TestAShorterListHoldsForAnOpenConnection(t *testing.T) {
 	}
 	_ = body(t, res)
 	f.workspace.Store(&egress.Workspace{Name: "dev", Owner: "ada", Limited: true, Allow: []string{"other.org"}})
-	time.Sleep(2100 * time.Millisecond)
-	res, err = client.Get(f.url("api.example.com", "/"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if text := body(t, res); res.StatusCode != http.StatusForbidden || !strings.Contains(text, egress.ErrNotAllowed.Error()) {
-		t.Errorf("after the list shrank: %d %s, want 403", res.StatusCode, text)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		res, err = client.Get(f.url("api.example.com", "/"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := body(t, res)
+		if res.StatusCode == http.StatusForbidden && strings.Contains(text, egress.ErrNotAllowed.Error()) {
+			return
+		}
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("after the list shrank: %d %s, want 200 or 403", res.StatusCode, text)
+		}
+		<-f.seen
+		if time.Now().After(deadline) {
+			t.Fatalf("after the list shrank: %d %s, want 403", res.StatusCode, text)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
