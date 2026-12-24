@@ -18,6 +18,7 @@ gateway_image=ghcr.io/harville-labs/hatch/gateway:$tag
 api_image=ghcr.io/harville-labs/hatch/api:$tag
 workspace_image=ghcr.io/harville-labs/hatch/workspace:$tag
 desktop_image=ghcr.io/harville-labs/hatch/desktop:$tag
+egress_image=ghcr.io/harville-labs/hatch/egress:$tag
 docker_image=ghcr.io/harville-labs/hatch/docker:$tag
 work=$(mktemp -d)
 forward=
@@ -32,6 +33,7 @@ cleanup() {
     kubectl -n "$namespace" logs deploy/hatch-gateway --tail=50 >&2 || true
     kubectl -n "$namespace" logs deploy/hatch-api --tail=50 >&2 || true
     kubectl -n "$namespace" logs deploy/hatch-idler --tail=50 >&2 || true
+    kubectl -n "$namespace" logs deploy/hatch-egress --tail=50 >&2 || true
     kubectl -n "$namespace" logs "$workspace" --tail=50 >&2 || true
     kubectl -n "$namespace" logs dev-desktop --all-containers --tail=50 >&2 || true
   fi
@@ -73,6 +75,7 @@ in_group() { [ "$group" = all ] || [ "$group" = "$1" ]; }
 . test/e2e/metrics.sh
 . test/e2e/workspace-mcp.sh
 . test/e2e/logins.sh
+. test/e2e/egress.sh
 
 step "build images"
 [ "${HATCH_E2E_SKIP_BUILD:-}" = 1 ] || TAGS=$tag docker buildx bake --load --progress=quiet
@@ -82,7 +85,7 @@ go build -o "$work/mcp" ./test/e2e/mcp
 step "create kind cluster $cluster"
 "$kind" get clusters 2>/dev/null | grep -qx "$cluster" || "$kind" create cluster --name "$cluster" --config test/e2e/kind.yaml --wait 120s
 kubectl config use-context "kind-$cluster" >/dev/null
-"$kind" load docker-image --name "$cluster" "$gateway_image" "$api_image" "$workspace_image" "${workspace_image%:*}:$tag-next" "$desktop_image" "$docker_image"
+"$kind" load docker-image --name "$cluster" "$gateway_image" "$api_image" "$egress_image" "$workspace_image" "${workspace_image%:*}:$tag-next" "$desktop_image" "$docker_image"
 
 step "install agent-sandbox"
 kubectl apply --server-side -f "$agent_sandbox/sandbox.yaml" -f "$agent_sandbox/extensions.yaml" >/dev/null
@@ -207,7 +210,10 @@ if in_group gateway; then
 fi
 prove_http
 if in_group web; then prove_desktop; fi
-if in_group gateway; then prove_metrics; fi
+if in_group gateway; then
+  prove_metrics
+  prove_egress
+fi
 if in_group web; then
   prove_web
   prove_ci

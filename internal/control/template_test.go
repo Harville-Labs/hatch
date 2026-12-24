@@ -89,6 +89,8 @@ func everySetting(text string, flag bool) hatchv1alpha1.WorkspaceSettings {
 			f.SetBool(flag)
 		case reflect.Slice:
 			f.Set(reflect.ValueOf([]string{text}))
+		case reflect.Pointer:
+			f.Set(reflect.ValueOf(&hatchv1alpha1.Egress{Allow: []string{text}}))
 		default:
 			panic("everySetting doesn't know how to set " + v.Type().Field(i).Name)
 		}

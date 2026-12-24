@@ -16,7 +16,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: [gateway, api, idler]
+        values: [gateway, api, idler{{ if .Values.egress.enabled }}, egress{{ end }}]
   podMetricsEndpoints:
     - port: metrics
       interval: {{ .Values.metrics.podMonitor.interval }}

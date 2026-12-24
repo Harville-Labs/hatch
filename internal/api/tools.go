@@ -54,7 +54,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *
 	account := &accountTools{add: func() { s.addAccountTools(server, map[string]bool{}, caller) }, names: map[string]bool{}}
 	s.addAccountTools(mcp.NewServer(&mcp.Implementation{Name: "hatch"}, nil), account.names, caller)
 	maps.Copy(known, account.names)
-	server.AddReceivingMiddleware(s.Metrics.countToolCalls(known), account.offer)
+	server.AddReceivingMiddleware(s.Metrics.countToolCalls(known), s.keepEgress(caller), account.offer)
 	if all {
 		account.offerNow()
 	}
@@ -132,7 +132,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *
 	}, tool(user, s.Request))
 	addTool(server, known, &mcp.Tool{
 		Name: "update_workspace", Annotations: destructive,
-		Description: "Change a workspace's image, size, ttl or Remote Control harnesses. A named image stays pinned; image default makes it follow hatch's default image to each new release. Its arch, disk, docker and desktop are set at creation and can't change. A new size resizes a running workspace's pod in place, keeping its processes, when the runtime can: more CPU or memory, or less CPU under runc. Otherwise, and for a new image or set of Remote Control harnesses, the pod restarts, ending its processes, and the change takes effect when it starts again; the home directory stays. The result's change says which happened and restartReason why a new size restarted. " + s.Config.SizeGuide(),
+		Description: "Change a workspace's image, size, ttl, egress or Remote Control harnesses. A named image stays pinned; image default makes it follow hatch's default image to each new release. Its arch, disk, docker and desktop are set at creation and can't change. A new size resizes a running workspace's pod in place, keeping its processes, when the runtime can: more CPU or memory, or less CPU under runc. Otherwise, and for a new image or set of Remote Control harnesses, the pod restarts, ending its processes, and the change takes effect when it starts again; the home directory stays. The result's change says which happened and restartReason why a new size restarted. " + s.Config.SizeGuide(),
 	}, tool(user, s.Update))
 	addTool(server, known, &mcp.Tool{
 		Name: "sleep_workspace", Annotations: idempotent,

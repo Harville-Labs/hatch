@@ -1,12 +1,13 @@
 # How a login works
 
-hatch has three components besides the workspaces. They all run in the release namespace.
+hatch has three components besides the workspaces, and an optional fourth. They all run in the release namespace.
 
 | Component | Does |
 |---|---|
 | Gateway (`hatch-gateway`) | sshpiperd with the hatch plugin. Authenticates every login, wakes workspaces, and pipes connections to them or to the API. |
 | hatch API (`hatch-api`) | The MCP server. Reachable through the gateway over SSH, and over HTTPS with OAuth when `api.http.enabled` is on. |
 | Idler (`hatch-idler`) | Asks each running workspace how long it has been idle, and suspends those past their timeout. |
+| Egress proxy (`hatch-egress`) | Optional. Connects workspaces that have an allow list to the domains on it, and adds secrets they can't read. See [Limit egress](operate/egress.md). |
 
 <figure markdown="span">
   [![Your laptop or agent app reaches the gateway over SSH. The gateway wakes workspaces and pipes each session to a workspace pod in its own Kata VM. The hatch API serves MCP, and the idler suspends idle workspaces.](assets/diagrams/architecture.svg)](assets/diagrams/architecture.svg)

@@ -48,6 +48,9 @@ const settings = {
   repo: z.optional(z.string()),
   branch: z.optional(z.string()),
   setup: z.optional(z.string()),
+  egress: z.optional(
+    z.object({ allow: z.optional(z.array(z.string())), unlimited: z.optional(z.boolean()) }),
+  ),
 };
 const template = z.object({ name: z.string(), ...settings });
 const templateList = z.object({ templates: z.array(template) });

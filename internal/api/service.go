@@ -239,11 +239,12 @@ func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.
 	}
 	remoteControlChanged := !slices.Equal(control.RemoteControlOf(sb), control.RemoteControlOf(next)) ||
 		control.SignInToken(sb) != control.SignInToken(next)
+	rewired := control.EgressRewired(sb, next)
 	running := sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended
 	switch {
-	case !running || (u.Image == "" && u.Size == nil && !remoteControlChanged):
+	case !running || (u.Image == "" && u.Size == nil && !remoteControlChanged && !rewired):
 		return s.detail(s.Fleet.Update(ctx, next))
-	case u.Image == "" && !remoteControlChanged:
+	case u.Image == "" && !remoteControlChanged && !rewired:
 		return s.resize(context.WithoutCancel(ctx), sb, next)
 	default:
 		return s.restartWith(context.WithoutCancel(ctx), next, nil)

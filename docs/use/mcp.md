@@ -125,6 +125,7 @@ What to expect:
 
 - The tools see and change all your workspaces, as if you called them. Your quota caps how many an agent can start, including ones those workspaces start in turn.
 - `set_credential`, `delete_credential`, `add_model_server` and `remove_model_server` refuse a call from inside a workspace: every workspace gets credentials and model servers, so a process in one could run code in the others. Make those changes from your own computer or the web app.
+- From a workspace with an [egress allow list](egress.md), the tools only read, sleep and wake, and no workspace can change any workspace's `egress`.
 - `delete_workspace` refuses the workspace the call comes from. The session ends with its pod, so the answer could never arrive. Delete it from where you started it, or put it to sleep with `sleep_workspace`.
 - The key stops working when the workspace is deleted. An administrator can [rotate or revoke it](../operate/isolation.md#workspace-mcp-keys).
 - Workspaces from a warm pool (`request_workspace`), workspaces an administrator applied by hand, and workspaces created before your administrator upgraded hatch have no key. Recreate them with `create_workspace` to get one.
@@ -157,7 +158,7 @@ The annotations tell a client which tools only read and which can lose data, so 
 | `connect_computer` | Adds a key this computer made, and returns a `~/.ssh/config` entry for every workspace. | not destructive |
 | `disconnect_computer` | Removes a computer's key. | destructive |
 | `request_workspace` | Claims a ready workspace from a warm pool, deleted when its ttl ends. | not destructive |
-| `update_workspace` | Changes the image, size, ttl, idle timeout, or Remote Control harnesses. | destructive |
+| `update_workspace` | Changes the image, size, ttl, idle timeout, egress, or Remote Control harnesses. | destructive |
 | `sleep_workspace` | Suspends a workspace. | idempotent |
 | `wake_workspace` | Resumes a workspace, if your quota has room for it. Takes `wait` too. | idempotent |
 | `delete_workspace` | Deletes a workspace and its home volume. | destructive |
@@ -202,6 +203,7 @@ Every workspace tool except `delete_workspace` returns workspaces in this shape:
 | `desktop` | Whether it runs a desktop. |
 | `requested` | Whether it was claimed from a warm pool, and so is deleted when its ttl ends. |
 | `remoteControl` | The harnesses whose Remote Control it runs, when it has any. |
+| `egress` | The only domains it reaches, when it has an allow list. See [Limit what a workspace reaches](egress.md). |
 | `repo`, `branch`, `setup` | The repository it clones and the setup command it runs, when it has them. See [Templates and repositories](templates.md). |
 | `repoDir` | The folder under `~/work` the repository is cloned to. |
 | `setupStatus` | While it runs: `cloning`, `clone-failed`, `setting-up`, `setup-failed` or `ready`. |
@@ -266,6 +268,7 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | `branch` | no | The branch of `repo` to check out. Empty means its default branch. |
 | `setup` | no | A shell command, at most 4,096 bytes, to run once in the clone, or in `~/work` without `repo`. It runs again on each start until it succeeds. |
 | `fromCheckpoint` | no | The name of one of your [checkpoints](checkpoints.md) to copy the home directory from. Not with `repo`, `branch` or `setup`. |
+| `egress` | no | The only domains the workspace reaches, such as `{"allow": ["github.com"]}`. Empty means the administrator's default. See [Limit what a workspace reaches](egress.md). |
 | `template` | no | The name of one of your templates to start from. Any other argument you give that isn't empty or `false` replaces the template's. |
 
 The workspace counts against your quota. A name that is taken is refused. `{"remoteControl": ["claude"]}` alone is a whole request.
@@ -330,6 +333,8 @@ Claims a ready workspace from a `SandboxWarmPool` that your administrator set up
 ```
 
 Only `name` is required. An empty field keeps its current value. A named `image` pins the workspace to it; `default` makes it follow hatch's default image to each new release. A workspace's `arch`, `disk`, `docker` and `desktop` are set when it is created and can't change: create another workspace to run on the other architecture. A `ttl` of `0` removes the expiry. `remoteControl` replaces the list of [Remote Control](remote-control.md) harnesses; an empty list turns it off, and leaving it out keeps it.
+
+`egress` replaces what the workspace may reach. A new allow list takes effect within seconds; turning the limit on or off restarts the pod. A call from inside a workspace can't change it. See [Limit what a workspace reaches](egress.md).
 
 A new size resizes a running workspace's pod in place when Kubernetes and the runtime can, so its processes and SSH sessions keep running. That covers more CPU or memory, and less CPU under runc. The result says `"change": "resized"`. Less memory, or a resize the runtime or node can't do, restarts the pod instead; the result says `"change": "restarted"` and gives the reason in `restartReason`. Under Kata, only growth on an amd64 node resizes in place (see [Resizing a running workspace](../operate/isolation.md#resizing-a-running-workspace)).
 

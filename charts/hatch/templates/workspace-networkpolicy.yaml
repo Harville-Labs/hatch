@@ -8,33 +8,16 @@ spec:
   podSelector:
     matchLabels:
       hatch.harville.dev/workspace: "true"
-  policyTypes: [Ingress, Egress]
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              {{- include "hatch.gatewaySelector" . | nindent 14 }}
-      ports:
-        - protocol: TCP
-          port: 2222
-    - from:
-        - podSelector:
-            matchLabels:
-              {{- include "hatch.apiSelector" . | nindent 14 }}
-      ports:
-        - protocol: TCP
-          port: 8223
-        - protocol: TCP
-          port: 8224
-    {{- if .Values.idler.enabled }}
-    - from:
-        - podSelector:
-            matchLabels:
-              {{- include "hatch.idlerSelector" . | nindent 14 }}
-      ports:
-        - protocol: TCP
-          port: 8222
+    {{- if .Values.egress.enabled }}
+    matchExpressions:
+      {{- if .Values.egress.ceiling }}
+      - {key: batch.kubernetes.io/job-name, operator: Exists}
+      {{- else }}
+      - {key: hatch.harville.dev/egress, operator: NotIn, values: [limited]}
+      {{- end }}
     {{- end }}
+  policyTypes: [Ingress, Egress]
+  {{- include "hatch.workspaceIngress" . | nindent 2 }}
   egress:
     - to:
         - podSelector:

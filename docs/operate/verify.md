@@ -12,12 +12,12 @@ cosign verify ghcr.io/harville-labs/hatch/api:v0.1.8 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Swap `api` for `gateway`, `workspace`, `docker` or `desktop` to check another image. `latest` is the newest release, so check it with that release's tag in the identity. cosign prints the verified signatures as JSON, with the commit in `githubWorkflowSha`, and exits non-zero if no signature matches. A signature from any other repository, workflow, branch, or tag doesn't match.
+Swap `api` for `gateway`, `egress`, `workspace`, `docker` or `desktop` to check another image. `latest` is the newest release, so check it with that release's tag in the identity. cosign prints the verified signatures as JSON, with the commit in `githubWorkflowSha`, and exits non-zero if no signature matches. A signature from any other repository, workflow, branch, or tag doesn't match.
 
-To check all five images of a release:
+To check all six images of a release:
 
 ```sh
-for image in api gateway workspace docker desktop; do
+for image in api gateway egress workspace docker desktop; do
   cosign verify "ghcr.io/harville-labs/hatch/$image:v0.1.8" \
     --certificate-identity https://github.com/Harville-Labs/hatch/.github/workflows/ci.yml@refs/tags/v0.1.8 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com || echo "FAILED: $image"

@@ -79,6 +79,9 @@ func run(c *cli.Context) error {
 	if err != nil {
 		return err
 	}
+	if cfg, err = cfg.WithEgressAddresses(os.Getenv("HATCH_GATEWAY_SERVICE_HOST"), os.Getenv("HATCH_EGRESS_SERVICE_HOST")); err != nil {
+		return err
+	}
 	hostKeyPEM, err := os.ReadFile(c.Path("host-key"))
 	if err != nil {
 		return fmt.Errorf("read host key: %w", err)

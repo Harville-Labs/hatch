@@ -3,8 +3,8 @@ set -eu
 cd "$(dirname "$0")/.."
 
 golden=test/rbac.golden.yaml
-rendered=$(helm template hatch charts/hatch --namespace hatch --set isolation.allowRunc=true \
-  -s templates/role.yaml -s templates/api-role.yaml -s templates/idler.yaml |
+rendered=$(helm template hatch charts/hatch --namespace hatch --set isolation.allowRunc=true --set egress.enabled=true \
+  -s templates/role.yaml -s templates/api-role.yaml -s templates/idler.yaml -s templates/egress-role.yaml |
   awk '/^  labels:/ { skip = 1; next } skip && /^    / { next } { skip = 0; print }')
 
 if [ "${1:-}" = --update ]; then

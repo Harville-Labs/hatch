@@ -32,7 +32,7 @@ group "default" {
 
 target "image" {
   name       = img
-  matrix     = { img = ["gateway", "api", "workspace", "desktop", "docker"] }
+  matrix     = { img = ["gateway", "api", "egress", "workspace", "desktop", "docker"] }
   context    = "."
   dockerfile = "images/${img}/Dockerfile"
   args       = { VERSION = VERSION }

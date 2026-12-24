@@ -88,6 +88,13 @@ previews:
   domain: {{ include "hatch.previewDomain" . | quote }}
 ci:
   rules: {{ .Values.api.ci.rules | default list | toJson }}
+{{- if .Values.egress.enabled }}
+egress:
+  enabled: true
+  default: {{ .Values.egress.default | default list | toJson }}
+  ceiling: {{ .Values.egress.ceiling | default list | toJson }}
+  port: {{ include "hatch.egressPort" . }}
+{{- end }}
 {{- end }}
 
 {{- define "hatch.idlerSelector" -}}
@@ -206,4 +213,43 @@ readinessProbe:
 {{- end -}}
 true
 {{- end -}}
+{{- end }}
+
+{{- define "hatch.workspaceIngress" -}}
+ingress:
+  - from:
+      - podSelector:
+          matchLabels:
+            {{- include "hatch.gatewaySelector" . | nindent 12 }}
+    ports:
+      - protocol: TCP
+        port: 2222
+  - from:
+      - podSelector:
+          matchLabels:
+            {{- include "hatch.apiSelector" . | nindent 12 }}
+    ports:
+      - protocol: TCP
+        port: 8223
+      - protocol: TCP
+        port: 8224
+  {{- if .Values.idler.enabled }}
+  - from:
+      - podSelector:
+          matchLabels:
+            {{- include "hatch.idlerSelector" . | nindent 12 }}
+    ports:
+      - protocol: TCP
+        port: 8222
+  {{- end }}
+{{- end }}
+
+{{- define "hatch.egressSelector" -}}
+app.kubernetes.io/name: hatch
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: egress
+{{- end }}
+
+{{- define "hatch.egressPort" -}}
+3128
 {{- end }}

@@ -9,7 +9,7 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-var ErrTemplatesNotStored = errors.New("the template was accepted but not kept: the cluster's User CRD predates templates. Ask your administrator to apply the chart's CRDs as docs/operate/upgrading.md says")
+var ErrTemplatesNotStored = errors.New("the template was accepted but not kept: the cluster's User CRD predates templates or their egress setting. Ask your administrator to apply the chart's CRDs as docs/operate/upgrading.md says")
 
 func (s *Service) Templates(ctx context.Context, caller workspace.Name, _ struct{}) (control.TemplateList, error) {
 	user, err := s.Fleet.User(ctx, caller)
@@ -32,7 +32,7 @@ func (s *Service) SaveTemplate(ctx context.Context, caller workspace.Name, t hat
 	if err != nil {
 		return control.TemplateList{}, err
 	}
-	if _, err := control.FindTemplate(list.Templates, t.Name); err != nil {
+	if stored, err := control.FindTemplate(list.Templates, t.Name); err != nil || (t.Egress != nil && stored.Egress == nil) {
 		return control.TemplateList{}, ErrTemplatesNotStored
 	}
 	return list, nil

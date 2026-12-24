@@ -97,6 +97,7 @@ type Settings struct {
 	// sleep, wake or delete any workspace.
 	Operators []string `json:"operators"`
 	CI        CI       `json:"ci"`
+	Egress    Egress   `json:"egress"`
 	Previews  Previews `json:"previews"`
 
 	Checkpoints Checkpoints `json:"checkpoints"`
@@ -178,7 +179,7 @@ func ParseConfig(settings, template, build []byte) (Config, error) {
 	return c, nil
 }
 
-func (c Config) validate() error {
+func (c *Config) validate() error {
 	var errs []error
 	if len(c.Images.Allowed) == 0 {
 		errs = append(errs, errors.New("images.allowed is empty, so no workspace could be created; list at least one image or repository"))
@@ -236,6 +237,7 @@ func (c Config) validate() error {
 	}
 	errs = append(errs, ci.Validate(c.CI.Rules)...)
 	errs = append(errs, c.Logins.validate()...)
+	errs = append(errs, c.Egress.validate())
 	return errors.Join(append(errs, c.validateBuilds()...)...)
 }
 

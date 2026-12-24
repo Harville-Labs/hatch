@@ -53,4 +53,7 @@ type WorkspaceSettings struct {
 	// +optional
 	// +kubebuilder:validation:MaxLength=4096
 	Setup string `json:"setup,omitempty" jsonschema:"shell command to run once, as you, in the clone (or ~/work without repo) after it is made, such as 'npm ci'; it runs again on the next start until it succeeds; wait_workspace and the workspace page show whether it failed; can't change later"`
+
+	// +optional
+	Egress *Egress `json:"egress,omitempty" jsonschema:"limit what the workspace reaches to a list of domains, through hatch's egress proxy; the workspace then has no DNS and no other way out. Omitted means the administrator's default, which may be no limit"`
 }
