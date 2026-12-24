@@ -6,7 +6,7 @@ A sleeping workspace has no pod. Its home directory, `/home/hatch`, stays on its
 
 A workspace sleeps when one of these happens:
 
-- Nothing has used it for its idle timeout. The chart's default is `never`, so a workspace sleeps only after you set `idler.timeout` (for example `30m`) or the workspace's `hatch.harville.dev/idle-timeout`. A workspace with [Remote Control](remote-control.md) sleeps too once nobody drives it.
+- Nothing has used it for its idle timeout. The chart's default is `never`, so a workspace sleeps only after an administrator sets `idler.timeout` (for example `30m`) or you set the workspace's own `idleTimeout`. A workspace with [Remote Control](remote-control.md) sleeps too once nobody drives it.
 - You or an agent call `sleep_workspace`.
 - An administrator sets the Sandbox's `spec.operatingMode` to `Suspended`.
 
@@ -45,7 +45,9 @@ About once a minute the idler records what kept a running workspace busy in its 
 
 ## Change the idle timeout
 
-An administrator sets a workspace's own timeout with an annotation on its Sandbox. The value is a Go duration such as `2h`, or `0` or `never` to keep the workspace awake:
+Pass `idleTimeout` to `create_workspace`, `update_workspace` or `save_template`: a Go duration of at least a minute, such as `2h`, or `never` to keep the workspace awake. `update_workspace` with `default` goes back to the chart's `idler.timeout`. Changing it doesn't restart the workspace, and `get_workspace` shows it.
+
+An administrator can set it with the annotation behind it on the Sandbox:
 
 ```sh
 kubectl -n hatch annotate --overwrite sandbox dev hatch.harville.dev/idle-timeout=2h
@@ -56,8 +58,6 @@ Remove the annotation to go back to the chart's `idler.timeout`:
 ```sh
 kubectl -n hatch annotate sandbox dev hatch.harville.dev/idle-timeout-
 ```
-
-The MCP tools can't set this annotation.
 
 ## Sleep or wake from the command line
 

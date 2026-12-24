@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -31,15 +32,17 @@ var (
 	watching    = &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: hint(false)}
 )
 
-// NewServer returns an MCP server whose tools act as caller's User.
-func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server {
+// NewServer returns an MCP server whose tools act as caller's User. It lists
+// the account tools from the start when all is set, and otherwise once the
+// session calls get_setup or one of them.
+func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *mcp.Server {
 	user := caller.User
 	server := mcp.NewServer(&mcp.Implementation{Name: "hatch", Version: version}, &mcp.ServerOptions{
 		Instructions: "Manage your hatch workspaces: persistent Linux machines you reach over SSH through the hatch gateway, or drive from an agent app with Remote Control. " +
 			"Every tool sees only the workspaces of the User you connected as. " +
 			"Set yourself up first: call get_setup, do each next step whose by is you with its tool, and send the owner the url of each step whose by is owner, since only a person can sign in to Claude, link GitHub or GitLab, or make an API token; then call get_setup again. " +
-			"set_credential stores a provider key or token as an environment variable in every workspace, and add_model_server adds a model server for OpenCode; no tool ever shows a key, token, code or credential's value back. " +
-			"To give someone a machine for an agent app: create_workspace with remoteControl set to the harness (claude, codex, t3, opencode or antigravity), then wait_workspace until it reports connected, and pass on its remoteControlUrl or remoteControlName. " +
+			"get_setup also adds the tools that change your account to this session: set_credential stores a provider key or token as an environment variable in every workspace, and add_model_server adds a model server for OpenCode; no tool ever shows a key, token, code or credential's value back. " +
+			"To give someone a machine for an agent app: create_workspace with remoteControl set to the harness (claude, codex, t3, opencode or antigravity), and wait set, then wait_workspace until it reports connected, and pass on its remoteControlUrl or remoteControlName. " +
 			"To connect this computer over SSH (\"connect me to my hatch machine\"): if it has no key for hatch, generate one with `ssh-keygen -t ed25519 -N '' -f ~/.ssh/hatch_<computer>`, " +
 			"call connect_computer with the .pub line, the computer's name and that path, write the sshConfig it answers into ~/.ssh/config, replacing Host blocks of the same name, then `ssh <workspace>` works. " +
 			"Never send a private key; the key expires after 30 days unless you connect again. " +
@@ -47,7 +50,13 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 			"To hand coding work to an agent on the owner's subscriptions: start_task with a workspace, harness (claude, codex or opencode) and prompt, then get_task with wait until it finishes. " + tools.Instructions,
 	})
 	known := map[string]bool{}
-	server.AddReceivingMiddleware(s.Metrics.countToolCalls(known))
+	account := &accountTools{add: func() { s.addAccountTools(server, map[string]bool{}, caller) }, names: map[string]bool{}}
+	s.addAccountTools(mcp.NewServer(&mcp.Implementation{Name: "hatch"}, nil), account.names, caller)
+	maps.Copy(known, account.names)
+	server.AddReceivingMiddleware(s.Metrics.countToolCalls(known), account.offer)
+	if all {
+		account.offerNow()
+	}
 	addTool(server, known, &mcp.Tool{
 		Name: "list_workspaces", Annotations: readOnly,
 		Description: "List your workspaces with their state, image, size, CPU and memory requests and limits, disk and SSH command.",
@@ -74,8 +83,14 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 		Description: "Create a persistent workspace. Every input is optional: {} makes one from hatch's own image at the default size, with a generated name. Without an image it follows hatch's default image: when hatch is upgraded it moves to the new release at its next start, or restarts onto it once nobody has used it for a while. An image you give stays pinned. Counts against your quota. Its home directory survives sleep, restarts and image changes. " +
 			"With remoteControl it runs each harness's Remote Control, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, OpenCode or Antigravity can drive it from anywhere. It sleeps once nobody drives it for its idle timeout; wake_workspace wakes it and Remote Control connects again. " +
 			"With repo it clones that repository into ~/work when it first starts, then runs setup there. With template it starts from one of your saved templates (list_templates), and any other non-empty input replaces the template's; false or empty can't clear a template's setting. " +
-			"Call wait_workspace next: it answers once the workspace runs, its repo and setup are done and each harness is connected. " + s.Config.SizeGuide(),
-	}, tool(user, s.Create))
+			"Set wait to get it back ready to use in one call; without it, call wait_workspace next. " + s.Config.SizeGuide(),
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in control.CreateInput) (*mcp.CallToolResult, Started, error) {
+		w, err := s.Create(ctx, user, in)
+		if err != nil {
+			return nil, Started{}, err
+		}
+		return nil, s.started(ctx, user, w, in.Wait), nil
+	})
 	addTool(server, known, &mcp.Tool{
 		Name: "list_templates", Annotations: readOnly,
 		Description: "List your saved workspace templates: named create_workspace settings such as image, size, Remote Control harnesses, a repo to clone and a setup command. create_workspace with template set to one's name makes a workspace from it.",
@@ -123,8 +138,14 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	}, tool(user, s.Sleep))
 	addTool(server, known, &mcp.Tool{
 		Name: "wake_workspace", Annotations: idempotent,
-		Description: "Resume a suspended workspace. It reports starting until its pod is ready.",
-	}, tool(user, s.Wake))
+		Description: "Resume a suspended workspace. Set wait to get it back ready to use in one call; without it, it reports starting until its pod is ready. Refused while your running workspaces leave too little quota for it.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in WakeInput) (*mcp.CallToolResult, Started, error) {
+		w, err := s.Wake(ctx, user, control.NameInput{Name: in.Name})
+		if err != nil {
+			return nil, Started{}, err
+		}
+		return nil, s.started(ctx, user, w, in.Wait), nil
+	})
 	addTool(server, known, &mcp.Tool{
 		Name: "delete_workspace", Annotations: destructive,
 		Description: "Delete a workspace and its home volume for good. Set confirm to the workspace's name.",
@@ -157,7 +178,15 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 		Name: "build_status", Annotations: watching,
 		Description: fmt.Sprintf("Wait up to %s for a build from build_image, then report its state, the image it pushed and the end of its log.", s.Config.Builds.Wait.Duration),
 	}, tool(user, s.BuildStatus))
-	s.addAccountTools(server, known, caller)
+	addTool(server, known, &mcp.Tool{
+		Name: getSetup, Annotations: readOnly,
+		Description: "Call this first. Checks your hatch account in one call: the shared Claude login and GitHub and GitLab links, model servers and their latest check, credential names, templates, API tokens, computers and SSH keys, and quota. " +
+			"next lists what is left: do each step whose by is you with its tool, and send the owner the url of each step whose by is owner, since only a person can sign in, link a forge or make an API token. Never answers a key, token, code or credential's value. " +
+			"It also adds the tools that change the account to this session: credentials and model servers.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, Setup, error) {
+		out, err := s.GetSetup(ctx, caller)
+		return nil, out, err
+	})
 	for _, name := range tools.Add(server, s.Tasks(user), true) {
 		known[name] = true
 	}

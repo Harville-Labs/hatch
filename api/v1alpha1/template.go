@@ -28,6 +28,9 @@ type WorkspaceSettings struct {
 	// +kubebuilder:validation:MaxLength=32
 	TTL string `json:"ttl,omitempty" jsonschema:"stop the workspace after this long, such as 8h; its home is kept; empty means never"`
 	// +optional
+	// +kubebuilder:validation:MaxLength=32
+	IdleTimeout string `json:"idleTimeout,omitempty" jsonschema:"sleep after nothing has used the workspace for this long, such as 30m, at least 1m; never keeps it awake; empty follows the chart's timeout. ssh or wake_workspace wakes it with its home as it was"`
+	// +optional
 	Docker bool `json:"docker,omitempty" jsonschema:"run a Docker daemon of its own beside the workspace; counts against the quota; can't change later"`
 	// +optional
 	Desktop bool `json:"desktop,omitempty" jsonschema:"run a desktop beside the workspace: an X display GUI apps open on, for computer use and screenshot_workspace; counts against the quota; can't change later"`

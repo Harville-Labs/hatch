@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
+	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -20,12 +21,22 @@ var (
 	ErrInvalidTTL      = errors.New("ttl must be a Go duration such as 30m or 8h")
 	ErrTTLTooLong      = errors.New("ttl is longer than the chart's workspaces.maxRequestTTL")
 	ErrInvalidDisk     = errors.New("disk must be a positive quantity such as 20Gi")
+	ErrIdleTimeout     = errors.New("idleTimeout must be a Go duration such as 30m, or never")
 	ErrNotConfirmed    = errors.New("confirm must equal the workspace name to delete it")
+)
+
+const (
+	// IdleTimeoutDefault makes a workspace follow the chart's idle timeout.
+	IdleTimeoutDefault = "default"
+
+	minIdleTimeout = time.Minute
 )
 
 type CreateInput struct {
 	Name     string `json:"name,omitempty" jsonschema:"workspace name and SSH user: a DNS label of at most 63 lowercase letters, digits or '-'; empty picks one such as ws-k3v9q2"`
 	Template string `json:"template,omitempty" jsonschema:"name of one of your saved templates, as list_templates shows them, to make the workspace from; any other non-empty input you give here replaces the template's"`
+
+	Wait bool `json:"wait,omitempty" jsonschema:"answer once the workspace is ready to use, or after 45s with next saying what it still waits for"`
 
 	hatchv1alpha1.WorkspaceSettings
 }
@@ -35,6 +46,8 @@ type UpdateInput struct {
 	Image string `json:"image,omitempty" jsonschema:"new image, pinned until you change it; default to follow hatch's default image, the latest release hatch runs, to each new release; empty keeps the current one"`
 	Size  string `json:"size,omitempty" jsonschema:"new size name; empty keeps the current one"`
 	TTL   string `json:"ttl,omitempty" jsonschema:"new time to live from now, such as 8h; 0 removes the expiry; empty keeps it"`
+
+	IdleTimeout string `json:"idleTimeout,omitempty" jsonschema:"sleep after nothing has used the workspace for this long, such as 30m, at least 1m; never keeps it awake; default follows the chart's timeout again; empty keeps it"`
 
 	RemoteControl *[]string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity; an empty list turns it off; omitted keeps it. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"`
 }
@@ -63,6 +76,7 @@ type Create struct {
 	Size          Size
 	Disk          resource.Quantity
 	TTL           time.Duration
+	IdleTimeout   string
 	Arch          Arch
 	RemoteControl []Harness
 	Setup         Setup
@@ -80,6 +94,8 @@ type Update struct {
 	Size       *Size
 	TTL        time.Duration
 	SetTTL     bool
+
+	IdleTimeout string
 
 	RemoteControl    []Harness
 	SetRemoteControl bool
@@ -123,6 +139,10 @@ func (c Config) parseSettings(caller workspace.Name, in hatchv1alpha1.WorkspaceS
 	if err != nil {
 		return Create{}, err
 	}
+	idleTimeout, err := parseIdleTimeout(in.IdleTimeout)
+	if err != nil {
+		return Create{}, err
+	}
 	remote, err := parseRemoteControl(in.RemoteControl)
 	if err != nil {
 		return Create{}, err
@@ -142,7 +162,7 @@ func (c Config) parseSettings(caller workspace.Name, in hatchv1alpha1.WorkspaceS
 	if in.Desktop {
 		sidecars = append(sidecars, Desktop)
 	}
-	return Create{Image: image, PullSecret: c.pullSecret(caller, image), Size: size, Disk: disk, TTL: ttl, Arch: arch, Sidecars: sidecars, RemoteControl: remote, Setup: setup}, nil
+	return Create{Image: image, PullSecret: c.pullSecret(caller, image), Size: size, Disk: disk, TTL: ttl, IdleTimeout: idleTimeout, Arch: arch, Sidecars: sidecars, RemoteControl: remote, Setup: setup}, nil
 }
 
 func (c Config) ParseUpdate(caller workspace.Name, in UpdateInput) (Update, error) {
@@ -173,6 +193,9 @@ func (c Config) ParseUpdate(caller workspace.Name, in UpdateInput) (Update, erro
 			return Update{}, err
 		}
 		u.SetTTL = true
+	}
+	if u.IdleTimeout, err = parseIdleTimeout(in.IdleTimeout); err != nil {
+		return Update{}, err
 	}
 	if in.RemoteControl != nil {
 		if u.RemoteControl, err = parseRemoteControl(*in.RemoteControl); err != nil {
@@ -290,6 +313,20 @@ func parseTTL(s string) (time.Duration, error) {
 		return 0, fmt.Errorf("%q: %w", s, ErrInvalidTTL)
 	}
 	return ttl, nil
+}
+
+func parseIdleTimeout(s string) (string, error) {
+	if s == "" || s == IdleTimeoutDefault {
+		return s, nil
+	}
+	timeout, err := idle.ParseTimeout(s, 0)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrIdleTimeout, err)
+	}
+	if timeout > 0 && timeout < minIdleTimeout {
+		return "", fmt.Errorf("%w: %q is under %s", ErrIdleTimeout, s, minIdleTimeout)
+	}
+	return s, nil
 }
 
 func defaultTo(s, fallback string) string {

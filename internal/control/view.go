@@ -36,6 +36,7 @@ type Workspace struct {
 	Since               *time.Time        `json:"since,omitempty" jsonschema:"when the workspace became running, suspended or expired; absent while it starts"`
 	Arch                string            `json:"arch,omitempty" jsonschema:"CPU architecture the workspace is pinned to, amd64 or arm64; empty when it runs on any node"`
 	ExpiresAt           *time.Time        `json:"expiresAt,omitempty"`
+	IdleTimeout         string            `json:"idleTimeout,omitempty" jsonschema:"how long it may stay unused before it sleeps, or never; absent when it follows the chart's timeout"`
 	Docker              bool              `json:"docker" jsonschema:"runs a Docker daemon of its own"`
 	Desktop             bool              `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
 	Requested           bool              `json:"requested" jsonschema:"claimed from a warm pool and deleted when its ttl ends"`
@@ -75,6 +76,7 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 		GPU:            r.GPU,
 		Arch:           string(ArchOf(sb)),
 		Requested:      Requested(sb),
+		IdleTimeout:    sb.Annotations[idle.TimeoutAnnotation],
 		FollowsDefault: c.FollowsDefault(sb),
 		Docker:         Docker.In(sb),
 		Desktop:        Desktop.In(sb),
