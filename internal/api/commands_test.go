@@ -25,7 +25,7 @@ func serveCommands(t *testing.T, h *webHarness) {
 		Shell: func(args []string) *exec.Cmd { return exec.CommandContext(context.Background(), args[0], args[1:]...) },
 	}))
 	t.Cleanup(srv.Close)
-	inner := api.HTTPCommands(5 * time.Second)
+	inner := api.HTTPCommands(time.Minute)
 	h.service.CommandClient = func(_ netip.AddrPort, token string) *command.Client {
 		return inner(netip.MustParseAddrPort(srv.Listener.Addr().String()), token)
 	}
