@@ -6,10 +6,12 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- `hatch_api_workspace_start_duration_seconds` measures how long a workspace takes from the request until it is ready, for new workspaces and for those claimed from a warm pool.
 - Workspaces stay on the latest release. A workspace created without an image, or set back with `update_workspace` and `image: "default"`, follows hatch's default images: the workspace image and its Docker and desktop sidecars. When hatch is upgraded, the API saves the new release's images into each such workspace. A sleeping one starts on them when it wakes, and the idler restarts a running one onto them once nothing has used it for the chart's new `idler.updateAfter` (`15m`): no SSH session, no other process, no busy Remote Control harness and no running agent task. Its home volume stays; `0` or `never` leaves it for its next start. A workspace given an image, a build included, stays pinned. Which one a workspace is lives in its Sandbox's `hatch.harville.dev/image-policy` annotation, `default` or `pinned`. A workspace created before this release that runs a `ghcr.io/harville-labs/hatch/workspace:vX.Y.Z` release follows the default, since hatch gave it that image; any other image stays pinned. `get_workspace`, `list_workspaces` and the web API return `followsDefault` and `updatePending`, the web app's edit form chooses **Default (latest release)** or **A specific image**, and the workspace page shows which it is and whether an update waits. The idler counts its restarts in `hatch_idler_update_restarts_total`. See [Upgrade workspaces](docs/operate/upgrading.md#upgrade-workspaces).
 
 ### Changed
 
+- Kubernetes checks every second whether a starting workspace's SSH server answers. It checked every 10 seconds, so a start or a wake whose first check came too early lost up to 10 seconds. Workspaces created before this release keep their old check. `wait_workspace` and `start_task` answer as soon as the workspace's state changes instead of looking every 3 seconds.
 - **Breaking**: only a release publishes images. A push to `main` no longer publishes `latest` and `sha-<commit>` images; `latest` now names the newest release that isn't a pre-release, and its signature names that release's tag. To run a commit between releases, build its images as [Run an unreleased commit](docs/operate/upgrading.md#run-an-unreleased-commit) shows. A release tag's CI now also runs the end-to-end test before it publishes.
 
 ## [0.1.8] - 2026-12-19

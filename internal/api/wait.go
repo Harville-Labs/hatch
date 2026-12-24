@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
+
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
@@ -17,6 +19,7 @@ const (
 	defaultWait     = 5 * time.Minute
 	maxWait         = 15 * time.Minute
 	waitPoll        = 3 * time.Second
+	watchFor        = 10 * time.Second
 )
 
 var (
@@ -69,12 +72,30 @@ func (s *Service) Wait(ctx context.Context, caller workspace.Name, in WaitInput)
 			out.Next = strings.TrimSuffix(fmt.Sprintf("still not ready after %s: call wait_workspace again. %s", timeout, out.Next), " ")
 			return out, nil
 		}
-		select {
-		case <-ctx.Done():
-			return Waited{}, ctx.Err()
-		case <-time.After(waitPoll):
+		pause := watchFor
+		if w.State == control.StateRunning && len(w.RemoteControl) > 0 {
+			pause = waitPoll
+		}
+		if err := s.awaitProgress(ctx, w, min(pause, time.Until(deadline))); err != nil {
+			return Waited{}, err
 		}
 	}
+}
+
+func (s *Service) awaitProgress(ctx context.Context, seen control.Workspace, atMost time.Duration) error {
+	wait, cancel := context.WithTimeout(ctx, atMost)
+	defer cancel()
+	err := s.Fleet.AwaitSandbox(wait, workspace.Name(seen.Name), func(sb *agentsv1beta1.Sandbox) bool {
+		now := s.Config.View(sb)
+		return now.State != seen.State || now.SetupStatus != seen.SetupStatus
+	})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if wait.Err() != nil {
+		return nil
+	}
+	return err
 }
 
 func (s *Service) waitSlots() *slots {
