@@ -126,7 +126,7 @@ func newWebHarness(t *testing.T, secret string) *webHarness {
 		Version:  "test",
 		Log:      slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Web: &api.Web{Dir: dir, ClientID: audience, ClientSecret: []byte(secret), Provider: provider, Client: idp.Client(),
-			DialDesktop: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			DialWorkspace: func(ctx context.Context, network, addr string) (net.Conn, error) {
 				return h.dialDesktop(ctx, network, addr)
 			}},
 	}

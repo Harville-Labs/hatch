@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -55,8 +57,8 @@ type Web struct {
 	Provider     Provider
 	// Client reaches the issuer's token endpoint.
 	Client *http.Client
-	// DialDesktop connects to a desktop sidecar; nil dials it directly.
-	DialDesktop func(ctx context.Context, network, addr string) (net.Conn, error)
+	// DialWorkspace connects to a workspace's pod; nil dials it directly.
+	DialWorkspace func(ctx context.Context, network, addr string) (net.Conn, error)
 	// CI, when set, lets CI jobs call the workspace routes with their
 	// identity tokens.
 	CI *Federation
@@ -71,6 +73,7 @@ type webLogin struct {
 	State    string `json:"state"`
 	Verifier string `json:"verifier"`
 	Nonce    string `json:"nonce"`
+	Return   string `json:"return,omitempty"`
 }
 
 type webServer struct {
@@ -86,16 +89,16 @@ type webServer struct {
 	mcpURL    string
 }
 
-func (w *Web) handler(resource *url.URL, service *Service, bearer Verifier, log *slog.Logger) (http.Handler, error) {
+func (w *Web) handler(resource *url.URL, service *Service, bearer Verifier, log *slog.Logger) (app, previews http.Handler, err error) {
 	if len(w.ClientSecret) < MinClientSecret {
-		return nil, fmt.Errorf("the OAuth client secret is %d bytes; the web app derives its cookie key from it and needs at least %d, so give the client a longer secret", len(w.ClientSecret), MinClientSecret)
+		return nil, nil, fmt.Errorf("the OAuth client secret is %d bytes; the web app derives its cookie key from it and needs at least %d, so give the client a longer secret", len(w.ClientSecret), MinClientSecret)
 	}
 	if _, err := fs.Stat(os.DirFS(w.Dir), "index.html"); err != nil {
-		return nil, fmt.Errorf("the web app directory %q has no index.html; point --web-dir at the built app, which the API image holds at /web", w.Dir)
+		return nil, nil, fmt.Errorf("the web app directory %q has no index.html; point --web-dir at the built app, which the API image holds at /web", w.Dir)
 	}
 	sealer, err := newSealer(w.ClientSecret)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s := &webServer{
 		web:      w,
@@ -112,9 +115,10 @@ func (w *Web) handler(resource *url.URL, service *Service, bearer Verifier, log 
 	mux.HandleFunc("GET /auth/login", s.login)
 	mux.HandleFunc("GET "+callbackPath, s.callback)
 	mux.HandleFunc("POST /auth/logout", s.logout)
+	mux.HandleFunc("GET "+previewAuthorize, s.authorizePreview)
 	s.routes(mux)
 	mux.Handle("/", s.static())
-	return withSecurityHeaders(http.NewCrossOriginProtection().Handler(mux)), nil
+	return withSecurityHeaders(http.NewCrossOriginProtection().Handler(mux)), s.previews(resource.Scheme + "://" + resource.Host), nil
 }
 
 func (s *webServer) oauth(ctx context.Context) (*oauth2.Config, error) {
@@ -143,7 +147,10 @@ func (s *webServer) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := webLogin{State: rand.Text(), Verifier: oauth2.GenerateVerifier(), Nonce: rand.Text()}
-	if err := s.setCookie(w, loginCookie, "/auth", loginMaxAge, l); err != nil {
+	if to := r.URL.Query().Get("return"); strings.HasPrefix(to, previewAuthorize+"?") {
+		l.Return = to
+	}
+	if err := s.setCookie(w, loginCookie, loginMaxAge, l); err != nil {
 		s.log.Error("couldn't seal the sign-in cookie", "err", err)
 		http.Error(w, "the hatch API couldn't start the sign-in; try again later", http.StatusInternalServerError)
 		return
@@ -152,14 +159,14 @@ func (s *webServer) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *webServer) callback(w http.ResponseWriter, r *http.Request) {
-	clearCookie(w, loginCookie, "/auth", s.secure)
-	session, err := s.finishSignIn(r)
+	s.clearCookie(w, loginCookie)
+	session, to, err := s.finishSignIn(r)
 	if err == nil {
-		err = s.setCookie(w, sessionCookie, "/", sessionMaxAge, session)
+		err = s.setCookie(w, sessionCookie, sessionMaxAge, session)
 	}
 	switch {
 	case err == nil:
-		http.Redirect(w, r, "/", http.StatusFound)
+		http.Redirect(w, r, to, http.StatusFound)
 	case errors.Is(err, errUnmapped):
 		s.log.Debug("refused a web sign-in", "err", err)
 		http.Redirect(w, r, "/?signin=unmapped", http.StatusFound)
@@ -172,48 +179,48 @@ func (s *webServer) callback(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *webServer) finishSignIn(r *http.Request) (webSession, error) {
+func (s *webServer) finishSignIn(r *http.Request) (_ webSession, to string, err error) {
 	var l webLogin
-	c, err := r.Cookie(loginCookie)
+	c, err := r.Cookie(s.cookieName(loginCookie))
 	if err != nil {
-		return webSession{}, fmt.Errorf("%w: no sign-in in progress; the %s cookie is missing or expired", errRefusedSignIn, loginCookie)
+		return webSession{}, "", fmt.Errorf("%w: no sign-in in progress; the %s cookie is missing or expired", errRefusedSignIn, loginCookie)
 	}
 	if err := s.sealer.open(loginCookie, c.Value, &l); err != nil {
-		return webSession{}, fmt.Errorf("%w: %w", errRefusedSignIn, err)
+		return webSession{}, "", fmt.Errorf("%w: %w", errRefusedSignIn, err)
 	}
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
-		return webSession{}, fmt.Errorf("%w: the issuer answered %q", errRefusedSignIn, e)
+		return webSession{}, "", fmt.Errorf("%w: the issuer answered %q", errRefusedSignIn, e)
 	}
 	if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(l.State)) != 1 {
-		return webSession{}, fmt.Errorf("%w: the state doesn't match the sign-in this browser started", errRefusedSignIn)
+		return webSession{}, "", fmt.Errorf("%w: the state doesn't match the sign-in this browser started", errRefusedSignIn)
 	}
 	cfg, err := s.oauth(r.Context())
 	if err != nil {
-		return webSession{}, err
+		return webSession{}, "", err
 	}
 	tok, err := cfg.Exchange(s.issuerContext(r.Context()), q.Get("code"), oauth2.VerifierOption(l.Verifier))
 	if err != nil {
-		return webSession{}, refusedByIssuer(err)
+		return webSession{}, "", refusedByIssuer(err)
 	}
 	raw, _ := tok.Extra("id_token").(string)
 	_, token, err := identify(r.Context(), s.web.Provider, s.service.Fleet, raw)
 	if err != nil {
-		return webSession{}, err
+		return webSession{}, "", err
 	}
 	if subtle.ConstantTimeCompare([]byte(token.Nonce), []byte(l.Nonce)) != 1 {
-		return webSession{}, fmt.Errorf("%w: the ID token's nonce doesn't match the sign-in this browser started", errRefusedSignIn)
+		return webSession{}, "", fmt.Errorf("%w: the ID token's nonce doesn't match the sign-in this browser started", errRefusedSignIn)
 	}
-	return webSession{IDToken: raw, RefreshToken: tok.RefreshToken}, nil
+	return webSession{IDToken: raw, RefreshToken: tok.RefreshToken}, cmp.Or(l.Return, "/"), nil
 }
 
 func (s *webServer) logout(w http.ResponseWriter, _ *http.Request) {
-	clearCookie(w, sessionCookie, "/", s.secure)
+	s.clearCookie(w, sessionCookie)
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *webServer) user(w http.ResponseWriter, r *http.Request) (workspace.Name, error) {
-	c, err := r.Cookie(sessionCookie)
+	c, err := r.Cookie(s.cookieName(sessionCookie))
 	if err != nil {
 		return "", fmt.Errorf("%w: no %s cookie", errNoSession, sessionCookie)
 	}
@@ -232,7 +239,7 @@ func (s *webServer) user(w http.ResponseWriter, r *http.Request) (workspace.Name
 	if user, _, err = identify(r.Context(), s.web.Provider, s.service.Fleet, session.IDToken); err != nil {
 		return "", sessionError(err)
 	}
-	return user, s.setCookie(w, sessionCookie, "/", sessionMaxAge, session)
+	return user, s.setCookie(w, sessionCookie, sessionMaxAge, session)
 }
 
 func (s *webServer) refresh(ctx context.Context, refreshToken string) (webSession, error) {
@@ -272,15 +279,22 @@ func sessionError(err error) error {
 	return err
 }
 
-func (s *webServer) setCookie(w http.ResponseWriter, name, path string, maxAge time.Duration, v any) error {
+func (s *webServer) cookieName(name string) string {
+	if s.secure {
+		return "__Host-" + name
+	}
+	return name
+}
+
+func (s *webServer) setCookie(w http.ResponseWriter, name string, maxAge time.Duration, v any) error {
 	value, err := s.sealer.seal(name, v)
 	if err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, MaxAge: int(maxAge.Seconds()), HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(name), Value: value, Path: "/", MaxAge: int(maxAge.Seconds()), HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode})
 	return nil
 }
 
-func clearCookie(w http.ResponseWriter, name, path string, secure bool) {
-	http.SetCookie(w, &http.Cookie{Name: name, Path: path, MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
+func (s *webServer) clearCookie(w http.ResponseWriter, name string) {
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(name), Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode})
 }

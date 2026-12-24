@@ -34,6 +34,11 @@ var version = "dev"
 
 const followInterval = 5 * time.Minute
 
+const (
+	kubeQPS   = 50
+	kubeBurst = 100
+)
+
 func main() {
 	app := &cli.App{
 		Name:    "hatch-api",
@@ -102,6 +107,7 @@ func run(c *cli.Context) error {
 	if err != nil {
 		return err
 	}
+	restConfig.QPS, restConfig.Burst = kubeQPS, kubeBurst
 	clientset, err := versioned.NewForConfig(restConfig)
 	if err != nil {
 		return fmt.Errorf("create Sandbox client: %w", err)

@@ -6,6 +6,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- Previews: with `api.web.previews.domain` set, a server on any port of a workspace opens at `https://<port>-<workspace>.<domain>`, for the workspace's signed-in owner only. A visit wakes a sleeping workspace. See [Preview a web server](docs/use/previews.md).
 - `workspaces.prePull.enabled=true` keeps the workspace images on every node, so the first workspace on a node, and the first after an upgrade, starts without downloading them.
 - `run_command`, `get_command`, `read_file` and `write_file` let an agent work in a workspace over MCP alone, without SSH or a key. Commands can run in the background, and a sleeping workspace wakes for them. A workspace needs this release's image: sleep and wake one that runs an older one. See [Run commands over MCP](docs/use/commands.md).
 - `create_workspace` and `wake_workspace` take `wait`, and answer once the workspace is ready to use, or after 45 seconds with what it still waits for, so an agent gets a working machine from one call.
@@ -16,6 +17,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
+- The web app's cookies are named with the `__Host-` prefix over HTTPS, so no other host can set them. Everyone signs in to the web app again after the upgrade.
 - **Breaking**: an MCP session starts without the eight tools for credentials and model servers, so agents read fewer tools. `get_setup`, or calling one of them, adds them to the session; `ssh -T hatch@<gateway> tools=all` and `/mcp?tools=all` list them from the start.
 - A sleeping workspace no longer counts its CPU, memory and GPUs against its owner's quota, only its volumes and itself, so a User can keep more workspaces than can run at once. Every wake checks the quota: `wake_workspace`, `start_task`, the web app and a login through the gateway refuse one that wouldn't fit, and the gateway counts that refusal as `over_quota`. The idler's restart onto a new image keeps the workspace's share.
 - Kubernetes checks every second whether a starting workspace's SSH server answers. It checked every 10 seconds, so a start or a wake whose first check came too early lost up to 10 seconds. Workspaces created before this release keep their old check. `wait_workspace` and `start_task` answer as soon as the workspace's state changes instead of looking every 3 seconds.

@@ -33,6 +33,7 @@ nav = [
     ] },
     "use/mcp.md",
     "use/commands.md",
+    "use/previews.md",
     "use/mcp-https.md",
     "use/orchestrators.md",
     "use/web.md",

@@ -73,7 +73,7 @@ func (s *webServer) desktopStream(w http.ResponseWriter, r *http.Request, user w
 }
 
 func (s *webServer) desktopProxy(addr netip.AddrPort) *httputil.ReverseProxy {
-	dial := s.web.DialDesktop
+	dial := s.web.DialWorkspace
 	if dial == nil {
 		dial = (&net.Dialer{Timeout: streamDialTimeout}).DialContext
 	}

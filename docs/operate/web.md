@@ -98,3 +98,23 @@ Open `https://<host>/`. The app sends you to sign in. After you sign in, `GET /a
     `test/e2e/web.sh` turns the web app on against the test issuer, over plain HTTP through a port-forward. With curl and a cookie jar, it signs in as one User and lists, creates, sleeps, wakes, and deletes a workspace. It checks that a second User can't see or delete that workspace, that an unmapped subject comes back with `signin=unmapped`, and that a cross-origin write gets `403`. It adds an SSH key in the session, logs in to a workspace with it, removes it, and sees the next login refused. With a bearer token and no cookie, it sets a credential, reads it with `printenv` in a new session, and removes it. As the API's ServiceAccount, it checks that a patch of `hatch-gateway-keys` and a change to a User's quota are refused, with no key data in the answer, and that the ServiceAccount can't read Secrets. `test/e2e/operator.sh` then sets `api.operators` to the second User, checks that the first User gets `403` from every `/api/admin` route, that the operator lists her workspace and her quota with no key or OIDC subject in the answer, sleeps and deletes it, and that the API logged both actions with the operator's name. The Ingress, TLS, and a real browser weren't run.
 
 The API logs why it refused a sign-in or a session only at debug level, which `kubectl logs` doesn't show. It logs failures to reach the provider or Kubernetes at error level.
+
+## Previews
+
+Previews give every port of every workspace an address that only its owner can open. See [Preview a web server](../use/previews.md).
+
+1. Pick a domain beside the web app's host, such as `preview.example.com` for `hatch.example.com`. The chart refuses one under the app's host or above it.
+2. Point a wildcard DNS record, `*.preview.example.com`, at your ingress controller.
+3. Get a wildcard certificate for it. With cert-manager that takes a DNS-01 issuer.
+4. Set the values:
+
+    ```yaml
+    api:
+      web:
+        previews:
+          domain: preview.example.com
+          tls:
+            secretName: hatch-previews-tls
+    ```
+
+The chart adds Ingress `hatch-previews`, with the class and annotations of `hatch-api`. The API carries each request to the workspace over the port it already uses there, 8224, so the workspaces' NetworkPolicy doesn't change.

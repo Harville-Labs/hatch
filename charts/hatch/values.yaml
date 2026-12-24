@@ -58,6 +58,10 @@ api:
     clientSecret:
       name: ""
       key: client-secret
+    previews:
+      domain: ""
+      tls:
+        secretName: ""
 images:
   allowed:
     - ghcr.io/harville-labs/hatch/workspace
