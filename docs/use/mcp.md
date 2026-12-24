@@ -170,6 +170,10 @@ The annotations tell a client which tools only read and which can lose data, so 
 | `delete_credential` | Removes a credential. | account, destructive |
 | `build_image` | Builds and pushes a workspace image. | open world |
 | `build_status` | Waits for a build and reports it. | read-only |
+| `run_command` | Runs a shell command in a workspace. See [Run commands over MCP](commands.md). | destructive |
+| `get_command` | Shows, waits for or stops a command. | idempotent |
+| `read_file` | Reads a file in a workspace. | read-only |
+| `write_file` | Writes a file in a workspace. | destructive |
 | `screenshot_workspace` | Returns a workspace desktop's screen as an image. | read-only |
 
 ### What a workspace looks like

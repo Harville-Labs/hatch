@@ -32,6 +32,7 @@ nav = [
       "use/harnesses/pi.md",
     ] },
     "use/mcp.md",
+    "use/commands.md",
     "use/mcp-https.md",
     "use/orchestrators.md",
     "use/web.md",

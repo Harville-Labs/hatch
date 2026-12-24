@@ -47,6 +47,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *
 			"call connect_computer with the .pub line, the computer's name and that path, write the sshConfig it answers into ~/.ssh/config, replacing Host blocks of the same name, then `ssh <workspace>` works. " +
 			"Never send a private key; the key expires after 30 days unless you connect again. " +
 			"To run on a CPU architecture, set create_workspace's arch to amd64 or arm64, one of those get_quota lists as having nodes; it can't change later. " +
+			"To work in a workspace from here, use run_command, read_file and write_file; no SSH key is needed. " +
 			"To hand coding work to an agent on the owner's subscriptions: start_task with a workspace, harness (claude, codex or opencode) and prompt, then get_task with wait until it finishes. " + tools.Instructions,
 	})
 	known := map[string]bool{}
@@ -187,6 +188,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *
 		out, err := s.GetSetup(ctx, caller)
 		return nil, out, err
 	})
+	s.addCommandTools(server, known, user)
 	for _, name := range tools.Add(server, s.Tasks(user), true) {
 		known[name] = true
 	}
