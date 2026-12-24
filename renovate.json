@@ -45,8 +45,9 @@
     },
     {
       "customType": "regex",
-      "description": "images the e2e test runs beside the cluster",
+      "description": "images the e2e test runs beside the cluster, and the preflight check's probe image",
       "managerFilePatterns": [
+        "/^scripts/preflight\\.sh$/",
         "/^test/e2e/.+\\.sh$/"
       ],
       "matchStrings": [

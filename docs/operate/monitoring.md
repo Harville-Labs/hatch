@@ -54,6 +54,7 @@ Every name starts with `hatch_`. Labels hold a User's name, a workspace's name, 
 | `hatch_gateway_host_key_refusals_total` | counter | `target` | gateway | Upstream host keys that didn't match the pin. |
 | `hatch_api_tool_calls_total` | counter | `tool`, `result` | API | MCP tool calls over SSH and HTTP. `result` is `ok` or `error`. A tool the server doesn't have counts as `unknown`. |
 | `hatch_api_http_token_refusals_total` | counter | `reason` | API | Bearer tokens the HTTP endpoint refused. `reason` is `invalid` (signature, issuer, audience or expiry), `unmapped` (no User or several map the identity) or `error` (the API couldn't check it). |
+| `hatch_api_workspace_start_duration_seconds` | histogram | `source`, `result` | API | Time from asking for a workspace until it is ready. `source` is `new` (`create_workspace`) or `pool` (`request_workspace`). `result` is `ready`, `timeout` (10 minutes) or `error`. A workspace deleted or put to sleep before it is ready isn't counted. |
 | `hatch_inventory_up` | gauge | | API | 1 when the API listed Users, workspaces and builds for this scrape. |
 | `hatch_workspace_info` | gauge | `workspace`, `owner`, `state`, `size` | API | One series per workspace. `owner` is empty when no User owns it. `state` is `running`, `starting`, `suspended` or `expired`. |
 | `hatch_quota_limit` | gauge | `owner`, `resource` | API | Each User's quota. `resource` is `workspaces`, `cpu` (cores), `memory` or `storage` (bytes), or `gpu`. |

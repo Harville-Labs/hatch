@@ -10,7 +10,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/prometheus/client_golang/prometheus"
 
+	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
+
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/sandbox"
+	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 const inventoryTimeout = 10 * time.Second
@@ -21,6 +25,7 @@ const inventoryTimeout = 10 * time.Second
 type Metrics struct {
 	toolCalls     *prometheus.CounterVec
 	tokenRefusals *prometheus.CounterVec
+	starts        *prometheus.HistogramVec
 }
 
 func NewMetrics(r prometheus.Registerer) *Metrics {
@@ -33,8 +38,15 @@ func NewMetrics(r prometheus.Registerer) *Metrics {
 			Name: "hatch_api_http_token_refusals_total",
 			Help: "Bearer tokens the HTTP endpoint refused, by reason: invalid (signature, issuer, audience or expiry), unmapped (no User or several map the identity) or error (the API couldn't check it).",
 		}, []string{"reason"}),
+		starts: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "hatch_api_workspace_start_duration_seconds",
+			Help:    "Time from asking for a workspace until it is ready, by source: new (create_workspace) or pool (request_workspace), and result: ready, timeout or error.",
+			Buckets: []float64{0.25, 0.5, 1, 2, 3, 5, 8, 13, 20, 30, 60, 120, 300, 600},
+		}, []string{"source", "result"}),
 	}
-	r.MustRegister(m.toolCalls, m.tokenRefusals)
+	r.MustRegister(m.toolCalls, m.tokenRefusals, m.starts)
+	m.starts.WithLabelValues("new", "ready")
+	m.starts.WithLabelValues("pool", "ready")
 	for _, reason := range []string{"invalid", "unmapped", "error"} {
 		m.tokenRefusals.WithLabelValues(reason)
 	}
@@ -61,6 +73,37 @@ func (m *Metrics) countToolCalls(known map[string]bool) mcp.Middleware {
 			return res, err
 		}
 	}
+}
+
+func (m *Metrics) started(source string, since time.Time, err error) {
+	if m == nil {
+		return
+	}
+	result := "ready"
+	switch {
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, sandbox.ErrUnclaimed):
+		result = "timeout"
+	case err != nil:
+		result = "error"
+	}
+	m.starts.WithLabelValues(source, result).Observe(time.Since(since).Seconds())
+}
+
+const startTimeout = 10 * time.Minute
+
+func (s *Service) timeStart(ctx context.Context, source string, started *agentsv1beta1.Sandbox, since time.Time) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), startTimeout)
+	defer cancel()
+	ready := false
+	err := s.Fleet.AwaitSandbox(ctx, workspace.Name(started.Name), func(sb *agentsv1beta1.Sandbox) bool {
+		state := control.State(sb)
+		ready = sb.UID == started.UID && state == control.StateRunning
+		return ready || sb.UID != started.UID || state != control.StateStarting
+	})
+	if err == nil && !ready || errors.Is(err, workspace.ErrNotFound) {
+		return
+	}
+	s.Metrics.started(source, since, err)
 }
 
 func (m *Metrics) refusedToken(err error) {

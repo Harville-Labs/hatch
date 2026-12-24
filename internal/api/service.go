@@ -124,6 +124,7 @@ func (s *Service) Get(ctx context.Context, caller workspace.Name, in control.Nam
 }
 
 func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.CreateInput) (control.Workspace, error) {
+	asked := time.Now()
 	in, err := s.fromTemplate(ctx, caller, in)
 	if err != nil {
 		return control.Workspace{}, err
@@ -170,6 +171,7 @@ func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.
 	if err := s.Fleet.CreateSecret(ctx, s.Config.MCPKeySecret(created, key, s.GatewayHostKey)); err != nil {
 		return control.Workspace{}, errors.Join(fmt.Errorf("workspace %s: its pod can't start without its MCP key, so it was deleted: %w", c.Name, err), s.Fleet.Delete(ctx, created))
 	}
+	go s.timeStart(ctx, "new", created, asked)
 	return s.Config.Detail(created), nil
 }
 
@@ -186,10 +188,13 @@ func (s *Service) Request(ctx context.Context, caller workspace.Name, in control
 	if err := s.admit(ctx, caller, "", &blueprint); err != nil {
 		return control.Workspace{}, err
 	}
+	asked := time.Now()
 	sb, err := s.Fleet.Claim(ctx, control.Claim(caller, r, s.Now()))
 	if err != nil {
+		s.Metrics.started("pool", asked, err)
 		return control.Workspace{}, err
 	}
+	go s.timeStart(ctx, "pool", sb, asked)
 	return s.Config.Detail(sb), nil
 }
 

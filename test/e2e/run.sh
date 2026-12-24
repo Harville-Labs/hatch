@@ -48,6 +48,9 @@ cleanup() {
 trap cleanup EXIT
 
 step() { echo "--- $1"; }
+in_group() { [ "$group" = all ] || [ "$group" = "$1" ]; }
+. test/checks.sh
+. test/e2e/preflight.sh
 . test/e2e/isolation.sh
 . test/e2e/docker.sh
 . test/e2e/gpu.sh
@@ -87,6 +90,8 @@ kubectl config use-context "kind-$cluster" >/dev/null
 step "install agent-sandbox"
 kubectl apply --server-side -f "$agent_sandbox/sandbox.yaml" -f "$agent_sandbox/extensions.yaml" >/dev/null
 kubectl -n agent-sandbox-system rollout status deploy/agent-sandbox-controller --timeout=180s
+
+if in_group gateway; then prove_preflight; fi
 
 step "install the chart"
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -131,8 +136,6 @@ client() {
   shift
   ssh -F "$ssh_config" -p "$port" -i "$key" "$workspace@127.0.0.1" "$@"
 }
-
-. test/checks.sh
 
 step "prove SSH through the gateway"
 expect_ok "ssh through the gateway runs a command" client "$work/client" true
@@ -191,8 +194,6 @@ prove_wake() {
   [ "$(pinned)" = "$(presented)" ] && [ "$(pinned)" != "$first_pin" ] && pass "the new host key is pinned" ||
     fail "pinned host key '$(pinned)' is not the workspace's new '$(presented)'"
 }
-
-in_group() { [ "$group" = all ] || [ "$group" = "$1" ]; }
 
 start_neighbors
 if in_group gateway; then

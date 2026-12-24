@@ -29,6 +29,11 @@ spec:
               containerPort: 2222
             - name: activity
               containerPort: 8222
+          startupProbe:
+            tcpSocket:
+              port: ssh
+            periodSeconds: 1
+            failureThreshold: 600
           readinessProbe:
             tcpSocket:
               port: ssh
@@ -70,6 +75,11 @@ spec:
           env:
             - name: DOCKER_HOST
               value: unix:///run/docker/docker.sock
+          startupProbe:
+            exec:
+              command: [docker, info]
+            periodSeconds: 1
+            failureThreshold: 600
           readinessProbe:
             exec:
               command: [docker, info]
