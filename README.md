@@ -35,6 +35,7 @@ hatch builds on [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox
 On a cluster with agent-sandbox v1.0.14, a VM RuntimeClass named `kata`, and a network plugin that enforces NetworkPolicy, from a clone of this repository at the release you install:
 
 ```sh
+scripts/preflight.sh                                      # checks the cluster and says how to fix each problem
 kubectl create namespace hatch
 scripts/create-keys.sh hatch
 helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.8 -n hatch
