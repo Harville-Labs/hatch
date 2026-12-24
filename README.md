@@ -23,7 +23,7 @@ Each hatch workspace is a persistent Linux machine with its own home directory, 
 - **Computer use.** A workspace can run a desktop. The agent sees a real screen, clicks, types, drags, and takes screenshots through `hatch-computer`, and you can watch or take over over VNC. See [Desktop in a workspace](https://harville-labs.github.io/hatch/use/desktop/).
 - **Wake on connect.** An idle workspace suspends itself and frees its CPU and memory. The next `ssh` wakes it, and only after the client proves it holds the key.
 - **A VM per workspace.** Each workspace runs under Kata Containers with its own kernel, gets no Kubernetes credentials, and reaches only DNS and the internet. A workspace's Docker daemon runs privileged inside that VM, not on the node.
-- **An MCP server.** Agents create, resize, sleep, wake, and delete their workspaces, and build images, with 12 tools. It runs over the same SSH gateway with the same key, or over HTTPS with OAuth for clients such as claude.ai.
+- **An MCP server.** Agents create, resize, sleep, wake, and delete their workspaces, and build images, hand each other tasks, and set up their own account. It runs over the same SSH gateway with the same key, or over HTTPS with OAuth for clients such as claude.ai.
 - **Fan-out from inside a workspace.** Each workspace gets its own MCP key, so an agent can start more workspaces for subtasks, as its owner and within the owner's quota.
 
 hatch builds on [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) for the pods and [sshpiper](https://github.com/tg123/sshpiper) for the SSH proxy.
@@ -37,7 +37,7 @@ On a cluster with agent-sandbox v1.0.14, a VM RuntimeClass named `kata`, and a n
 ```sh
 kubectl create namespace hatch
 scripts/create-keys.sh hatch
-helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.0 -n hatch
+helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.8 -n hatch
 kubectl -n hatch apply -f user.yaml -f workspace.yaml   # edited copies of examples/
 ssh -o IdentitiesOnly=yes -p 2222 dev@127.0.0.1           # after kubectl port-forward svc/hatch-gateway 2222:22
 ```
