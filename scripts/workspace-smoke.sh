@@ -25,7 +25,7 @@ trap cleanup EXIT
 . scripts/workspace-smoke-models.sh
 . scripts/workspace-smoke-tools.sh
 
-REGISTRY=hatch TAGS=$tag docker buildx bake --load --progress=quiet workspace
+[ "${HATCH_SMOKE_SKIP_BUILD:-}" = 1 ] || REGISTRY=hatch TAGS=$tag docker buildx bake --load --progress=quiet workspace
 
 mkdir -p "$work/sshd" "$work/home" "$work/fresh/.claude" "$work/installer" "$work/upstream" "$work/env"
 printf '%s\n' 'sk-smoke $HOME "quoted" `x`' >"$work/env/SMOKE_TOKEN"

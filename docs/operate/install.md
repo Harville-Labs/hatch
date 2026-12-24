@@ -120,7 +120,7 @@ You should get a shell as `hatch` in `/home/hatch`. If you're refused, see [Trou
 | ValidatingAdmissionPolicies `hatch-workspace-pods.hatch`, `hatch-workspace-sandboxes.hatch` | Workspace pod isolation. |
 | ServiceAccounts, Roles, and RoleBindings | Each component's permissions, in the release namespace only. |
 
-Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built for `linux/amd64` and `linux/arm64` (see [arm64 nodes](prerequisites.md#arm64-nodes)). A release's images are tagged with the release, such as `v0.1.0`; images built from `main` are tagged `latest` and `sha-<commit>`. CI signs each one; [Verify images](verify.md) shows how to check it.
+Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built for `linux/amd64` and `linux/arm64` (see [arm64 nodes](prerequisites.md#arm64-nodes)). Only a release publishes images. They are tagged with the release, such as `v0.1.0`, and `latest` names the newest one. CI signs each one; [Verify images](verify.md) shows how to check it.
 
 ## Build a workspace image with more agent CLIs
 

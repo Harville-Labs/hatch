@@ -12,15 +12,7 @@ cosign verify ghcr.io/harville-labs/hatch/api:v0.1.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-For an image built from `main`, the identity names the branch instead:
-
-```sh
-cosign verify ghcr.io/harville-labs/hatch/api:latest \
-  --certificate-identity https://github.com/Harville-Labs/hatch/.github/workflows/ci.yml@refs/heads/main \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
-```
-
-Swap `api` for `gateway`, `workspace`, `docker` or `desktop` to check another image. For a `main` build, swap the tag `latest` for `sha-<commit>` to check one commit's image. cosign prints the verified signatures as JSON, with the commit in `githubWorkflowSha`, and exits non-zero if no signature matches. A signature from any other repository, workflow, branch, or tag doesn't match.
+Swap `api` for `gateway`, `workspace`, `docker` or `desktop` to check another image. `latest` is the newest release, so check it with that release's tag in the identity. cosign prints the verified signatures as JSON, with the commit in `githubWorkflowSha`, and exits non-zero if no signature matches. A signature from any other repository, workflow, branch, or tag doesn't match.
 
 To check all five images of a release:
 

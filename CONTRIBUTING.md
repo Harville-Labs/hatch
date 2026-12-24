@@ -7,7 +7,7 @@ Report a security problem privately, as [SECURITY.md](SECURITY.md) describes, no
 ## Before you start
 
 - For a bug, open an issue with the [bug report form](https://github.com/Harville-Labs/hatch/issues/new?template=bug_report.yml).
-- For a feature or a change in behavior, open an issue with the [feature request form](https://github.com/Harville-Labs/hatch/issues/new?template=feature_request.yml) first, so we can agree on the approach before you write it.
+- For a feature or a change in behavior, open an issue with the [feature request form](https://github.com/Harville-Labs/hatch/issues/new?template=feature_request.yml) first, so we can agree on the approach before you write it. A change a maintainer asked for, or asked an agent for, needs no issue.
 - A typo or a small docs fix needs no issue.
 
 Read [AGENTS.md](AGENTS.md) for the layout. The rules each change must keep are enforced by `scripts/check.sh`, whose failures name the fix.
@@ -46,7 +46,7 @@ Run the end-to-end test when you change the gateway, the API, the idler, the cha
 test/e2e/run.sh
 ```
 
-It creates its own kind cluster, installs agent-sandbox and the chart, and proves SSH, waking, isolation, Docker workspaces, the MCP tools, builds, and idle suspension. It touches no other cluster. Set `HATCH_E2E_KEEP=1` to keep the cluster for debugging.
+It creates its own kind cluster, installs agent-sandbox and the chart, and proves SSH, waking, isolation, Docker workspaces, the MCP tools, builds, and idle suspension. It touches no other cluster. CI runs it as three groups in parallel; `HATCH_E2E_GROUP=gateway`, `web` or `lifecycle` runs one of them. Set `HATCH_E2E_KEEP=1` to keep the cluster for debugging.
 
 Other commands:
 

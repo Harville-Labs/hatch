@@ -42,7 +42,7 @@ spec:
 POD
 }
 
-prove_isolation() {
+start_neighbors() {
   step "start a second workspace and an unlabeled control pod"
   sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e '/runtimeClassName: kata/d' \
     -e "s/^  name: $workspace\$/  name: $workspace-2/" examples/workspace.yaml | kubectl -n "$namespace" apply -f - >/dev/null
@@ -61,11 +61,13 @@ spec:
 POD
   kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$workspace-2" --timeout=180s >/dev/null
   kubectl -n "$namespace" wait --for=condition=Ready pod/control --timeout=120s >/dev/null
-
   node=$(kubectl get nodes -o name | head -n 1 | cut -d/ -f2)
-  docker exec "$node" ip addr replace 169.254.169.254/32 dev lo
   api_ip=$(kubectl get service kubernetes -n default -o jsonpath='{.spec.clusterIP}')
   node_ip=$(kubectl get node "$node" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
+}
+
+prove_isolation() {
+  docker exec "$node" ip addr replace 169.254.169.254/32 dev lo
   workspace_ip=$(kubectl -n "$namespace" get pod "$workspace" -o jsonpath='{.status.podIP}')
 
   step "prove network isolation"
