@@ -12,7 +12,7 @@ Each hatch workspace is a persistent Linux machine with its own home directory, 
 hatch builds on [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) for the pods and [sshpiper](https://github.com/tg123/sshpiper) for the SSH proxy.
 
 !!! warning "In development"
-    Images are published from `main`, and there are no releases yet. The `User` API is `v1alpha1` and can change.
+    The `User` API is `v1alpha1` and can change in a minor release. The [changelog](https://github.com/Harville-Labs/hatch/blob/main/CHANGELOG.md) marks each breaking change.
 
 ## What you get
 

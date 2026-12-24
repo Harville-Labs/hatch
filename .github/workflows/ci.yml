@@ -44,7 +44,7 @@ jobs:
           path: site
 
   xfmt:
-    if: github.event.action != 'closed'
+    if: github.event.action != 'closed' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       CHANGELOG_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
@@ -63,13 +63,13 @@ jobs:
       - uses: Harville-Labs/xfmt@5b88b1b1b2c6647cdfde4f737d70388c42e1c1c1  # v0.4.0
 
   build:
-    needs: [check, xfmt]
+    if: github.event.action != 'closed'
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
     env:
-      PUSH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') }}
+      PUSH: ${{ github.ref_type == 'tag' }}
     strategy:
       matrix:
         include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"arch":"amd64","runner":"ubuntu-latest"}]' || '[{"arch":"amd64","runner":"ubuntu-latest"},{"arch":"arm64","runner":"ubuntu-24.04-arm"}]') }}
@@ -91,15 +91,6 @@ jobs:
             PUSH_BY_DIGEST=${{ env.PUSH }}
           sbom: ${{ env.PUSH == 'true' }}
           provenance: ${{ env.PUSH == 'true' && 'mode=max' || 'false' }}
-      - if: matrix.arch == 'amd64'
-        run: scripts/workspace-smoke.sh
-      - if: matrix.arch == 'amd64'
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff  # v5.6.0
-        with:
-          go-version-file: crew/go.mod
-          cache-dependency-path: crew/go.sum
-      - if: matrix.arch == 'amd64'
-        run: crew/test/standalone.sh
       - if: env.PUSH == 'true'
         run: printf '%s' "$METADATA" >"${{ matrix.arch }}.json"
         env:
@@ -110,10 +101,40 @@ jobs:
           name: digests-${{ matrix.arch }}
           path: ${{ matrix.arch }}.json
 
-  e2e:
-    if: github.ref_type != 'tag'
+  smoke:
+    if: github.ref != 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3.12.0
+      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e  # v7.5.0
+        with:
+          source: .
+          targets: workspace
+          load: true
+          vars: |
+            CACHE_SCOPE=amd64
+            CACHE_WRITE=false
+            REGISTRY=hatch
+            TAGS=smoke
+      - run: scripts/workspace-smoke.sh
+        env:
+          HATCH_SMOKE_SKIP_BUILD: 1
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff  # v5.6.0
+        with:
+          go-version-file: crew/go.mod
+          cache-dependency-path: crew/go.sum
+      - run: crew/test/standalone.sh
+
+  e2e-group:
+    if: github.ref != 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [gateway, web, lifecycle]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff  # v5.6.0
@@ -126,17 +147,27 @@ jobs:
           load: true
           vars: |
             CACHE_SCOPE=amd64
+            CACHE_WRITE=false
             TAGS=e2e
       - run: go install sigs.k8s.io/kind@v0.33.0
       - run: test/e2e/run.sh
         env:
           HATCH_E2E_SKIP_BUILD: 1
+          HATCH_E2E_GROUP: ${{ matrix.group }}
+
+  e2e:
+    if: "!cancelled() && github.event.action != 'closed' && github.ref != 'refs/heads/main'"
+    needs: [smoke, e2e-group]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$SMOKE $GROUPS_RESULT" = "success success"
+        env:
+          SMOKE: ${{ needs.smoke.result }}
+          GROUPS_RESULT: ${{ needs.e2e-group.result }}
 
   publish:
-    if: >-
-      !cancelled() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') &&
-      needs.build.result == 'success' && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
-    needs: [build, e2e]
+    if: github.ref_type == 'tag'
+    needs: [check, xfmt, build, e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -155,7 +186,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then tags=$GITHUB_REF_NAME; else tags="latest sha-$GITHUB_SHA"; fi
+          case $GITHUB_REF_NAME in (*-*) tags=$GITHUB_REF_NAME ;; (*) tags="$GITHUB_REF_NAME latest" ;; esac
           for image in $(jq -r 'keys[]' amd64.json); do
             repo=ghcr.io/harville-labs/hatch/$image
             set --
@@ -168,7 +199,7 @@ jobs:
           done
 
   release:
-    if: "!cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && needs.publish.result == 'success'"
+    if: github.ref_type == 'tag'
     needs: publish
     runs-on: ubuntu-latest
     permissions:
@@ -196,7 +227,7 @@ jobs:
 
   deploy-docs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, xfmt]
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       pages: write

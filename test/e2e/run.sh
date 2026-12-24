@@ -9,6 +9,11 @@ agent_sandbox=https://github.com/kubernetes-sigs/agent-sandbox/releases/download
 namespace=hatch
 workspace=dev
 tag=${HATCH_E2E_TAG:-e2e}
+group=${HATCH_E2E_GROUP:-all}
+case $group in
+(all | gateway | web | lifecycle) ;;
+(*) echo "error: HATCH_E2E_GROUP is $group; use all, gateway, web or lifecycle" >&2 && exit 2 ;;
+esac
 gateway_image=ghcr.io/harville-labs/hatch/gateway:$tag
 api_image=ghcr.io/harville-labs/hatch/api:$tag
 workspace_image=ghcr.io/harville-labs/hatch/workspace:$tag
@@ -149,63 +154,72 @@ expect_refused() {
 expect_refused "an unlisted key is refused" "$work/stranger"
 expect_refused "another User's key is refused" "$work/other"
 
-prove_isolation
-prove_agents
-prove_model_endpoints
+prove_wake() {
+  step "suspend and wake"
+  kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null
+  kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
+  cp "$work/client.pub" "$work/query-only"
+  chmod 600 "$work/query-only"
+  expect_refused "a client that only knows the public key is refused" "$work/query-only"
+  mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')
+  [ "$mode" = Suspended ] && pass "an unsigned key query does not wake the workspace" || fail "an unsigned key query left the workspace $mode"
+  expect_ok "ssh wakes the suspended workspace and keeps its home" sh -c \
+    "$(command -v ssh) -F $ssh_config -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
+  mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')
+  [ "$mode" = Running ] && pass "the workspace is Running after the wake" || fail "the workspace is $mode after the wake"
 
-start_scraper
+  step "pin the workspace host key"
+  host_key=/home/hatch/.local/state/hatch/ssh_host_ed25519_key
+  pinned() { kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.metadata.annotations.hatch\.harville\.dev/host-key}'; }
+  presented() { kubectl -n "$namespace" exec "$workspace" -- cut -d' ' -f1,2 "$host_key.pub"; }
+  first_pin=$(pinned)
+  [ -n "$first_pin" ] && [ "$first_pin" = "$(presented)" ] && pass "the first login pinned the workspace's own host key" ||
+    fail "pinned host key '$first_pin' is not the workspace's '$(presented)'"
+  expect_ok "a later login checks the pinned host key and succeeds" client "$work/client" true
+  kubectl -n "$namespace" exec "$workspace" -- rm "$host_key" "$host_key.pub"
+  kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null
+  kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
+  kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Running"}}' >/dev/null
+  kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$workspace" --timeout=180s >/dev/null
+  expect_refused "a workspace whose host key changed is refused" "$work/client"
+  [ "$(pinned)" = "$first_pin" ] && pass "a refused host key does not replace the pin" || fail "the pin changed to '$(pinned)'"
+  kubectl -n "$namespace" annotate sandbox "$workspace" hatch.harville.dev/host-key- >/dev/null
+  expect_ok "deleting the annotation accepts the new host key" client "$work/client" true
+  [ "$(pinned)" = "$(presented)" ] && [ "$(pinned)" != "$first_pin" ] && pass "the new host key is pinned" ||
+    fail "pinned host key '$(pinned)' is not the workspace's new '$(presented)'"
+}
 
-step "suspend and wake"
-kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null
-kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
-cp "$work/client.pub" "$work/query-only"
-chmod 600 "$work/query-only"
-expect_refused "a client that only knows the public key is refused" "$work/query-only"
-mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')
-[ "$mode" = Suspended ] && pass "an unsigned key query does not wake the workspace" || fail "an unsigned key query left the workspace $mode"
-expect_ok "ssh wakes the suspended workspace and keeps its home" sh -c \
-  "$(command -v ssh) -F $ssh_config -p $port -i $work/client $workspace@127.0.0.1 cat '~/e2e-marker' | grep -qx kept"
-mode=$(kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.spec.operatingMode}')
-[ "$mode" = Running ] && pass "the workspace is Running after the wake" || fail "the workspace is $mode after the wake"
+in_group() { [ "$group" = all ] || [ "$group" = "$1" ]; }
 
-step "pin the workspace host key"
-host_key=/home/hatch/.local/state/hatch/ssh_host_ed25519_key
-pinned() { kubectl -n "$namespace" get sandbox "$workspace" -o jsonpath='{.metadata.annotations.hatch\.harville\.dev/host-key}'; }
-presented() { kubectl -n "$namespace" exec "$workspace" -- cut -d' ' -f1,2 "$host_key.pub"; }
-first_pin=$(pinned)
-[ -n "$first_pin" ] && [ "$first_pin" = "$(presented)" ] && pass "the first login pinned the workspace's own host key" ||
-  fail "pinned host key '$first_pin' is not the workspace's '$(presented)'"
-expect_ok "a later login checks the pinned host key and succeeds" client "$work/client" true
-kubectl -n "$namespace" exec "$workspace" -- rm "$host_key" "$host_key.pub"
-kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Suspended"}}' >/dev/null
-kubectl -n "$namespace" wait --for=delete "pod/$workspace" --timeout=120s >/dev/null
-kubectl -n "$namespace" patch sandbox "$workspace" --type=merge -p '{"spec":{"operatingMode":"Running"}}' >/dev/null
-kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$workspace" --timeout=180s >/dev/null
-expect_refused "a workspace whose host key changed is refused" "$work/client"
-[ "$(pinned)" = "$first_pin" ] && pass "a refused host key does not replace the pin" || fail "the pin changed to '$(pinned)'"
-kubectl -n "$namespace" annotate sandbox "$workspace" hatch.harville.dev/host-key- >/dev/null
-expect_ok "deleting the annotation accepts the new host key" client "$work/client" true
-[ "$(pinned)" = "$(presented)" ] && [ "$(pinned)" != "$first_pin" ] && pass "the new host key is pinned" ||
-  fail "pinned host key '$(pinned)' is not the workspace's new '$(presented)'"
-
-prove_mcp
-prove_arch
-prove_computers
-prove_env
-prove_workspace_mcp
+start_neighbors
+if in_group gateway; then
+  prove_isolation
+  prove_agents
+  prove_model_endpoints
+  start_scraper
+  prove_wake
+  prove_mcp
+  prove_arch
+  prove_computers
+  prove_env
+  prove_workspace_mcp
+fi
 prove_http
-prove_desktop
-prove_metrics
-prove_web
-prove_ci
-prove_build
-prove_templates
-prove_follow_default
-
-prove_idle
-prove_vm_runtime_policy
-prove_docker
-prove_gpu
-prove_logins
+if in_group web; then prove_desktop; fi
+if in_group gateway; then prove_metrics; fi
+if in_group web; then
+  prove_web
+  prove_ci
+fi
+if in_group lifecycle; then
+  prove_build
+  prove_templates
+  prove_follow_default
+  prove_idle
+  prove_vm_runtime_policy
+  prove_docker
+  prove_gpu
+  prove_logins
+fi
 
 [ "$failed" = 0 ]

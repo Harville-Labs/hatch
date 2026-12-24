@@ -4,7 +4,7 @@ Each release has a tag such as `v0.1.0`, images tagged with it, and a chart at `
 
 ## Release candidates
 
-Before a release, a candidate such as `v0.1.0-rc.1` is tagged and published the same way, as a pre-release: images tagged `v0.1.0-rc.1` and chart version `0.1.0-rc.1`. Helm and Flux skip pre-releases unless asked. `helm install --version 0.1.0-rc.1` picks one by name, and a semver range takes candidates when its lower bound has a pre-release part, such as `>=0.1.0-0 <0.2.0`. The final release then supersedes its candidates in that range. A tag's CI doesn't run the end-to-end test again: it trusts the run on `main` for the same commit. A newer push to `main` cancels a run in progress, so a tagged commit's own end-to-end test may never have finished. Tag a commit only after its `main` run passed `e2e`.
+Before a release, a candidate such as `v0.1.0-rc.1` is tagged and published the same way, as a pre-release: images tagged `v0.1.0-rc.1` and chart version `0.1.0-rc.1`. Helm and Flux skip pre-releases unless asked. `helm install --version 0.1.0-rc.1` picks one by name, and a semver range takes candidates when its lower bound has a pre-release part, such as `>=0.1.0-0 <0.2.0`. The final release then supersedes its candidates in that range. A tag's CI runs every check, the smoke test and the end-to-end test on the tagged commit, and publishes nothing unless all of them pass.
 
 ## Upgrade the chart
 
@@ -32,18 +32,29 @@ Apply the CRD before the chart. Under the old CRD, the API server drops fields i
 
 ## Run an unreleased commit
 
-Every push to `main` that passes CI publishes images tagged `latest` and `sha-<commit>`. The chart in a clone has `appVersion` `latest`. With the default pull policy `IfNotPresent`, a node that already has a `latest` image keeps running it. Different nodes can run different builds. Pin a commit instead, and change the pin to upgrade:
+CI publishes images only for a release tag. The tag `latest` names the newest release that isn't a pre-release, and the chart in a clone has `appVersion` `latest`. To run a commit between releases, build its images and push them to a registry your nodes can pull from:
+
+```sh
+export REGISTRY=registry.example.com/hatch TAGS=$(git rev-parse --short HEAD)
+PLATFORMS=linux/amd64 docker buildx bake --push
+```
+
+Then point the chart in the same clone at them:
 
 ```yaml
 gateway:
   image:
-    tag: sha-<commit>
+    repository: registry.example.com/hatch/gateway
+    tag: <commit>
 api:
   image:
-    tag: sha-<commit>
+    repository: registry.example.com/hatch/api
+    tag: <commit>
+images:
+  allowed: [registry.example.com/hatch/workspace]
 ```
 
-The idler runs from the gateway image, so `gateway.image.tag` sets both. Use the commit your clone of the chart is at, so the chart and the images match, and upgrade with `helm upgrade hatch charts/hatch` from the clone in step 4.
+The idler runs from the gateway image, so `gateway.image` sets both. In the clone's `charts/hatch/files/workspace.yaml`, name your workspace, Docker and desktop images too, then run `helm upgrade hatch charts/hatch` from the clone in step 4.
 
 ## CRD compatibility
 
