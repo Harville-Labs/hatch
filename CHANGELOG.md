@@ -25,6 +25,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 - A sleeping workspace no longer counts its CPU, memory and GPUs against its owner's quota, only its volumes and itself, so a User can keep more workspaces than can run at once. Every wake checks the quota: `wake_workspace`, `start_task`, the web app and a login through the gateway refuse one that wouldn't fit, and the gateway counts that refusal as `over_quota`. The idler's restart onto a new image keeps the workspace's share.
 - Kubernetes checks every second whether a starting workspace's SSH server answers. It checked every 10 seconds, so a start or a wake whose first check came too early lost up to 10 seconds. Workspaces created before this release keep their old check. `wait_workspace` and `start_task` answer as soon as the workspace's state changes instead of looking every 3 seconds.
 - **Breaking**: only a release publishes images. A push to `main` no longer publishes `latest` and `sha-<commit>` images; `latest` now names the newest release that isn't a pre-release, and its signature names that release's tag. To run a commit between releases, build its images as [Run an unreleased commit](docs/operate/upgrading.md#run-an-unreleased-commit) shows. A release tag's CI now also runs the end-to-end test before it publishes.
+- When a workspace's OpenCode service doesn't answer a pairing, or answers with something that isn't JSON, the error says why, such as `connection refused`.
 
 ## [0.1.8] - 2026-12-19
 
