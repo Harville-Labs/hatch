@@ -52,7 +52,7 @@ func (c Config) Census(users []*hatchv1alpha1.User, sandboxes []agentsv1beta1.Sa
 		view := c.View(sb)
 		owner := ownerOf(sb.Labels)
 		census.Workspaces = append(census.Workspaces, WorkspaceCensus{Name: sb.Name, Owner: owner, State: view.State, Size: view.Size})
-		held[owner] = append(held[owner], c.ResourcesOf(sb.Spec.SandboxBlueprint))
+		held[owner] = append(held[owner], c.Held(sb))
 	}
 	for _, u := range users {
 		census.Users = append(census.Users, UserCensus{Name: u.Name, Quota: u.Spec.Quota, Used: UsageOf(held[u.Name])})

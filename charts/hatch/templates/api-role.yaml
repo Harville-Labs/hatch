@@ -32,6 +32,11 @@ rules:
   - apiGroups: [""]
     resources: [persistentvolumeclaims]
     verbs: [get, create, patch]
+  {{- if .Values.workspaces.checkpoints.snapshotClassName }}
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshots]
+    verbs: [list, create, delete]
+  {{- end }}
   - apiGroups: [""]
     resources: [pods/log]
     verbs: [get]

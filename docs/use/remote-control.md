@@ -133,7 +133,7 @@ A Remote Control workspace sleeps after its idle timeout once nobody drives it, 
 
 A sleeping workspace is offline to claude.ai, ChatGPT and the other apps. Wake it from the web app, with `wake_workspace`, or with an `ssh`. Each harness starts again when the workspace starts, and its state goes back to `connected`. Claude Code reconnects to the same environment. Its `ttl` and `sleep_workspace` still stop it too.
 
-To keep a Remote Control workspace awake while you are away, an administrator can give it a longer idle timeout, or `never`. See [Change the idle timeout](sleep-and-wake.md#change-the-idle-timeout).
+To keep a Remote Control workspace awake while you are away, give it a longer `idleTimeout`, or `never`, with `update_workspace`. See [Change the idle timeout](sleep-and-wake.md#change-the-idle-timeout).
 
 ## Codex
 

@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 	extensionsv1beta1 "sigs.k8s.io/agent-sandbox/extensions/api/v1beta1"
 
@@ -54,6 +55,9 @@ type Fleet interface {
 	UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error)
 	EnvAnnotation(ctx context.Context, owner workspace.Name, key string) (string, error)
 	PatchEnv(ctx context.Context, owner workspace.Name, annotations map[string]string, data map[string][]byte) ([]string, error)
+	Checkpoints(ctx context.Context, owner workspace.Name) ([]unstructured.Unstructured, error)
+	CreateCheckpoint(ctx context.Context, snapshot *unstructured.Unstructured) (*unstructured.Unstructured, error)
+	DeleteCheckpoint(ctx context.Context, name string) error
 	EnsureVolumeClaim(ctx context.Context, claim *corev1.PersistentVolumeClaim) error
 	Logs(ctx context.Context, sb *agentsv1beta1.Sandbox, opts *corev1.PodLogOptions) ([]byte, error)
 	Nodes(ctx context.Context) ([]corev1.Node, error)
@@ -68,6 +72,8 @@ type Service struct {
 	LoginAgent  LoginAgent
 	SignInAgent SignInAgent
 	TaskClient  TaskClient
+	// CommandClient reaches a workspace's command server.
+	CommandClient CommandClient
 	// TaskStartWait bounds how long start_task waits for a workspace's task
 	// server to answer; zero means DefaultTaskStartWait.
 	TaskStartWait  time.Duration
@@ -155,10 +161,13 @@ func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.
 		return control.Workspace{}, err
 	}
 	sb := control.WithMCPKey(s.Config.Render(caller, c, s.Now()), key.Public)
+	if err := s.startFrom(ctx, caller, in, sb); err != nil {
+		return control.Workspace{}, err
+	}
 	if err := s.Config.Runnable(sb); err != nil {
 		return control.Workspace{}, err
 	}
-	if err := s.admit(ctx, caller, "", &sb.Spec.SandboxBlueprint); err != nil {
+	if err := s.admit(ctx, caller, "", s.Config.Held(sb)); err != nil {
 		return control.Workspace{}, err
 	}
 	if err := s.ensureLogins(ctx, caller); err != nil {
@@ -185,7 +194,7 @@ func (s *Service) Request(ctx context.Context, caller workspace.Name, in control
 	if err != nil {
 		return control.Workspace{}, err
 	}
-	if err := s.admit(ctx, caller, "", &blueprint); err != nil {
+	if err := s.admit(ctx, caller, "", s.Config.ResourcesOf(blueprint)); err != nil {
 		return control.Workspace{}, err
 	}
 	asked := time.Now()
@@ -222,7 +231,7 @@ func (s *Service) Update(ctx context.Context, caller workspace.Name, in control.
 	if err := s.Config.Runnable(next); err != nil {
 		return control.Workspace{}, err
 	}
-	if err := s.admit(ctx, caller, u.Name, &next.Spec.SandboxBlueprint); err != nil {
+	if err := s.admit(ctx, caller, u.Name, s.Config.Held(next)); err != nil {
 		return control.Workspace{}, err
 	}
 	if err := s.ensureLogins(ctx, caller); err != nil {
@@ -305,19 +314,31 @@ func (s *Service) restart(ctx context.Context, suspended *agentsv1beta1.Sandbox)
 }
 
 func (s *Service) Sleep(ctx context.Context, caller workspace.Name, in control.NameInput) (control.Workspace, error) {
-	return s.setMode(ctx, caller, in, agentsv1beta1.SandboxOperatingModeSuspended)
-}
-
-func (s *Service) Wake(ctx context.Context, caller workspace.Name, in control.NameInput) (control.Workspace, error) {
-	return s.setMode(ctx, caller, in, agentsv1beta1.SandboxOperatingModeRunning)
-}
-
-func (s *Service) setMode(ctx context.Context, caller workspace.Name, in control.NameInput, mode agentsv1beta1.SandboxOperatingMode) (control.Workspace, error) {
 	sb, err := s.owned(ctx, caller, in.Name)
 	if err != nil {
 		return control.Workspace{}, err
 	}
-	return s.detail(s.Fleet.SetMode(ctx, workspace.Name(sb.Name), mode))
+	return s.detail(s.Fleet.SetMode(ctx, workspace.Name(sb.Name), agentsv1beta1.SandboxOperatingModeSuspended))
+}
+
+func (s *Service) Wake(ctx context.Context, caller workspace.Name, in control.NameInput) (control.Workspace, error) {
+	defer s.lock(caller)()
+	sb, err := s.owned(ctx, caller, in.Name)
+	if err != nil {
+		return control.Workspace{}, err
+	}
+	return s.detail(s.resume(ctx, caller, workspace.Name(sb.Name)))
+}
+
+func (s *Service) resume(ctx context.Context, caller, name workspace.Name) (*agentsv1beta1.Sandbox, error) {
+	user, owned, err := s.holdings(ctx, caller)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Config.AdmitWake(user.Spec.Quota, owned, string(name)); err != nil {
+		return nil, err
+	}
+	return s.Fleet.SetMode(ctx, name, agentsv1beta1.SandboxOperatingModeRunning)
 }
 
 var ErrDeleteSelf = errors.New("a workspace can't delete itself through its MCP key: the session ends with its pod, so the result could never arrive; delete it from where you started it, or put it to sleep with sleep_workspace")
@@ -375,7 +396,7 @@ func (s *Service) Quota(ctx context.Context, caller workspace.Name, _ struct{}) 
 	}
 	used := make([]control.Resources, 0, len(owned))
 	for i := range owned {
-		used = append(used, s.Config.ResourcesOf(owned[i].Spec.SandboxBlueprint))
+		used = append(used, s.Config.Held(&owned[i]))
 	}
 	report := control.Report(user.Spec.Quota, control.UsageOf(used))
 	report.Architectures, err = s.architectures(ctx)
@@ -402,20 +423,20 @@ func (s *Service) holdings(ctx context.Context, caller workspace.Name) (*hatchv1
 	return user, owned, nil
 }
 
-func (s *Service) admit(ctx context.Context, caller, replaces workspace.Name, next *agentsv1beta1.SandboxBlueprint) error {
+func (s *Service) admit(ctx context.Context, caller, replaces workspace.Name, next control.Resources) error {
 	user, owned, err := s.holdings(ctx, caller)
 	if err != nil {
 		return err
 	}
 	var before, after []control.Resources
 	for i := range owned {
-		r := s.Config.ResourcesOf(owned[i].Spec.SandboxBlueprint)
+		r := s.Config.Held(&owned[i])
 		before = append(before, r)
 		if workspace.Name(owned[i].Name) != replaces {
 			after = append(after, r)
 		}
 	}
-	after = append(after, s.Config.ResourcesOf(*next))
+	after = append(after, next)
 	return control.Admit(user.Spec.Quota, before, after)
 }
 

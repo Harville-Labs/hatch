@@ -23,6 +23,7 @@ import (
 	extensionsv1 "sigs.k8s.io/agent-sandbox/clients/k8s/extensions/clientset/versioned/typed/api/v1beta1"
 	extensionsv1beta1 "sigs.k8s.io/agent-sandbox/extensions/api/v1beta1"
 
+	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -46,6 +47,7 @@ type Fleet struct {
 	claims    extensionsv1.SandboxClaimInterface
 	pools     extensionsv1.SandboxWarmPoolInterface
 	templates extensionsv1.SandboxTemplateInterface
+	snapshots dynamic.ResourceInterface
 }
 
 func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interface, users dynamic.Interface, kube kubernetes.Interface, namespace string) *Fleet {
@@ -59,6 +61,7 @@ func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interfa
 		claims:    x.SandboxClaims(namespace),
 		pools:     x.SandboxWarmPools(namespace),
 		templates: x.SandboxTemplates(namespace),
+		snapshots: users.Resource(control.SnapshotResource).Namespace(namespace),
 	}
 }
 
@@ -106,15 +109,6 @@ func (f *Fleet) Workspaces(ctx context.Context) ([]agentsv1beta1.Sandbox, error)
 	list, err := f.sandboxes.List(ctx, metav1.ListOptions{LabelSelector: selector})
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces: %w", err)
-	}
-	return list.Items, nil
-}
-
-func (f *Fleet) Owned(ctx context.Context, owner workspace.Name) ([]agentsv1beta1.Sandbox, error) {
-	selector := labels.SelectorFromSet(labels.Set{workspace.Label: "true", workspace.OwnerLabel: string(owner)}).String()
-	list, err := f.sandboxes.List(ctx, metav1.ListOptions{LabelSelector: selector})
-	if err != nil {
-		return nil, fmt.Errorf("list workspaces of %s: %w", owner, err)
 	}
 	return list.Items, nil
 }

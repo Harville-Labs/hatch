@@ -171,7 +171,7 @@ Enforced by `TestMatch`, `TestValidate`, `TestACIJobsTokenDrivesItsUsersWorkspac
 
 When `api.web.enabled` is on, the API runs the OAuth authorization code flow for the browser as a confidential client, with PKCE (S256), a `state`, and a `nonce`. It still issues no tokens: the session is the provider's own ID token and refresh token.
 
-- Two cookies hold the flow and the session. `hatch_login` holds the `state`, the PKCE verifier, and the `nonce` for 10 minutes, on path `/auth`. `hatch_session` holds the ID token and the refresh token for up to 30 days, on path `/`. Both are `HttpOnly` and `SameSite=Lax`, and `Secure` when the endpoint's URL is `https`.
+- Two cookies hold the flow and the session. `hatch_login` holds the `state`, the PKCE verifier, and the `nonce` for 10 minutes, and `hatch_session` holds the ID token and the refresh token for up to 30 days. Both are `HttpOnly` and `SameSite=Lax`. When the endpoint's URL is `https` they are also `Secure` and named with the `__Host-` prefix, so no other host, a preview's included, can set or replace them.
 - Both are sealed with AES-256-GCM under a key derived with HKDF-SHA256 from the OAuth client secret. Each cookie's name is the sealed data's associated data, so one cookie can't stand in for the other. A browser can't read or change what they hold, and a cookie sealed under another secret doesn't open. The API refuses a client secret under 32 bytes. The secret alone doesn't forge a session: a cookie must still hold an ID token the provider signed, or a refresh token it accepts.
 - The callback checks `state` and the ID token's `nonce` against the login cookie, and trades the code with the client secret and the PKCE verifier.
 - Every request checks the session's ID token as a bearer token is checked, and maps its issuer and subject to one User through the same code. An identity no User maps, or that two Users map, gets no session.
@@ -186,7 +186,37 @@ When `api.web.enabled` is on, the API runs the OAuth authorization code flow for
 
 Enforced by `TestABearerTokenFromMCPsAudienceDrivesTheWorkspaces`, `TestABearerTokenForAnUnmappedIdentityGets401`, `TestAUserAddsAndRemovesOnlyTheirOwnKeys`, `TestAKeyWithOptionsIsRefused`, `TestWebSignInActsAsTheUserTheIdentityMapsTo`, `TestWebRefusesASignInNoSingleUserMaps`, `TestWebRefusesACallbackFromAnotherSignIn`, `TestWebRefusesATamperedOrForeignCookie`, `TestWebActsOnlyOnTheCallersWorkspaces`, `TestWebCreateIsRefusedOverQuotaAsMCPIs`, `TestWebRefusesACrossOriginWrite`, `TestWebRefreshesAnExpiredIDTokenOnce`, `prove_web` and `prove_web_self_service` in `test/e2e/web.sh`.
 
+### Previews
+
+A preview serves pages that code in a workspace wrote, so hatch treats them as hostile.
+
+- Each port of each workspace is an origin of its own, on a domain apart from the web app's. The chart refuses a domain under the app's host or above it. The app's own cookies carry the `__Host-` prefix, so a preview's page can't replace them.
+- The API checks that the visitor owns the workspace, and remembers the answer for 5 seconds. A browser proves it with a cookie sealed for that one host for 12 hours, which it gets through the web app. The ticket that carries the sign-in over lasts a minute and works only in the browser that asked for it.
+- The API removes hatch's cookies and the `X-Hatch-Token` header before a request reaches the workspace.
+- Requests that change something, and WebSockets, are refused from any other origin, other previews included.
+- Requests travel to port 8224 of the workspace's pod behind its sign-in token, which only the API and the workspace hold, and from there to `localhost`.
+
+Signing out of the web app doesn't end a preview's cookie. A deleted workspace's previews stop with its pod.
+
+Enforced by `TestAPreviewOpensForItsSignedInOwnerOnly`, `TestAPreviewTicketWorksOnlyInTheBrowserThatAskedAndOnlyBriefly`, `TestAPreviewRefusesOtherOriginsAndTakesATokenInstead`, `TestOnlyAVisitWakesASleepingPreview` and `TestATunnelNeedsTheTokenAndAListener`.
+
+### Reading another User's checkpoints
+
+A checkpoint holds everything in a home directory, so only its owner may start a workspace from it. The API looks up a checkpoint only among the caller's own. Admission checks it again: a workspace's home volume may be copied only from a `VolumeSnapshot` named `hatch-cp-<user>.<name>` for the user in its owner label, no other volume may be copied from anything, and the API may create snapshots only of volumes named `home-*`. The API can't pass this check by relabeling a Sandbox that exists; an admin still can, to hand a workspace to someone else. So a bug in the API can't start one User's workspace from another's checkpoint, or snapshot the volume of an agent login. Admission can't look up whose workspace a `home-*` volume belongs to, so only the API's own check stops a checkpoint of another User's home.
+
+With checkpoints on, the API may list, create and delete every `VolumeSnapshot` in the release namespace. Keep unrelated snapshots out of it.
+
+Enforced by `TestACheckpointStartsNewWorkspacesForItsOwnerOnly`, and `prove_isolation` in `test/e2e/isolation.sh`.
+
 ### Agent tasks and API tokens
+
+The command tools share the task server's port and token:
+
+- `run_command`, `get_command`, `read_file` and `write_file` check that the caller owns the workspace, then reach its port 8224 with the workspace's sign-in token.
+- Any path the workspace's user can reach is allowed, since the same caller can run any command there.
+- Output is untrusted. The API answers at most 40 KiB of it, without terminal escapes and control characters, and 512 KiB of a file. Commands, output and file contents are never logged.
+
+Enforced by `TestCommandsAndFilesReachOnlyTheCallersWorkspace`.
 
 A User makes API tokens on the web app's Account page so an orchestrator can call the HTTPS endpoint without signing in. See [Hand work to agents from an orchestrator](use/orchestrators.md).
 
@@ -263,6 +293,10 @@ A workspace can claim to be busy and stay awake, using its owner's quota. It can
 ### An agent you gave MCP access to
 
 An agent with the MCP server can do anything you can: create workspaces up to your quota, change their images, delete them with their home volumes, and connect a computer whose key then logs in to all your workspaces until it expires. `delete_workspace`'s `confirm` field guards against mistakes, not against an agent that means it. The tools carry `destructiveHint` so a client can ask you first. Whether it asks is the client's choice.
+
+### Commands an agent runs over MCP
+
+`run_command` and `write_file` run code in any workspace of yours, as its user. So does `start_task`. An agent inside one workspace can therefore run code in your others through its [MCP key](#a-workspaces-mcp-key): one User's workspaces aren't isolated from each other over MCP. Revoke the key, or give untrusted work its own User, when that matters.
 
 ### An agent task acts as you
 

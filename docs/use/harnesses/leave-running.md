@@ -71,4 +71,4 @@ ssh dev tmux kill-server
 
 The servers in the previous section are processes too. Started by hand, `t3 serve`, `opencode serve`, `claude remote-control`, and Codex's app server keep a workspace awake for as long as they run, even when no agent is working. Stop the server when you're done, or let a workspace `ttl` stop it. Run them through [Remote Control](../remote-control.md) instead and the workspace sleeps once nobody drives them.
 
-An administrator can set a longer idle timeout, or none, on one workspace. See [Change the idle timeout](../sleep-and-wake.md#change-the-idle-timeout).
+Ask for a longer `idleTimeout`, or `never`, on one workspace with `update_workspace`. See [Change the idle timeout](../sleep-and-wake.md#change-the-idle-timeout).

@@ -81,6 +81,11 @@ operators: {{ .Values.api.operators | default list | toJson }}
 {{- if and .Values.api.ci.rules (not (and .Values.api.http.enabled .Values.api.web.enabled)) }}
 {{- fail "api.ci.rules needs api.http.enabled and api.web.enabled: CI jobs call the web API's workspace routes." }}
 {{- end }}
+checkpoints:
+  snapshotClass: {{ .Values.workspaces.checkpoints.snapshotClassName | quote }}
+  maxPerUser: {{ .Values.workspaces.checkpoints.maxPerUser }}
+previews:
+  domain: {{ include "hatch.previewDomain" . | quote }}
 ci:
   rules: {{ .Values.api.ci.rules | default list | toJson }}
 {{- end }}
@@ -89,6 +94,30 @@ ci:
 app.kubernetes.io/name: hatch
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: idler
+{{- end }}
+
+{{- define "hatch.previewDomain" -}}
+{{- $previews := .Values.api.web.previews -}}
+{{- if $previews.domain -}}
+{{- $url := urlParse (include "hatch.mcpURL" .) -}}
+{{- $app := regexReplaceAll ":[0-9]+$" $url.host "" -}}
+{{- if not .Values.api.web.enabled -}}
+{{- fail "api.web.previews.domain needs api.web.enabled: the web app signs visitors in to previews." -}}
+{{- end -}}
+{{- if hasSuffix (printf ".%s" $previews.domain) $app -}}
+{{- fail (printf "api.web.previews.domain %q holds the web app's host %q, so the app itself would be taken for a preview. Use a domain of its own, such as preview.example.com beside hatch.example.com." $previews.domain $app) -}}
+{{- end -}}
+{{- if or (eq $previews.domain $app) (hasSuffix (printf ".%s" $app) $previews.domain) -}}
+{{- fail (printf "api.web.previews.domain %q is under the web app's host %q, so a preview could set the app's cookies. Use a domain of its own, such as preview.example.com beside hatch.example.com." $previews.domain $app) -}}
+{{- end -}}
+{{- $previews.domain -}}
+{{- end -}}
+{{- end }}
+
+{{- define "hatch.prePullSelector" -}}
+app.kubernetes.io/name: hatch
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: pre-pull
 {{- end }}
 
 {{- define "hatch.mcpURL" -}}
