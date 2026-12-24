@@ -1,11 +1,11 @@
 # Codex CLI
 
-Codex is OpenAI's CLI agent. Install it in the workspace and run it there.
+Codex is OpenAI's CLI agent. The workspace image has it.
 
 | Step | Status |
 |---|---|
 | Connect | Tested: plain `ssh` through the gateway |
-| Install | Tested: the installer ran over `ssh dev`, and `codex --version` printed `codex-cli 0.177.3` |
+| Install | Tested: the installer ran over `ssh dev`, and `codex --version` printed `codex-cli 0.177.3`. `scripts/workspace-smoke.sh` runs the image's copy with an empty home volume |
 | Authenticate | Not tested: no OpenAI credentials |
 | Add the hatch MCP server | Tested: `codex mcp add` wrote the configuration below |
 | Leave it running | Not tested: no OpenAI credentials |
@@ -16,12 +16,19 @@ Use a `~/.ssh/config` entry for the workspace, as in [Connect your tools](../con
 
 ## Install
 
-A workspace with [Remote Control](../remote-control.md) for it runs this installer itself when `codex` is missing. Otherwise, install it once.
+`codex` is in the workspace image, with nothing to install:
+
+```sh
+ssh dev 'codex --version'
+```
+
+A new image brings a newer version. For one ahead of it, run `codex update`, or OpenAI's installer. Either puts your own copy in `~/.local/bin`, which wins over the image's from then on:
 
 ```sh
 ssh dev 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
-ssh dev 'codex --version'
 ```
+
+An older image has no `codex`. There, [Remote Control](../remote-control.md) runs the installer itself.
 
 ## Authenticate
 

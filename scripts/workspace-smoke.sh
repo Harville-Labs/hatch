@@ -14,8 +14,8 @@ container=hatch-workspace-smoke-$$
 login_container=hatch-login-smoke-$$
 install_container=hatch-install-smoke-$$
 cleanup() {
-  docker rm -f "$container" "$login_container" "$install_container" "$forge_container" "$tasks_container" "$model_container" >/dev/null 2>&1 || true
-  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/fresh /w/upstream /w/env /w/login /w/forge /w/tasks /w/setup >/dev/null 2>&1 || true
+  docker rm -f "$container" "$login_container" "$install_container" "$forge_container" "$tasks_container" "$model_container" "$tools_container" >/dev/null 2>&1 || true
+  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/fresh /w/upstream /w/env /w/login /w/forge /w/tasks /w/setup /w/tools >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -23,6 +23,7 @@ trap cleanup EXIT
 . scripts/workspace-smoke-tasks.sh
 . scripts/workspace-smoke-setup.sh
 . scripts/workspace-smoke-models.sh
+. scripts/workspace-smoke-tools.sh
 
 [ "${HATCH_SMOKE_SKIP_BUILD:-}" = 1 ] || REGISTRY=hatch TAGS=$tag docker buildx bake --load --progress=quiet workspace
 
@@ -204,9 +205,6 @@ eventually() {
   done
   fail "$name"
 }
-expect_ok "the image ships no agent CLI, so a fresh home directory has none on PATH" client -i "$work/upstream_key" hatch@127.0.0.1 \
-  'export HOME=$(mktemp -d /home/hatch/cli.XXXX) PATH=/usr/local/bin:/usr/bin:/bin && . /etc/profile.d/hatch.sh &&
-   for cli in claude codex t3 opencode agy; do ! command -v $cli || exit 1; done && test ! -e /opt/hatch && rm -rf $HOME'
 eventually "Remote Control runs a logged-in claude in tmux session remote-control-claude" 20 'tmux has-session -t =remote-control-claude'
 expect_ok "claude runs remote-control in ~/work without the owner's API key" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'head -n 1 ~/claude-runs | grep -qx "/home/hatch/work unset remote-control --spawn=same-dir"'
@@ -408,6 +406,7 @@ prove_forges
 prove_tasks
 prove_setup
 prove_model_probe
+prove_tools
 
 if [ "$failed" != 0 ]; then docker logs "$container" >&2; fi
 [ "$failed" = 0 ]

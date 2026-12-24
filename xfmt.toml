@@ -187,9 +187,9 @@ run = """! grep -nHE 'uses: [^ ]+@[0-9a-f]{40}( *$| +# *([^v ]|v[^0-9]))|^FROM [
 
 [[check]]
 name = "images-name-no-variable"
-message = "Write the image out, with its tag and digest. A variable hides what gets pulled. Only the `gh-` and `glab-` stages of the workspace image are chosen by one."
+message = "Write the image out, with its tag and digest. A variable hides what gets pulled. Only the workspace image's stages for each architecture and for each `WITH_` build argument are chosen by one."
 paths = ["/images/*/Dockerfile"]
-run = """! grep -inHE '^[[:space:]]*from[[:space:]]+(--[^[:space:]]+[[:space:]]+)*([$]|[^-[:space:]][^[:space:]]*[$])|--from=[^[:space:]]*[$]' images/*/Dockerfile | grep -vE '^images/workspace/Dockerfile:[0-9]+:FROM (gh|glab)-[$][{]TARGETARCH[}] AS (gh|glab)$'"""
+run = """! grep -inHE '^[[:space:]]*from[[:space:]]+(--[^[:space:]]+[[:space:]]+)*([$]|[^-[:space:]][^[:space:]]*[$])|--from=[^[:space:]]*[$]' images/*/Dockerfile | grep -vE '^images/workspace/Dockerfile:[0-9]+:FROM ((gh|glab|t3|agy)-[$][{]TARGETARCH[}] AS (gh|glab|t3|agy)|(claude|t3|agy)-[$][{]WITH_(CLAUDE|T3|ANTIGRAVITY)[}] AS with-(claude|t3|agy))$'"""
 
 [[check]]
 name = "changelog"
