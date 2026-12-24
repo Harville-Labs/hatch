@@ -98,6 +98,8 @@ type Settings struct {
 	Operators []string `json:"operators"`
 	CI        CI       `json:"ci"`
 	Previews  Previews `json:"previews"`
+
+	Checkpoints Checkpoints `json:"checkpoints"`
 }
 
 // CI is who may call the API from a CI job with the job's identity token.
@@ -205,6 +207,9 @@ func (c Config) validate() error {
 	}
 	if c.WorkspaceGateway.Host == "" || c.WorkspaceGateway.Port < 1 || c.WorkspaceGateway.Port > 65535 {
 		errs = append(errs, errors.New("workspaceGateway needs the gateway Service's in-cluster host and a port between 1 and 65535"))
+	}
+	if c.Checkpoints.On() && c.Checkpoints.MaxPerUser < 1 {
+		errs = append(errs, errors.New("checkpoints.maxPerUser must be at least 1"))
 	}
 	if d := c.Previews.Domain; d != "" && len(validation.IsDNS1123Subdomain(d)) > 0 {
 		errs = append(errs, fmt.Errorf("previews.domain %q must be a lowercase domain name, such as preview.example.com", d))

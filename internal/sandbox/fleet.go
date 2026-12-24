@@ -23,6 +23,7 @@ import (
 	extensionsv1 "sigs.k8s.io/agent-sandbox/clients/k8s/extensions/clientset/versioned/typed/api/v1beta1"
 	extensionsv1beta1 "sigs.k8s.io/agent-sandbox/extensions/api/v1beta1"
 
+	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -46,6 +47,7 @@ type Fleet struct {
 	claims    extensionsv1.SandboxClaimInterface
 	pools     extensionsv1.SandboxWarmPoolInterface
 	templates extensionsv1.SandboxTemplateInterface
+	snapshots dynamic.ResourceInterface
 }
 
 func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interface, users dynamic.Interface, kube kubernetes.Interface, namespace string) *Fleet {
@@ -59,6 +61,7 @@ func NewFleet(clientset versioned.Interface, extensions extensionsclient.Interfa
 		claims:    x.SandboxClaims(namespace),
 		pools:     x.SandboxWarmPools(namespace),
 		templates: x.SandboxTemplates(namespace),
+		snapshots: users.Resource(control.SnapshotResource).Namespace(namespace),
 	}
 }
 

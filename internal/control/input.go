@@ -36,6 +36,8 @@ type CreateInput struct {
 	Name     string `json:"name,omitempty" jsonschema:"workspace name and SSH user: a DNS label of at most 63 lowercase letters, digits or '-'; empty picks one such as ws-k3v9q2"`
 	Template string `json:"template,omitempty" jsonschema:"name of one of your saved templates, as list_templates shows them, to make the workspace from; any other non-empty input you give here replaces the template's"`
 
+	FromCheckpoint string `json:"fromCheckpoint,omitempty" jsonschema:"name of one of your checkpoints, as list_checkpoints shows them, to copy the home directory from; not with repo, branch or setup"`
+
 	Wait bool `json:"wait,omitempty" jsonschema:"answer once the workspace is ready to use, or after 45s with next saying what it still waits for"`
 
 	hatchv1alpha1.WorkspaceSettings

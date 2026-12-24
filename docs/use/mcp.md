@@ -151,6 +151,9 @@ The annotations tell a client which tools only read and which can lose data, so 
 | `list_templates` | Lists your saved templates. | read-only |
 | `save_template` | Saves create settings under a name. | idempotent |
 | `delete_template` | Deletes one of your templates. | destructive |
+| `create_checkpoint` | Saves a copy of a workspace's home directory. Listed, like the next two, only where [checkpoints](checkpoints.md) are on. | not destructive |
+| `list_checkpoints` | Lists your checkpoints. | read-only |
+| `delete_checkpoint` | Deletes a checkpoint. | destructive |
 | `connect_computer` | Adds a key this computer made, and returns a `~/.ssh/config` entry for every workspace. | not destructive |
 | `disconnect_computer` | Removes a computer's key. | destructive |
 | `request_workspace` | Claims a ready workspace from a warm pool, deleted when its ttl ends. | not destructive |
@@ -262,6 +265,7 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | `repo` | no | A git repository to clone into `~/work/<repository name>` when the workspace first starts: an `https://`, `http://` or `ssh://` URL, or `git@host:path`. A URL with a user, password or token is refused. It can't change later. See [Templates and repositories](templates.md). |
 | `branch` | no | The branch of `repo` to check out. Empty means its default branch. |
 | `setup` | no | A shell command, at most 4,096 bytes, to run once in the clone, or in `~/work` without `repo`. It runs again on each start until it succeeds. |
+| `fromCheckpoint` | no | The name of one of your [checkpoints](checkpoints.md) to copy the home directory from. Not with `repo`, `branch` or `setup`. |
 | `template` | no | The name of one of your templates to start from. Any other argument you give that isn't empty or `false` replaces the template's. |
 
 The workspace counts against your quota. A name that is taken is refused. `{"remoteControl": ["claude"]}` alone is a whole request.

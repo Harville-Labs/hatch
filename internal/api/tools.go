@@ -104,6 +104,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *
 		Name: "delete_template", Annotations: destructive,
 		Description: "Delete one of your saved templates. Workspaces made from it keep running unchanged.",
 	}, tool(user, s.DeleteTemplate))
+	s.checkpointTools(server, known, user)
 	addTool(server, known, &mcp.Tool{
 		Name: "wait_workspace", Annotations: watching,
 		Description: "Wait until a workspace runs, its repo is cloned and its setup command done, and each of its Remote Control harnesses is connected, or one needs you (a sign-in, or a failure), or the timeout passes (5m by default). " +

@@ -200,6 +200,14 @@ Signing out of the web app doesn't end a preview's cookie. A deleted workspace's
 
 Enforced by `TestAPreviewOpensForItsSignedInOwnerOnly`, `TestAPreviewTicketWorksOnlyInTheBrowserThatAskedAndOnlyBriefly`, `TestAPreviewRefusesOtherOriginsAndTakesATokenInstead`, `TestOnlyAVisitWakesASleepingPreview` and `TestATunnelNeedsTheTokenAndAListener`.
 
+### Reading another User's checkpoints
+
+A checkpoint holds everything in a home directory, so only its owner may start a workspace from it. The API looks up a checkpoint only among the caller's own. Admission checks it again: a workspace's home volume may be copied only from a `VolumeSnapshot` named `hatch-cp-<user>.<name>` for the user in its owner label, no other volume may be copied from anything, and the API may create snapshots only of volumes named `home-*`. The API can't pass this check by relabeling a Sandbox that exists; an admin still can, to hand a workspace to someone else. So a bug in the API can't start one User's workspace from another's checkpoint, or snapshot the volume of an agent login. Admission can't look up whose workspace a `home-*` volume belongs to, so only the API's own check stops a checkpoint of another User's home.
+
+With checkpoints on, the API may list, create and delete every `VolumeSnapshot` in the release namespace. Keep unrelated snapshots out of it.
+
+Enforced by `TestACheckpointStartsNewWorkspacesForItsOwnerOnly`, and `prove_isolation` in `test/e2e/isolation.sh`.
+
 ### Agent tasks and API tokens
 
 The command tools share the task server's port and token:

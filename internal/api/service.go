@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 	extensionsv1beta1 "sigs.k8s.io/agent-sandbox/extensions/api/v1beta1"
 
@@ -54,6 +55,9 @@ type Fleet interface {
 	UnsetEnv(ctx context.Context, owner workspace.Name, name string) ([]string, error)
 	EnvAnnotation(ctx context.Context, owner workspace.Name, key string) (string, error)
 	PatchEnv(ctx context.Context, owner workspace.Name, annotations map[string]string, data map[string][]byte) ([]string, error)
+	Checkpoints(ctx context.Context, owner workspace.Name) ([]unstructured.Unstructured, error)
+	CreateCheckpoint(ctx context.Context, snapshot *unstructured.Unstructured) (*unstructured.Unstructured, error)
+	DeleteCheckpoint(ctx context.Context, name string) error
 	EnsureVolumeClaim(ctx context.Context, claim *corev1.PersistentVolumeClaim) error
 	Logs(ctx context.Context, sb *agentsv1beta1.Sandbox, opts *corev1.PodLogOptions) ([]byte, error)
 	Nodes(ctx context.Context) ([]corev1.Node, error)
@@ -157,6 +161,9 @@ func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.
 		return control.Workspace{}, err
 	}
 	sb := control.WithMCPKey(s.Config.Render(caller, c, s.Now()), key.Public)
+	if err := s.startFrom(ctx, caller, in, sb); err != nil {
+		return control.Workspace{}, err
+	}
 	if err := s.Config.Runnable(sb); err != nil {
 		return control.Workspace{}, err
 	}

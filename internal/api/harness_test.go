@@ -116,7 +116,7 @@ func newService(t *testing.T, users ...runtime.Object) (*api.Service, *fake.Clie
 	}
 	cs := fake.NewSimpleClientset()
 	dynamic := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
-		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList"}, users...)
+		map[schema.GroupVersionResource]string{hatchv1alpha1.UserResource: "UserList", control.SnapshotResource: "VolumeSnapshotList"}, users...)
 	kube := kubefake.NewClientset()
 	fleet := sandbox.NewFleet(cs, extensionsfake.NewSimpleClientset(), dynamic, kube, namespace)
 	return &api.Service{Config: cfg, Fleet: fleet, Builds: sandbox.NewBuilds(kube, namespace), Now: time.Now, RestartTimeout: time.Second, GatewayHostKey: newSigner(t).PublicKey(),
