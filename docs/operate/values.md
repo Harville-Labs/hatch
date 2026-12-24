@@ -54,6 +54,8 @@ See [Web app](web.md) for the setup.
 | `api.web.clientID` | `""` | OAuth client ID the web app signs in as. It must be a confidential client. Empty means `api.http.audience`. |
 | `api.web.clientSecret.name` | `""` | Secret in the release namespace holding the client's secret, at least 32 bytes. The API also derives its cookie key from it. Required with `enabled`. |
 | `api.web.clientSecret.key` | `client-secret` | Key in that Secret. |
+| `api.web.previews.domain` | `""` | Domain under which each workspace port gets an address, such as `preview.example.com`. Empty turns previews off. It can't be the web app's host or under it. See [Previews](web.md#previews). |
+| `api.web.previews.tls.secretName` | `""` | Secret with the wildcard certificate for `*.<domain>`. Empty leaves it out, so the ingress controller serves its default certificate. |
 
 ## CI jobs
 

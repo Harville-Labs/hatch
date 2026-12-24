@@ -36,6 +36,7 @@ COPY internal/computer ./internal/computer
 COPY internal/screen ./internal/screen
 COPY cmd/hatch-login ./cmd/hatch-login
 COPY internal/login ./internal/login
+COPY internal/tunnel ./internal/tunnel
 COPY crew ./crew
 ARG VERSION=dev TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/hatch-activity ./cmd/hatch-computer ./cmd/hatch-login \

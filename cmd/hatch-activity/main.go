@@ -21,6 +21,7 @@ import (
 	"github.com/Harville-Labs/hatch/internal/command"
 	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/login"
+	"github.com/Harville-Labs/hatch/internal/tunnel"
 )
 
 func main() {
@@ -119,6 +120,7 @@ func serveSignIns(addr, token, home, envDir string, names []string, states func(
 	mux.Handle("/commands", commands)
 	mux.Handle("/commands/", commands)
 	mux.Handle("/files/", commands)
+	mux.Handle("/tunnel/", login.Bearer(token, tunnel.Handler()))
 	mux.Handle("/", w.Handler(token))
 	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	if err := server.ListenAndServe(); err != nil {

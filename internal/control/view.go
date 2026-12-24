@@ -49,6 +49,7 @@ type Workspace struct {
 	Setup               string            `json:"setup,omitempty" jsonschema:"shell command the workspace runs once in the clone, or in ~/work without one"`
 	SetupStatus         string            `json:"setupStatus,omitempty" jsonschema:"while the workspace runs, how its repo and setup command are going: cloning, clone-failed, setting-up, setup-failed or ready. A failure's output is in ~/.local/state/hatch/setup.log and the workspace's log; hatch-setup over SSH, or a restart, tries again"`
 	SSH                 string            `json:"ssh" jsonschema:"command that opens a shell in the workspace"`
+	Preview             string            `json:"preview,omitempty" jsonschema:"address of a server you run in the workspace, with PORT for its port, such as 3000. Only its owner, signed in to hatch, can open it"`
 	SSHConfig           string            `json:"sshConfig,omitempty" jsonschema:"~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"`
 	Change              Change            `json:"change,omitempty" jsonschema:"what update_workspace did to the running pod: resized (CPU and memory changed in place; processes kept running) or restarted (the pod started again with the change). Absent when the pod was left alone"`
 	RestartReason       string            `json:"restartReason,omitempty" jsonschema:"why update_workspace restarted the pod for a new size instead of resizing it in place"`
@@ -81,6 +82,7 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 		Docker:         Docker.In(sb),
 		Desktop:        Desktop.In(sb),
 		RemoteControl:  remoteControl,
+		Preview:        c.Previews.URL(sb.Name),
 		SSH:            fmt.Sprintf("ssh -p %d %s@%s", c.Gateway.Port, sb.Name, c.Gateway.Host),
 	}
 	if status := idle.ParseRemoteControlStatus(remoteControl, sb.Annotations[idle.RemoteControlStatusAnnotation]); len(status) > 0 {

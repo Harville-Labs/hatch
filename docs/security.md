@@ -171,7 +171,7 @@ Enforced by `TestMatch`, `TestValidate`, `TestACIJobsTokenDrivesItsUsersWorkspac
 
 When `api.web.enabled` is on, the API runs the OAuth authorization code flow for the browser as a confidential client, with PKCE (S256), a `state`, and a `nonce`. It still issues no tokens: the session is the provider's own ID token and refresh token.
 
-- Two cookies hold the flow and the session. `hatch_login` holds the `state`, the PKCE verifier, and the `nonce` for 10 minutes, on path `/auth`. `hatch_session` holds the ID token and the refresh token for up to 30 days, on path `/`. Both are `HttpOnly` and `SameSite=Lax`, and `Secure` when the endpoint's URL is `https`.
+- Two cookies hold the flow and the session. `hatch_login` holds the `state`, the PKCE verifier, and the `nonce` for 10 minutes, and `hatch_session` holds the ID token and the refresh token for up to 30 days. Both are `HttpOnly` and `SameSite=Lax`. When the endpoint's URL is `https` they are also `Secure` and named with the `__Host-` prefix, so no other host, a preview's included, can set or replace them.
 - Both are sealed with AES-256-GCM under a key derived with HKDF-SHA256 from the OAuth client secret. Each cookie's name is the sealed data's associated data, so one cookie can't stand in for the other. A browser can't read or change what they hold, and a cookie sealed under another secret doesn't open. The API refuses a client secret under 32 bytes. The secret alone doesn't forge a session: a cookie must still hold an ID token the provider signed, or a refresh token it accepts.
 - The callback checks `state` and the ID token's `nonce` against the login cookie, and trades the code with the client secret and the PKCE verifier.
 - Every request checks the session's ID token as a bearer token is checked, and maps its issuer and subject to one User through the same code. An identity no User maps, or that two Users map, gets no session.
@@ -185,6 +185,20 @@ When `api.web.enabled` is on, the API runs the OAuth authorization code flow for
 - The key routes act on the caller's own User only. They add a key only if it parses, matches the CRD's pattern, has no options, isn't already there, and the User has fewer than 32, and they write it with a JSON patch of `/spec/sshKeys` that first tests `metadata.resourceVersion`, so an administrator's change is never overwritten.
 
 Enforced by `TestABearerTokenFromMCPsAudienceDrivesTheWorkspaces`, `TestABearerTokenForAnUnmappedIdentityGets401`, `TestAUserAddsAndRemovesOnlyTheirOwnKeys`, `TestAKeyWithOptionsIsRefused`, `TestWebSignInActsAsTheUserTheIdentityMapsTo`, `TestWebRefusesASignInNoSingleUserMaps`, `TestWebRefusesACallbackFromAnotherSignIn`, `TestWebRefusesATamperedOrForeignCookie`, `TestWebActsOnlyOnTheCallersWorkspaces`, `TestWebCreateIsRefusedOverQuotaAsMCPIs`, `TestWebRefusesACrossOriginWrite`, `TestWebRefreshesAnExpiredIDTokenOnce`, `prove_web` and `prove_web_self_service` in `test/e2e/web.sh`.
+
+### Previews
+
+A preview serves pages that code in a workspace wrote, so hatch treats them as hostile.
+
+- Each port of each workspace is an origin of its own, on a domain apart from the web app's. The chart refuses a domain under the app's host or above it. The app's own cookies carry the `__Host-` prefix, so a preview's page can't replace them.
+- The API checks that the visitor owns the workspace, and remembers the answer for 5 seconds. A browser proves it with a cookie sealed for that one host for 12 hours, which it gets through the web app. The ticket that carries the sign-in over lasts a minute and works only in the browser that asked for it.
+- The API removes hatch's cookies and the `X-Hatch-Token` header before a request reaches the workspace.
+- Requests that change something, and WebSockets, are refused from any other origin, other previews included.
+- Requests travel to port 8224 of the workspace's pod behind its sign-in token, which only the API and the workspace hold, and from there to `localhost`.
+
+Signing out of the web app doesn't end a preview's cookie. A deleted workspace's previews stop with its pod.
+
+Enforced by `TestAPreviewOpensForItsSignedInOwnerOnly`, `TestAPreviewTicketWorksOnlyInTheBrowserThatAskedAndOnlyBriefly`, `TestAPreviewRefusesOtherOriginsAndTakesATokenInstead`, `TestOnlyAVisitWakesASleepingPreview` and `TestATunnelNeedsTheTokenAndAListener`.
 
 ### Agent tasks and API tokens
 
