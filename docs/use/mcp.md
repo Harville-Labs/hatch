@@ -363,7 +363,7 @@ Takes no arguments and returns your quota and what your workspaces count against
 
 `architectures` lists the CPU architectures `create_workspace`'s `arch` may name now: those with at least one node that is ready, not cordoned, carries the workspace template's node selector labels, and has no `NoSchedule` or `NoExecute` taint the template doesn't tolerate.
 
-`used` counts every workspace you own, sleeping ones included: their CPU and memory limits, a Docker daemon's and a desktop's included, their GPUs, and their volume sizes. Builds don't count. `gpu` in `quota` is 0 unless your administrator gave you GPUs.
+`used` counts the volume sizes of every workspace you own, and the CPU and memory limits and GPUs of those that are awake, a Docker daemon's and a desktop's included. Builds don't count. `gpu` in `quota` is 0 unless your administrator gave you GPUs.
 
 ### `build_image` and `build_status`
 

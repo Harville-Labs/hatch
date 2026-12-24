@@ -73,16 +73,16 @@ Everything in a workspace can read these values, including the agent and any cod
 
 ## Quotas
 
-The MCP server checks the quota in `create_workspace`, `request_workspace`, and `update_workspace`. It counts:
+hatch checks the quota when a workspace is created, requested, updated, or woken, by the MCP tools, the web app, or a login through the gateway. It counts:
 
-- **Workspaces:** every Sandbox the User owns.
-- **CPU and memory:** each container's limit, or its request when it has no limit, across every workspace. A Docker workspace's daemon counts. Quota counts limits, not the requests the scheduler reserves, so it caps what a User may use, not what fits on the nodes. See [Sizes](values.md#sizes).
-- **Storage:** the volume claims of every workspace. A Docker workspace's image volume counts.
-- **GPUs:** each container's `workspaces.gpuResource` limit, across every workspace.
+- **Workspaces:** every Sandbox the User owns, asleep ones included.
+- **CPU and memory:** each container's limit, or its request when it has no limit, across every workspace that is awake. A Docker workspace's daemon counts. Quota counts limits, not the requests the scheduler reserves, so it caps what a User may use, not what fits on the nodes. See [Sizes](values.md#sizes).
+- **Storage:** the volume claims of every workspace, asleep ones included. A Docker workspace's image volume counts.
+- **GPUs:** each container's `workspaces.gpuResource` limit, across every workspace that is awake.
 
-A change is refused only when it raises a total past the quota. Lowering a quota never blocks shrinking a workspace, and a User over a lowered quota keeps what they have. Agents see their quota and these totals with the read-only `get_quota` tool.
+A change is refused only when it raises a total past the quota. Lowering a quota never blocks shrinking a workspace, and a User over a lowered quota keeps what runs; a workspace that sleeps then wakes only if it fits. Agents see their quota and these totals with the read-only `get_quota` tool.
 
-The quota is not a Kubernetes `ResourceQuota`. The gateway doesn't read it, and nothing checks a workspace an administrator creates with `kubectl`. Image builds don't count against it. Use a `ResourceQuota` on the namespace for a hard cap.
+The quota is not a Kubernetes `ResourceQuota`. Nothing checks a workspace an administrator creates with `kubectl` or wakes by setting `spec.operatingMode`. The gateway and the API each check on their own, so a login and a tool call that wake two workspaces in the same moment can pass the quota by one workspace. So can a login that wakes one while `update_workspace` restarts another. A workspace past its `ttl` has no pod but counts as awake until you put it to sleep or delete it. Image builds don't count against it. Use a `ResourceQuota` on the namespace for a hard cap.
 
 ## Warm pools for `request_workspace`
 

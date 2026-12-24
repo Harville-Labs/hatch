@@ -183,6 +183,7 @@ The chart sets these. You need them only to run a component outside the chart.
 |---|---|---|
 | `HATCH_NAMESPACE` | required | Namespace that holds the workspace Sandboxes and Users. |
 | `HATCH_WAKE_TIMEOUT` | `90s` | How long a login waits for a workspace to become ready. Keep it below `SSHPIPERD_LOGIN_GRACE_TIME`, which the image sets to `120s`, or sshpiperd drops logins that are still waking. |
+| `HATCH_GPU_RESOURCE` | empty | The extended resource that counts GPUs, which the chart sets from `workspaces.gpuResource`. The gateway counts it against the owner's quota before a wake. |
 | `HATCH_UPSTREAM_KEY` | `/etc/hatch/gateway/upstream_key` | Private key the gateway signs in to workspaces and the hatch API with. |
 | `HATCH_API_ADDR` | required | `host:port` of the hatch API's SSH server. |
 | `HATCH_API_HOST_KEY` | `/etc/hatch/gateway/api_host_key.pub` | The hatch API's public host key. |

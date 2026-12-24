@@ -27,6 +27,21 @@ func operatorHarness(t *testing.T) (h *webHarness, ada, bob *browser) {
 	return h, ada, bob
 }
 
+func TestAnOperatorsWakeMustFitTheOwnersQuota(t *testing.T) {
+	h, ada, bob := operatorHarness(t)
+	bob.do(http.MethodPost, "/api/admin/workspaces/web/sleep", "")
+	if status, body, _ := ada.do(http.MethodPost, "/api/workspaces", `{"name":"big","size":"large"}`); status != http.StatusCreated {
+		t.Fatalf("ada's create: %d %s", status, body)
+	}
+	if status, body, _ := bob.do(http.MethodPost, "/api/admin/workspaces/web/wake", ""); status != http.StatusBadRequest || !strings.Contains(body, "over quota") {
+		t.Errorf("bob wakes ada past her quota: %d %s; want 400 over quota", status, body)
+	}
+	sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), "web", metav1.GetOptions{})
+	if err != nil || sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended {
+		t.Errorf("web is %v, %v; want it left asleep", sb.Spec.OperatingMode, err)
+	}
+}
+
 func TestOnlyAnOperatorSeesEveryWorkspaceAndUser(t *testing.T) {
 	_, ada, bob := operatorHarness(t)
 

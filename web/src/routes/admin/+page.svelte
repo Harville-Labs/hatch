@@ -118,7 +118,8 @@ $effect(() => {
     <section aria-labelledby="users-heading" class="mt-10">
       <h2 id="users-heading" class="text-lg font-semibold tracking-tight">Users</h2>
       <p class="mt-0.5 text-sm text-foreground-muted">
-        Use counts every workspace, sleeping ones included, against each User's quota.
+        What each User's workspaces count against their quota. A sleeping one counts only its disk
+        and itself.
       </p>
       {#if fleet.users === null && !fleet.error}
         <Skeleton class="mt-4 h-32 w-full" />

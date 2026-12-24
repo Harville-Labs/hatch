@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -24,6 +25,7 @@ import (
 	sandboxclient "sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/typed/api/v1beta1"
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
+	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -39,6 +41,11 @@ func setMode(ctx context.Context, sandboxes sandboxclient.SandboxInterface, name
 }
 
 type Client struct {
+	// Config is what Resume counts a workspace's quota with; only its GPU
+	// resource matters there.
+	Config control.Config
+
+	wakes      sync.Mutex
 	clientset  versioned.Interface
 	sandboxes  sandboxclient.SandboxInterface
 	userClient dynamic.ResourceInterface
@@ -65,7 +72,35 @@ func (c *Client) Observe(ctx context.Context, name workspace.Name) (workspace.Ob
 	return c.observe(ctx, sb)
 }
 
+func (c *Client) Owned(ctx context.Context, owner workspace.Name) ([]agentsv1beta1.Sandbox, error) {
+	selector := labels.SelectorFromSet(labels.Set{workspace.Label: "true", workspace.OwnerLabel: string(owner)}).String()
+	list, err := c.sandboxes.List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return nil, fmt.Errorf("list workspaces of %s: %w", owner, err)
+	}
+	return list.Items, nil
+}
+
+// Resume wakes a workspace if its owner's quota has room for it.
 func (c *Client) Resume(ctx context.Context, name workspace.Name) error {
+	c.wakes.Lock()
+	defer c.wakes.Unlock()
+	sb, err := c.sandboxes.Get(ctx, string(name), metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("get sandbox %s: %w", name, err)
+	}
+	owner := workspace.Name(sb.Labels[workspace.OwnerLabel])
+	user, err := c.User(ctx, owner)
+	if err != nil {
+		return err
+	}
+	owned, err := c.Owned(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if err := c.Config.AdmitWake(user.Spec.Quota, owned, string(name)); err != nil {
+		return err
+	}
 	if _, err := setMode(ctx, c.sandboxes, string(name), agentsv1beta1.SandboxOperatingModeRunning); err != nil {
 		return err
 	}

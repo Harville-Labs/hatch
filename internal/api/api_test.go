@@ -183,9 +183,17 @@ func TestCreateRefusesWhatTheCallerMayNotHave(t *testing.T) {
 	if _, errText := call(t, ada, "create_workspace", map[string]any{"name": "third", "image": image, "disk": "1Gi"}); !strings.Contains(errText, "3 workspaces would exceed the quota of 2") {
 		t.Errorf("a third workspace: %q", errText)
 	}
+	mustCall(t, ada, "wake_workspace", map[string]any{"name": "big"})
 	if _, errText := call(t, ada, "update_workspace", map[string]any{"name": "second", "size": "large"}); !strings.Contains(errText, "over quota") {
 		t.Errorf("growing past the cpu quota: %q", errText)
 	}
+	mustCall(t, ada, "sleep_workspace", map[string]any{"name": "second"})
+	mustCall(t, ada, "update_workspace", map[string]any{"name": "second", "size": "large"})
+	if _, errText := call(t, ada, "wake_workspace", map[string]any{"name": "second"}); !strings.Contains(errText, "workspace second can't wake") || !strings.Contains(errText, "cpu would total 5") {
+		t.Errorf("waking past the cpu quota: %q", errText)
+	}
+	mustCall(t, ada, "sleep_workspace", map[string]any{"name": "big"})
+	mustCall(t, ada, "wake_workspace", map[string]any{"name": "second"})
 }
 
 func TestGetQuotaReportsWhatAdmitCounts(t *testing.T) {

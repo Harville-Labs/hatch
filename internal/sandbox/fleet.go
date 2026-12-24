@@ -110,15 +110,6 @@ func (f *Fleet) Workspaces(ctx context.Context) ([]agentsv1beta1.Sandbox, error)
 	return list.Items, nil
 }
 
-func (f *Fleet) Owned(ctx context.Context, owner workspace.Name) ([]agentsv1beta1.Sandbox, error) {
-	selector := labels.SelectorFromSet(labels.Set{workspace.Label: "true", workspace.OwnerLabel: string(owner)}).String()
-	list, err := f.sandboxes.List(ctx, metav1.ListOptions{LabelSelector: selector})
-	if err != nil {
-		return nil, fmt.Errorf("list workspaces of %s: %w", owner, err)
-	}
-	return list.Items, nil
-}
-
 // Get returns nil when no Sandbox has the name.
 func (f *Fleet) Get(ctx context.Context, name workspace.Name) (*agentsv1beta1.Sandbox, error) {
 	sb, err := f.sandboxes.Get(ctx, string(name), metav1.GetOptions{})
