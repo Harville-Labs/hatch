@@ -31,4 +31,4 @@ docker run -d --name web nginx
 nohup docker wait web >/dev/null 2>&1 &
 ```
 
-`docker logs -f web` in a `tmux` session works too. You can also ask your administrator for a longer idle timeout. See [Sleep and wake](sleep-and-wake.md#change-the-idle-timeout).
+`docker logs -f web` in a `tmux` session works too. You can also set a longer `idleTimeout` with `update_workspace`. See [Sleep and wake](sleep-and-wake.md#change-the-idle-timeout).

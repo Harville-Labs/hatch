@@ -67,7 +67,7 @@ func (s *HTTPServer) Handler() (http.Handler, error) {
 	})
 	metadataURL := resource.Scheme + "://" + resource.Host + metadataPath + resource.Path
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
-		return s.Service.NewServer(workspace.Caller{User: workspace.Name(auth.TokenInfoFromContext(r.Context()).UserID)}, s.Version)
+		return s.Service.NewServer(workspace.Caller{User: workspace.Name(auth.TokenInfoFromContext(r.Context()).UserID)}, s.Version, r.URL.Query().Get("tools") == "all")
 	}, &mcp.StreamableHTTPOptions{SessionTimeout: sessionTimeout})
 	bearer := auth.RequireBearerToken(s.verify, &auth.RequireBearerTokenOptions{ResourceMetadataURL: metadataURL})
 

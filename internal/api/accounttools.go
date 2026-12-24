@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -33,6 +34,25 @@ type CredentialNameInput struct {
 	Name string `json:"name" jsonschema:"the environment variable's name"`
 }
 
+const getSetup = "get_setup"
+
+type accountTools struct {
+	names map[string]bool
+	add   func()
+	once  sync.Once
+}
+
+func (a *accountTools) offerNow() { a.once.Do(a.add) }
+
+func (a *accountTools) offer(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if call, ok := req.(*mcp.CallToolRequest); ok && (call.Params.Name == getSetup || a.names[call.Params.Name]) {
+			a.offerNow()
+		}
+		return next(ctx, method, req)
+	}
+}
+
 func (s *Service) addAccountTools(server *mcp.Server, known map[string]bool, caller workspace.Caller) {
 	user := caller.User
 	fromWorkspace := func(section string) error {
@@ -41,14 +61,6 @@ func (s *Service) addAccountTools(server *mcp.Server, known map[string]bool, cal
 		}
 		return nil
 	}
-	addTool(server, known, &mcp.Tool{
-		Name: "get_setup", Annotations: readOnly,
-		Description: "Call this first. Checks your hatch account in one call: the shared Claude login and GitHub and GitLab links, model servers and their latest check, credential names, templates, API tokens, computers and SSH keys, and quota. " +
-			"next lists what is left: do each step whose by is you with its tool, and send the owner the url of each step whose by is owner, since only a person can sign in, link a forge or make an API token. Never answers a key, token, code or credential's value.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, Setup, error) {
-		out, err := s.GetSetup(ctx, caller)
-		return nil, out, err
-	})
 	addTool(server, known, &mcp.Tool{
 		Name: "list_model_servers", Annotations: readOnly,
 		Description: "List your model servers: OpenAI-compatible servers, such as vLLM, llama.cpp, Ollama or LM Studio, whose models OpenCode offers in every workspace. Answers each one's base URL, picked models and whether it has a key, never the key, and how the latest check went.",

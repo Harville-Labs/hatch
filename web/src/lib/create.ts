@@ -7,6 +7,7 @@ export type CreateFields = {
   size: string;
   disk: string;
   ttl: string;
+  idleTimeout: string;
   docker: boolean;
   desktop: boolean;
   arch: string;
@@ -22,6 +23,7 @@ export function createFields(options: Session["options"]): CreateFields {
     size: options.defaultSize,
     disk: options.disk,
     ttl: "",
+    idleTimeout: "",
     docker: false,
     desktop: false,
     arch: "",
@@ -41,6 +43,7 @@ export function settingsBody(
     size: fields.size || undefined,
     disk: text(fields.disk),
     ttl: text(fields.ttl),
+    idleTimeout: text(fields.idleTimeout),
     docker: fields.docker || undefined,
     desktop: fields.desktop || undefined,
     arch: fields.arch || undefined,
@@ -68,6 +71,7 @@ export function fromTemplate(
       size: template.size ?? empty.size,
       disk: template.disk ?? empty.disk,
       ttl: template.ttl ?? "",
+      idleTimeout: template.idleTimeout ?? "",
       docker: template.docker ?? false,
       desktop: template.desktop ?? false,
       arch: template.arch ?? "",

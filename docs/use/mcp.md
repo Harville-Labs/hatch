@@ -137,14 +137,16 @@ Every tool acts only on your own workspaces: those whose `hatch.harville.dev/own
 
 ## Tools
 
-The server has 33 tools: the 28 below and the five task tools in [Hand work to agents from an orchestrator](orchestrators.md). The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
+These are the tools besides the five task tools in [Hand work to agents from an orchestrator](orchestrators.md). To keep an agent's context small, a session starts without the tools that change your account, marked *account* below. `get_setup` adds them to the session, and so does calling one by name. A client that ignores MCP's `tools/list_changed` can list them from the start: connect with `ssh -T hatch@hatch.example.com tools=all`, or add `?tools=all` to the HTTPS endpoint's URL.
+
+The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
 
 | Tool | Does | Annotations |
 |---|---|---|
-| `get_setup` | Checks your account and lists what is left to set up, with the owner's links. | read-only |
+| `get_setup` | Checks your account and lists what is left to set up, with the owner's links. Adds the account tools. | read-only |
 | `list_workspaces` | Lists your workspaces. | read-only |
 | `get_workspace` | Shows one workspace, with a `~/.ssh/config` entry. | read-only |
-| `create_workspace` | Creates a persistent workspace, from a template if you name one. | not destructive |
+| `create_workspace` | Creates a persistent workspace, from a template if you name one. With `wait`, answers once it is ready, or after 45 seconds with what it still waits for. | not destructive |
 | `wait_workspace` | Waits until a workspace runs, its repo and setup are done and its Remote Control connects, or it needs you. | read-only |
 | `list_templates` | Lists your saved templates. | read-only |
 | `save_template` | Saves create settings under a name. | idempotent |
@@ -152,20 +154,20 @@ The server has 33 tools: the 28 below and the five task tools in [Hand work to a
 | `connect_computer` | Adds a key this computer made, and returns a `~/.ssh/config` entry for every workspace. | not destructive |
 | `disconnect_computer` | Removes a computer's key. | destructive |
 | `request_workspace` | Claims a ready workspace from a warm pool, deleted when its ttl ends. | not destructive |
-| `update_workspace` | Changes the image, size, ttl, or Remote Control harnesses. | destructive |
+| `update_workspace` | Changes the image, size, ttl, idle timeout, or Remote Control harnesses. | destructive |
 | `sleep_workspace` | Suspends a workspace. | idempotent |
-| `wake_workspace` | Resumes a workspace. | idempotent |
+| `wake_workspace` | Resumes a workspace, if your quota has room for it. Takes `wait` too. | idempotent |
 | `delete_workspace` | Deletes a workspace and its home volume. | destructive |
 | `get_quota` | Shows your quota and what your workspaces count against it. | read-only |
 | `git_logins` | Reports whether GitHub and GitLab are linked, as whom and where. | read-only |
-| `list_model_servers` | Lists your model servers, without keys, and the latest check. | read-only |
-| `add_model_server` | Adds or replaces a model server and checks it. | idempotent |
-| `check_model_server` | Checks a model server again. | idempotent |
-| `set_model_server_models` | Picks the models OpenCode offers from a server. | idempotent |
-| `remove_model_server` | Removes a model server and its key. | destructive |
-| `list_credentials` | Lists your credentials' names. | read-only |
-| `set_credential` | Sets an environment variable every workspace gets. | idempotent |
-| `delete_credential` | Removes a credential. | destructive |
+| `list_model_servers` | Lists your model servers, without keys, and the latest check. | account, read-only |
+| `add_model_server` | Adds or replaces a model server and checks it. | account, idempotent |
+| `check_model_server` | Checks a model server again. | account, idempotent |
+| `set_model_server_models` | Picks the models OpenCode offers from a server. | account, idempotent |
+| `remove_model_server` | Removes a model server and its key. | account, destructive |
+| `list_credentials` | Lists your credentials' names. | account, read-only |
+| `set_credential` | Sets an environment variable every workspace gets. | account, idempotent |
+| `delete_credential` | Removes a credential. | account, destructive |
 | `build_image` | Builds and pushes a workspace image. | open world |
 | `build_status` | Waits for a build and reports it. | read-only |
 | `screenshot_workspace` | Returns a workspace desktop's screen as an image. | read-only |

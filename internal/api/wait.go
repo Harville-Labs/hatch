@@ -20,6 +20,7 @@ const (
 	maxWait         = 15 * time.Minute
 	waitPoll        = 3 * time.Second
 	watchFor        = 10 * time.Second
+	startWait       = 45 * time.Second
 )
 
 var (
@@ -39,6 +40,31 @@ type Waited struct {
 	Ready         bool              `json:"ready" jsonschema:"the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"`
 	RemoteControl []SignIn          `json:"remoteControl,omitempty" jsonschema:"each harness: signedIn, remoteControl (installing, install-failed, waiting-login, starting, connected or failed), remoteControlUrl, the link to its environment, remoteControlName, the name its app shows, and app, where to open it"`
 	Next          string            `json:"next" jsonschema:"what to do now"`
+}
+
+type WakeInput struct {
+	Name string `json:"name" jsonschema:"workspace name"`
+	Wait bool   `json:"wait,omitempty" jsonschema:"answer once the workspace is ready to use, or after 45s with next saying what it still waits for"`
+}
+
+// Started is a workspace that create_workspace or wake_workspace started,
+// and with wait, whether it is ready and what the caller does next.
+type Started struct {
+	control.Workspace
+
+	Ready bool   `json:"ready,omitempty" jsonschema:"with wait: the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"`
+	Next  string `json:"next,omitempty" jsonschema:"what to do now"`
+}
+
+func (s *Service) started(ctx context.Context, caller workspace.Name, w control.Workspace, wait bool) Started {
+	if !wait {
+		return Started{Workspace: w, Next: "call wait_workspace: it answers once the workspace is ready"}
+	}
+	waited, err := s.Wait(ctx, caller, WaitInput{Name: w.Name, Timeout: startWait.String()})
+	if err != nil {
+		return Started{Workspace: w, Next: "it started, but hatch can't tell whether it is ready: " + err.Error()}
+	}
+	return Started{Workspace: waited.Workspace, Ready: waited.Ready, Next: waited.Next}
 }
 
 // Wait waits until a workspace runs, its repo and setup command are done and
