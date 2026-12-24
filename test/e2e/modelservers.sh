@@ -29,6 +29,7 @@ probe_said() {
 
 prove_web_model_servers() {
   step "prove model servers from the Account page"
+  install_opencode
   template_image ghcr.io/harville-labs/hatch/workspace:latest "$workspace_image"
   restart_api
   kubectl create namespace e2e-model-servers >/dev/null
