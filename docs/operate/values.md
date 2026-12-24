@@ -85,6 +85,9 @@ See [CI jobs](../use/ci.md) for the setup.
 |---|---|---|
 | `workspaces.sizes` | `small`: 1 CPU, 2Gi, requests 500m CPU. `medium`: 2 CPU, 4Gi, requests 1 CPU. `large`: 4 CPU, 8Gi, requests 2 CPU. | Sizes an agent picks from. Each sets the workspace container's CPU and memory requests and limits: `cpu` and `memory` are the limits, and the optional `requests.cpu` and `requests.memory` default to them. The API refuses to start when a request is above its limit. A GPU size adds `gpu` and `runtimeClassName`. See [Sizes](#sizes). |
 | `workspaces.defaultSize` | `small` | Size when an agent names none. |
+| `workspaces.prePull.enabled` | `false` | Keep the workspace images on every node, so a workspace that starts on a node for the first time doesn't wait for a download of gigabytes. A DaemonSet pulls them again on each upgrade, and `helm upgrade --wait` may wait for that. |
+| `workspaces.prePull.images` | `[workspace]` | Which to keep: `workspace`, `docker` and `desktop`. |
+| `workspaces.prePull.nodeSelector` | `{}` | Labels of the nodes that run workspaces, when not all do. |
 | `workspaces.gpuResource` | `nvidia.com/gpu` | Extended resource a GPU size requests: `nvidia.com/gpu` from NVIDIA's device plugin, `nvidia.com/pgpu` from its sandbox device plugin for Kata. See [GPU workspaces](gpu.md). |
 | `workspaces.disk` | `10Gi` | Home volume size when an agent names none. |
 | `workspaces.requestTTL` | `1h` | Lifetime of a `request_workspace` workspace when the agent names none. |

@@ -91,6 +91,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: idler
 {{- end }}
 
+{{- define "hatch.prePullSelector" -}}
+app.kubernetes.io/name: hatch
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: pre-pull
+{{- end }}
+
 {{- define "hatch.mcpURL" -}}
 {{- $http := .Values.api.http -}}
 {{- if $http.url -}}
