@@ -25,18 +25,18 @@ const choices = [
 </script>
 
 <fieldset class="grid gap-3 sm:grid-cols-2">
-	<legend class="sr-only">How you'll use it</legend>
-	{#each choices as choice (choice.value)}
-		{@const Icon = choice.icon}
-		<label
-			class="flex cursor-pointer gap-3 rounded-lg bg-card px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--color-border)] transition-[box-shadow,scale] duration-150 ease-out active:scale-[0.98] has-checked:shadow-[inset_0_0_0_2px_var(--color-primary)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary motion-reduce:transition-none"
-		>
-			<input type="radio" name="mode" value={choice.value} bind:group={mode} class="sr-only" />
-			<Icon class="mt-0.5 size-5 shrink-0 text-foreground-muted" aria-hidden="true" />
-			<span class="flex flex-col gap-0.5">
-				<span class="text-sm font-medium">{choice.title}</span>
-				<span class="text-sm text-foreground-muted">{choice.text}</span>
-			</span>
-		</label>
-	{/each}
+  <legend class="sr-only">How you'll use it</legend>
+  {#each choices as choice (choice.value)}
+    {@const Icon = choice.icon}
+    <label
+      class="flex cursor-pointer gap-3 rounded-lg bg-card px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--color-border)] transition-[box-shadow,scale] duration-150 ease-out active:scale-[0.98] has-checked:shadow-[inset_0_0_0_2px_var(--color-primary)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary motion-reduce:transition-none"
+    >
+      <input type="radio" name="mode" value={choice.value} bind:group={mode} class="sr-only" />
+      <Icon class="mt-0.5 size-5 shrink-0 text-foreground-muted" aria-hidden="true" />
+      <span class="flex flex-col gap-0.5">
+        <span class="text-sm font-medium">{choice.title}</span>
+        <span class="text-sm text-foreground-muted">{choice.text}</span>
+      </span>
+    </label>
+  {/each}
 </fieldset>

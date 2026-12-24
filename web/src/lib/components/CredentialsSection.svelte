@@ -78,119 +78,123 @@ function confirmClear(cleared: string) {
 </script>
 
 <section id="credentials" aria-labelledby="credentials-heading" class="scroll-mt-6">
-	<h2 id="credentials-heading" class="text-lg font-semibold tracking-tight">Credentials</h2>
-	<p class="mt-0.5 max-w-3xl text-sm text-foreground-muted">
-		Each one becomes an environment variable in every new SSH session in your workspaces. Restart an agent
-		that is already running to pick up a change. Values can't be read back, only replaced.
-	</p>
+  <h2 id="credentials-heading" class="text-lg font-semibold tracking-tight">Credentials</h2>
+  <p class="mt-0.5 max-w-3xl text-sm text-foreground-muted">
+    Each one becomes an environment variable in every new SSH session in your workspaces. Restart an
+    agent that is already running to pick up a change. Values can't be read back, only replaced.
+  </p>
 
-	{#if names === null && !loadError}
-		<Skeleton class="mt-4 h-40 w-full" />
-		<span class="sr-only">Loading your credentials</span>
-	{:else if loadError}
-		<ErrorNotice class="mt-4" message={loadError} />
-	{:else if names}
-		<Card.Root class="mt-4 gap-0 overflow-hidden p-0">
-			{#if names.length > 0}
-				<ul class="divide-y divide-border" aria-label="Credentials you have set">
-					{#each names as set (set)}
-						<li class="flex items-center gap-4 px-5 py-2.5">
-							<span class="min-w-0 flex-1 truncate font-mono text-sm" title={set}>{set}</span>
-							<span class="font-mono text-xs text-foreground-muted" aria-hidden="true">••••••••</span>
-							<Tooltip.Root>
-								<Tooltip.Trigger>
-									<Button
-										variant="ghost"
-										size="icon"
-										aria-label={`Clear ${set}`}
-										class="text-foreground-muted hover:text-error"
-										onclick={() => confirmClear(set)}
-									>
-										<Trash aria-hidden="true" />
-									</Button>
-								</Tooltip.Trigger>
-								<Tooltip.Content>Clear</Tooltip.Content>
-							</Tooltip.Root>
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="px-5 pt-5 text-sm text-foreground-muted">
-					No credentials yet. Without one, sign each agent in from inside the workspace.
-				</p>
-			{/if}
+  {#if names === null && !loadError}
+    <Skeleton class="mt-4 h-40 w-full" />
+    <span class="sr-only">Loading your credentials</span>
+  {:else if loadError}
+    <ErrorNotice class="mt-4" message={loadError} />
+  {:else if names}
+    <Card.Root class="mt-4 gap-0 overflow-hidden p-0">
+      {#if names.length > 0}
+        <ul class="divide-y divide-border" aria-label="Credentials you have set">
+          {#each names as set (set)}
+            <li class="flex items-center gap-4 px-5 py-2.5">
+              <span class="min-w-0 flex-1 truncate font-mono text-sm" title={set}>{set}</span>
+              <span class="font-mono text-xs text-foreground-muted" aria-hidden="true">
+                ••••••••
+              </span>
+              <Tooltip.Root>
+                <Tooltip.Trigger>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Clear ${set}`}
+                    class="text-foreground-muted hover:text-error"
+                    onclick={() => confirmClear(set)}
+                  >
+                    <Trash aria-hidden="true" />
+                  </Button>
+                </Tooltip.Trigger>
+                <Tooltip.Content>Clear</Tooltip.Content>
+              </Tooltip.Root>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="px-5 pt-5 text-sm text-foreground-muted">
+          No credentials yet. Without one, sign each agent in from inside the workspace.
+        </p>
+      {/if}
 
-			<form
-				onsubmit={submit}
-				novalidate
-				aria-label="Set a credential"
-				class="flex flex-col gap-4 px-5 py-5 {names.length > 0 ? 'border-t border-border' : ''}"
-			>
-				<div class="flex flex-wrap items-center gap-1.5">
-					<span class="mr-1 text-xs text-foreground-muted">Common</span>
-					{#each quickPicks as quick (quick.name)}
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							aria-pressed={trimmedName === quick.name}
-							class="h-6 px-2 font-mono text-[11px] {trimmedName === quick.name
-								? 'bg-secondary text-foreground'
-								: 'text-foreground-muted'}"
-							onclick={() => choose(quick.name)}
-						>
-							{quick.name}
-						</Button>
-					{/each}
-				</div>
+      <form
+        onsubmit={submit}
+        novalidate
+        aria-label="Set a credential"
+        class="flex flex-col gap-4 px-5 py-5 {names.length > 0 ? 'border-t border-border' : ''}"
+      >
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="mr-1 text-xs text-foreground-muted">Common</span>
+          {#each quickPicks as quick (quick.name)}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={trimmedName === quick.name}
+              class="h-6 px-2 font-mono text-[11px] {trimmedName === quick.name
+                ? 'bg-secondary text-foreground'
+                : 'text-foreground-muted'}"
+              onclick={() => choose(quick.name)}
+            >
+              {quick.name}
+            </Button>
+          {/each}
+        </div>
 
-				<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-					<TextField
-						id="env-name"
-						bind:value={name}
-						maxlength={256}
-						placeholder="GH_TOKEN"
-						aria-invalid={nameProblem !== null}
-					>
-						{#snippet label()}Name{/snippet}
-						{#snippet hint()}
-							{#if nameProblem}
-								<span class="text-error">{nameProblem}</span>
-							{:else if pick}
-								{#each segments(pick.hint) as segment, i (i)}{#if segment.code}<code
-											class="font-mono text-foreground">{segment.text}</code
-										>{:else}{segment.text}{/if}{/each}
-							{:else}
-								Letters, digits and underscores, such as GH_TOKEN.
-							{/if}
-						{/snippet}
-					</TextField>
+        <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+          <TextField
+            id="env-name"
+            bind:value={name}
+            maxlength={256}
+            placeholder="GH_TOKEN"
+            aria-invalid={nameProblem !== null}
+          >
+            {#snippet label()}Name{/snippet}
+            {#snippet hint()}
+              {#if nameProblem}
+                <span class="text-error">{nameProblem}</span>
+              {:else if pick}
+                {#each segments(pick.hint) as segment, i (i)}{#if segment.code}<code
+                      class="font-mono text-foreground"
+                    >
+                      {segment.text}
+                    </code>{:else}{segment.text}{/if}{/each}
+              {:else}
+                Letters, digits and underscores, such as GH_TOKEN.
+              {/if}
+            {/snippet}
+          </TextField>
 
-					<TextField id="env-value" type="password" bind:value>
-						{#snippet label()}Value{/snippet}
-						{#snippet hint()}Sent once and stored as a Kubernetes Secret. It is never shown again.{/snippet}
-					</TextField>
-				</div>
+          <TextField id="env-value" type="password" bind:value>
+            {#snippet label()}Value{/snippet}
+            {#snippet hint()}Sent once and stored as a Kubernetes Secret. It is never shown again.{/snippet}
+          </TextField>
+        </div>
 
-				<div aria-live="polite" class="empty:hidden">
-					{#if error}
-						<ErrorNotice message={error} />
-					{:else if saved}
-						<p class="text-sm text-foreground-muted">
-							Saved <span class="font-mono text-foreground">{saved}</span>. New SSH sessions get it; restart
-							running agents.
-						</p>
-					{/if}
-				</div>
+        <div aria-live="polite" class="empty:hidden">
+          {#if error}
+            <ErrorNotice message={error} />
+          {:else if saved}
+            <p class="text-sm text-foreground-muted">
+              Saved <span class="font-mono text-foreground">{saved}</span>. New SSH sessions get it;
+              restart running agents.
+            </p>
+          {/if}
+        </div>
 
-				<div class="flex justify-end">
-					<Button type="submit" disabled={!canSave} loading={pending} loadingLabel="Saving">
-						{replacing ? `Replace ${trimmedName}` : "Save"}
-					</Button>
-				</div>
-			</form>
-		</Card.Root>
-	{/if}
+        <div class="flex justify-end">
+          <Button type="submit" disabled={!canSave} loading={pending} loadingLabel="Saving">
+            {replacing ? `Replace ${trimmedName}` : "Save"}
+          </Button>
+        </div>
+      </form>
+    </Card.Root>
+  {/if}
 </section>
 
 <ConfirmDialog {confirmation} onClose={() => (confirmation = null)} />

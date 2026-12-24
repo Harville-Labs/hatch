@@ -43,25 +43,25 @@ function confirmSignOut(signIn: SignIn) {
 </script>
 
 <Card.Root class="gap-0 overflow-hidden p-0">
-	<ul class="divide-y divide-border">
-		{#each harnesses as harness (harness)}
-			<HarnessCard
-				name={workspace.name}
-				workspaceState={workspace.state}
-				{harness}
-				reported={workspace.remoteControlStatus?.[harness]}
-				signIn={signIns?.list?.find((s) => s.harness === harness)}
-				{signIns}
-				{logins}
-				onSignOut={confirmSignOut}
-			/>
-		{/each}
-	</ul>
-	{#if signIns?.error && signIns.list === null}
-		<p class="border-t border-border px-5 py-3 text-xs text-foreground-muted" role="status">
-			Couldn't read the sign-ins yet: {signIns.error} This page checks again in a few seconds.
-		</p>
-	{/if}
+  <ul class="divide-y divide-border">
+    {#each harnesses as harness (harness)}
+      <HarnessCard
+        name={workspace.name}
+        workspaceState={workspace.state}
+        {harness}
+        reported={workspace.remoteControlStatus?.[harness]}
+        signIn={signIns?.list?.find((s) => s.harness === harness)}
+        {signIns}
+        {logins}
+        onSignOut={confirmSignOut}
+      />
+    {/each}
+  </ul>
+  {#if signIns?.error && signIns.list === null}
+    <p class="border-t border-border px-5 py-3 text-xs text-foreground-muted" role="status">
+      Couldn't read the sign-ins yet: {signIns.error} This page checks again in a few seconds.
+    </p>
+  {/if}
 </Card.Root>
 
 <ConfirmDialog {confirmation} onClose={() => (confirmation = null)} />

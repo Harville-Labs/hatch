@@ -50,34 +50,34 @@ async function submit(event: SubmitEvent) {
 </script>
 
 <Modal.Root open={name !== null} onOpenChange={openChange} orientation="vertical">
-	<Modal.Content role="alertdialog" size="lg" allowClickOutside={!pending} allowEscape={!pending}>
-		<form onsubmit={submit} class="flex flex-col gap-4">
-			<Modal.Header>
-				<Modal.Title>Delete {shown}?</Modal.Title>
-				<Modal.Description>
-					This deletes the workspace and its home volume. Files in it can't be recovered.
-				</Modal.Description>
-			</Modal.Header>
-			<TextField id="delete-confirm" bind:value={typed}>
-				{#snippet label()}Type <span class="font-mono">{shown}</span> to confirm{/snippet}
-			</TextField>
-			<div aria-live="polite" class="empty:hidden">
-				{#if error}
-					<ErrorNotice message={error} />
-				{/if}
-			</div>
-			<div class="flex justify-end gap-2">
-				<Button type="button" variant="ghost" onclick={onClose}>Cancel</Button>
-				<Button
-					type="submit"
-					variant="destructive"
-					disabled={typed !== name}
-					loading={pending}
-					loadingLabel="Deleting"
-				>
-					Delete workspace
-				</Button>
-			</div>
-		</form>
-	</Modal.Content>
+  <Modal.Content role="alertdialog" size="lg" allowClickOutside={!pending} allowEscape={!pending}>
+    <form onsubmit={submit} class="flex flex-col gap-4">
+      <Modal.Header>
+        <Modal.Title>Delete {shown}?</Modal.Title>
+        <Modal.Description>
+          This deletes the workspace and its home volume. Files in it can't be recovered.
+        </Modal.Description>
+      </Modal.Header>
+      <TextField id="delete-confirm" bind:value={typed}>
+        {#snippet label()}Type <span class="font-mono">{shown}</span> to confirm{/snippet}
+      </TextField>
+      <div aria-live="polite" class="empty:hidden">
+        {#if error}
+          <ErrorNotice message={error} />
+        {/if}
+      </div>
+      <div class="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onclick={onClose}>Cancel</Button>
+        <Button
+          type="submit"
+          variant="destructive"
+          disabled={typed !== name}
+          loading={pending}
+          loadingLabel="Deleting"
+        >
+          Delete workspace
+        </Button>
+      </div>
+    </form>
+  </Modal.Content>
 </Modal.Root>

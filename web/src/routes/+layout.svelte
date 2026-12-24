@@ -80,28 +80,33 @@ async function handleSignOut() {
 </script>
 
 {#if view.kind === "loading"}
-	<div aria-busy="true">
-		<div class="h-12 border-b border-border"></div>
-		<div class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-			<Skeleton class="h-6 w-36" />
-			<Skeleton class="mt-6 h-40 w-full" />
-		</div>
-		<span class="sr-only">Loading hatch</span>
-	</div>
+  <div aria-busy="true">
+    <div class="h-12 border-b border-border"></div>
+    <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <Skeleton class="h-6 w-36" />
+      <Skeleton class="mt-6 h-40 w-full" />
+    </div>
+    <span class="sr-only">Loading hatch</span>
+  </div>
 {:else if view.kind === "signedOut"}
-	<SignedOut problem={view.problem} />
+  <SignedOut problem={view.problem} />
 {:else if view.kind === "failed"}
-	<main class="grid min-h-dvh place-items-center px-4">
-		<Card.Root class="w-full max-w-md gap-0 p-7">
-			<h1 class="text-xl font-semibold tracking-tight">hatch didn't answer</h1>
-			<ErrorNotice class="mt-4" message={view.message} />
-			<Button class="mt-6 self-start" onclick={() => window.location.reload()}>Try again</Button>
-		</Card.Root>
-	</main>
+  <main class="grid min-h-dvh place-items-center px-4">
+    <Card.Root class="w-full max-w-md gap-0 p-7">
+      <h1 class="text-xl font-semibold tracking-tight">hatch didn't answer</h1>
+      <ErrorNotice class="mt-4" message={view.message} />
+      <Button class="mt-6 self-start" onclick={() => window.location.reload()}>Try again</Button>
+    </Card.Root>
+  </main>
 {:else if holder.app}
-	<AppHeader user={holder.app.session.user} operator={holder.app.session.operator} onSignOut={handleSignOut} {signingOut} />
-	{#if signOutError}
-		<div class="mx-auto max-w-5xl px-4 pt-4 sm:px-6"><ErrorNotice message={signOutError} /></div>
-	{/if}
-	{@render children()}
+  <AppHeader
+    user={holder.app.session.user}
+    operator={holder.app.session.operator}
+    onSignOut={handleSignOut}
+    {signingOut}
+  />
+  {#if signOutError}
+    <div class="mx-auto max-w-5xl px-4 pt-4 sm:px-6"><ErrorNotice message={signOutError} /></div>
+  {/if}
+  {@render children()}
 {/if}

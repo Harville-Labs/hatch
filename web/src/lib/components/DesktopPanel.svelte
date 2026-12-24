@@ -93,20 +93,24 @@ $effect(() => {
 </script>
 
 <div class="flex min-w-0 flex-col gap-3 px-5 py-5">
-	<div class="flex flex-wrap items-center gap-3">
-		<p class="mr-auto text-xs text-foreground-muted" aria-live="polite">
-			<span class={stream === "connected" ? "font-medium text-success" : ""}>{streamStatus[stream]}</span>
-			{#if stream === "connected"}
-				· {control ? "Your mouse and keyboard reach the desktop." : "View only."}
-			{/if}
-		</p>
-		<Switch bind:checked={control} label="Take control" />
-		{#if stream === "closed" || stream === "failed"}
-			<Button variant="outline" size="sm" onclick={reconnect}>Reconnect</Button>
-		{/if}
-	</div>
-	<div
-		bind:this={screen}
-		class="aspect-video w-full overflow-hidden rounded-lg border border-border bg-black {control ? 'ring-2 ring-primary' : ''}"
-	></div>
+  <div class="flex flex-wrap items-center gap-3">
+    <p class="mr-auto text-xs text-foreground-muted" aria-live="polite">
+      <span class={stream === "connected" ? "font-medium text-success" : ""}>
+        {streamStatus[stream]}
+      </span>
+      {#if stream === "connected"}
+        · {control ? "Your mouse and keyboard reach the desktop." : "View only."}
+      {/if}
+    </p>
+    <Switch bind:checked={control} label="Take control" />
+    {#if stream === "closed" || stream === "failed"}
+      <Button variant="outline" size="sm" onclick={reconnect}>Reconnect</Button>
+    {/if}
+  </div>
+  <div
+    bind:this={screen}
+    class="aspect-video w-full overflow-hidden rounded-lg border border-border bg-black {control
+      ? 'ring-2 ring-primary'
+      : ''}"
+  ></div>
 </div>

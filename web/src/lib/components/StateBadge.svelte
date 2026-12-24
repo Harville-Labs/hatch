@@ -19,11 +19,12 @@ let { state }: { state: WorkspaceState } = $props();
 </script>
 
 <Badge
-	variant={toneVariant[stateTone[state]]}
-	dot
-	class="h-5 px-1.5 py-0 font-mono text-[11px] [&_[data-badge-dot]]:opacity-100 {state === 'starting'
-		? '[&_[data-badge-dot]]:animate-pulse'
-		: ''}"
+  variant={toneVariant[stateTone[state]]}
+  dot
+  class="h-5 px-1.5 py-0 font-mono text-[11px] [&_[data-badge-dot]]:opacity-100 {state ===
+  'starting'
+    ? '[&_[data-badge-dot]]:animate-pulse'
+    : ''}"
 >
-	{stateLabel[state]}
+  {stateLabel[state]}
 </Badge>

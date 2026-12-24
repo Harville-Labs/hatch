@@ -35,22 +35,33 @@ async function save() {
 </script>
 
 <div class="flex flex-col gap-3">
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-end">
-		<div class="min-w-0 flex-1">
-			<TextField id="template-name" bind:value={name} maxlength={63} placeholder="my-app">
-				{#snippet label()}Save these settings as a template{/snippet}
-				{#snippet hint()}Lowercase letters, digits and dashes. Saving a name you have replaces it.{/snippet}
-			</TextField>
-		</div>
-		<Button type="button" variant="outline" class="sm:mb-5 max-sm:h-11" disabled={name.trim() === ""} loading={pending} loadingLabel="Saving" onclick={save}>
-			Save template
-		</Button>
-	</div>
-	<div aria-live="polite" class="empty:hidden">
-		{#if error}
-			<ErrorNotice message={error} />
-		{:else if saved}
-			<p class="text-xs text-success" role="status">Saved {saved}. It's on your <a href="/#templates" class="underline underline-offset-2">Workspaces</a> page.</p>
-		{/if}
-	</div>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+    <div class="min-w-0 flex-1">
+      <TextField id="template-name" bind:value={name} maxlength={63} placeholder="my-app">
+        {#snippet label()}Save these settings as a template{/snippet}
+        {#snippet hint()}Lowercase letters, digits and dashes. Saving a name you have replaces it.{/snippet}
+      </TextField>
+    </div>
+    <Button
+      type="button"
+      variant="outline"
+      class="sm:mb-5 max-sm:h-11"
+      disabled={name.trim() === ""}
+      loading={pending}
+      loadingLabel="Saving"
+      onclick={save}
+    >
+      Save template
+    </Button>
+  </div>
+  <div aria-live="polite" class="empty:hidden">
+    {#if error}
+      <ErrorNotice message={error} />
+    {:else if saved}
+      <p class="text-xs text-success" role="status">
+        Saved {saved}. It's on your
+        <a href="/#templates" class="underline underline-offset-2">Workspaces</a> page.
+      </p>
+    {/if}
+  </div>
 </div>

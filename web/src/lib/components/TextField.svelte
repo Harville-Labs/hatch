@@ -18,17 +18,17 @@ let {
 </script>
 
 <div class="flex min-w-0 flex-col gap-1.5">
-	<Label for={id}>{@render label()}</Label>
-	<Input
-		{id}
-		bind:value
-		autocomplete="off"
-		spellcheck="false"
-		aria-describedby={hint ? `${id}-hint` : undefined}
-		class="border-border-strong font-mono text-sm"
-		{...rest}
-	/>
-	{#if hint}
-		<p id={`${id}-hint`} class="text-xs text-foreground-muted">{@render hint()}</p>
-	{/if}
+  <Label for={id}>{@render label()}</Label>
+  <Input
+    {id}
+    bind:value
+    autocomplete="off"
+    spellcheck="false"
+    aria-describedby={hint ? `${id}-hint` : undefined}
+    class="border-border-strong font-mono text-sm"
+    {...rest}
+  />
+  {#if hint}
+    <p id={`${id}-hint`} class="text-xs text-foreground-muted">{@render hint()}</p>
+  {/if}
 </div>
