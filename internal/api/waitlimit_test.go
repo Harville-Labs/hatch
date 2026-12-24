@@ -37,8 +37,11 @@ func TestAWaitOverTheUsersLimitIsRefusedAtOnceAndACancelledWaitFreesItsSlot(t *t
 	h := newWebHarness(t, webSecret)
 	ada := h.browser(t)
 	ada.signIn("ada-sub")
-	ada.do(http.MethodPost, "/api/workspaces", `{"name":"slow"}`)
 	arrived := readsOf(h, "slow")
+	ada.do(http.MethodPost, "/api/workspaces", `{"name":"slow"}`)
+	for len(arrived) > 0 {
+		<-arrived
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, api.MaxWaitsPerUser)
