@@ -112,6 +112,7 @@ You should get a shell as `hatch` in `/home/hatch`. If you're refused, see [Trou
 | Deployment and Service `hatch-gateway` | sshpiperd with the hatch plugin. The Service listens on port 22, ClusterIP by default. |
 | Deployment and Service `hatch-api` | The MCP server. It accepts only the gateway's upstream key. |
 | Deployment `hatch-idler` | Suspends idle workspaces. Only with `idler.enabled`. |
+| Deployment, Service, ConfigMap and NetworkPolicy `hatch-egress`, NetworkPolicy `hatch-workspaces-limited` | The [egress proxy](egress.md) and the limit that sends workspaces through it. Only with `egress.enabled`. |
 | Ingress `hatch-api` | The [MCP over HTTPS](mcp-https.md) endpoint. Only with `api.http.enabled` and `api.http.ingress.enabled`. |
 | ConfigMap `hatch-api` | The API's settings, the workspace template, and the image build Job template. |
 | ConfigMap `hatch-workspace-sshd` | The workspace sshd config. |
@@ -120,4 +121,4 @@ You should get a shell as `hatch` in `/home/hatch`. If you're refused, see [Trou
 | ValidatingAdmissionPolicies `hatch-workspace-pods.hatch`, `hatch-workspace-sandboxes.hatch` | Workspace pod isolation. |
 | ServiceAccounts, Roles, and RoleBindings | Each component's permissions, in the release namespace only. |
 
-Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built for `linux/amd64` and `linux/arm64` (see [arm64 nodes](prerequisites.md#arm64-nodes)). Only a release publishes images. They are tagged with the release, such as `v0.1.0`, and `latest` names the newest one. CI signs each one; [Verify images](verify.md) shows how to check it.
+Images come from `ghcr.io/harville-labs/hatch/{gateway,api,egress,workspace}`, built for `linux/amd64` and `linux/arm64` (see [arm64 nodes](prerequisites.md#arm64-nodes)). Only a release publishes images. They are tagged with the release, such as `v0.1.0`, and `latest` names the newest one. CI signs each one; [Verify images](verify.md) shows how to check it.

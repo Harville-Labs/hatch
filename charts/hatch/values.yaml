@@ -89,6 +89,21 @@ idler:
   resources:
     requests: {cpu: 10m, memory: 64Mi}
     limits: {memory: 128Mi}
+egress:
+  enabled: false
+  image:
+    repository: ghcr.io/harville-labs/hatch/egress
+    tag: ""
+    pullPolicy: IfNotPresent
+  replicas: 1
+  default: []
+  ceiling: []
+  ports: [80, 443]
+  internalHosts: []
+  trustedCAConfigMap: ""
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
 logging:
   format: text
   level: info

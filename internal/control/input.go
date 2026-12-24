@@ -36,6 +36,8 @@ type UpdateInput struct {
 	Size  string `json:"size,omitempty" jsonschema:"new size name; empty keeps the current one"`
 	TTL   string `json:"ttl,omitempty" jsonschema:"new time to live from now, such as 8h; 0 removes the expiry; empty keeps it"`
 
+	Egress *hatchv1alpha1.Egress `json:"egress,omitempty" jsonschema:"new limit on what the workspace reaches; omitted keeps it. A new allow list holds within seconds; turning the limit on or off restarts the pod"`
+
 	RemoteControl *[]string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity; an empty list turns it off; omitted keeps it. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"`
 }
 
@@ -67,6 +69,7 @@ type Create struct {
 	RemoteControl []Harness
 	Setup         Setup
 	SignInToken   string
+	Egress        *EgressPolicy
 }
 
 // Update holds only the fields to change. Image is ImageDefault to follow
@@ -84,6 +87,9 @@ type Update struct {
 	RemoteControl    []Harness
 	SetRemoteControl bool
 	SignInToken      string
+
+	// Egress is nil to keep the workspace's.
+	Egress *EgressPolicy
 }
 
 type Request struct {
@@ -135,6 +141,10 @@ func (c Config) parseSettings(caller workspace.Name, in hatchv1alpha1.WorkspaceS
 	if err != nil {
 		return Create{}, err
 	}
+	egress, err := c.Egress.parseNew(in.Egress)
+	if err != nil {
+		return Create{}, err
+	}
 	var sidecars []Sidecar
 	if in.Docker {
 		sidecars = append(sidecars, Docker)
@@ -142,7 +152,7 @@ func (c Config) parseSettings(caller workspace.Name, in hatchv1alpha1.WorkspaceS
 	if in.Desktop {
 		sidecars = append(sidecars, Desktop)
 	}
-	return Create{Image: image, PullSecret: c.pullSecret(caller, image), Size: size, Disk: disk, TTL: ttl, Arch: arch, Sidecars: sidecars, RemoteControl: remote, Setup: setup}, nil
+	return Create{Image: image, PullSecret: c.pullSecret(caller, image), Size: size, Disk: disk, TTL: ttl, Arch: arch, Sidecars: sidecars, RemoteControl: remote, Setup: setup, Egress: egress}, nil
 }
 
 func (c Config) ParseUpdate(caller workspace.Name, in UpdateInput) (Update, error) {
@@ -179,6 +189,9 @@ func (c Config) ParseUpdate(caller workspace.Name, in UpdateInput) (Update, erro
 			return Update{}, err
 		}
 		u.SetRemoteControl = true
+	}
+	if u.Egress, err = c.Egress.parse(in.Egress); err != nil {
+		return Update{}, err
 	}
 	return u, nil
 }

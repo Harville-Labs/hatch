@@ -36,6 +36,8 @@ Nothing else gets in, so one workspace can't reach another. IPv6 egress is denie
 
 The defaults for `deniedCIDRs.pods` and `deniedCIDRs.services` are kind's and kubeadm's ranges. Set them to your cluster's. The default for `deniedCIDRs.nodes` is every private IPv4 range, which also blocks the nodes' LAN.
 
+With [`egress.enabled`](egress.md), workspaces with an allow list leave this policy for `hatch-workspaces-limited`: the same way in, and out only to the gateway's pods on port 2222 and the egress proxy's on 3128. No DNS and no direct internet.
+
 This policy does nothing unless your network plugin enforces NetworkPolicy. See [Prerequisites](prerequisites.md#a-network-plugin-that-enforces-networkpolicy).
 
 ### Reach self-hosted model servers
@@ -102,6 +104,7 @@ The ValidatingAdmissionPolicy `hatch-workspace-pods.<namespace>` applies to ever
 | A workspace pod | Its `runtimeClassName` isn't `isolation.runtimeClassName` or a GPU RuntimeClass. |
 | Any pod | It runs under a GPU RuntimeClass without a `workspaces.gpuResource` limit. |
 | A workspace pod | It, or any of its containers, sets an `Unconfined` seccomp or AppArmor profile. The one exception is the `buildkit` init container of a build pod. |
+| A workspace pod | It uses a Secret whose name starts with `hatch-egress-`. Only with `egress.enabled`. |
 | A build pod, labeled `hatch.harville.dev/build: "true"` | It runs a privileged container. |
 | Any pod | It uses `hostNetwork`, `hostPID`, or `hostIPC`. |
 | Any pod | It mounts a `hostPath` volume. |
@@ -117,6 +120,7 @@ Both policies bind to the release namespace only.
 - The gateway's Role grants `get`, `list`, `watch`, and `patch` on Sandboxes, `get`, `list`, and `watch` on Users, and `patch` on `users/status`, where it records when each key last logged in.
 - The hatch API's Role grants Sandbox reads and writes, SandboxClaim `get`, `list`, `create`, and `delete`, warm pool and template `get`, User `get`, `list`, and `patch`, Job `get`, `list`, and `create`, Secret `create` and `patch` (never `get`, `list`, or `watch`), pod `list`, and `pods/log` `get`. Its only cluster-wide grant, ClusterRole `hatch-api-nodes.<namespace>`, is `list` on nodes, to learn which CPU architectures can run workspaces. The ValidatingAdmissionPolicy `hatch-api-secrets.<namespace>` lets it create workspace MCP keys and create or change `hatch-env-<user>` Secrets of type `Opaque` labeled `hatch.harville.dev/owner=<user>`, and nothing else. `hatch-api-users.<namespace>` lets it change only a User's `spec.sshKeys`.
 - The idler's Role grants `list` and `patch` on Sandboxes and `list` on pods.
+- The egress proxy's Role, only with `egress.enabled`, grants `get` on Sandboxes and `list` on pods. It reads its Secrets from mounts and can't ask Kubernetes for any.
 
 Every Role is in the release namespace only.
 

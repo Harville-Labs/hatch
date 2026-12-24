@@ -23,7 +23,13 @@ reason = "GitHub passes an action its inputs and state only as environment varia
 [[check]]
 name = "pure-packages-do-no-io"
 message = "This package holds pure rules. Do the I/O in the caller, and pass the data in."
-paths = ["/internal/workspace/*.go", "/internal/control/*.go", "/internal/idle/*.go", "!*_test.go"]
+paths = [
+  "/internal/workspace/*.go",
+  "/internal/control/*.go",
+  "/internal/idle/*.go",
+  "/internal/egress/*.go",
+  "!*_test.go",
+]
 forbid-import = ["os", "net/http"]
 bad = ['import "os"', 'import "os/exec"', 'import "net/http"']
 good = ['import "net/url"', 'import "net/netip"']
@@ -31,7 +37,13 @@ good = ['import "net/url"', 'import "net/netip"']
 [[check]]
 name = "pure-packages-open-no-connections"
 message = "This package holds pure rules. Connect in the caller, and pass the data in."
-paths = ["/internal/workspace/*.go", "/internal/control/*.go", "/internal/idle/*.go", "!*_test.go"]
+paths = [
+  "/internal/workspace/*.go",
+  "/internal/control/*.go",
+  "/internal/idle/*.go",
+  "/internal/egress/*.go",
+  "!*_test.go",
+]
 forbid = '"net"'
 bad = 'import "net"'
 good = 'import "net/netip"'
@@ -66,6 +78,7 @@ paths = [
   "/internal/api/*.go",
   "/internal/gateway/*.go",
   "/internal/idler/*.go",
+  "/internal/egress/**/*.go",
   "!*_test.go",
 ]
 forbid-import = ["k8s.io/client-go", "sigs.k8s.io/agent-sandbox/clients"]

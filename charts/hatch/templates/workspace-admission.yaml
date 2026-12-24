@@ -12,6 +12,8 @@
 {{- $containerEnvOK := printf "all(c, (!has(c.envFrom) || c.envFrom.all(e, !has(e.secretRef) || %s)) && (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef) || %s)))" ($envOK | replace "__N__" "e.secretRef.name") ($envOK | replace "__N__" "e.valueFrom.secretKeyRef.name") -}}
 {{- $loginClaimsOK := "(!has(__S__.volumes) || __S__.volumes.all(v, !has(v.persistentVolumeClaim) || !v.persistentVolumeClaim.claimName.startsWith('hatch-login-') || v.persistentVolumeClaim.claimName == __ALLOWED__))" -}}
 {{- $envRefsOK := printf "(!has(__S__.volumes) || __S__.volumes.all(v, (!has(v.secret) || !has(v.secret.secretName) || %s) && (!has(v.projected) || !has(v.projected.sources) || v.projected.sources.all(p, !has(p.secret) || !has(p.secret.name) || %s)))) && __S__.containers.%s && (!has(__S__.initContainers) || __S__.initContainers.%s) && (!has(__S__.ephemeralContainers) || __S__.ephemeralContainers.%s)" ($envOK | replace "__N__" "v.secret.secretName") ($envOK | replace "__N__" "p.secret.name") $containerEnvOK $containerEnvOK $containerEnvOK -}}
+{{- $noEgressEnv := "all(c, (!has(c.envFrom) || c.envFrom.all(e, !has(e.secretRef) || !e.secretRef.name.startsWith('hatch-egress-'))) && (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef) || !e.valueFrom.secretKeyRef.name.startsWith('hatch-egress-'))))" -}}
+{{- $egressSecretsOK := printf "(!has(__S__.volumes) || __S__.volumes.all(v, (!has(v.secret) || !has(v.secret.secretName) || !v.secret.secretName.startsWith('hatch-egress-')) && (!has(v.projected) || !has(v.projected.sources) || v.projected.sources.all(p, !has(p.secret) || !has(p.secret.name) || !p.secret.name.startsWith('hatch-egress-'))))) && __S__.containers.%s && (!has(__S__.initContainers) || __S__.initContainers.%s) && (!has(__S__.ephemeralContainers) || __S__.ephemeralContainers.%s)" $noEgressEnv $noEgressEnv $noEgressEnv -}}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -81,6 +83,12 @@ spec:
       message: >-
         A pod may use PersistentVolumeClaim hatch-login-<user> only when it is labeled hatch.harville.dev/owner=<user>:
         it holds the user's agent logins.
+    {{- if .Values.egress.enabled }}
+    - expression: {{ $egressSecretsOK | replace "__S__" "object.spec" | printf "!variables.workspace || (%s)" | quote }}
+      message: >-
+        A workspace pod must not use a hatch-egress- Secret: they hold the credentials the egress proxy adds outside
+        the workspace, and the key of its CA.
+    {{- end }}
     - expression: "!variables.build || !variables.privileged"
       message: "A build pod must not run privileged containers."
     - expression: >-
@@ -157,6 +165,16 @@ spec:
         A Sandbox's hatch.harville.dev/owner label must match the one in spec.podTemplate.metadata.labels, which picks
         the hatch-env-<user> Secret its pod may mount. To give a workspace to another user, change both labels and
         the env volume's secretName together.
+    {{- if .Values.egress.enabled }}
+    - expression: >-
+        !has(object.metadata.annotations) || !('hatch.harville.dev/egress-allow' in object.metadata.annotations) ||
+        (has(object.spec.podTemplate.metadata) && has(object.spec.podTemplate.metadata.labels) &&
+        object.spec.podTemplate.metadata.labels.exists(k, k == 'hatch.harville.dev/egress' &&
+        object.spec.podTemplate.metadata.labels[k] == 'limited'))
+      message: >-
+        A Sandbox annotated hatch.harville.dev/egress-allow must label its pod hatch.harville.dev/egress=limited, or
+        the pod reaches the internet without the egress proxy. Change both with update_workspace's egress.
+    {{- end }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

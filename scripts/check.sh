@@ -66,5 +66,18 @@ fi
 helm template hatch charts/hatch -s templates/workspace-networkpolicy.yaml \
   --set 'isolation.modelEndpoints[0].cidr=10.1.10.50/32' --set 'isolation.modelEndpoints[0].ports={8000}' |
   grep -A4 'cidr: 10.1.10.50/32' | grep -q 'port: 8000'
+if helm template hatch charts/hatch | grep -q 'hatch-egress\|hatch.harville.dev/egress'; then
+  echo "error: the chart rendered something of the egress proxy with egress.enabled false" >&2
+  exit 1
+fi
+helm template hatch charts/hatch --set egress.enabled=true -s templates/workspace-networkpolicy.yaml |
+  grep -q 'key: hatch.harville.dev/egress, operator: NotIn, values: \[limited\]'
+helm template hatch charts/hatch --set egress.enabled=true --set 'egress.ceiling={*.example.com}' -s templates/workspace-networkpolicy.yaml |
+  grep -q 'key: batch.kubernetes.io/job-name, operator: Exists'
+if helm template hatch charts/hatch --set egress.enabled=true --set 'egress.ceiling={*.example.com}' \
+  --set images.buildRepository=registry.example.com/built --set images.pushSecret=push >/dev/null 2>&1; then
+  echo "error: the chart rendered egress.ceiling with image builds, which bypass the proxy; it must refuse" >&2
+  exit 1
+fi
 (cd web && npm ci && npm test)
 uv run --locked --group docs zensical build --strict --clean

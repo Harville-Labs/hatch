@@ -136,6 +136,24 @@ The MCP server builds every workspace from one template, [charts/hatch/files/wor
 
 The chart refuses to render with an empty `isolation.runtimeClassName` unless `isolation.allowRunc` is `true`, with any `isolation.runcGPURuntimeClassNames` unless `isolation.allowRuncGPU` is `true`, with a GPU RuntimeClass that is also `isolation.runtimeClassName`, and with an `isolation.modelEndpoints` entry that has no ports, both or neither of `cidr` and `namespace`, or `namespace` without `podLabels`.
 
+## Egress
+
+The outbound proxy that limits workspaces to listed domains and adds secrets they can't read. [Limit egress](egress.md) sets it up.
+
+| Value | Default | Meaning |
+|---|---|---|
+| `egress.enabled` | `false` | Run the proxy, and accept `egress` on workspaces. Needs `scripts/create-egress-ca.sh` first. |
+| `egress.image.repository` | `ghcr.io/harville-labs/hatch/egress` | Proxy image. |
+| `egress.image.tag` | the chart's `appVersion`, `latest` | Proxy image tag. |
+| `egress.image.pullPolicy` | `IfNotPresent` | Proxy image pull policy. |
+| `egress.replicas` | `1` | Proxy pods. Each takes 1024 connections. |
+| `egress.default` | `[]` | Allow list of a workspace created without one: hosts such as `api.example.com`, or `*.example.com`. Empty limits none, or means the ceiling when there is one. |
+| `egress.ceiling` | `[]` | The domains no workspace may pass. Empty sets no ceiling. The chart refuses one with `images.buildRepository` set. |
+| `egress.ports` | `[80, 443]` | Ports the proxy connects to. |
+| `egress.internalHosts` | `[]` | `<host>:<port>` entries the proxy may reach at a private address, on any port. |
+| `egress.trustedCAConfigMap` | `""` | ConfigMap with PEM certificates the proxy trusts, besides the public CAs, for the hosts it adds secrets to. |
+| `egress.resources` | requests 50m CPU and 64Mi, limit 256Mi | Proxy container resources. |
+
 ## Idler
 
 | Value | Default | Meaning |
@@ -159,7 +177,7 @@ See [Monitoring](monitoring.md).
 
 | Value | Default | Meaning |
 |---|---|---|
-| `metrics.port` | `9090` | Port the gateway, API and idler serve `/metrics`, `/healthz` and `/readyz` on. The probes use it. |
+| `metrics.port` | `9090` | Port the gateway, API, idler and egress proxy serve `/metrics`, `/healthz` and `/readyz` on. The probes use it. |
 | `metrics.networkPolicy.enabled` | `true` | NetworkPolicies that admit each component's metrics port only from `metrics.networkPolicy.namespace`, and its SSH and HTTP ports from anywhere. |
 | `metrics.networkPolicy.namespace` | `monitoring` | Namespace whose pods may scrape. |
 | `metrics.networkPolicy.podLabels` | `{}` | Admit only pods with these labels in that namespace. |
@@ -205,6 +223,7 @@ The gateway uses its in-cluster ServiceAccount, or `KUBECONFIG` outside a cluste
 | `HATCH_API_MCP_URL` | required with `HATCH_API_HTTP_LISTEN` | Public URL of the MCP endpoint, the OAuth resource. |
 | `HATCH_API_OIDC_ISSUER` | required with `HATCH_API_HTTP_LISTEN` | OpenID Connect issuer whose tokens the HTTP server accepts. |
 | `HATCH_API_OIDC_AUDIENCE` | required with `HATCH_API_HTTP_LISTEN` | `aud` claim every accepted token must carry. |
+| `HATCH_GATEWAY_SERVICE_HOST`, `HATCH_EGRESS_SERVICE_HOST` | required with `egress.enabled` | The two Services' cluster addresses, which Kubernetes sets. |
 | `HATCH_API_RESTART_TIMEOUT` | `2m` | How long `update_workspace` waits for a pod to stop before restarting it, and for the kubelet to resize a pod in place before it restarts it instead. |
 
 ### Idler
@@ -214,6 +233,16 @@ The gateway uses its in-cluster ServiceAccount, or `KUBECONFIG` outside a cluste
 | `HATCH_NAMESPACE` | required | Namespace that holds the workspace Sandboxes. |
 | `HATCH_IDLE_TIMEOUT` | `never` | Default idle timeout. |
 | `HATCH_IDLE_INTERVAL` | `1m` | How often to check every workspace. |
+
+### Egress proxy
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HATCH_NAMESPACE` | required | Namespace that holds the workspace Sandboxes. |
+| `HATCH_EGRESS_LISTEN` | `:3128` | Address the proxy listens on. |
+| `HATCH_EGRESS_CONFIG` | `/etc/hatch/egress/config.yaml` | Settings the chart renders from `egress` and `isolation.deniedCIDRs`. |
+| `HATCH_EGRESS_CA` | `/etc/hatch/egress-ca` | Directory with the CA's `tls.crt` and `tls.key`. |
+| `HATCH_EGRESS_SECRETS` | `/etc/hatch/egress-secrets` | Directory with the entries of Secret `hatch-egress-secrets`. |
 
 ### Every component
 

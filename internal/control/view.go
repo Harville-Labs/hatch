@@ -11,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/idle"
 )
 
@@ -23,6 +24,8 @@ const (
 
 // Workspace is what the tools report about one workspace.
 type Workspace struct {
+	Egress *hatchv1alpha1.Egress `json:"egress,omitempty" jsonschema:"the only domains the workspace reaches; absent when it has no allow list"`
+
 	Name                string            `json:"name"`
 	State               string            `json:"state" jsonschema:"running, starting, suspended or expired"`
 	Image               string            `json:"image"`
@@ -79,6 +82,7 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 		Docker:         Docker.In(sb),
 		Desktop:        Desktop.In(sb),
 		RemoteControl:  remoteControl,
+		Egress:         egressView(sb),
 		SSH:            fmt.Sprintf("ssh -p %d %s@%s", c.Gateway.Port, sb.Name, c.Gateway.Host),
 	}
 	if status := idle.ParseRemoteControlStatus(remoteControl, sb.Annotations[idle.RemoteControlStatusAnnotation]); len(status) > 0 {

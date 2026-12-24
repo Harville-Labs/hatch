@@ -47,7 +47,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 			"To hand coding work to an agent on the owner's subscriptions: start_task with a workspace, harness (claude, codex or opencode) and prompt, then get_task with wait until it finishes. " + tools.Instructions,
 	})
 	known := map[string]bool{}
-	server.AddReceivingMiddleware(s.Metrics.countToolCalls(known))
+	server.AddReceivingMiddleware(s.Metrics.countToolCalls(known), s.keepEgress(caller))
 	addTool(server, known, &mcp.Tool{
 		Name: "list_workspaces", Annotations: readOnly,
 		Description: "List your workspaces with their state, image, size, CPU and memory requests and limits, disk and SSH command.",
@@ -115,7 +115,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string) *mcp.Server
 	}, tool(user, s.Request))
 	addTool(server, known, &mcp.Tool{
 		Name: "update_workspace", Annotations: destructive,
-		Description: "Change a workspace's image, size, ttl or Remote Control harnesses. A named image stays pinned; image default makes it follow hatch's default image to each new release. Its arch, disk, docker and desktop are set at creation and can't change. A new size resizes a running workspace's pod in place, keeping its processes, when the runtime can: more CPU or memory, or less CPU under runc. Otherwise, and for a new image or set of Remote Control harnesses, the pod restarts, ending its processes, and the change takes effect when it starts again; the home directory stays. The result's change says which happened and restartReason why a new size restarted. " + s.Config.SizeGuide(),
+		Description: "Change a workspace's image, size, ttl, egress or Remote Control harnesses. A named image stays pinned; image default makes it follow hatch's default image to each new release. Its arch, disk, docker and desktop are set at creation and can't change. A new size resizes a running workspace's pod in place, keeping its processes, when the runtime can: more CPU or memory, or less CPU under runc. Otherwise, and for a new image or set of Remote Control harnesses, the pod restarts, ending its processes, and the change takes effect when it starts again; the home directory stays. The result's change says which happened and restartReason why a new size restarted. " + s.Config.SizeGuide(),
 	}, tool(user, s.Update))
 	addTool(server, known, &mcp.Tool{
 		Name: "sleep_workspace", Annotations: idempotent,

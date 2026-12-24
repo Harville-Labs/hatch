@@ -14,6 +14,7 @@ These rules are hatch's own, and win over the shared rules of the `hl` plugin wh
 - `api/`: the `User` CRD types. `cmd/`: each binary's flags and wiring.
 - `internal/gateway/`: the SSH gateway plugin. `internal/api/`: the hatch API (MCP tools and web routes).
 - `internal/control/`, `internal/workspace/`, `internal/idle/`, `internal/ci/`: pure rules. `internal/sandbox/`: the Kubernetes adapter.
+- `internal/egress/`: the outbound proxy's pure rules; `internal/egress/proxy/`: its server.
 - `internal/login/`, `internal/idler/`, `internal/activity/`, `internal/screen/`, `internal/computer/`: the other components.
 - `web/`: the SvelteKit app. `images/`: Dockerfiles. `charts/hatch/`: the Helm chart.
 - `action/`: the GitHub Action, and `hatch.sh`, the CI client it and `gitlab/hatch.yml` both run.

@@ -13,6 +13,8 @@ export type CreateFields = {
   repo: string;
   branch: string;
   setup: string;
+  /** The template's limit on what the workspace reaches. The form has no field for it. */
+  egress: Template["egress"];
 };
 
 export function createFields(options: Session["options"]): CreateFields {
@@ -28,6 +30,7 @@ export function createFields(options: Session["options"]): CreateFields {
     repo: "",
     branch: "",
     setup: "",
+    egress: undefined,
   };
 }
 
@@ -48,6 +51,7 @@ export function settingsBody(
     repo: text(fields.repo),
     branch: text(fields.branch),
     setup: text(fields.setup),
+    egress: fields.egress,
   };
 }
 
@@ -74,6 +78,7 @@ export function fromTemplate(
       repo: template.repo ?? "",
       branch: template.branch ?? "",
       setup: template.setup ?? "",
+      egress: template.egress,
     },
     harness: template.remoteControl?.[0] ?? "",
   };
@@ -101,6 +106,7 @@ export function describeTemplate(template: Template): string {
     template.docker && "Docker",
     template.desktop && "Desktop",
     template.arch,
+    template.egress && !template.egress.unlimited && "Limited internet",
     template.repo && repoName(template.repo) + (template.branch ? `@${template.branch}` : ""),
   ]
     .filter(Boolean)

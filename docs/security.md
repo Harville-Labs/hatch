@@ -48,6 +48,10 @@ Each workspace makes its own host key on first start and keeps it on its home vo
 
 Enforced by `prove_isolation` in `test/e2e/isolation.sh`, against an unlabeled control pod that can reach those targets.
 
+### Sending data out, when egress is limited
+
+With the chart's `egress.enabled`, a workspace with an allow list reaches only the gateway and the `hatch-egress` proxy, by NetworkPolicy, and has no DNS. The proxy finds the workspace from the connection's source address through the Kubernetes API, refuses what it can't identify, and dials only listed domains at public addresses. The secrets it adds are in a Secret only it mounts; admission refuses a workspace pod that uses one. From inside a limited workspace, the MCP tools only read, sleep and wake, and no workspace can change any workspace's `egress`. Enforced by the tests in `internal/egress`, `TestIdentifyNamesAWorkspaceOnlyWhenItsPodIsCertain`, `TestAWorkspaceCantLoosenWhatItReaches`, and `prove_egress` in `test/e2e/egress.sh`.
+
 ### Escaping to the node
 
 Workspaces run under the VM runtime, so a workspace's kernel is not the node's. A privileged container, such as a Docker workspace's daemon, is admitted only under that runtime. Its privilege stops at the VM's kernel only when the runtime sets `privileged_without_host_devices = true`. See [Prerequisites](operate/prerequisites.md#a-vm-runtime).
@@ -246,7 +250,7 @@ A workspace reports its own idleness, and the idler asks each workspace at the I
 
 ### Anything the workspace itself does
 
-hatch doesn't limit what runs inside a workspace. Workspaces reach the internet, so an agent can send anything in its workspace anywhere. If you put a secret in a workspace, its owner's credentials Secret included, assume the agent and its tools can read it and send it out.
+hatch doesn't limit what runs inside a workspace. Unless you [limit egress](operate/egress.md), workspaces reach the internet, so an agent can send anything in its workspace anywhere. If you put a secret in a workspace, its owner's credentials Secret included, assume the agent and its tools can read it and send it out.
 
 ### Model servers you open to workspaces
 
@@ -306,7 +310,11 @@ The quota caps each User's workspaces, CPU, memory, and storage, but only throug
 
 ### Cluster DNS
 
-Workspaces can query cluster DNS, so they can learn Service names and addresses. They can't connect to them.
+Workspaces can query cluster DNS, so they can learn Service names and addresses. They can't connect to them. DNS also carries data out: a query for a name under someone's domain reaches that domain's server. A workspace with an [egress allow list](operate/egress.md) has no DNS.
+
+### What an egress allow list leaves open
+
+A listed domain can receive anything the workspace holds. The proxy doesn't read the traffic it tunnels, so domain fronting and an encrypted server name can hide another site behind a listed one. An agent can use a secret the proxy adds for whatever the key allows, and reads it if the host repeats request headers in an answer. The proxy knows a workspace by its pod's address, so the network plugin must drop forged source addresses, which a `docker` workspace could send. See [What it doesn't stop](operate/egress.md#what-it-doesnt-stop).
 
 ### Clusters that don't meet the prerequisites
 

@@ -78,6 +78,14 @@ test("a template fills the New page and picks its harness", () => {
   expect(fromTemplate(options, { name: "plain" }).fields).toEqual(createFields(options));
 });
 
+test("a template's limit on what it reaches survives the form, which has no field for it", () => {
+  const template = { name: "app", egress: { allow: ["pypi.org"] } };
+  const { fields } = fromTemplate(options, template);
+  expect(createBody(fields, undefined).egress).toEqual({ allow: ["pypi.org"] });
+  expect(settingsBody(fields, undefined).egress).toEqual({ allow: ["pypi.org"] });
+  expect(describeTemplate(template)).toBe("Limited internet");
+});
+
 test("a template's row names its app, size and repository", () => {
   expect(describeTemplate({
     name: "app",

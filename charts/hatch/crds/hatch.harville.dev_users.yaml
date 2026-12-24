@@ -235,6 +235,25 @@ spec:
                       type: string
                     docker:
                       type: boolean
+                    egress:
+                      description: Egress is what a workspace may reach outside the
+                        cluster.
+                      properties:
+                        allow:
+                          description: |-
+                            Allow lists the only domains the workspace reaches, through hatch's
+                            egress proxy.
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 200
+                          type: array
+                          x-kubernetes-list-type: set
+                        unlimited:
+                          description: Unlimited leaves the workspace without an allow
+                            list.
+                          type: boolean
+                      type: object
                     image:
                       maxLength: 512
                       type: string

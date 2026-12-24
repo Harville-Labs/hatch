@@ -1,6 +1,6 @@
 # Monitoring
 
-The gateway, the hatch API and the idler each serve Prometheus metrics, a liveness check and a readiness check on one port, 9090 by default. The chart can add a PodMonitor, a Grafana dashboard and alert rules for the [Prometheus Operator](https://prometheus-operator.dev/). All three are off by default.
+The gateway, the hatch API, the idler and the [egress proxy](egress.md) each serve Prometheus metrics, a liveness check and a readiness check on one port, 9090 by default. The chart can add a PodMonitor, a Grafana dashboard and alert rules for the [Prometheus Operator](https://prometheus-operator.dev/). All three are off by default.
 
 ## Turn it on
 
@@ -24,7 +24,7 @@ metrics:
 
 kube-prometheus-stack's Prometheus picks up only PodMonitors and PrometheusRules labeled with its release, unless you set its `podMonitorSelectorNilUsesHelmValues` and `ruleSelectorNilUsesHelmValues` to `false`. Its Grafana loads every ConfigMap labeled `grafana_dashboard: "1"` in the namespaces its dashboard sidecar searches. If the sidecar searches only its own namespace, set `metrics.dashboard.namespace: monitoring`.
 
-The PodMonitor sets each target's `job` label to `hatch-gateway`, `hatch-api` or `hatch-idler`. The dashboard and the alerts select on it.
+The PodMonitor sets each target's `job` label to `hatch-gateway`, `hatch-api`, `hatch-idler` or `hatch-egress`. The dashboard and the alerts select on it.
 
 ## Who can scrape
 
@@ -59,6 +59,7 @@ Every name starts with `hatch_`. Labels hold a User's name, a workspace's name, 
 | `hatch_quota_limit` | gauge | `owner`, `resource` | API | Each User's quota. `resource` is `workspaces`, `cpu` (cores), `memory` or `storage` (bytes), or `gpu`. |
 | `hatch_quota_used` | gauge | `owner`, `resource` | API | What the User's workspaces count against it, summed the way the MCP tools enforce quota. |
 | `hatch_builds` | gauge | `owner`, `state` | API | Build Jobs Kubernetes keeps, for an hour after they finish. `state` is `running`, `succeeded` or `failed`. |
+| `hatch_egress_requests_total` | counter | `result` | egress proxy | Tunnels and requests workspaces asked for. `result` is `allowed`, `refused` (by a rule) or `failed`. The proxy's log names the workspace, host and reason. |
 | `hatch_idler_rounds_total` | counter | `result` | idler | Rounds over every workspace. `error` means the idler couldn't list them. |
 | `hatch_idler_last_round_timestamp_seconds` | gauge | | idler | When the last round finished. |
 | `hatch_idler_suspensions_total` | counter | `result` | idler | Workspaces suspended for idleness. `error` means the patch failed. |
@@ -102,7 +103,7 @@ The rules live in [charts/hatch/files/prometheus-rules.yaml](https://github.com/
 | Path | Answers 200 when |
 |---|---|
 | `/healthz` | The process serves HTTP. The idler also needs a round to have finished within three intervals plus a minute, so a hung idler is restarted. |
-| `/readyz` | The API and the idler serve. The gateway also needs sshpiperd to accept a TCP connection on port 2222. |
+| `/readyz` | The API, the idler and the egress proxy serve. The gateway also needs sshpiperd to accept a TCP connection on port 2222. |
 
 The chart points each Deployment's liveness probe at `/healthz` and its readiness probe at `/readyz`.
 

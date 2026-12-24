@@ -47,7 +47,7 @@ chart() {
   helm package "$work/hatch" --version "$version" --app-version "$tag" --destination "$out" >/dev/null
   package="$out/hatch-$version.tgz"
 
-  rendered=$(helm template hatch "$package" --set isolation.allowRunc=true --set idler.enabled=true)
+  rendered=$(helm template hatch "$package" --set isolation.allowRunc=true --set idler.enabled=true --set egress.enabled=true)
   unpinned=$(printf '%s\n' "$rendered" | grep -oE 'ghcr\.io/harville-labs/hatch/[a-z]+:[^" ]+' | sort -u | grep -v ":$tag\$" || true)
   if [ -n "$unpinned" ]; then
     echo "error: the packaged chart still names hatch images not pinned to $tag:" >&2

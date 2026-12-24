@@ -1,0 +1,196 @@
+{{- if .Values.egress.enabled }}
+{{- if and .Values.egress.ceiling .Values.images.buildRepository }}
+{{- fail "egress.ceiling can't hold with images.buildRepository set: image builds reach the internet without the egress proxy, so a workspace could pass data out through one. Unset one of them." }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hatch-egress
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    default: {{ .Values.egress.default | default list | toJson }}
+    ceiling: {{ .Values.egress.ceiling | default list | toJson }}
+    ports: {{ .Values.egress.ports | toJson }}
+    internalHosts: {{ .Values.egress.internalHosts | default list | toJson }}
+    {{- with .Values.isolation.deniedCIDRs }}
+    deniedCIDRs: {{ concat .pods .services .nodes | toJson }}
+    {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hatch-egress
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "hatch.egressSelector" . | nindent 4 }}
+  ports:
+    - name: proxy
+      port: {{ include "hatch.egressPort" . }}
+      targetPort: proxy
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hatch-egress
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "hatch.egressSelector" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              hatch.harville.dev/workspace: "true"
+      ports:
+        - protocol: TCP
+          port: {{ include "hatch.egressPort" . }}
+    {{- with .Values.metrics.networkPolicy }}
+    - {{ if .enabled }}from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace }}
+          {{- with .podLabels }}
+          podSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
+      {{ end }}ports:
+        - protocol: TCP
+          port: {{ $.Values.metrics.port }}
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hatch-workspaces-limited
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      hatch.harville.dev/workspace: "true"
+    matchExpressions:
+      {{- if .Values.egress.ceiling }}
+      - {key: batch.kubernetes.io/job-name, operator: DoesNotExist}
+      {{- else }}
+      - {key: hatch.harville.dev/egress, operator: In, values: [limited]}
+      {{- end }}
+  policyTypes: [Ingress, Egress]
+  {{- include "hatch.workspaceIngress" . | nindent 2 }}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "hatch.gatewaySelector" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 2222
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "hatch.egressSelector" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ include "hatch.egressPort" . }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hatch-egress
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress
+spec:
+  replicas: {{ .Values.egress.replicas }}
+  selector:
+    matchLabels:
+      {{- include "hatch.egressSelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hatch.egressSelector" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ dict "egress" .Values.egress "denied" .Values.isolation.deniedCIDRs | toJson | sha256sum }}
+    spec:
+      serviceAccountName: hatch-egress
+      terminationGracePeriodSeconds: 30
+      dnsConfig:
+        options:
+          - {name: ndots, value: "1"}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: egress
+          image: "{{ .Values.egress.image.repository }}:{{ .Values.egress.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.egress.image.pullPolicy }}
+          env:
+            - name: HATCH_NAMESPACE
+              value: {{ .Release.Namespace }}
+            - name: HATCH_EGRESS_LISTEN
+              value: {{ printf ":%s" (include "hatch.egressPort" .) | quote }}
+            {{- if .Values.egress.trustedCAConfigMap }}
+            - name: SSL_CERT_DIR
+              value: /etc/hatch/trusted-ca
+            {{- end }}
+            {{- include "hatch.telemetryEnv" . | nindent 12 }}
+          ports:
+            - name: proxy
+              containerPort: {{ include "hatch.egressPort" . }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+          {{- include "hatch.probes" . | nindent 10 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          {{- with .Values.egress.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/hatch/egress
+              readOnly: true
+            - name: ca
+              mountPath: /etc/hatch/egress-ca
+              readOnly: true
+            - name: secrets
+              mountPath: /etc/hatch/egress-secrets
+              readOnly: true
+            {{- if .Values.egress.trustedCAConfigMap }}
+            - name: trusted-ca
+              mountPath: /etc/hatch/trusted-ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: hatch-egress
+        - name: ca
+          secret:
+            secretName: hatch-egress-ca
+            defaultMode: 0440
+        - name: secrets
+          secret:
+            secretName: hatch-egress-secrets
+            optional: true
+            defaultMode: 0440
+        {{- with .Values.egress.trustedCAConfigMap }}
+        - name: trusted-ca
+          configMap:
+            name: {{ . }}
+        {{- end }}
+{{- end }}
