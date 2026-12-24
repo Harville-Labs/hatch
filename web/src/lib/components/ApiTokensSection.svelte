@@ -51,75 +51,86 @@ function confirmRevoke(token: ApiToken) {
 </script>
 
 <section id="tokens" aria-labelledby="tokens-heading" class="scroll-mt-6">
-	<h2 id="tokens-heading" class="text-lg font-semibold tracking-tight">API tokens</h2>
-	<p class="mt-0.5 max-w-3xl text-sm text-foreground-muted">
-		A token lets a bot or script use hatch's MCP tools as you, such as an orchestrator that hands coding
-		tasks to agents in your workspaces. A token can't make or revoke tokens.
-	</p>
+  <h2 id="tokens-heading" class="text-lg font-semibold tracking-tight">API tokens</h2>
+  <p class="mt-0.5 max-w-3xl text-sm text-foreground-muted">
+    A token lets a bot or script use hatch's MCP tools as you, such as an orchestrator that hands
+    coding tasks to agents in your workspaces. A token can't make or revoke tokens.
+  </p>
 
-	{#if loadError}
-		<ErrorNotice class="mt-4" message={loadError} />
-	{:else if tokens === null}
-		<Skeleton class="mt-4 h-40 w-full" />
-		<span class="sr-only">Loading your API tokens</span>
-	{:else}
-		<Card.Root class="mt-4 gap-0 overflow-hidden p-0">
-			<div aria-live="polite" class="empty:hidden">
-				{#if fresh}
-					<Alert.Root variant="success" class="m-4 mb-0 flex flex-col gap-3">
-						<Alert.Description class="text-sm text-foreground">
-							<span class="font-medium">{fresh.name}</span> is ready. Copy it now: you won't see it again.
-						</Alert.Description>
-						<CopyLine kind="url" text={fresh.token} label={`Copy the ${fresh.name} token`} />
-						<div class="flex justify-end">
-							<Button variant="ghost" size="sm" onclick={() => (fresh = null)}>I've copied it</Button>
-						</div>
-					</Alert.Root>
-				{/if}
-			</div>
+  {#if loadError}
+    <ErrorNotice class="mt-4" message={loadError} />
+  {:else if tokens === null}
+    <Skeleton class="mt-4 h-40 w-full" />
+    <span class="sr-only">Loading your API tokens</span>
+  {:else}
+    <Card.Root class="mt-4 gap-0 overflow-hidden p-0">
+      <div aria-live="polite" class="empty:hidden">
+        {#if fresh}
+          <Alert.Root variant="success" class="m-4 mb-0 flex flex-col gap-3">
+            <Alert.Description class="text-sm text-foreground">
+              <span class="font-medium">{fresh.name}</span> is ready. Copy it now: you won't see it
+              again.
+            </Alert.Description>
+            <CopyLine kind="url" text={fresh.token} label={`Copy the ${fresh.name} token`} />
+            <div class="flex justify-end">
+              <Button variant="ghost" size="sm" onclick={() => (fresh = null)}>
+                I've copied it
+              </Button>
+            </div>
+          </Alert.Root>
+        {/if}
+      </div>
 
-			{#if tokens.length > 0}
-				<ul class="divide-y divide-border {fresh ? 'mt-4 border-t border-border' : ''}" aria-label="Your API tokens">
-					{#each tokens as token (token.name)}
-						{@const line = describeToken(token, now)}
-						<li class="flex items-start gap-3 px-5 py-3.5">
-							<KeyRound class="mt-0.5 size-4 shrink-0 text-foreground-muted" aria-hidden="true" />
-							<div class="min-w-0 flex-1">
-								<div class="flex min-w-0 items-center gap-2">
-									<span class="truncate text-sm font-medium" title={token.name}>{token.name}</span>
-									{#if token.expired}
-										<Badge variant="error" class="h-5 px-1.5 py-0 font-mono text-[11px]">expired</Badge>
-									{/if}
-								</div>
-								<p class="mt-0.5 text-xs text-foreground-muted">{line}</p>
-							</div>
-							<Button
-								variant="ghost"
-								size="sm"
-								class="text-foreground-muted hover:text-error"
-								aria-label={`Revoke ${token.name}`}
-								onclick={() => confirmRevoke(token)}
-							>
-								Revoke
-							</Button>
-						</li>
-					{/each}
-				</ul>
-			{:else if !fresh}
-				<p class="px-5 pt-5 text-sm text-foreground-muted">No tokens yet.</p>
-			{/if}
+      {#if tokens.length > 0}
+        <ul
+          class="divide-y divide-border {fresh ? 'mt-4 border-t border-border' : ''}"
+          aria-label="Your API tokens"
+        >
+          {#each tokens as token (token.name)}
+            {@const line = describeToken(token, now)}
+            <li class="flex items-start gap-3 px-5 py-3.5">
+              <KeyRound class="mt-0.5 size-4 shrink-0 text-foreground-muted" aria-hidden="true" />
+              <div class="min-w-0 flex-1">
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="truncate text-sm font-medium" title={token.name}>{token.name}</span>
+                  {#if token.expired}
+                    <Badge variant="error" class="h-5 px-1.5 py-0 font-mono text-[11px]">
+                      expired
+                    </Badge>
+                  {/if}
+                </div>
+                <p class="mt-0.5 text-xs text-foreground-muted">{line}</p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="text-foreground-muted hover:text-error"
+                aria-label={`Revoke ${token.name}`}
+                onclick={() => confirmRevoke(token)}
+              >
+                Revoke
+              </Button>
+            </li>
+          {/each}
+        </ul>
+      {:else if !fresh}
+        <p class="px-5 pt-5 text-sm text-foreground-muted">No tokens yet.</p>
+      {/if}
 
-			<NewTokenForm class="px-5 py-5 {tokens.length > 0 || fresh ? 'border-t border-border' : ''}" onCreated={created} />
+      <NewTokenForm
+        class="px-5 py-5 {tokens.length > 0 || fresh ? 'border-t border-border' : ''}"
+        onCreated={created}
+      />
 
-			<div class="flex flex-col gap-2 border-t border-border bg-background px-5 py-4">
-				<p class="text-sm text-foreground-muted">
-					Install crew on the bot's machine with this command, then store the token with
-					<code class="font-mono text-foreground">crew hatch login</code>.
-				</p>
-				<CopyLine kind="url" text={installCommand(origin)} label="Copy the install command" />
-			</div>
-		</Card.Root>
-	{/if}
+      <div class="flex flex-col gap-2 border-t border-border bg-background px-5 py-4">
+        <p class="text-sm text-foreground-muted">
+          Install crew on the bot's machine with this command, then store the token with
+          <code class="font-mono text-foreground">crew hatch login</code>.
+        </p>
+        <CopyLine kind="url" text={installCommand(origin)} label="Copy the install command" />
+      </div>
+    </Card.Root>
+  {/if}
 </section>
 
 <ConfirmDialog {confirmation} onClose={() => (confirmation = null)} />

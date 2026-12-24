@@ -47,23 +47,28 @@ async function submit(event: SubmitEvent) {
 </script>
 
 <Modal.Root open={confirmation !== null} onOpenChange={openChange} orientation="vertical">
-	<Modal.Content role="alertdialog" size="md" allowClickOutside={!pending} allowEscape={!pending}>
-		<form onsubmit={submit} class="flex flex-col gap-4">
-			<Modal.Header>
-				<Modal.Title>{shown?.title}</Modal.Title>
-				<Modal.Description class="wrap-anywhere">{shown?.description}</Modal.Description>
-			</Modal.Header>
-			<div aria-live="polite" class="empty:hidden">
-				{#if error}
-					<ErrorNotice message={error} />
-				{/if}
-			</div>
-			<div class="flex justify-end gap-2">
-				<Button type="button" variant="ghost" onclick={onClose}>Cancel</Button>
-				<Button type="submit" variant="destructive" loading={pending} loadingLabel={shown?.pendingLabel}>
-					{shown?.action}
-				</Button>
-			</div>
-		</form>
-	</Modal.Content>
+  <Modal.Content role="alertdialog" size="md" allowClickOutside={!pending} allowEscape={!pending}>
+    <form onsubmit={submit} class="flex flex-col gap-4">
+      <Modal.Header>
+        <Modal.Title>{shown?.title}</Modal.Title>
+        <Modal.Description class="wrap-anywhere">{shown?.description}</Modal.Description>
+      </Modal.Header>
+      <div aria-live="polite" class="empty:hidden">
+        {#if error}
+          <ErrorNotice message={error} />
+        {/if}
+      </div>
+      <div class="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onclick={onClose}>Cancel</Button>
+        <Button
+          type="submit"
+          variant="destructive"
+          loading={pending}
+          loadingLabel={shown?.pendingLabel}
+        >
+          {shown?.action}
+        </Button>
+      </div>
+    </form>
+  </Modal.Content>
 </Modal.Root>

@@ -14,11 +14,11 @@ COPY images/gateway/Dockerfile ./images/gateway/Dockerfile
 RUN --mount=type=cache,target=/root/.cache/go-build go vet ./... && go test ./...
 ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch ./cmd/hatch-plugin \
- && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch-idler ./cmd/hatch-idler
+    && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/hatch-idler ./cmd/hatch-idler
 
 FROM farmer1992/sshpiperd:v1.6.3@sha256:e46ce89b6c1370ebd9a03ce753418202660b665bc089d8199b9713339178cdeb
 LABEL org.opencontainers.image.source=https://github.com/Harville-Labs/hatch \
-      org.opencontainers.image.licenses=Apache-2.0
+    org.opencontainers.image.licenses=Apache-2.0
 RUN rm /sshpiperd/plugins/*
 COPY --from=build /out/hatch /sshpiperd/plugins/hatch
 COPY --from=build /out/hatch-idler /usr/local/bin/hatch-idler

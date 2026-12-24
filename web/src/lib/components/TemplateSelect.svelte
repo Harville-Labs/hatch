@@ -23,19 +23,24 @@ function pick(next: string) {
 </script>
 
 <div class="flex min-w-0 flex-col gap-1.5">
-	<Label id="ws-template-label">Start from</Label>
-	<Select.Root bind:value={() => value || blank, pick}>
-		<Select.Trigger {...{ id: "ws-template", "aria-labelledby": "ws-template-label ws-template" }} class="w-full font-mono text-sm">
-			{value || "Blank"}
-		</Select.Trigger>
-		<Select.Content>
-			<Select.Item value={blank} label="Blank" class="text-sm">Blank</Select.Item>
-			{#each templates as template (template.name)}
-				<Select.Item value={template.name} label={template.name} class="text-sm">
-					<span class="font-mono">{template.name}</span>
-					<span class="ml-2 truncate text-xs text-foreground-muted">{describeTemplate(template)}</span>
-				</Select.Item>
-			{/each}
-		</Select.Content>
-	</Select.Root>
+  <Label id="ws-template-label">Start from</Label>
+  <Select.Root bind:value={() => value || blank, pick}>
+    <Select.Trigger
+      {...{ id: "ws-template", "aria-labelledby": "ws-template-label ws-template" }}
+      class="w-full font-mono text-sm"
+    >
+      {value || "Blank"}
+    </Select.Trigger>
+    <Select.Content>
+      <Select.Item value={blank} label="Blank" class="text-sm">Blank</Select.Item>
+      {#each templates as template (template.name)}
+        <Select.Item value={template.name} label={template.name} class="text-sm">
+          <span class="font-mono">{template.name}</span>
+          <span class="ml-2 truncate text-xs text-foreground-muted">
+            {describeTemplate(template)}
+          </span>
+        </Select.Item>
+      {/each}
+    </Select.Content>
+  </Select.Root>
 </div>

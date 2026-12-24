@@ -33,30 +33,30 @@ function confirmSignOut(name: ForgeName) {
 </script>
 
 <section id="forges" aria-labelledby="forges-heading" class="scroll-mt-6">
-	<h2 id="forges-heading" class="text-lg font-semibold tracking-tight">GitHub and GitLab</h2>
-	<p class="mt-0.5 max-w-2xl text-sm text-foreground-muted">
-		Let your agents clone, push and open pull requests as you. The token stays on your login volume; hatch never shows it
-		back.
-	</p>
+  <h2 id="forges-heading" class="text-lg font-semibold tracking-tight">GitHub and GitLab</h2>
+  <p class="mt-0.5 max-w-2xl text-sm text-foreground-muted">
+    Let your agents clone, push and open pull requests as you. The token stays on your login volume;
+    hatch never shows it back.
+  </p>
 
-	<div class="mt-4 grid gap-4 md:grid-cols-2">
-		{#each forgeNames as name (name)}
-			{@const flow = logins.flow(name)}
-			{@const controller = logins.controller(name)}
-			{#if !logins.settled}
-				<Skeleton class="h-40 w-full" />
-			{:else if flow && controller}
-				<ForgeCard {name} {flow} {controller} {now} onSignOut={() => confirmSignOut(name)} />
-			{:else}
-				<ProviderCard title={forges[name].label} status="per workspace" tone="neutral">
-					<p>
-						This hatch doesn't share logins, so sign in over SSH in each workspace with
-						<code class="font-mono text-foreground">{forges[name].cli} auth login</code>.
-					</p>
-				</ProviderCard>
-			{/if}
-		{/each}
-	</div>
+  <div class="mt-4 grid gap-4 md:grid-cols-2">
+    {#each forgeNames as name (name)}
+      {@const flow = logins.flow(name)}
+      {@const controller = logins.controller(name)}
+      {#if !logins.settled}
+        <Skeleton class="h-40 w-full" />
+      {:else if flow && controller}
+        <ForgeCard {name} {flow} {controller} {now} onSignOut={() => confirmSignOut(name)} />
+      {:else}
+        <ProviderCard title={forges[name].label} status="per workspace" tone="neutral">
+          <p>
+            This hatch doesn't share logins, so sign in over SSH in each workspace with
+            <code class="font-mono text-foreground">{forges[name].cli} auth login</code>.
+          </p>
+        </ProviderCard>
+      {/if}
+    {/each}
+  </div>
 </section>
 
 <ConfirmDialog {confirmation} onClose={() => (confirmation = null)} />

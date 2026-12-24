@@ -81,97 +81,110 @@ function clearFilter() {
 <svelte:head><title>Workspaces · hatch</title></svelte:head>
 
 <main id="main" class="mx-auto max-w-5xl px-4 pt-8 pb-16 sm:px-6">
-	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-		<div>
-			<h1 class="text-xl font-semibold tracking-tight">Workspaces</h1>
-			<p class="mt-0.5 text-sm text-foreground-muted">
-				Computers for your agents. Drive one from an agent app with Remote Control, or connect over SSH.
-			</p>
-		</div>
-		{#if workspaces && workspaces.length > 0}
-			<Button href="/new" class="self-start sm:self-auto"><Plus aria-hidden="true" />New workspace</Button>
-		{/if}
-	</div>
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="text-xl font-semibold tracking-tight">Workspaces</h1>
+      <p class="mt-0.5 text-sm text-foreground-muted">
+        Computers for your agents. Drive one from an agent app with Remote Control, or connect over
+        SSH.
+      </p>
+    </div>
+    {#if workspaces && workspaces.length > 0}
+      <Button href="/new" class="self-start sm:self-auto">
+        <Plus aria-hidden="true" />New workspace
+      </Button>
+    {/if}
+  </div>
 
-	{#if linkClaude}
-		<Alert.Root variant="info" class="mt-6">
-			<Alert.Description class="text-sm text-foreground">
-				Link Claude once and Claude Remote Control signs in on every workspace by itself.
-				<a href="/account" class="font-medium underline underline-offset-2">Link it on your Account</a>
-			</Alert.Description>
-		</Alert.Root>
-	{/if}
+  {#if linkClaude}
+    <Alert.Root variant="info" class="mt-6">
+      <Alert.Description class="text-sm text-foreground">
+        Link Claude once and Claude Remote Control signs in on every workspace by itself.
+        <a href="/account" class="font-medium underline underline-offset-2">
+          Link it on your Account
+        </a>
+      </Alert.Description>
+    </Alert.Root>
+  {/if}
 
-	<div aria-live="polite" class="empty:hidden">
-		{#if error}
-			<ErrorNotice class="mt-6" message={error} />
-		{/if}
-	</div>
+  <div aria-live="polite" class="empty:hidden">
+    {#if error}
+      <ErrorNotice class="mt-6" message={error} />
+    {/if}
+  </div>
 
-	{#if workspaces === null && !error}
-		<Skeleton class="mt-6 h-48 w-full" />
-		<span class="sr-only">Loading your workspaces</span>
-	{:else if workspaces && workspaces.length === 0}
-		<Card.Root class="mt-6 items-start gap-0 px-6 py-8">
-			<h2 class="text-lg font-semibold tracking-tight">No workspaces yet</h2>
-			<p class="mt-1 max-w-xl text-sm text-foreground-muted">
-				A workspace is a computer that keeps its home folder while it sleeps. Start one and open it from an agent app
-				such as Claude, Codex or OpenCode, or connect your terminal over SSH.
-			</p>
-			<Button href="/new" class="mt-5"><Plus aria-hidden="true" />New workspace</Button>
-		</Card.Root>
-	{:else if workspaces}
-		{#if filterable}
-			<div class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-				<div class="relative min-w-0 flex-1 sm:max-w-xs">
-					<Search
-						class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-foreground-muted"
-						aria-hidden="true"
-					/>
-					<Input
-						type="search"
-						bind:value={query}
-						placeholder="Find by name, image or app"
-						aria-label="Find a workspace"
-						autocomplete="off"
-						spellcheck="false"
-						class="border-border-strong pl-8 text-sm max-sm:h-11"
-					/>
-				</div>
-				<ToggleGroup.Root
-					type="single"
-					bind:value={() => stateFilter, (next) => (stateFilter = (next as StateFilter | undefined) ?? "all")}
-					{...{ "aria-label": "Show" }}
-					class="self-start sm:self-auto"
-				>
-					{#each stateFilters as filter (filter.value)}
-						<ToggleGroup.Item value={filter.value} class="max-sm:h-11">
-							{filter.label}<span class="ml-1.5 text-xs text-foreground-muted tabular-nums">{counts[filter.value]}</span>
-						</ToggleGroup.Item>
-					{/each}
-				</ToggleGroup.Root>
-			</div>
-		{/if}
-		{#if shown.length === 0}
-			<Card.Root class="mt-4 items-start gap-0 px-6 py-8">
-				<h2 class="text-base font-medium">No workspaces match</h2>
-				<p class="mt-1 text-sm text-foreground-muted">
-					{query.trim() ? `Nothing ${stateFilter === "all" ? "" : `${stateFilter} `}matches “${query.trim()}”.` : `None of your workspaces is ${stateFilter}.`}
-				</p>
-				<Button variant="outline" size="sm" class="mt-4" onclick={clearFilter}>Show all workspaces</Button>
-			</Card.Root>
-		{:else}
-			<Card.Root class="{filterable ? 'mt-4' : 'mt-6'} gap-0 overflow-hidden p-0">
-				<ul class="divide-y divide-border">
-					{#each shown as workspace (workspace.name)}
-						<WorkspaceRow {workspace} now={app.now} onChanged={refresh} />
-					{/each}
-				</ul>
-			</Card.Root>
-		{/if}
-	{/if}
+  {#if workspaces === null && !error}
+    <Skeleton class="mt-6 h-48 w-full" />
+    <span class="sr-only">Loading your workspaces</span>
+  {:else if workspaces && workspaces.length === 0}
+    <Card.Root class="mt-6 items-start gap-0 px-6 py-8">
+      <h2 class="text-lg font-semibold tracking-tight">No workspaces yet</h2>
+      <p class="mt-1 max-w-xl text-sm text-foreground-muted">
+        A workspace is a computer that keeps its home folder while it sleeps. Start one and open it
+        from an agent app such as Claude, Codex or OpenCode, or connect your terminal over SSH.
+      </p>
+      <Button href="/new" class="mt-5"><Plus aria-hidden="true" />New workspace</Button>
+    </Card.Root>
+  {:else if workspaces}
+    {#if filterable}
+      <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div class="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search
+            class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-foreground-muted"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            bind:value={query}
+            placeholder="Find by name, image or app"
+            aria-label="Find a workspace"
+            autocomplete="off"
+            spellcheck="false"
+            class="border-border-strong pl-8 text-sm max-sm:h-11"
+          />
+        </div>
+        <ToggleGroup.Root
+          type="single"
+          bind:value={
+            () => stateFilter, (next) => (stateFilter = (next as StateFilter | undefined) ?? "all")
+          }
+          {...{ "aria-label": "Show" }}
+          class="self-start sm:self-auto"
+        >
+          {#each stateFilters as filter (filter.value)}
+            <ToggleGroup.Item value={filter.value} class="max-sm:h-11">
+              {filter.label}<span class="ml-1.5 text-xs text-foreground-muted tabular-nums">
+                {counts[filter.value]}
+              </span>
+            </ToggleGroup.Item>
+          {/each}
+        </ToggleGroup.Root>
+      </div>
+    {/if}
+    {#if shown.length === 0}
+      <Card.Root class="mt-4 items-start gap-0 px-6 py-8">
+        <h2 class="text-base font-medium">No workspaces match</h2>
+        <p class="mt-1 text-sm text-foreground-muted">
+          {query.trim()
+            ? `Nothing ${stateFilter === "all" ? "" : `${stateFilter} `}matches “${query.trim()}”.`
+            : `None of your workspaces is ${stateFilter}.`}
+        </p>
+        <Button variant="outline" size="sm" class="mt-4" onclick={clearFilter}>
+          Show all workspaces
+        </Button>
+      </Card.Root>
+    {:else}
+      <Card.Root class="{filterable ? 'mt-4' : 'mt-6'} gap-0 overflow-hidden p-0">
+        <ul class="divide-y divide-border">
+          {#each shown as workspace (workspace.name)}
+            <WorkspaceRow {workspace} now={app.now} onChanged={refresh} />
+          {/each}
+        </ul>
+      </Card.Root>
+    {/if}
+  {/if}
 
-	{#if templates.length > 0}
-		<TemplatesSection bind:templates />
-	{/if}
+  {#if templates.length > 0}
+    <TemplatesSection bind:templates />
+  {/if}
 </main>

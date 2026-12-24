@@ -84,76 +84,104 @@ function confirmRemove(removed: string) {
 </script>
 
 <section id="model-servers" aria-labelledby="model-servers-heading" class="scroll-mt-6">
-	<h2 id="model-servers-heading" class="text-lg font-semibold tracking-tight">Model servers</h2>
-	<p class="mt-0.5 max-w-3xl text-sm text-foreground-muted">
-		Give OpenCode in every workspace a model you serve yourself with vLLM, llama.cpp, Ollama, LM Studio or another
-		OpenAI-compatible server. Remote Control for OpenCode starts once a server has a model. A key goes to your
-		credentials; hatch never shows it back.
-	</p>
+  <h2 id="model-servers-heading" class="text-lg font-semibold tracking-tight">Model servers</h2>
+  <p class="mt-0.5 max-w-3xl text-sm text-foreground-muted">
+    Give OpenCode in every workspace a model you serve yourself with vLLM, llama.cpp, Ollama, LM
+    Studio or another OpenAI-compatible server. Remote Control for OpenCode starts once a server has
+    a model. A key goes to your credentials; hatch never shows it back.
+  </p>
 
-	{#if list === null && !loadError}
-		<Skeleton class="mt-4 h-40 w-full" />
-		<span class="sr-only">Loading your model servers</span>
-	{:else if loadError && list === null}
-		<ErrorNotice class="mt-4" message={loadError} />
-	{:else if list}
-		{#if list.servers.length > 0}
-			<div class="mt-4 grid gap-4 md:grid-cols-2">
-				{#each list.servers as server (server.name)}
-					<ModelServerCard
-						{server}
-						check={list.check}
-						onList={(next) => (list = next)}
-						onRemove={() => confirmRemove(server.name)}
-					/>
-				{/each}
-			</div>
-		{/if}
+  {#if list === null && !loadError}
+    <Skeleton class="mt-4 h-40 w-full" />
+    <span class="sr-only">Loading your model servers</span>
+  {:else if loadError && list === null}
+    <ErrorNotice class="mt-4" message={loadError} />
+  {:else if list}
+    {#if list.servers.length > 0}
+      <div class="mt-4 grid gap-4 md:grid-cols-2">
+        {#each list.servers as server (server.name)}
+          <ModelServerCard
+            {server}
+            check={list.check}
+            onList={(next) => (list = next)}
+            onRemove={() => confirmRemove(server.name)}
+          />
+        {/each}
+      </div>
+    {/if}
 
-		<Card.Root class="mt-4 gap-0 px-5 py-5">
-			<form onsubmit={add} novalidate aria-label="Add a model server" class="m-0 flex flex-col gap-4">
-				<div class="grid gap-4 md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
-					<TextField id="model-server-name" bind:value={name} placeholder="vllm-lab" aria-invalid={nameProblem !== null}>
-						{#snippet label()}Name{/snippet}
-						{#snippet hint()}{nameProblem ?? (replacing ? "Replaces the server of this name." : "OpenCode lists its models as name/model.")}{/snippet}
-					</TextField>
-					<TextField
-						id="model-server-url"
-						bind:value={baseURL}
-						type="url"
-						inputmode="url"
-						placeholder="http://vllm.inference.svc.cluster.local:8000/v1"
-						aria-invalid={urlProblem !== null}
-					>
-						{#snippet label()}Base URL{/snippet}
-						{#snippet hint()}{urlProblem ?? "The prefix of /v1/models, as workspaces reach it. It usually ends in /v1."}{/snippet}
-					</TextField>
-				</div>
-				<div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end">
-					<div class="min-w-0 flex-1">
-						<TextField id="model-server-key" type="password" bind:value={apiKey} placeholder="Leave empty for a server without one">
-							{#snippet label()}API key{/snippet}
-							{#snippet hint()}Optional. OpenCode reads it from your credentials, never from its config file.{/snippet}
-						</TextField>
-					</div>
-					<Button type="submit" class="self-start sm:mb-5.5 sm:self-auto" disabled={!canAdd} loading={pending} loadingLabel="Adding">
-						{replacing ? "Replace and check" : "Add and check"}
-					</Button>
-				</div>
-				<p class="text-xs text-foreground-muted">
-					A server in your cluster or on a private network is reachable only once your administrator lists it in
-					<code class="font-mono text-foreground">isolation.modelEndpoints</code>. The check tells you if it isn't.
-				</p>
-			</form>
-			<div aria-live="polite" class="empty:hidden">
-				{#if error}
-					<ErrorNotice class="mt-4" message={error} />
-				{:else if loadError}
-					<ErrorNotice class="mt-4" message={loadError} />
-				{/if}
-			</div>
-		</Card.Root>
-	{/if}
+    <Card.Root class="mt-4 gap-0 px-5 py-5">
+      <form
+        onsubmit={add}
+        novalidate
+        aria-label="Add a model server"
+        class="m-0 flex flex-col gap-4"
+      >
+        <div class="grid gap-4 md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+          <TextField
+            id="model-server-name"
+            bind:value={name}
+            placeholder="vllm-lab"
+            aria-invalid={nameProblem !== null}
+          >
+            {#snippet label()}Name{/snippet}
+            {#snippet hint()}{nameProblem ??
+                (replacing
+                  ? "Replaces the server of this name."
+                  : "OpenCode lists its models as name/model.")}{/snippet}
+          </TextField>
+          <TextField
+            id="model-server-url"
+            bind:value={baseURL}
+            type="url"
+            inputmode="url"
+            placeholder="http://vllm.inference.svc.cluster.local:8000/v1"
+            aria-invalid={urlProblem !== null}
+          >
+            {#snippet label()}Base URL{/snippet}
+            {#snippet hint()}{urlProblem ??
+                "The prefix of /v1/models, as workspaces reach it. It usually ends in /v1."}{/snippet}
+          </TextField>
+        </div>
+        <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end">
+          <div class="min-w-0 flex-1">
+            <TextField
+              id="model-server-key"
+              type="password"
+              bind:value={apiKey}
+              placeholder="Leave empty for a server without one"
+            >
+              {#snippet label()}API key{/snippet}
+              {#snippet hint()}Optional. OpenCode reads it from your credentials, never from its
+                config file.{/snippet}
+            </TextField>
+          </div>
+          <Button
+            type="submit"
+            class="self-start sm:mb-5.5 sm:self-auto"
+            disabled={!canAdd}
+            loading={pending}
+            loadingLabel="Adding"
+          >
+            {replacing ? "Replace and check" : "Add and check"}
+          </Button>
+        </div>
+        <p class="text-xs text-foreground-muted">
+          A server in your cluster or on a private network is reachable only once your administrator
+          lists it in
+          <code class="font-mono text-foreground">isolation.modelEndpoints</code>. The check tells
+          you if it isn't.
+        </p>
+      </form>
+      <div aria-live="polite" class="empty:hidden">
+        {#if error}
+          <ErrorNotice class="mt-4" message={error} />
+        {:else if loadError}
+          <ErrorNotice class="mt-4" message={loadError} />
+        {/if}
+      </div>
+    </Card.Root>
+  {/if}
 </section>
 
 <ConfirmDialog {confirmation} onClose={() => (confirmation = null)} />
