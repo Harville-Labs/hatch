@@ -121,3 +121,28 @@ You should get a shell as `hatch` in `/home/hatch`. If you're refused, see [Trou
 | ServiceAccounts, Roles, and RoleBindings | Each component's permissions, in the release namespace only. |
 
 Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built for `linux/amd64` and `linux/arm64` (see [arm64 nodes](prerequisites.md#arm64-nodes)). A release's images are tagged with the release, such as `v0.1.0`; images built from `main` are tagged `latest` and `sha-<commit>`. CI signs each one; [Verify images](verify.md) shows how to check it.
+
+## Build a workspace image with more agent CLIs
+
+The published workspace image has Codex (Apache-2.0) and OpenCode (MIT). Claude Code and Antigravity CLI have no license that lets hatch redistribute them, and T3 Code's build contains two SDKs that don't either, so a workspace downloads each of those into its home volume when it first needs it. If their terms allow your use, build an image that has them, for your own registry, with these build arguments:
+
+| Build argument | Adds | Adds about |
+|---|---|---|
+| `WITH_CLAUDE=true` | Claude Code | 330 MB |
+| `WITH_T3=true` | T3 Code | 550 MB |
+| `WITH_ANTIGRAVITY=true` | Antigravity CLI | 380 MB |
+
+Each is `false` by default, and takes only `true` or `false`. From a clone of the release you run:
+
+```sh
+docker build -f images/workspace/Dockerfile --build-arg WITH_CLAUDE=true \
+  -t registry.example.com/hatch/workspace:v0.1.0-claude .
+docker push registry.example.com/hatch/workspace:v0.1.0-claude
+```
+
+Keep the repository private: pushing the image anywhere others can pull it redistributes the CLIs. Add the image to [`images.allowed`](values.md#images), and name it when you create a workspace. A workspace given an image is [pinned to it](upgrading.md#upgrade-workspaces), so build and move to a new one with each hatch release.
+
+Each CLI's version is pinned, and its download is checked against a hash in the repository. A copy a user installs in their home directory still wins.
+
+!!! note "What was tested"
+    An amd64 image with all three was built on an Ubuntu stand-in for the Debian base and ran each CLI's `--version` as the workspace user. The self-update of each image copy can't write to the image: `claude update` warns and suggests `claude install`, `agy update` stops with an error, and `t3 update` wasn't tried with a network that reaches its releases. Each CLI still starts. The arm64 downloads match their hashes, but no arm64 image was built with them.

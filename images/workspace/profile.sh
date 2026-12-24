@@ -1,7 +1,7 @@
 #!/bin/sh
 case ":$PATH:" in
 *":$HOME/.local/bin:"*) ;;
-*) PATH="$HOME/.local/bin:$HOME/.opencode/bin:$PATH" ;;
+*) PATH="$HOME/.local/bin:$HOME/.opencode/bin:$HOME/go/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$HOME/.local/share/pnpm/bin:$PATH" ;;
 esac
 export PATH
 export LANG="${LANG:-C.UTF-8}"

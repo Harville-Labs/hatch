@@ -2,13 +2,13 @@
 
 OpenCode is an open-source CLI agent that works with many model providers, including models you serve yourself with vLLM, llama.cpp, Ollama, or another OpenAI-compatible server. Use it with hatch two ways:
 
-- **In a workspace.** Install OpenCode in the workspace and run it there, in `tmux` while you're away. From there it can also create and manage your other workspaces.
+- **In a workspace.** The workspace image has OpenCode. Run it there, in `tmux` while you're away. From there it can also create and manage your other workspaces.
 - **On your machine.** Run OpenCode where you are and give it hatch's MCP server, so it can create workspaces and work in them over SSH.
 
 | Step | Status |
 |---|---|
 | Connect | Tested: plain `ssh` through the gateway |
-| Install | Tested: the end-to-end test installs it over `ssh`, and `opencode --version` printed `opencode v2.5.1` |
+| Install | Tested: the end-to-end test installs it over `ssh`, and `opencode --version` printed `opencode v2.5.1`. `scripts/workspace-smoke.sh` runs the image's copy with an empty home volume |
 | A self-hosted model | Tested by the end-to-end test: OpenCode in a workspace lists the model of a stand-in OpenAI-compatible server in the cluster and answers from it, with the API key from the `hatch-env-<user>` Secret. No real vLLM server was run |
 | A model server from the Account page | Tested by the end-to-end test through the web API: the check says an unlisted server can't be reached, lists its models once it is in `isolation.modelEndpoints`, and OpenCode 2.6.4 in the workspace answers from the picked model with the key from the environment. A keyless server alone counts OpenCode as signed in. The card itself was driven in a browser against stand-in answers |
 | Authenticate with a hosted provider | Not tested: no provider credentials |
@@ -19,11 +19,16 @@ OpenCode is an open-source CLI agent that works with many model providers, inclu
 
 ## Install in a workspace
 
-A workspace with [Remote Control](../remote-control.md) for it runs this installer itself when `opencode` is missing. Otherwise, install it once.
+`opencode` is in the workspace image, with nothing to install:
+
+```sh
+ssh dev 'opencode --version'
+```
+
+A new image brings a newer version. The image's copy doesn't update itself. For one that does, run OpenCode's installer once; your copy wins over the image's from then on:
 
 ```sh
 ssh dev 'curl -fsSL https://opencode.ai/v2/install | bash'
-ssh dev 'opencode --version'
 ```
 
 The installer puts `opencode` in `~/.opencode/bin`, which is on `PATH` in every workspace session. It lives on your home volume, survives sleeps, and updates with `opencode upgrade`.
@@ -234,7 +239,7 @@ To drive OpenCode from another machine without its relay, run `opencode serve` i
 
 ## Remote Control
 
-OpenCode pairs its mobile app and web app through a relay ([OpenCode docs](https://opencode.ai/docs/web/), [CLI](https://opencode.ai/docs/cli/)). Pass `"remoteControl": ["opencode"]` and the workspace installs the v2 CLI, turns on its relay, and runs `opencode serve --service`, the shared background service, in `tmux`. OpenCode has no account login of its own; it uses your provider keys, `opencode auth login` logins, or a [model server from the Account page](#add-it-on-the-account-page), so there is no login file to share or wait for.
+OpenCode pairs its mobile app and web app through a relay ([OpenCode docs](https://opencode.ai/docs/web/), [CLI](https://opencode.ai/docs/cli/)). Pass `"remoteControl": ["opencode"]` and the workspace turns on the CLI's relay and runs `opencode serve --service`, the shared background service, in `tmux`. OpenCode has no account login of its own; it uses your provider keys, `opencode auth login` logins, or a [model server from the Account page](#add-it-on-the-account-page), so there is no login file to share or wait for.
 
 Pair each phone or browser once with **Pair a device** on the workspace's page. It shows a one-time link and its QR code, which work once and expire in 5 minutes. Over SSH, `ssh dev opencode pair --remote --yes` prints the same kind of link.
 

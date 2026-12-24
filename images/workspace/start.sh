@@ -7,6 +7,8 @@ if [ ! -f "$key" ]; then
   ssh-keygen -q -t ed25519 -N '' -C hatch-workspace -f "$key"
 fi
 chmod 600 "$key"
+mkdir -p "$HOME/.rustup/toolchains" && ln -sfn /usr/local/rust "$HOME/.rustup/toolchains/hatch" ||
+  echo "hatch-workspace-start: could not link the image's Rust toolchain into ~/.rustup" >&2
 for harness in ${HATCH_REMOTE_CONTROL:-}; do
   /usr/local/bin/hatch-remote-control "$harness" </dev/null &
 done

@@ -1,6 +1,6 @@
 # Agent harnesses
 
-Every coding-agent harness reaches a workspace one of two ways. A CLI harness is installed in the workspace and runs there, inside `tmux` while you're away. A desktop app or editor runs on your machine and connects to the workspace over SSH. Each page below covers the same five steps: connect, install, authenticate the model provider, add the hatch MCP server, and leave an agent running.
+Every coding-agent harness reaches a workspace one of two ways. A CLI harness runs in the workspace, inside `tmux` while you're away. A desktop app or editor runs on your machine and connects to the workspace over SSH. Each page below covers the same five steps: connect, install, authenticate the model provider, add the hatch MCP server, and leave an agent running.
 
 ## Compare harnesses
 
@@ -9,12 +9,12 @@ Every coding-agent harness reaches a workspace one of two ways. A CLI harness is
 | [Claude Code](claude-code.md) | Workspace | `claude.ai/install.sh` | `claude -p`, `claude remote-control` | `claude mcp add` |
 | [Claude app](claude-app.md) | Workspace, started by the app | The app copies its own | The app's session | App settings |
 | [claude.ai](../mcp-https.md) | Anthropic's cloud | Nothing | Not applicable | HTTPS connector |
-| [Codex CLI](codex.md) | Workspace | `chatgpt.com/codex/install.sh` | `codex exec` | `codex mcp add` |
+| [Codex CLI](codex.md) | Workspace | In the image | `codex exec` | `codex mcp add` |
 | [ChatGPT app (Codex)](codex-app.md) | Workspace, started by the app | Codex CLI | The app's session | `codex mcp add` in the workspace |
 | [Antigravity CLI](antigravity.md) | Workspace | `antigravity.google/cli/install.sh` | `agy -p` | `agy mcp add` |
 | [Grok Build (formerly Cursor)](grok-build.md) | Workspace | `x.ai/cli/unified/install.sh` | `grok -p` | `grok mcp add` |
 | [T3 Code](t3-code.md) | Workspace | `t3.codes/install.sh` | `t3 serve` | Through each provider CLI |
-| [OpenCode](opencode.md) | Workspace, or your machine | `opencode.ai/v2/install` | `opencode run`, `opencode serve` | `opencode mcp add`, over SSH or HTTPS |
+| [OpenCode](opencode.md) | Workspace, or your machine | In the image | `opencode run`, `opencode serve` | `opencode mcp add`, over SSH or HTTPS |
 | [Pi](pi.md) | Workspace | `pi.dev/install.sh` | `pi -p` | `pi mcp add` |
 
 [Leave an agent running](leave-running.md) covers `tmux`, each harness's unattended mode, and what keeps a workspace awake.
@@ -23,7 +23,7 @@ Every coding-agent harness reaches a workspace one of two ways. A CLI harness is
 
 Each page has a table that marks every step tested or not tested. A tested step was run on a kind cluster with hatch installed from `main`, in a workspace reached over the gateway:
 
-- **Install**: the official installer ran over a non-interactive `ssh dev '<installer>'`, and the version command printed a version. The page gives the version seen.
+- **Install**: the official installer ran, before Codex and OpenCode were in the image, over a non-interactive `ssh dev '<installer>'`, and the version command printed a version. The page gives the version seen.
 - **MCP server**: the harness's own `mcp add` command wrote the configuration shown on the page. Only OpenCode was run against the hatch MCP server from inside a workspace, with `ssh hatch-mcp`. See [the next section](#the-hatch-mcp-server-from-inside-a-workspace).
 
 The cluster ran on arm64, so every CLI installed its `linux-arm64` build. No step that needs a model provider account was run: no login, no API key, and no agent turn. The one exception is OpenCode, which the end-to-end test points at a stand-in OpenAI-compatible model server in the cluster. Credentials from the `hatch-env-<user>` Secret were not tried on this cluster. The end-to-end test checks that they reach every kind of session. Desktop apps and editors weren't driven.

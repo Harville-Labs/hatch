@@ -1,6 +1,6 @@
 # ChatGPT app (Codex)
 
-The ChatGPT desktop app runs Codex on a remote machine over SSH. It starts the Codex app server in the workspace and drives it from the app, so the Codex CLI must be installed and signed in there.
+The ChatGPT desktop app runs Codex on a remote machine over SSH. It starts the Codex app server in the workspace and drives it from the app, so the Codex CLI, which the workspace image has, must be signed in there.
 
 | Step | Status |
 |---|---|
@@ -19,7 +19,7 @@ The ChatGPT desktop app runs Codex on a remote machine over SSH. It starts the C
 
 ## Install
 
-Install the Codex CLI in the workspace, as on the [Codex CLI](codex.md#install) page. The app starts it in a login shell, which has `~/.local/bin` on `PATH`.
+The workspace image has the [Codex CLI](codex.md#install). The app starts it in a login shell, which finds the image's copy, or your own in `~/.local/bin` first.
 
 ## Authenticate
 
