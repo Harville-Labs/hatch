@@ -6,6 +6,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- Checkpoints: with `workspaces.checkpoints.snapshotClassName` set, `create_checkpoint` saves a workspace's home directory and `create_workspace` with `fromCheckpoint` starts any number of workspaces from it. It needs a CSI driver with snapshots, and hasn't been tried against a real one yet. See [Checkpoints and forks](docs/use/checkpoints.md).
 - Previews: with `api.web.previews.domain` set, a server on any port of a workspace opens at `https://<port>-<workspace>.<domain>`, for the workspace's signed-in owner only. A visit wakes a sleeping workspace. See [Preview a web server](docs/use/previews.md).
 - `workspaces.prePull.enabled=true` keeps the workspace images on every node, so the first workspace on a node, and the first after an upgrade, starts without downloading them.
 - `run_command`, `get_command`, `read_file` and `write_file` let an agent work in a workspace over MCP alone, without SSH or a key. Commands can run in the background, and a sleeping workspace wakes for them. A workspace needs this release's image: sleep and wake one that runs an older one. See [Run commands over MCP](docs/use/commands.md).

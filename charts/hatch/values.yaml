@@ -81,6 +81,9 @@ workspaces:
     enabled: false
     images: [workspace]
     nodeSelector: {}
+  checkpoints:
+    snapshotClassName: ""
+    maxPerUser: 10
   gpuResource: nvidia.com/gpu
   disk: 10Gi
   requestTTL: 1h

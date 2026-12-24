@@ -32,6 +32,13 @@ expect_admission_refuses() {
   fi
 }
 
+copying_sandbox() {
+  sed -e "s#ghcr.io/harville-labs/hatch/workspace:latest#$workspace_image#" -e '/runtimeClassName: kata/d' -e "s/^  name: .*/  name: copy/" examples/workspace.yaml |
+    kubectl -n "$namespace" create --dry-run=client -o json -f - |
+    jq --arg volume "$1" --arg kind "$2" --arg name "$3" '(.spec.volumeClaimTemplates[] | select(.metadata.name == $volume) | .spec.dataSource) =
+      ({kind: $kind, name: $name} + if $kind == "VolumeSnapshot" then {apiGroup: "snapshot.storage.k8s.io"} else {} end)'
+}
+
 test_pod() {
   cat <<POD
 apiVersion: v1
@@ -114,6 +121,22 @@ TARGET
   workspace_label='hatch.harville.dev/workspace: "true"'
   pods=hatch-workspace-pods
   test_pod "$workspace_label" 'automountServiceAccountToken: false' '' | expect_admission_admits "a compliant workspace pod"
+  copying_sandbox home VolumeSnapshot hatch-cp-ada.ready | expect_admission_admits "a workspace of ada's from her own checkpoint"
+  copied="only from a checkpoint of its own user"
+  copying_sandbox home VolumeSnapshot hatch-cp-other.ready | expect_admission_refuses "a workspace of ada's from another user's checkpoint" "$copied"
+  copying_sandbox home VolumeSnapshot hatch-cp-ada-2.ready | expect_admission_refuses "a workspace of ada's from the checkpoint of a user whose name starts with hers" "$copied"
+  copying_sandbox home VolumeSnapshot hatch-cp-other.ready |
+    jq 'del(.metadata.labels["hatch.harville.dev/workspace"]) | .spec.operatingMode = "Suspended"' | kubectl -n "$namespace" create -f - >/dev/null
+  if out=$(kubectl -n "$namespace" label sandbox copy hatch.harville.dev/workspace=true \
+    --as="system:serviceaccount:$namespace:hatch-api" --dry-run=server 2>&1); then
+    fail "admission refuses the API a relabel that gives ada another user's checkpoint: it was admitted"
+  elif echo "$out" | grep -q "$copied"; then
+    pass "admission refuses the API a relabel that gives ada another user's checkpoint"
+  else
+    fail "admission refuses the API a relabel that gives ada another user's checkpoint: $out"
+  fi
+  kubectl -n "$namespace" delete sandbox copy --wait=false >/dev/null
+  copying_sandbox home PersistentVolumeClaim home-dev | expect_admission_refuses "a workspace copied straight from another volume" "$copied"
   test_pod "$workspace_label" 'automountServiceAccountToken: true' '' | expect_admission_refuses "a workspace pod with a ServiceAccount token" $pods
   test_pod "$workspace_label" 'automountServiceAccountToken: false' 'privileged: true' | expect_admission_refuses "a privileged workspace pod" $pods
   test_pod "$workspace_label" 'automountServiceAccountToken: false, hostNetwork: true' '' | expect_admission_refuses "a workspace pod on the host network" $pods

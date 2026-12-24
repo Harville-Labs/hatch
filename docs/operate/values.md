@@ -90,6 +90,8 @@ See [CI jobs](../use/ci.md) for the setup.
 | `workspaces.prePull.enabled` | `false` | Keep the workspace images on every node, so a workspace that starts on a node for the first time doesn't wait for a download of gigabytes. A DaemonSet pulls them again on each upgrade, and `helm upgrade --wait` may wait for that. |
 | `workspaces.prePull.images` | `[workspace]` | Which to keep: `workspace`, `docker` and `desktop`. |
 | `workspaces.prePull.nodeSelector` | `{}` | Labels of the nodes that run workspaces, when not all do. |
+| `workspaces.checkpoints.snapshotClassName` | `""` | `VolumeSnapshotClass` that takes [checkpoints](../use/checkpoints.md#turn-them-on) of home volumes. Empty turns checkpoints off, and grants the API nothing on `VolumeSnapshot`. |
+| `workspaces.checkpoints.maxPerUser` | `10` | Most checkpoints a User may keep. |
 | `workspaces.gpuResource` | `nvidia.com/gpu` | Extended resource a GPU size requests: `nvidia.com/gpu` from NVIDIA's device plugin, `nvidia.com/pgpu` from its sandbox device plugin for Kata. See [GPU workspaces](gpu.md). |
 | `workspaces.disk` | `10Gi` | Home volume size when an agent names none. |
 | `workspaces.requestTTL` | `1h` | Lifetime of a `request_workspace` workspace when the agent names none. |
