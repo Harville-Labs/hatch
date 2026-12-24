@@ -68,6 +68,8 @@ type Service struct {
 	LoginAgent  LoginAgent
 	SignInAgent SignInAgent
 	TaskClient  TaskClient
+	// CommandClient reaches a workspace's command server.
+	CommandClient CommandClient
 	// TaskStartWait bounds how long start_task waits for a workspace's task
 	// server to answer; zero means DefaultTaskStartWait.
 	TaskStartWait  time.Duration

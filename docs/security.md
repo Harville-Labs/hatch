@@ -188,6 +188,14 @@ Enforced by `TestABearerTokenFromMCPsAudienceDrivesTheWorkspaces`, `TestABearerT
 
 ### Agent tasks and API tokens
 
+The command tools share the task server's port and token:
+
+- `run_command`, `get_command`, `read_file` and `write_file` check that the caller owns the workspace, then reach its port 8224 with the workspace's sign-in token.
+- Any path the workspace's user can reach is allowed, since the same caller can run any command there.
+- Output is untrusted. The API answers at most 40 KiB of it, without terminal escapes and control characters, and 512 KiB of a file. Commands, output and file contents are never logged.
+
+Enforced by `TestCommandsAndFilesReachOnlyTheCallersWorkspace`.
+
 A User makes API tokens on the web app's Account page so an orchestrator can call the HTTPS endpoint without signing in. See [Hand work to agents from an orchestrator](use/orchestrators.md).
 
 - A token is `hatch_` and 26 base32 characters from `crypto/rand`: 130 random bits. The API answers it once, with `Cache-Control: no-store`, and keeps only its SHA-256 hash in the User's `spec.apiTokens`, written with the same resourceVersion-tested JSON patch as the User's keys. Anyone who can read Users sees the hashes, which can't be turned back into tokens.
@@ -263,6 +271,10 @@ A workspace can claim to be busy and stay awake, using its owner's quota. It can
 ### An agent you gave MCP access to
 
 An agent with the MCP server can do anything you can: create workspaces up to your quota, change their images, delete them with their home volumes, and connect a computer whose key then logs in to all your workspaces until it expires. `delete_workspace`'s `confirm` field guards against mistakes, not against an agent that means it. The tools carry `destructiveHint` so a client can ask you first. Whether it asks is the client's choice.
+
+### Commands an agent runs over MCP
+
+`run_command` and `write_file` run code in any workspace of yours, as its user. So does `start_task`. An agent inside one workspace can therefore run code in your others through its [MCP key](#a-workspaces-mcp-key): one User's workspaces aren't isolated from each other over MCP. Revoke the key, or give untrusted work its own User, when that matters.
 
 ### An agent task acts as you
 

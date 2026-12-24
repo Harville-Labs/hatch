@@ -29,6 +29,7 @@ COPY crew/go.mod crew/go.sum ./crew/
 RUN go mod download
 COPY cmd/hatch-activity ./cmd/hatch-activity
 COPY internal/activity ./internal/activity
+COPY internal/command ./internal/command
 COPY internal/idle ./internal/idle
 COPY cmd/hatch-computer ./cmd/hatch-computer
 COPY internal/computer ./internal/computer

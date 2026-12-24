@@ -18,6 +18,7 @@ import (
 	"github.com/Harville-Labs/hatch/crew/task"
 	"github.com/Harville-Labs/hatch/crew/taskhttp"
 	"github.com/Harville-Labs/hatch/internal/activity"
+	"github.com/Harville-Labs/hatch/internal/command"
 	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/login"
 )
@@ -110,10 +111,18 @@ func serveSignIns(addr, token, home, envDir string, names []string, states func(
 	mux := http.NewServeMux()
 	mux.Handle("/tasks", login.Bearer(token, taskhttp.Handler(tasks)))
 	mux.Handle("/tasks/", login.Bearer(token, taskhttp.Handler(tasks)))
+	commands := login.Bearer(token, command.Handler(&command.Runner{
+		Home:  home,
+		Dir:   filepath.Join(home, ".local", "state", "hatch", "commands"),
+		Shell: func(args []string) *exec.Cmd { return login.Shell(context.Background(), home, args) },
+	}))
+	mux.Handle("/commands", commands)
+	mux.Handle("/commands/", commands)
+	mux.Handle("/files/", commands)
 	mux.Handle("/", w.Handler(token))
 	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	if err := server.ListenAndServe(); err != nil {
-		log.Error("serve Remote Control sign-ins and agent tasks; sign in over SSH instead", "err", err)
+		log.Error("serve Remote Control sign-ins, agent tasks and commands; sign in over SSH instead", "err", err)
 	}
 }
 
