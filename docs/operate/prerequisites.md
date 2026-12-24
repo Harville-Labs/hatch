@@ -2,6 +2,40 @@
 
 hatch runs on an existing Kubernetes cluster. Check these before you [install](install.md).
 
+## Check the cluster
+
+From a clone of [the hatch repository](https://github.com/Harville-Labs/hatch), with `kubectl` pointed at the cluster as a cluster admin and `jq` installed, run:
+
+```sh
+scripts/preflight.sh
+```
+
+It prints `ok`, `warn` or `FAIL` for each check, with a fix under each problem, and exits 1 if any check fails:
+
+| Check | Passes when |
+|---|---|
+| Kubernetes | The version is 1.30 or later. Before 1.33 it warns, because size changes restart the workspace. |
+| Admission | `ValidatingAdmissionPolicy` v1 is served. |
+| agent-sandbox | Its four APIs are served at `v1beta1`, and its controller is available at v1.0.14 or later. |
+| VM runtime | The RuntimeClass exists, and a pod under it runs a different kernel from its node's. |
+| NetworkPolicy | A deny policy cuts off a pod that could reach another, for egress and for ingress. |
+| Storage | The default StorageClass binds a volume that uid 1000 can write with `fsGroup` 1000. It also reports, without judging, whether a `VolumeSnapshotClass` exists for the provisioner. |
+| Permissions | You may create every kind of object the chart creates by default. |
+
+The VM runtime, NetworkPolicy and storage checks start small pods in a temporary namespace, `hatch-preflight-<random>`, which the script deletes when it ends, fails or is interrupted. The rest only read.
+
+| Option | Effect |
+|---|---|
+| `--runtime-class <name>` | Checks this RuntimeClass, for an install that changes `isolation.runtimeClassName`. |
+| `--allow-runc` | Skips the RuntimeClass, for a [test cluster without a VM runtime](isolation.md#testing-without-a-vm-runtime). |
+| `--storage-class <name>` | Checks this StorageClass instead of the default. |
+| `--namespace <name>` | Checks your permissions in this namespace instead of `hatch`. |
+| `--image <image>` | Runs the probe pods from this image, for a cluster that can't pull from `gcr.io`. It needs busybox's `sh`, `httpd` and `wget`. |
+| `--no-probes` | Creates nothing. The checks that need a pod are reported as `skip`, which proves nothing about them. |
+| `--json` | Prints one object for an agent: `result` (`pass`, `incomplete` when a check was skipped, or `fail`) and `checks`, each with `check`, `status`, `message` and, for a problem, `fix`. |
+
+The probes run on whichever node the scheduler picks, so they don't prove that every node has the VM runtime. They don't check `privileged_without_host_devices` or block volumes, which Docker workspaces need. The rest of this page covers those.
+
 ## Kubernetes
 
 The chart uses `ValidatingAdmissionPolicy` from `admissionregistration.k8s.io/v1` and the pod `appArmorProfile` field, so the cluster needs Kubernetes 1.30 or later. `update_workspace` resizes a running workspace's CPU and memory in place on Kubernetes 1.33 or later, where in-place pod resize is on by default; on an older cluster every size change restarts the pod. hatch's end-to-end test runs on the Kubernetes version that kind v0.33.0 installs by default.
@@ -72,4 +106,4 @@ The chart's own admission policy then decides which pods may be privileged or un
 
 ## Tools on your machine
 
-`kubectl`, `helm`, and `ssh-keygen`, plus a clone of [the hatch repository](https://github.com/Harville-Labs/hatch). The chart isn't published to a Helm repository yet.
+`kubectl`, `helm`, `jq`, and `ssh-keygen`, plus a clone of [the hatch repository](https://github.com/Harville-Labs/hatch). The chart isn't published to a Helm repository yet.

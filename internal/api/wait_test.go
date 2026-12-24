@@ -7,18 +7,22 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	dto "github.com/prometheus/client_model/go"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
+	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/fake"
 
 	"github.com/Harville-Labs/hatch/internal/api"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/login"
+	"github.com/Harville-Labs/hatch/internal/telemetry/telemetrytest"
 )
 
 func serveRemoteControl(t *testing.T, h *webHarness, name, state string) {
@@ -187,5 +191,75 @@ func TestWaitFollowsTheRepoAndSetupCommand(t *testing.T) {
 		if got.Ready != tt.ready || !strings.Contains(got.Next, tt.next) || got.Workspace.SetupStatus != tt.status {
 			t.Errorf("wait while %s = ready %v, next %q, status %q; want ready %v and next with %q", tt.status, got.Ready, got.Next, got.Workspace.SetupStatus, tt.ready, tt.next)
 		}
+	}
+}
+
+func TestWaitAnswersAndTheStartIsTimedWhenTheWorkspaceBecomesReady(t *testing.T) {
+	h := newHarness(t)
+	mustCall(t, h.connect(t, "ada"), "create_workspace", map[string]any{"name": "app"})
+	start := time.Now()
+	time.AfterFunc(200*time.Millisecond, func() { markReady(t, h.sandbox, "app") })
+	got, err := h.service.Wait(context.Background(), "ada", api.WaitInput{Name: "app", Timeout: "1m"})
+	if err != nil || !got.Ready || time.Since(start) > 2*time.Second {
+		t.Fatalf("wait = %+v, %v after %s; want ready at once", got, err, time.Since(start))
+	}
+	starts := func() float64 {
+		return telemetrytest.Value(t, h.metrics, "hatch_api_workspace_start_duration_seconds", map[string]string{"source": "new", "result": "ready"})
+	}
+	for deadline := time.Now().Add(5 * time.Second); starts() != 1; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("starts timed = %v, want 1", starts())
+		}
+	}
+}
+
+func TestAWorkspaceDeletedBeforeItIsReadyIsNoStart(t *testing.T) {
+	h := newHarness(t)
+	ada := h.connect(t, "ada")
+	mustCall(t, ada, "create_workspace", map[string]any{"name": "gone"})
+	mustCall(t, ada, "delete_workspace", map[string]any{"name": "gone", "confirm": "gone"})
+	if _, err := h.service.Wait(context.Background(), "ada", api.WaitInput{Name: "gone", Timeout: "1s"}); err == nil {
+		t.Error("waiting for a deleted workspace answered no error")
+	}
+	mustCall(t, ada, "create_workspace", map[string]any{"name": "kept"})
+	markReady(t, h.sandbox, "kept")
+	timed := func() (ready uint64, failed bool) {
+		families, err := h.metrics.Gather()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range families {
+			if f.GetName() != "hatch_api_workspace_start_duration_seconds" {
+				continue
+			}
+			for _, m := range f.GetMetric() {
+				ready += m.GetHistogram().GetSampleCount()
+				failed = failed || slices.ContainsFunc(m.GetLabel(), func(l *dto.LabelPair) bool { return l.GetName() == "result" && l.GetValue() != "ready" })
+			}
+		}
+		return ready, failed
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if ready, failed := timed(); failed || ready > 1 {
+			t.Fatalf("%d starts timed, some failed %v; want only the kept workspace's", ready, failed)
+		} else if ready == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the ready workspace's start was never timed")
+		}
+	}
+}
+
+func markReady(t *testing.T, sandbox *fake.Clientset, name string) {
+	sandboxes := sandbox.AgentsV1beta1().Sandboxes(namespace)
+	sb, err := sandboxes.Get(context.Background(), name, metav1.GetOptions{})
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	sb.Status.Conditions = []metav1.Condition{{Type: string(agentsv1beta1.SandboxConditionReady), Status: metav1.ConditionTrue, Reason: "Ready", LastTransitionTime: metav1.Now()}}
+	if _, err := sandboxes.UpdateStatus(context.Background(), sb, metav1.UpdateOptions{}); err != nil {
+		t.Error(err)
 	}
 }

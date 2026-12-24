@@ -1,6 +1,6 @@
 # Install
 
-This page installs hatch into the namespace `hatch`, creates a User and a workspace, and connects to it. Check the [prerequisites](prerequisites.md) first.
+This page installs hatch into the namespace `hatch`, creates a User and a workspace, and connects to it. First run `scripts/preflight.sh` from a clone of the repository. It checks the cluster against the [prerequisites](prerequisites.md#check-the-cluster) and says how to fix each problem.
 
 The gateway, the hatch API, the idler, every workspace, and every `User` live in one namespace.
 
@@ -11,6 +11,7 @@ Run these from a clone of the hatch repository at the release you install, here 
 ```sh
 git clone --branch v0.1.0 https://github.com/Harville-Labs/hatch.git
 cd hatch
+scripts/preflight.sh   # add --allow-runc on a test cluster without a VM runtime
 kubectl create namespace hatch
 scripts/create-keys.sh hatch
 ```

@@ -27,7 +27,7 @@ import (
 
 const (
 	DefaultTaskStartWait = 4 * time.Minute
-	taskPoll             = 3 * time.Second
+	taskPoll             = time.Second
 	maxListed            = 100
 )
 
@@ -138,10 +138,11 @@ func (b taskBackend) ready(ctx context.Context, name workspace.Name) (tools.Back
 		if b.s.Now().After(deadline) {
 			return nil, fmt.Errorf("workspace %s: %w", name, ErrTaskNotReady)
 		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(taskPoll):
+		if err := b.s.awaitProgress(ctx, b.s.Config.View(sb), taskPoll); err != nil {
+			return nil, err
+		}
+		if sb, err = b.s.owned(ctx, b.caller, string(name)); err != nil {
+			return nil, err
 		}
 	}
 }

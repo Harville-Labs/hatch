@@ -155,9 +155,14 @@ func (f *Fleet) SetMode(ctx context.Context, name workspace.Name, mode agentsv1b
 	return setMode(ctx, f.sandboxes, string(name), mode)
 }
 
-// AwaitSandbox waits until done accepts the Sandbox, or ctx ends.
+// AwaitSandbox waits until done accepts the Sandbox, it is gone, or ctx ends.
 func (f *Fleet) AwaitSandbox(ctx context.Context, name workspace.Name, done func(*agentsv1beta1.Sandbox) bool) error {
-	return f.watch(ctx, name, func(sb *agentsv1beta1.Sandbox) (bool, error) { return sb != nil && done(sb), nil })
+	return f.watch(ctx, name, func(sb *agentsv1beta1.Sandbox) (bool, error) {
+		if sb == nil {
+			return false, fmt.Errorf("workspace %s: %w", name, workspace.ErrNotFound)
+		}
+		return done(sb), nil
+	})
 }
 
 // Delete removes the Sandbox, and the SandboxClaim it came from, if any:

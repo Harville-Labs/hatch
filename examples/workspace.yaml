@@ -29,6 +29,11 @@ spec:
               containerPort: 2222
             - name: activity
               containerPort: 8222
+          startupProbe:
+            tcpSocket:
+              port: ssh
+            periodSeconds: 1
+            failureThreshold: 600
           readinessProbe:
             tcpSocket:
               port: ssh

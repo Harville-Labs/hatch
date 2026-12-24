@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -317,5 +318,32 @@ func TestStartTaskSaysAWorkspaceOnAnOlderImageHasNoTaskServer(t *testing.T) {
 	begun := time.Now()
 	if _, msg := call(t, cs, "start_task", map[string]any{"workspace": "old", "harness": "claude", "prompt": "go"}); !strings.Contains(msg, "no task server") || time.Since(begun) > 5*time.Second {
 		t.Errorf("start_task on an old task server: %q after %s", msg, time.Since(begun))
+	}
+}
+
+func TestStartTaskPollsNoFasterOnceTheWorkspaceRuns(t *testing.T) {
+	h := newWebHarness(t, webSecret)
+	ada := h.browser(t)
+	ada.signIn("ada-sub")
+	ada.do(http.MethodPost, "/api/workspaces", `{"name":"dev","image":"ghcr.io/harville-labs/hatch/workspace:latest"}`)
+	startPod(t, h.sandbox, h.kube, "dev", "10.0.0.9")
+	h.service.TaskStartWait = 3 * time.Second
+	var tries atomic.Int32
+	closed := api.HTTPTasks(time.Second)
+	h.service.TaskClient = func(_ netip.AddrPort, token string) tools.Backend {
+		if tries.Add(1) == 1 {
+			markReady(t, h.sandbox, "dev")
+		}
+		return closed(netip.MustParseAddrPort("127.0.0.1:1"), token)
+	}
+	cs, err := connectWithToken(t, h, makeToken(t, ada, `{"name":"bot"}`).Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
+	defer cancel()
+	_, _ = cs.CallTool(ctx, &mcp.CallToolParams{Name: "start_task", Arguments: map[string]any{"workspace": "dev", "harness": "claude", "prompt": "hi"}})
+	if n := tries.Load(); n < 2 || n > 5 {
+		t.Errorf("start_task tried the task server %d times in 2.5s, want about one a second", n)
 	}
 }
