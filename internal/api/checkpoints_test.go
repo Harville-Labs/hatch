@@ -3,6 +3,8 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -10,6 +12,19 @@ import (
 
 	"github.com/Harville-Labs/hatch/internal/control"
 )
+
+// stubSync puts a sync on PATH that writes its arguments to the returned file,
+// so a test doesn't wait for the machine's own disk.
+func stubSync(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "args")
+	if err := os.WriteFile(filepath.Join(dir, "sync"), []byte("#!/bin/sh\necho \"$@\" >>'"+log+"'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return log
+}
 
 func TestACheckpointStartsNewWorkspacesForItsOwnerOnly(t *testing.T) {
 	h := newWebHarness(t, webSecret)
@@ -20,6 +35,7 @@ func TestACheckpointStartsNewWorkspacesForItsOwnerOnly(t *testing.T) {
 	ada.do(http.MethodPost, "/api/workspaces", `{"name":"dev","image":"ghcr.io/harville-labs/hatch/workspace:latest","disk":"12Gi"}`)
 	startPod(t, h.sandbox, h.kube, "dev", "10.0.0.9")
 	serveCommands(t, h)
+	flushes := stubSync(t)
 	adas, err := connectWithToken(t, h, makeToken(t, ada, `{"name":"bot"}`).Token)
 	if err != nil {
 		t.Fatal(err)
@@ -33,10 +49,18 @@ func TestACheckpointStartsNewWorkspacesForItsOwnerOnly(t *testing.T) {
 	if got["name"] != "ready" || got["workspace"] != "dev" || got["disk"] != "12Gi" || got["warning"] != nil {
 		t.Fatalf("create_checkpoint = %v", got)
 	}
+	if args, err := os.ReadFile(flushes); err != nil || string(args) != "-f .\n" {
+		t.Errorf("sync ran with %q, %v; want only the home volume flushed", args, err)
+	}
 	if _, msg := call(t, adas, "create_checkpoint", map[string]any{"workspace": "dev", "name": "ready"}); !strings.Contains(msg, "already have a checkpoint") {
 		t.Errorf("a second checkpoint of the same name: %q", msg)
 	}
-	mustCall(t, adas, "create_checkpoint", map[string]any{"workspace": "dev"})
+	if err := os.WriteFile(filepath.Join(filepath.Dir(flushes), "sync"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustCall(t, adas, "create_checkpoint", map[string]any{"workspace": "dev"}); got["warning"] == nil {
+		t.Errorf("a checkpoint whose flush failed carries no warning: %v", got)
+	}
 	if _, msg := call(t, adas, "create_checkpoint", map[string]any{"workspace": "dev"}); !strings.Contains(msg, "at most 2") {
 		t.Errorf("a checkpoint past the limit: %q", msg)
 	}
