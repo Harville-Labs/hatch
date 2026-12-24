@@ -56,7 +56,8 @@ func (s *Service) FleetUsers(ctx context.Context, caller workspace.Name) ([]cont
 	return s.Config.FleetUsers(users, sandboxes), nil
 }
 
-// OperatorSetMode sleeps or wakes any User's workspace.
+// OperatorSetMode sleeps or wakes any User's workspace. A wake must fit its
+// owner's quota.
 func (s *Service) OperatorSetMode(ctx context.Context, caller workspace.Name, raw string, mode agentsv1beta1.SandboxOperatingMode) (OperatorAction, error) {
 	action := OperatorAction{Action: "wake", Workspace: raw}
 	if mode == agentsv1beta1.SandboxOperatingModeSuspended {
@@ -67,6 +68,12 @@ func (s *Service) OperatorSetMode(ctx context.Context, caller workspace.Name, ra
 		return action, err
 	}
 	action.Owner = sb.Labels[workspace.OwnerLabel]
+	if mode == agentsv1beta1.SandboxOperatingModeRunning && action.Owner != "" {
+		owner := workspace.Name(action.Owner)
+		defer s.lock(owner)()
+		_, err = s.resume(ctx, owner, workspace.Name(sb.Name))
+		return action, err
+	}
 	_, err = s.Fleet.SetMode(ctx, workspace.Name(sb.Name), mode)
 	return action, err
 }

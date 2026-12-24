@@ -162,7 +162,7 @@ func (b taskBackend) wake(ctx context.Context, name workspace.Name) (*agentsv1be
 			return nil, err
 		}
 	}
-	return b.s.Fleet.SetMode(ctx, name, agentsv1beta1.SandboxOperatingModeRunning)
+	return b.s.resume(ctx, b.caller, name)
 }
 
 func (b taskBackend) reach(ctx context.Context, name workspace.Name) (tools.Backend, error) {

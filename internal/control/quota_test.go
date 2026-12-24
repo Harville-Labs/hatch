@@ -6,10 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/idle"
 )
 
 func res(cpu, memory, storage string) control.Resources {
@@ -96,5 +100,46 @@ func TestResourcesOfCountsEveryContainerAndVolume(t *testing.T) {
 	got = c.ResourcesOf(sb.Spec.SandboxBlueprint)
 	if got.CPU.String() != "2250m" || got.Memory.String() != "4608Mi" {
 		t.Fatalf("ResourcesOf with a sidecar without limits = cpu %s memory %s, want its requests added", got.CPU.String(), got.Memory.String())
+	}
+}
+
+func workspaceOf(name string, mode agentsv1beta1.SandboxOperatingMode, annotations map[string]string) agentsv1beta1.Sandbox {
+	sb := agentsv1beta1.Sandbox{ObjectMeta: metav1.ObjectMeta{Name: name, Annotations: annotations}}
+	sb.Spec.OperatingMode = mode
+	sb.Spec.PodTemplate.Spec.Containers = []corev1.Container{{Resources: corev1.ResourceRequirements{Limits: corev1.ResourceList{
+		corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("4Gi"), "nvidia.com/gpu": resource.MustParse("1"),
+	}}}}
+	sb.Spec.VolumeClaimTemplates = []agentsv1beta1.PersistentVolumeClaimTemplate{{Spec: corev1.PersistentVolumeClaimSpec{
+		Resources: corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("10Gi")}},
+	}}}
+	return sb
+}
+
+func TestASleepingWorkspaceHoldsOnlyItsVolumesUntilItWakes(t *testing.T) {
+	const awake, asleep = agentsv1beta1.SandboxOperatingModeRunning, agentsv1beta1.SandboxOperatingModeSuspended
+	c := control.Config{GPU: control.GPU{Resource: "nvidia.com/gpu"}}
+	running, sleeping := workspaceOf("a", awake, nil), workspaceOf("b", asleep, nil)
+	restarting := workspaceOf("c", asleep, map[string]string{idle.RestartingAnnotation: idle.Yes})
+	for _, tt := range []struct {
+		sb   agentsv1beta1.Sandbox
+		want string
+		gpu  int64
+	}{{running, "2", 1}, {sleeping, "0", 0}, {restarting, "2", 1}} {
+		held := c.Held(&tt.sb)
+		if held.CPU.String() != tt.want || held.GPU != tt.gpu || held.Storage.String() != "10Gi" {
+			t.Errorf("%s holds %+v, want %s CPU, %d GPUs and its 10Gi volume", tt.sb.Name, held, tt.want, tt.gpu)
+		}
+	}
+
+	quota := hatchv1alpha1.Quota{Workspaces: 2, CPU: resource.MustParse("3"), Memory: resource.MustParse("8Gi"), Storage: resource.MustParse("20Gi"), GPU: 2}
+	owned := []agentsv1beta1.Sandbox{running, sleeping}
+	if err := c.AdmitWake(quota, owned, "b"); !errors.Is(err, control.ErrQuota) || !strings.Contains(err.Error(), "cpu would total 4") {
+		t.Errorf("waking b beside a = %v, want over the cpu quota", err)
+	}
+	if err := c.AdmitWake(quota, owned[1:], "b"); err != nil {
+		t.Errorf("waking b alone = %v, want admitted", err)
+	}
+	if err := c.AdmitWake(quota, owned, "a"); err != nil {
+		t.Errorf("waking a, which is awake, = %v, want admitted", err)
 	}
 }

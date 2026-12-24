@@ -11,7 +11,7 @@ const rows = $derived(quotaRows(quota));
 <section aria-labelledby="quota-heading">
   <h2 id="quota-heading" class="text-lg font-semibold tracking-tight">Quota</h2>
   <p class="mt-0.5 text-sm text-foreground-muted">
-    What your workspaces use, sleeping ones included.
+    What your workspaces use. A sleeping one uses only its disk.
   </p>
   <Card.Root class="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 sm:grid-cols-3 lg:grid-cols-5">
     {#each rows as row (row.label)}
