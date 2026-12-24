@@ -74,6 +74,8 @@ helm template hatch charts/hatch --set egress.enabled=true -s templates/workspac
   grep -q 'key: hatch.harville.dev/egress, operator: NotIn, values: \[limited\]'
 helm template hatch charts/hatch --set egress.enabled=true --set 'egress.ceiling={*.example.com}' -s templates/workspace-networkpolicy.yaml |
   grep -q 'key: batch.kubernetes.io/job-name, operator: Exists'
+helm template hatch charts/hatch --set egress.enabled=true -s templates/egress.yaml |
+  grep -A2 'name: HATCH_EGRESS_MEMORY_LIMIT' | grep -q 'resourceFieldRef: {resource: limits.memory}'
 if helm template hatch charts/hatch --set egress.enabled=true --set 'egress.ceiling={*.example.com}' \
   --set images.buildRepository=registry.example.com/built --set images.pushSecret=push >/dev/null 2>&1; then
   echo "error: the chart rendered egress.ceiling with image builds, which bypass the proxy; it must refuse" >&2

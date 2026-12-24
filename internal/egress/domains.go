@@ -26,7 +26,7 @@ var (
 func ParseHost(s string) (string, error) {
 	host := strings.ToLower(strings.TrimSuffix(s, "."))
 	if _, err := netip.ParseAddr(host); err == nil || len(host) > 253 || !hostname.MatchString(host) || allDigits(host[strings.LastIndex(host, ".")+1:]) {
-		return "", fmt.Errorf("%q: %w", s, ErrDomain)
+		return "", fmt.Errorf("%.100q: %w", s, ErrDomain)
 	}
 	return host, nil
 }
@@ -46,7 +46,7 @@ func ParseDomains(list []string) ([]string, error) {
 		name, wildcard := strings.CutPrefix(s, "*.")
 		host, err := ParseHost(name)
 		if err != nil {
-			return nil, fmt.Errorf("%q: %w", s, ErrDomain)
+			return nil, fmt.Errorf("%.100q: %w", s, ErrDomain)
 		}
 		if wildcard {
 			host = "*." + host

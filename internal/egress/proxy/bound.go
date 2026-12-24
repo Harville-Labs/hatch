@@ -4,19 +4,45 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"time"
 )
 
-type bounded struct {
-	net.Listener
+type caps struct {
 	total, each int
 
 	mu   sync.Mutex
-	open map[netip.Addr]int
 	all  int
+	held map[string]int
 }
 
-func bound(l net.Listener, total, each int) net.Listener {
-	return &bounded{Listener: l, total: total, each: each, open: map[netip.Addr]int{}}
+func newCaps(total, each int) *caps {
+	return &caps{total: total, each: each, held: map[string]int{}}
+}
+
+func (c *caps) take(key string) (release func(), ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.all >= c.total || c.held[key] >= c.each {
+		return nil, false
+	}
+	c.all++
+	c.held[key]++
+	return sync.OnceFunc(func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.all--
+		if c.held[key]--; c.held[key] == 0 {
+			delete(c.held, key)
+		}
+	}), true
+}
+
+type admit func(source netip.Addr) (release func(), ok bool)
+
+type bounded struct {
+	net.Listener
+	sources *caps
+	admit   admit
 }
 
 func (b *bounded) Accept() (net.Conn, error) {
@@ -25,44 +51,62 @@ func (b *bounded) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		var source netip.Addr
-		if addr, err := netip.ParseAddrPort(conn.RemoteAddr().String()); err == nil {
-			source = addr.Addr().Unmap()
-		}
-		if b.take(source) {
-			return &counted{Conn: conn, release: sync.OnceFunc(func() { b.give(source) })}, nil
+		source := addressOf(conn.RemoteAddr().String())
+		if release, ok := b.sources.take(source.String()); ok {
+			return &counted{Conn: conn, source: source, admit: b.admit, releases: []func(){release}}, nil
 		}
 		_ = conn.Close()
 	}
 }
 
-func (b *bounded) take(source netip.Addr) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.all >= b.total || b.open[source] >= b.each {
-		return false
+func addressOf(remote string) netip.Addr {
+	addr, err := netip.ParseAddrPort(remote)
+	if err != nil {
+		return netip.Addr{}
 	}
-	b.all++
-	b.open[source]++
-	return true
-}
-
-func (b *bounded) give(source netip.Addr) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.all--
-	if b.open[source]--; b.open[source] == 0 {
-		delete(b.open, source)
-	}
+	return addr.Addr().Unmap()
 }
 
 type counted struct {
 	net.Conn
-	release func()
+	source netip.Addr
+	admit  admit
+	first  sync.Once
+
+	mu       sync.Mutex
+	closed   bool
+	releases []func()
+}
+
+func (c *counted) Read(p []byte) (int, error) {
+	c.first.Do(func() {
+		if release, ok := c.admit(c.source); ok {
+			c.hold(release)
+		} else {
+			_ = c.Close()
+		}
+	})
+	return c.Conn.Read(p)
+}
+
+func (c *counted) hold(release func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		release()
+		return
+	}
+	c.releases = append(c.releases, release)
 }
 
 func (c *counted) Close() error {
-	c.release()
+	c.mu.Lock()
+	releases := c.releases
+	c.closed, c.releases = true, nil
+	c.mu.Unlock()
+	for _, release := range releases {
+		release()
+	}
 	return c.Conn.Close()
 }
 
@@ -71,4 +115,20 @@ func (c *counted) CloseWrite() error {
 		return half.CloseWrite()
 	}
 	return c.Close()
+}
+
+type logLimit struct {
+	mu    sync.Mutex
+	since time.Time
+	lines map[netip.Addr]int
+}
+
+func (l *logLimit) allow(source netip.Addr) (ok, last bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if now := time.Now(); l.lines == nil || now.Sub(l.since) >= logWindow {
+		l.since, l.lines = now, map[netip.Addr]int{}
+	}
+	l.lines[source]++
+	return l.lines[source] <= MaxLogLines, l.lines[source] == MaxLogLines
 }

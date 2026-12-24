@@ -28,10 +28,15 @@ const (
 	dialTimeout    = 10 * time.Second
 	drainTimeout   = 20 * time.Second
 	recheckEvery   = 30 * time.Second
+	logWindow      = time.Minute
 	maxHeaderBytes = 64 << 10
 
-	MaxConnections    = 1024
-	MaxPerConnections = 128
+	MaxConnections      = 1024
+	MaxPerConnections   = 128
+	MaxOwnerConnections = 256
+	MaxHandshakes       = 256
+	MaxOwnerHandshakes  = 64
+	MaxLogLines         = 60
 )
 
 // ErrUnknown is why Identify can't name the workspace at an address.
@@ -54,8 +59,14 @@ type Server struct {
 	Resolver *net.Resolver
 	Log      *slog.Logger
 	Metrics  *Metrics
+	// Recheck is how often an open connection is held against its workspace's
+	// allow list again; zero means every 30 seconds.
+	Recheck time.Duration
 
 	workspaces identities
+	owners     *caps
+	handshakes *caps
+	logged     logLimit
 	forwarder  *httputil.ReverseProxy
 	opened     chan net.Conn
 	tunnels    sync.WaitGroup
@@ -83,6 +94,11 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	s.workspaces.lookup = s.Identify
 	s.forwarder = s.newForwarder()
 	s.opened = make(chan net.Conn)
+	s.owners = newCaps(MaxConnections, MaxOwnerConnections)
+	s.handshakes = newCaps(MaxHandshakes, MaxOwnerHandshakes)
+	if s.Recheck <= 0 {
+		s.Recheck = recheckEvery
+	}
 	base, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	outer := s.server(base, http.HandlerFunc(s.outer))
@@ -91,7 +107,11 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		return context.WithValue(ctx, interceptedKey{}, c.(*intercepted).request)
 	}
 	group, ctx := errgroup.WithContext(ctx)
-	group.Go(func() error { return serve(outer, bound(l, MaxConnections, MaxPerConnections)) })
+	workspaces := &bounded{Listener: l, sources: newCaps(MaxConnections, MaxPerConnections), admit: func(source netip.Addr) (func(), bool) {
+		w, _ := s.workspaces.await(base, source)
+		return s.owners.take(w.Owner)
+	}}
+	group.Go(func() error { return serve(outer, workspaces) })
 	group.Go(func() error {
 		return serve(inner, &openedListener{conns: s.opened, closed: make(chan struct{}), addr: l.Addr()})
 	})
@@ -144,12 +164,9 @@ func (s *Server) outer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "hatch-egress is a proxy: send CONNECT, or a request for an http:// URL", http.StatusBadRequest)
 		return
 	}
-	q := request{}
-	if addr, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
-		q.source = addr.Addr().Unmap()
-	}
+	q := request{source: addressOf(r.RemoteAddr)}
 	var err error
-	if q.workspace, err = s.workspaces.await(r.Context(), q.source); err == nil {
+	if q.workspace, err = s.workspaces.get(r.Context(), q.source); err == nil {
 		if q.target, err = egress.ParseTarget(r.Host, fallback); err == nil {
 			err = s.Rules.Authorize(q.workspace, q.target)
 		}
@@ -160,7 +177,10 @@ func (s *Server) outer(w http.ResponseWriter, r *http.Request) {
 	case scheme == "https":
 		s.connect(w, r, q)
 	default:
-		s.forward(w, r, q, scheme, nil)
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		go s.recheck(ctx, cancel, q)
+		s.forward(w, r.WithContext(ctx), q, scheme, nil)
 	}
 }
 
@@ -186,17 +206,25 @@ func isRule(err error) bool {
 
 func (s *Server) record(q request, err error) {
 	attrs := []any{"workspace", q.workspace.Name, "owner", q.workspace.Owner, "source", q.source.String(), "target", q.target.String()}
-	switch {
-	case err == nil:
+	if err == nil {
 		s.Metrics.requests.WithLabelValues("allowed").Inc()
 		s.Log.Debug("allowed", attrs...)
-	case isRule(err):
-		s.Metrics.requests.WithLabelValues("refused").Inc()
-		s.Log.Info("refused", append(attrs, "err", err)...)
-	default:
-		s.Metrics.requests.WithLabelValues("failed").Inc()
-		s.Log.Warn("failed", append(attrs, "err", err)...)
+		return
 	}
+	result, level := "failed", slog.LevelWarn
+	if isRule(err) {
+		result, level = "refused", slog.LevelInfo
+	}
+	s.Metrics.requests.WithLabelValues(result).Inc()
+	ok, last := s.logged.allow(q.source)
+	if !ok {
+		return
+	}
+	attrs = append(attrs, "err", err)
+	if last {
+		attrs = append(attrs, "note", "logging no more of this workspace's failures for up to "+logWindow.String())
+	}
+	s.Log.Log(context.Background(), level, result, attrs...)
 }
 
 func (s *Server) refuse(w http.ResponseWriter, q request, err error) {
@@ -207,6 +235,8 @@ func (s *Server) refuse(w http.ResponseWriter, q request, err error) {
 		status, message = http.StatusForbidden, err.Error()
 	case errors.Is(err, egress.ErrSecretClash):
 		message = err.Error()
+	case errors.Is(err, errBusy):
+		status, message = http.StatusServiceUnavailable, err.Error()
 	case q.workspace.Name == "":
 		status, message = http.StatusServiceUnavailable, "couldn't check which workspace this is; try again"
 	}

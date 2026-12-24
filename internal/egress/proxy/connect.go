@@ -15,12 +15,13 @@ import (
 	"github.com/Harville-Labs/hatch/internal/egress"
 )
 
-const maxClientHello = 128 << 10
+const maxClientHello = 32 << 10
 
 var (
 	errServerName = errors.New("the TLS server name isn't the host the tunnel is for, or the tunnel carries no TLS")
 	errHostHeader = errors.New("the request's Host isn't the host the tunnel is for")
 	errTrace      = errors.New("TRACE would answer with the secret the proxy adds")
+	errBusy       = errors.New("too many TLS handshakes at once; try again")
 	errHelloRead  = errors.New("read the ClientHello")
 )
 
@@ -38,6 +39,12 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, q request) {
 		}
 		defer upstream.Close()
 	}
+	release, ok := s.handshakes.take(q.workspace.Owner)
+	if !ok {
+		s.refuse(w, q, errBusy)
+		return
+	}
+	defer release()
 	s.tunnels.Add(1)
 	defer s.tunnels.Done()
 	conn, buffered, err := http.NewResponseController(w).Hijack()
@@ -76,9 +83,10 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, q request) {
 	}
 	client.r = io.MultiReader(bytes.NewReader(hello.raw), client.r)
 	if len(secrets) > 0 {
-		s.intercept(ctx, client, q)
+		s.intercept(ctx, client, q, release)
 		return
 	}
+	release()
 	_ = conn.SetDeadline(time.Time{})
 	s.record(q, nil)
 	splice(client, upstream)
@@ -89,7 +97,7 @@ func sameHost(name, host string) bool {
 }
 
 func (s *Server) recheck(ctx context.Context, cancel context.CancelFunc, q request) {
-	ticker := time.NewTicker(recheckEvery)
+	ticker := time.NewTicker(s.Recheck)
 	defer ticker.Stop()
 	for {
 		select {
@@ -97,7 +105,7 @@ func (s *Server) recheck(ctx context.Context, cancel context.CancelFunc, q reque
 			return
 		case <-ticker.C:
 			if err := s.authorized(ctx, q); isRule(err) {
-				s.Log.Info("ended a tunnel", "workspace", q.workspace.Name, "target", q.target.String(), "err", err)
+				s.Log.Info("ended a connection", "workspace", q.workspace.Name, "target", q.target.String(), "err", err)
 				cancel()
 				return
 			}
@@ -174,12 +182,13 @@ func (c *intercepted) Close() error {
 	return c.Conn.Close()
 }
 
-func (s *Server) intercept(ctx context.Context, client net.Conn, q request) {
+func (s *Server) intercept(ctx context.Context, client net.Conn, q request, shook func()) {
 	conn := &intercepted{Conn: tls.Server(client, s.CA.serverConfig(q.target.Host)), request: q, closed: make(chan struct{})}
 	if err := conn.HandshakeContext(ctx); err != nil {
 		s.record(q, err)
 		return
 	}
+	shook()
 	_ = client.SetDeadline(time.Time{})
 	select {
 	case s.opened <- conn:

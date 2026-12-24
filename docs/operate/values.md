@@ -146,13 +146,13 @@ The outbound proxy that limits workspaces to listed domains and adds secrets the
 | `egress.image.repository` | `ghcr.io/harville-labs/hatch/egress` | Proxy image. |
 | `egress.image.tag` | the chart's `appVersion`, `latest` | Proxy image tag. |
 | `egress.image.pullPolicy` | `IfNotPresent` | Proxy image pull policy. |
-| `egress.replicas` | `1` | Proxy pods. Each takes 1024 connections. |
+| `egress.replicas` | `1` | Proxy pods. Each takes 1024 connections, at most 256 from one User's workspaces. |
 | `egress.default` | `[]` | Allow list of a workspace created without one: hosts such as `api.example.com`, or `*.example.com`. Empty limits none, or means the ceiling when there is one. |
 | `egress.ceiling` | `[]` | The domains no workspace may pass. Empty sets no ceiling. The chart refuses one with `images.buildRepository` set. |
 | `egress.ports` | `[80, 443]` | Ports the proxy connects to. |
 | `egress.internalHosts` | `[]` | `<host>:<port>` entries the proxy may reach at a private address, on any port. |
 | `egress.trustedCAConfigMap` | `""` | ConfigMap with PEM certificates the proxy trusts, besides the public CAs, for the hosts it adds secrets to. |
-| `egress.resources` | requests 50m CPU and 64Mi, limit 256Mi | Proxy container resources. |
+| `egress.resources` | requests 50m CPU and 64Mi, limit 512Mi | Proxy container resources. The proxy sizes its caps for 512Mi, and keeps its heap to three quarters of the memory limit. |
 
 ## Idler
 
@@ -242,6 +242,7 @@ The gateway uses its in-cluster ServiceAccount, or `KUBECONFIG` outside a cluste
 | `HATCH_EGRESS_LISTEN` | `:3128` | Address the proxy listens on. |
 | `HATCH_EGRESS_CONFIG` | `/etc/hatch/egress/config.yaml` | Settings the chart renders from `egress` and `isolation.deniedCIDRs`. |
 | `HATCH_EGRESS_CA` | `/etc/hatch/egress-ca` | Directory with the CA's `tls.crt` and `tls.key`. |
+| `HATCH_EGRESS_MEMORY_LIMIT` | `0` | Bytes of memory the container may use. The chart passes the memory limit from `egress.resources`; the Go runtime keeps to three quarters of it. |
 | `HATCH_EGRESS_SECRETS` | `/etc/hatch/egress-secrets` | Directory with the entries of Secret `hatch-egress-secrets`. |
 
 ### Every component

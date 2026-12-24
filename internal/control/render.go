@@ -134,6 +134,7 @@ func (c Config) apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
 		pod.ImagePullSecrets = append(pod.ImagePullSecrets, corev1.LocalObjectReference{Name: u.PullSecret})
 	}
 	c.withLogins(sb)
+	withEgressGate(sb)
 }
 
 func (c Config) sized(r corev1.ResourceRequirements, s Size) corev1.ResourceRequirements {

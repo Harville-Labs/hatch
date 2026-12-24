@@ -140,6 +140,9 @@ spec:
               value: {{ .Release.Namespace }}
             - name: HATCH_EGRESS_LISTEN
               value: {{ printf ":%s" (include "hatch.egressPort" .) | quote }}
+            - name: HATCH_EGRESS_MEMORY_LIMIT
+              valueFrom:
+                resourceFieldRef: {resource: limits.memory}
             {{- if .Values.egress.trustedCAConfigMap }}
             - name: SSL_CERT_DIR
               value: /etc/hatch/trusted-ca

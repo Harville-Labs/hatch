@@ -103,7 +103,7 @@ egress:
   trustedCAConfigMap: ""
   resources:
     requests: {cpu: 50m, memory: 64Mi}
-    limits: {memory: 256Mi}
+    limits: {memory: 512Mi}
 logging:
   format: text
   level: info

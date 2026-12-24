@@ -9,7 +9,6 @@ import (
 	"net/netip"
 	"net/url"
 	"syscall"
-	"time"
 
 	"github.com/Harville-Labs/hatch/internal/egress"
 )
@@ -36,11 +35,11 @@ func (s *Server) newForwarder() *httputil.ReverseProxy {
 				}
 				return s.dial(ctx, t)
 			},
-			TLSClientConfig:     s.Upstream,
-			TLSHandshakeTimeout: dialTimeout,
-			IdleConnTimeout:     90 * time.Second,
-			MaxIdleConns:        256,
-			DisableCompression:  true,
+			TLSClientConfig:        s.Upstream,
+			TLSHandshakeTimeout:    dialTimeout,
+			DisableKeepAlives:      true,
+			DisableCompression:     true,
+			MaxResponseHeaderBytes: maxHeaderBytes,
 		},
 		FlushInterval: -1,
 		ErrorLog:      slog.NewLogLogger(s.Log.Handler(), slog.LevelDebug),

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 
 	"github.com/urfave/cli/v2"
@@ -39,6 +40,7 @@ func main() {
 			&cli.PathFlag{Name: "config", Usage: "settings file rendered by the chart", EnvVars: []string{"HATCH_EGRESS_CONFIG"}, Value: "/etc/hatch/egress/config.yaml"},
 			&cli.PathFlag{Name: "ca", Usage: "directory holding tls.crt and tls.key of the CA that signs for the hosts with a secret", EnvVars: []string{"HATCH_EGRESS_CA"}, Value: "/etc/hatch/egress-ca"},
 			&cli.PathFlag{Name: "secrets", Usage: "directory holding the entries of Secret hatch-egress-secrets", EnvVars: []string{"HATCH_EGRESS_SECRETS"}, Value: "/etc/hatch/egress-secrets"},
+			&cli.Int64Flag{Name: "memory-limit", Usage: "bytes of memory the container may use; the Go runtime keeps to three quarters of it; 0 means no limit", EnvVars: []string{"HATCH_EGRESS_MEMORY_LIMIT"}},
 		}, flags.Telemetry()...),
 		Action: run,
 	}
@@ -52,6 +54,9 @@ func run(c *cli.Context) error {
 	log, err := flags.Logger(c)
 	if err != nil {
 		return err
+	}
+	if limit := c.Int64("memory-limit"); limit > 0 {
+		debug.SetMemoryLimit(limit / 4 * 3)
 	}
 	settings, err := os.ReadFile(c.Path("config"))
 	if err != nil {

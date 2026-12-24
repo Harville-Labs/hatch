@@ -9,6 +9,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 
+	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
+
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/egress"
@@ -126,6 +128,32 @@ func TestOnlyTurningTheLimitOnOrOffRestarts(t *testing.T) {
 	}
 	if !equality.Semantic.DeepEqual(plain.Spec, back.Spec) {
 		t.Error("lifting the limit left some of its wiring behind")
+	}
+}
+
+func TestTheGateRunsBeforeEveryOtherContainer(t *testing.T) {
+	c := withLogins(egressConfig(t, ""))
+	sb := create(t, c, withEgress(allow("pypi.org")))
+	repinned, err := c.ParseUpdate("ada", control.UpdateInput{Name: "dev", Image: "docker.io/library/debian:13"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, sb := range map[string]*agentsv1beta1.Sandbox{"created": sb, "updated": c.Apply(sb, repinned, now)} {
+		pod := sb.Spec.PodTemplate.Spec
+		if !slices.ContainsFunc(pod.Containers, func(ct corev1.Container) bool { return ct.Name == "docker" }) {
+			t.Fatalf("%s: the workspace has no docker container", name)
+		}
+		var order []string
+		for _, ct := range pod.InitContainers {
+			order = append(order, ct.Name)
+		}
+		if !slices.Equal(order, []string{control.EgressGate, control.LoginContainer}) {
+			t.Errorf("%s: init containers %v, want the gate first", name, order)
+			continue
+		}
+		if got, want := pod.InitContainers[0].Image, workspaceContainer(t, sb).Image; got != want {
+			t.Errorf("%s: the gate runs %s, want the workspace's own image %s", name, got, want)
+		}
 	}
 }
 

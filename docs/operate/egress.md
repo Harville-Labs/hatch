@@ -15,7 +15,7 @@ It is off by default. Off, the chart renders nothing of it.
 - **The proxy checks each host twice.** The name must be on the list. The address it dials, after resolving, must be public: private, loopback, link-local, metadata and `isolation.deniedCIDRs` addresses are refused, whatever the name's DNS says. For HTTPS, the server name in the TLS handshake must be the host the tunnel was opened for.
 - **Only hosts with a secret are decrypted.** For those, the proxy ends TLS with a certificate from your install's own CA, sets the header, and opens a new TLS connection whose certificate it verifies. Traffic to every other host passes through still encrypted.
 
-A workspace waits at start until the Kubernetes API stops answering, before it runs anything of yours: network plugins let a new pod out until they learn of it. If that takes over a minute, the workspace doesn't start, and its log says the NetworkPolicy isn't enforced.
+Network plugins let a new pod out until they learn of it, so a limited workspace starts with an init container, `egress-gate`. It waits until the Kubernetes API stops answering, and no other container of the pod, the Docker daemon included, starts before it ends. If that takes over a minute, it fails and tries again: the workspace doesn't start, and the log of `egress-gate` says the NetworkPolicy isn't enforced. The gate runs in the workspace's own image, which must have `bash` and `timeout`.
 
 ## Turn it on
 
@@ -49,7 +49,7 @@ egress:
 
 - A list with a domain outside the ceiling is refused, and so is `unlimited`. The proxy checks the ceiling again on every request, so lowering it holds older lists too.
 - A workspace created without a list gets `default`, or the whole ceiling when `default` is empty.
-- The NetworkPolicy holds every workspace pod, not only those with a list. A workspace made before the ceiling, or applied by hand, reaches only the gateway and the proxy, and isn't set up to use the proxy. Set its `egress` once with `update_workspace`. One from a warm pool can't be updated, so it stays without internet.
+- The NetworkPolicy holds every workspace pod, not only those with a list. A workspace made before the ceiling, or applied by hand, reaches only the gateway and the proxy, and isn't set up to use the proxy. It has no `egress-gate` either, so its containers may reach out for a moment at each start. Set its `egress` once with `update_workspace`. One from a warm pool can't be updated, so it stays without internet.
 - The chart refuses a ceiling together with `images.buildRepository`: image builds reach the internet without the proxy, and a workspace could send data out through one.
 
 hatch's own helper Jobs, for sign-ins and model server checks, run fixed programs and keep their direct internet access.
@@ -120,6 +120,8 @@ The client gets status 403 and one line saying why. `curl` hides that line for a
 kubectl -n hatch logs deploy/hatch-egress | grep refused
 ```
 
+It logs at most 60 failures a minute from one workspace, and says so on the last line; the metric counts them all.
+
 To find the domains a tool needs, run it in a limited workspace and read that log.
 
 ## What it doesn't stop
@@ -143,7 +145,8 @@ It also has limits you may run into:
 - A program must honor `HTTPS_PROXY`. curl, Git, Python, Go, npm and Node.js 24 or later do. Java needs its own proxy settings.
 - A program with its own list of CAs rejects the proxy's certificate on hosts with a secret. hatch sets `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO`, `REQUESTS_CA_BUNDLE`, `AWS_CA_BUNDLE` and `NODE_EXTRA_CA_CERTS`; for others, the bundle is at `~/.local/state/hatch/egress-ca.crt`.
 - In a workspace with Docker, the daemon pulls images through the proxy. Containers you run get no proxy settings unless you pass them, for example with `docker run -e HTTPS_PROXY`.
-- One workspace gets at most 128 connections at a time, and a proxy pod 1024. Raise `egress.replicas` for more.
+- One workspace gets at most 128 connections at a time, all of one User's workspaces 256, and a proxy pod 1024. One User gets 64 unfinished TLS handshakes at once, and a pod 256; past that a tunnel is answered 503. Raise `egress.replicas` for more.
+- The proxy opens a new connection to the host for each request it reads, so no two requests, of one workspace or two, share one. Hosts with a secret answer a little slower for it.
 - The workspace image must be from this release or later. On an older one the network limit holds, and SSH sessions lack the proxy variables.
 
 The end-to-end test proves the main claims on kind with `prove_egress` in `test/e2e/egress.sh`.

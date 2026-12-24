@@ -9,6 +9,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
+	"k8s.io/apimachinery/pkg/api/resource"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
@@ -29,6 +30,10 @@ const (
 	egressConfigMap = "hatch-egress-ca"
 	egressBundle    = ".local/state/hatch/egress-ca.crt"
 	egressEnvList   = "HATCH_EGRESS_ENV"
+
+	// EgressGate is the init container that holds back every other container
+	// of a limited workspace until its NetworkPolicy holds.
+	EgressGate = "egress-gate"
 )
 
 var (
@@ -184,6 +189,45 @@ func (c Config) withEgress(sb *agentsv1beta1.Sandbox, p *EgressPolicy) {
 			ct.VolumeMounts = append(ct.VolumeMounts, corev1.VolumeMount{Name: egressVolume, MountPath: egressDir, ReadOnly: true})
 		}
 	}
+}
+
+const gateScript = `set -eu
+if ! command -v bash >/dev/null || ! command -v timeout >/dev/null; then
+  echo "hatch: this image lacks bash or timeout, so hatch can't check that the egress NetworkPolicy holds" >&2
+  exit 1
+fi
+tries=0
+while timeout 2 bash -c '</dev/tcp/$KUBERNETES_SERVICE_HOST/$KUBERNETES_SERVICE_PORT' 2>/dev/null; do
+  echo "hatch: waiting for the cluster to apply this workspace's egress NetworkPolicy"
+  tries=$((tries + 1))
+  if [ "$tries" -ge 60 ]; then
+    echo "hatch: the cluster doesn't enforce this workspace's egress NetworkPolicy: the Kubernetes API still answers" >&2
+    exit 1
+  fi
+  sleep 1
+done
+`
+
+func withEgressGate(sb *agentsv1beta1.Sandbox) {
+	pod := &sb.Spec.PodTemplate.Spec
+	pod.InitContainers = slices.DeleteFunc(pod.InitContainers, func(ct corev1.Container) bool { return ct.Name == EgressGate })
+	if _, limited := EgressOf(sb); !limited {
+		return
+	}
+	i := slices.IndexFunc(pod.Containers, func(ct corev1.Container) bool { return ct.Name == Container })
+	if i < 0 {
+		return
+	}
+	ws := pod.Containers[i]
+	limits := corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m"), corev1.ResourceMemory: resource.MustParse("64Mi")}
+	pod.InitContainers = append([]corev1.Container{{
+		Name:            EgressGate,
+		Image:           ws.Image,
+		ImagePullPolicy: ws.ImagePullPolicy,
+		Command:         []string{"sh", "-c", gateScript},
+		Resources:       corev1.ResourceRequirements{Requests: limits, Limits: limits},
+		SecurityContext: ws.SecurityContext.DeepCopy(),
+	}}, pod.InitContainers...)
 }
 
 func (c Config) withoutEgress(sb *agentsv1beta1.Sandbox) {

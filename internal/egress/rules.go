@@ -46,7 +46,7 @@ func ParseTarget(authority string, fallback uint16) (Target, error) {
 	if i := strings.LastIndexByte(authority, ':'); i >= 0 {
 		n, err := strconv.ParseUint(authority[i+1:], 10, 16)
 		if err != nil || n == 0 {
-			return Target{}, fmt.Errorf("%q: the port must be a number from 1 to 65535", authority)
+			return Target{}, fmt.Errorf("%.100q: the port must be a number from 1 to 65535", authority)
 		}
 		name, port = authority[:i], uint16(n)
 	}
@@ -149,8 +149,8 @@ func (r Rules) Authorize(w Workspace, t Target) error {
 	if !Covers(allow, t.Host) {
 		return ErrNotAllowed
 	}
-	if err := Within(r.ceiling, []string{t.Host}); err != nil {
-		return err
+	if len(r.ceiling) > 0 && !Covers(r.ceiling, t.Host) {
+		return ErrCeiling
 	}
 	if !slices.Contains(r.ports, t.Port) && !slices.Contains(r.internal, t) {
 		return ErrPort

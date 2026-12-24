@@ -111,6 +111,26 @@ VALUES
   expect_unreachable control "the egress proxy from outside a workspace" "$proxy_ip" 3128
   expect_unreachable "$workspace" "the egress proxy from a workspace without an allow list" "$proxy_ip" 3128
 
+  step "prove no container of a limited workspace starts before its NetworkPolicy holds"
+  kubectl -n "$namespace" get sandbox "$egress_ws" -o json | jq '.spec.podTemplate.spec as $pod | {
+    apiVersion: "v1", kind: "Pod", metadata: {name: "ungated"},
+    spec: {automountServiceAccountToken: false, securityContext: $pod.securityContext, initContainers: $pod.initContainers,
+      containers: [$pod.initContainers[0] + {name: "later", command: ["true"]}]}}' | kubectl -n "$namespace" apply -f - >/dev/null
+  for _ in $(seq 30); do
+    gate_log=$(kubectl -n "$namespace" logs ungated -c egress-gate 2>/dev/null || true)
+    [ "$(echo "$gate_log" | grep -c 'waiting for the cluster')" -ge 5 ] && break
+    sleep 1
+  done
+  later=$(kubectl -n "$namespace" get pod ungated -o jsonpath='{.status.containerStatuses[0].state.waiting.reason}')
+  if [ "$later" = PodInitializing ] && echo "$gate_log" | grep -q 'waiting for the cluster'; then
+    pass "the same pod without the policy's label starts no container"
+  else
+    fail "the same pod without the policy's label starts no container: '$later', gate says: $gate_log"
+  fi
+  kubectl -n "$namespace" delete pod ungated --wait=false --grace-period=1 >/dev/null
+  gated=$(kubectl -n "$namespace" get pod "$egress_ws" -o jsonpath='{.status.initContainerStatuses[0].name} {.status.initContainerStatuses[0].state.terminated.exitCode}')
+  [ "$gated" = "egress-gate 0" ] && pass "the limited workspace's gate opened first" || fail "the limited workspace's gate opened first: $gated"
+
   step "prove a secret reaches its host and never the workspace"
   expect_ok "a request to the secret's host succeeds with the workspace's own trust settings" egress_ssh \
     "curl -sS --max-time 20 -H 'X-Api-Key: forged' https://api.$egress_domain/curl | grep -qx 'stand-in answered'"
