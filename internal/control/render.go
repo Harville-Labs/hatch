@@ -12,6 +12,7 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 	extensionsv1beta1 "sigs.k8s.io/agent-sandbox/extensions/api/v1beta1"
 
+	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -64,7 +65,7 @@ func (c Config) Render(owner workspace.Name, in Create, now time.Time) *agentsv1
 			v.Spec.Resources.Requests = withQuantity(v.Spec.Resources.Requests, corev1.ResourceStorage, in.Disk)
 		}
 	}
-	c.apply(sb, Update{Image: defaultTo(in.Image, ImageDefault), PullSecret: in.PullSecret, Size: &in.Size, TTL: in.TTL, SetTTL: true, RemoteControl: in.RemoteControl, SetRemoteControl: true, SignInToken: in.SignInToken, Egress: in.Egress}, now)
+	c.apply(sb, Update{Image: defaultTo(in.Image, ImageDefault), PullSecret: in.PullSecret, Size: &in.Size, TTL: in.TTL, SetTTL: true, IdleTimeout: in.IdleTimeout, RemoteControl: in.RemoteControl, SetRemoteControl: true, SignInToken: in.SignInToken, Egress: in.Egress}, now)
 	return sb
 }
 
@@ -117,6 +118,16 @@ func (c Config) apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
 	}
 	if u.SetTTL {
 		sb.Spec.Lifecycle = lifecycle(u.TTL, now)
+	}
+	switch u.IdleTimeout {
+	case "":
+	case IdleTimeoutDefault:
+		delete(sb.Annotations, idle.TimeoutAnnotation)
+	default:
+		if sb.Annotations == nil {
+			sb.Annotations = map[string]string{}
+		}
+		sb.Annotations[idle.TimeoutAnnotation] = u.IdleTimeout
 	}
 	if u.SetRemoteControl {
 		withRemoteControl(sb, u.RemoteControl)

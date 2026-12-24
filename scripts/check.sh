@@ -49,6 +49,18 @@ fi
 helm template hatch charts/hatch --set isolation.allowRunc=true --set api.http.enabled=true \
   --set api.http.issuer=https://auth.example.com/ --set api.http.audience=hatch --set api.http.ingress.host=hatch.example.com \
   --set api.web.enabled=true --set api.web.clientSecret.name=hatch-web | grep -q -- '- path: /$'
+with_previews() {
+  helm template hatch charts/hatch --set isolation.allowRunc=true --set api.http.enabled=true \
+    --set api.http.issuer=https://auth.example.com/ --set api.http.audience=hatch --set api.http.ingress.host=hatch.example.com \
+    --set api.web.enabled=true --set api.web.clientSecret.name=hatch-web --set "api.web.previews.domain=$1"
+}
+with_previews preview.example.com | grep -q 'host: "\*.preview.example.com"'
+for domain in example.com hatch.example.com preview.hatch.example.com; do
+  if with_previews "$domain" >/dev/null 2>&1; then
+    echo "error: the chart rendered the preview domain $domain for the app's host hatch.example.com; it must refuse" >&2
+    exit 1
+  fi
+done
 if helm template hatch charts/hatch --set isolation.allowRunc=true --set 'api.ci.rules[0].user=ada' >/dev/null 2>&1; then
   echo "error: the chart rendered api.ci.rules without api.http and api.web; it must refuse" >&2
   exit 1

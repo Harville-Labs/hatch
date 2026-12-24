@@ -14,6 +14,7 @@ import (
 	"github.com/tg123/sshpiper/libplugin"
 	"github.com/urfave/cli/v2"
 	"golang.org/x/crypto/ssh"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned"
 
@@ -60,6 +61,11 @@ func main() {
 				Usage:   "the hatch API's public host key, in authorized_keys format",
 				EnvVars: []string{"HATCH_API_HOST_KEY"},
 				Value:   "/etc/hatch/gateway/api_host_key.pub",
+			},
+			&cli.StringFlag{
+				Name:    "gpu-resource",
+				Usage:   "extended resource that counts GPUs, as in the chart's workspaces.gpuResource, for the quota check before a wake",
+				EnvVars: []string{"HATCH_GPU_RESOURCE"},
 			},
 			&cli.StringFlag{
 				Name:    "sshpiperd-addr",
@@ -117,9 +123,11 @@ func createConfig(c *cli.Context) (*libplugin.SshPiperPluginConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sshpiperd admin API at %s: %w", c.String("sshpiperd-admin-addr"), err)
 	}
+	sandboxes := sandbox.New(clientset, users, c.String("namespace"))
+	sandboxes.Config.GPU.Resource = corev1.ResourceName(c.String("gpu-resource"))
 	registry := telemetry.NewRegistry()
 	g := &gateway.Gateway{
-		Sandboxes:   sandbox.New(clientset, users, c.String("namespace")),
+		Sandboxes:   sandboxes,
 		WakeTimeout: c.Duration("wake-timeout"),
 		UpstreamKey: upstreamKey,
 		API:         gateway.API{Addr: c.String("api-addr"), HostKey: apiHostKey},

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -24,6 +25,7 @@ import (
 	"sigs.k8s.io/agent-sandbox/clients/k8s/clientset/versioned/fake"
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
+	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/hatchtest"
 	"github.com/Harville-Labs/hatch/internal/sandbox"
 	"github.com/Harville-Labs/hatch/internal/workspace"
@@ -212,6 +214,26 @@ func TestResumeSetsOperatingModeRunning(t *testing.T) {
 	}
 	if sb.Labels[workspace.Label] != "true" {
 		t.Fatal("Resume dropped the workspace label")
+	}
+}
+
+func TestResumeLeavesAWorkspaceThatTheQuotaHasNoRoomForAsleep(t *testing.T) {
+	sized := func(name string, mode agentsv1beta1.SandboxOperatingMode) *agentsv1beta1.Sandbox {
+		sb := newSandbox(mode, nil)
+		sb.Name = name
+		sb.Spec.PodTemplate.Spec.Containers = []corev1.Container{{Resources: corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("3")}}}}
+		return sb
+	}
+	client, cs := newClient(sized("dev", agentsv1beta1.SandboxOperatingModeSuspended), sized("busy", agentsv1beta1.SandboxOperatingModeRunning))
+	if err := client.Resume(context.Background(), "dev"); !errors.Is(err, control.ErrQuota) {
+		t.Fatalf("Resume = %v, want ErrQuota", err)
+	}
+	sb, err := cs.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), "dev", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended {
+		t.Fatalf("operatingMode = %q, want Suspended", sb.Spec.OperatingMode)
 	}
 }
 

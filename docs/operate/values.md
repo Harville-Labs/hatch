@@ -54,6 +54,8 @@ See [Web app](web.md) for the setup.
 | `api.web.clientID` | `""` | OAuth client ID the web app signs in as. It must be a confidential client. Empty means `api.http.audience`. |
 | `api.web.clientSecret.name` | `""` | Secret in the release namespace holding the client's secret, at least 32 bytes. The API also derives its cookie key from it. Required with `enabled`. |
 | `api.web.clientSecret.key` | `client-secret` | Key in that Secret. |
+| `api.web.previews.domain` | `""` | Domain under which each workspace port gets an address, such as `preview.example.com`. Empty turns previews off. It can't be the web app's host or under it. See [Previews](web.md#previews). |
+| `api.web.previews.tls.secretName` | `""` | Secret with the wildcard certificate for `*.<domain>`. Empty leaves it out, so the ingress controller serves its default certificate. |
 
 ## CI jobs
 
@@ -85,6 +87,11 @@ See [CI jobs](../use/ci.md) for the setup.
 |---|---|---|
 | `workspaces.sizes` | `small`: 1 CPU, 2Gi, requests 500m CPU. `medium`: 2 CPU, 4Gi, requests 1 CPU. `large`: 4 CPU, 8Gi, requests 2 CPU. | Sizes an agent picks from. Each sets the workspace container's CPU and memory requests and limits: `cpu` and `memory` are the limits, and the optional `requests.cpu` and `requests.memory` default to them. The API refuses to start when a request is above its limit. A GPU size adds `gpu` and `runtimeClassName`. See [Sizes](#sizes). |
 | `workspaces.defaultSize` | `small` | Size when an agent names none. |
+| `workspaces.prePull.enabled` | `false` | Keep the workspace images on every node, so a workspace that starts on a node for the first time doesn't wait for a download of gigabytes. A DaemonSet pulls them again on each upgrade, and `helm upgrade --wait` may wait for that. |
+| `workspaces.prePull.images` | `[workspace]` | Which to keep: `workspace`, `docker` and `desktop`. |
+| `workspaces.prePull.nodeSelector` | `{}` | Labels of the nodes that run workspaces, when not all do. |
+| `workspaces.checkpoints.snapshotClassName` | `""` | `VolumeSnapshotClass` that takes [checkpoints](../use/checkpoints.md#turn-them-on) of home volumes. Empty turns checkpoints off, and grants the API nothing on `VolumeSnapshot`. |
+| `workspaces.checkpoints.maxPerUser` | `10` | Most checkpoints a User may keep. |
 | `workspaces.gpuResource` | `nvidia.com/gpu` | Extended resource a GPU size requests: `nvidia.com/gpu` from NVIDIA's device plugin, `nvidia.com/pgpu` from its sandbox device plugin for Kata. See [GPU workspaces](gpu.md). |
 | `workspaces.disk` | `10Gi` | Home volume size when an agent names none. |
 | `workspaces.requestTTL` | `1h` | Lifetime of a `request_workspace` workspace when the agent names none. |
@@ -201,6 +208,7 @@ The chart sets these. You need them only to run a component outside the chart.
 |---|---|---|
 | `HATCH_NAMESPACE` | required | Namespace that holds the workspace Sandboxes and Users. |
 | `HATCH_WAKE_TIMEOUT` | `90s` | How long a login waits for a workspace to become ready. Keep it below `SSHPIPERD_LOGIN_GRACE_TIME`, which the image sets to `120s`, or sshpiperd drops logins that are still waking. |
+| `HATCH_GPU_RESOURCE` | empty | The extended resource that counts GPUs, which the chart sets from `workspaces.gpuResource`. The gateway counts it against the owner's quota before a wake. |
 | `HATCH_UPSTREAM_KEY` | `/etc/hatch/gateway/upstream_key` | Private key the gateway signs in to workspaces and the hatch API with. |
 | `HATCH_API_ADDR` | required | `host:port` of the hatch API's SSH server. |
 | `HATCH_API_HOST_KEY` | `/etc/hatch/gateway/api_host_key.pub` | The hatch API's public host key. |

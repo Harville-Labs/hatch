@@ -175,6 +175,21 @@ spec:
         A Sandbox annotated hatch.harville.dev/egress-allow must label its pod hatch.harville.dev/egress=limited, or
         the pod reaches the internet without the egress proxy. Change both with update_workspace's egress.
     {{- end }}
+    - expression: >-
+        !({{ $workspace }}) || !has(object.spec.volumeClaimTemplates) ||
+        (oldObject != null && has(oldObject.spec.volumeClaimTemplates) &&
+        object.spec.volumeClaimTemplates == oldObject.spec.volumeClaimTemplates &&
+        (request.userInfo.username != 'system:serviceaccount:{{ .Release.Namespace }}:hatch-api' ||
+        has(oldObject.metadata.labels) && ['hatch.harville.dev/workspace', 'hatch.harville.dev/owner'].all(k,
+        k in oldObject.metadata.labels && k in object.metadata.labels &&
+        oldObject.metadata.labels[k] == object.metadata.labels[k]))) ||
+        object.spec.volumeClaimTemplates.all(v, !has(v.spec.dataSourceRef) && (!has(v.spec.dataSource) ||
+        (v.metadata.name == 'home' && v.spec.dataSource.kind == 'VolumeSnapshot' &&
+        'hatch.harville.dev/owner' in object.metadata.labels &&
+        v.spec.dataSource.name.startsWith('hatch-cp-' + object.metadata.labels['hatch.harville.dev/owner'] + '.'))))
+      message: >-
+        A workspace's volumes may be copied only from a checkpoint of its own user: its home volume, from VolumeSnapshot
+        hatch-cp-<user>.<name>.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -377,3 +392,46 @@ spec:
     namespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: {{ .Release.Namespace }}
+{{- if .Values.workspaces.checkpoints.snapshotClassName }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: hatch-api-checkpoints.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [snapshot.storage.k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE]
+        resources: [volumesnapshots]
+  matchConditions:
+    - name: hatch-api
+      expression: {{ printf "request.userInfo.username == 'system:serviceaccount:%s:hatch-api'" .Release.Namespace | quote }}
+  validations:
+    - expression: >-
+        has(object.metadata.labels) && 'hatch.harville.dev/owner' in object.metadata.labels &&
+        object.metadata.name.startsWith('hatch-cp-' + object.metadata.labels['hatch.harville.dev/owner'] + '.') &&
+        has(object.spec.source.persistentVolumeClaimName) &&
+        object.spec.source.persistentVolumeClaimName.startsWith('home-')
+      message: >-
+        The hatch API may snapshot only a workspace's home volume, as VolumeSnapshot hatch-cp-<user>.<name> labeled
+        hatch.harville.dev/owner=<user>.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: hatch-api-checkpoints.{{ .Release.Namespace }}
+  labels:
+    {{- include "hatch.labels" . | nindent 4 }}
+spec:
+  policyName: hatch-api-checkpoints.{{ .Release.Namespace }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+{{- end }}

@@ -3,10 +3,12 @@ package api_test
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
@@ -43,7 +45,8 @@ func TestACommandIsRefused(t *testing.T) {
 }
 
 func TestToolsCarryAnnotations(t *testing.T) {
-	cs := newHarness(t).connect(t, "ada")
+	cs := setupHarness(t).connect(t, "ada")
+	mustCall(t, cs, "get_setup", nil)
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -69,6 +72,10 @@ func TestToolsCarryAnnotations(t *testing.T) {
 		"build_image":             {},
 		"build_status":            {readOnly: true},
 		"screenshot_workspace":    {readOnly: true},
+		"run_command":             {destructive: true},
+		"get_command":             {},
+		"read_file":               {readOnly: true},
+		"write_file":              {destructive: true},
 		"start_task":              {},
 		"get_task":                {readOnly: true},
 		"list_tasks":              {readOnly: true},
@@ -99,6 +106,74 @@ func TestToolsCarryAnnotations(t *testing.T) {
 	}
 	for name := range want {
 		t.Errorf("missing tool %s", name)
+	}
+}
+
+func TestAccountToolsAppearOnceASessionNeedsThem(t *testing.T) {
+	listed := func(cs *mcp.ClientSession) bool {
+		res, err := cs.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(res.Tools, func(tool *mcp.Tool) bool { return tool.Name == "set_credential" })
+	}
+	h := setupHarness(t)
+	for _, tool := range []string{"get_setup", "list_credentials"} {
+		ada := h.connect(t, "ada")
+		if listed(ada) {
+			t.Fatal("a new session lists the account tools")
+		}
+		mustCall(t, ada, tool, nil)
+		if !listed(ada) {
+			t.Errorf("calling %s didn't add the account tools", tool)
+		}
+	}
+	if listed(h.connect(t, "ada")) {
+		t.Error("one session's account tools show in another")
+	}
+}
+
+func TestCreateWithWaitAnswersOnceTheWorkspaceIsReady(t *testing.T) {
+	h := newHarness(t)
+	ada := h.connect(t, "ada")
+	go func() {
+		for {
+			if _, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), "dev", metav1.GetOptions{}); err == nil {
+				markReady(t, h.sandbox, "dev")
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	got := mustCall(t, ada, "create_workspace", map[string]any{"name": "dev", "image": image, "wait": true})
+	if got["ready"] != true || got["state"] != "running" || !strings.Contains(got["next"].(string), "ssh") {
+		t.Fatalf("create_workspace with wait = %v, want it ready", got)
+	}
+	if got := mustCall(t, ada, "wake_workspace", map[string]any{"name": "dev", "wait": true}); got["ready"] != true {
+		t.Fatalf("wake_workspace with wait = %v, want it ready", got)
+	}
+}
+
+func TestIdleTimeoutIsSetChangedAndRemovedWithoutARestart(t *testing.T) {
+	h := newHarness(t)
+	ada := h.connect(t, "ada")
+	if got := mustCall(t, ada, "create_workspace", map[string]any{"name": "dev", "image": image, "idleTimeout": "30m"}); got["idleTimeout"] != "30m" {
+		t.Fatalf("create_workspace = %v, want its idleTimeout", got)
+	}
+	for _, step := range []struct{ set, want string }{{"never", "never"}, {"", "never"}, {"default", ""}} {
+		got := mustCall(t, ada, "update_workspace", map[string]any{"name": "dev", "idleTimeout": step.set})
+		sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), "dev", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if shown, _ := got["idleTimeout"].(string); shown != step.want || sb.Annotations["hatch.harville.dev/idle-timeout"] != step.want || got["change"] != nil {
+			t.Errorf("idleTimeout %q left %q (change %v), want %q and no restart", step.set, shown, got["change"], step.want)
+		}
+	}
+	for _, bad := range []string{"soon", "-5m", "10s"} {
+		if _, errText := call(t, ada, "update_workspace", map[string]any{"name": "dev", "idleTimeout": bad}); !strings.Contains(errText, "idleTimeout must be") {
+			t.Errorf("idleTimeout %q: %q", bad, errText)
+		}
 	}
 }
 
@@ -183,9 +258,17 @@ func TestCreateRefusesWhatTheCallerMayNotHave(t *testing.T) {
 	if _, errText := call(t, ada, "create_workspace", map[string]any{"name": "third", "image": image, "disk": "1Gi"}); !strings.Contains(errText, "3 workspaces would exceed the quota of 2") {
 		t.Errorf("a third workspace: %q", errText)
 	}
+	mustCall(t, ada, "wake_workspace", map[string]any{"name": "big"})
 	if _, errText := call(t, ada, "update_workspace", map[string]any{"name": "second", "size": "large"}); !strings.Contains(errText, "over quota") {
 		t.Errorf("growing past the cpu quota: %q", errText)
 	}
+	mustCall(t, ada, "sleep_workspace", map[string]any{"name": "second"})
+	mustCall(t, ada, "update_workspace", map[string]any{"name": "second", "size": "large"})
+	if _, errText := call(t, ada, "wake_workspace", map[string]any{"name": "second"}); !strings.Contains(errText, "workspace second can't wake") || !strings.Contains(errText, "cpu would total 5") {
+		t.Errorf("waking past the cpu quota: %q", errText)
+	}
+	mustCall(t, ada, "sleep_workspace", map[string]any{"name": "big"})
+	mustCall(t, ada, "wake_workspace", map[string]any{"name": "second"})
 }
 
 func TestGetQuotaReportsWhatAdmitCounts(t *testing.T) {

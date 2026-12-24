@@ -34,6 +34,11 @@ var version = "dev"
 
 const followInterval = 5 * time.Minute
 
+const (
+	kubeQPS   = 50
+	kubeBurst = 100
+)
+
 func main() {
 	app := &cli.App{
 		Name:    "hatch-api",
@@ -105,6 +110,7 @@ func run(c *cli.Context) error {
 	if err != nil {
 		return err
 	}
+	restConfig.QPS, restConfig.Burst = kubeQPS, kubeBurst
 	clientset, err := versioned.NewForConfig(restConfig)
 	if err != nil {
 		return fmt.Errorf("create Sandbox client: %w", err)
@@ -131,6 +137,7 @@ func run(c *cli.Context) error {
 		LoginAgent:     api.HTTPLoginAgent(5*time.Second, 45*time.Second),
 		SignInAgent:    api.HTTPSignInAgent(15*time.Second, 45*time.Second),
 		TaskClient:     api.HTTPTasks(90 * time.Second),
+		CommandClient:  api.HTTPCommands(90 * time.Second),
 		Now:            time.Now,
 		RestartTimeout: c.Duration("restart-timeout"),
 		Metrics:        api.NewMetrics(registry),

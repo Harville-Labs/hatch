@@ -7,8 +7,8 @@ CI signs every image it publishes to `ghcr.io/harville-labs/hatch/{api,gateway,w
 With cosign v3 or later, check that a release's image was signed by hatch's CI workflow for that release's tag:
 
 ```sh
-cosign verify ghcr.io/harville-labs/hatch/api:v0.1.0 \
-  --certificate-identity https://github.com/Harville-Labs/hatch/.github/workflows/ci.yml@refs/tags/v0.1.0 \
+cosign verify ghcr.io/harville-labs/hatch/api:v0.1.8 \
+  --certificate-identity https://github.com/Harville-Labs/hatch/.github/workflows/ci.yml@refs/tags/v0.1.8 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -18,8 +18,8 @@ To check all six images of a release:
 
 ```sh
 for image in api gateway egress workspace docker desktop; do
-  cosign verify "ghcr.io/harville-labs/hatch/$image:v0.1.0" \
-    --certificate-identity https://github.com/Harville-Labs/hatch/.github/workflows/ci.yml@refs/tags/v0.1.0 \
+  cosign verify "ghcr.io/harville-labs/hatch/$image:v0.1.8" \
+    --certificate-identity https://github.com/Harville-Labs/hatch/.github/workflows/ci.yml@refs/tags/v0.1.8 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com || echo "FAILED: $image"
 done
 ```

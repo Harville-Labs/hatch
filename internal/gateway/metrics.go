@@ -8,6 +8,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/tg123/sshpiper/libplugin"
 
+	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -30,6 +31,7 @@ var refusalReasons = []struct {
 	{workspace.ErrKeyNotAuthorized, "key_not_authorized"},
 	{workspace.ErrKeyShared, "key_shared"},
 	{workspace.ErrExpired, "expired"},
+	{control.ErrQuota, "over_quota"},
 }
 
 func refusalReason(err error) string {
@@ -100,6 +102,9 @@ func (m *Metrics) login(target string, err error) {
 }
 
 func (m *Metrics) woke(started time.Time, err error) {
+	if errors.Is(err, control.ErrQuota) {
+		return
+	}
 	result := "ready"
 	switch {
 	case errors.Is(err, ErrWakeTimeout), errors.Is(err, context.DeadlineExceeded):

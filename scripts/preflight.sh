@@ -235,7 +235,7 @@ check_storage_class() {
   if [ -n "$snapshots" ]; then
     report volume-snapshots info "VolumeSnapshotClass for $provisioner: $snapshots"
   else
-    report volume-snapshots info "no VolumeSnapshotClass for $provisioner; hatch doesn't need one"
+    report volume-snapshots info "no VolumeSnapshotClass for $provisioner; only checkpoints need one"
   fi
 }
 

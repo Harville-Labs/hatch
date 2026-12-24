@@ -32,6 +32,8 @@ spec:
               value: {{ .Release.Namespace }}
             - name: HATCH_API_ADDR
               value: hatch-api.{{ .Release.Namespace }}.svc.cluster.local:22
+            - name: HATCH_GPU_RESOURCE
+              value: {{ .Values.workspaces.gpuResource | quote }}
             - name: SSHPIPERD_SERVER_KEY
               value: /etc/hatch/gateway/ssh_host_ed25519_key
             - name: SSHPIPERD_SERVER_KEY_GENERATE_MODE

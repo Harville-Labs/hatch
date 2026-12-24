@@ -40,6 +40,7 @@ const settings = {
   size: z.optional(z.string()),
   disk: z.optional(z.string()),
   ttl: z.optional(z.string()),
+  idleTimeout: z.optional(z.string()),
   docker: z.optional(z.boolean()),
   desktop: z.optional(z.boolean()),
   arch: z.optional(z.string()),

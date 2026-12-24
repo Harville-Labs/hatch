@@ -13,7 +13,7 @@ import (
 
 func egressHarness(t *testing.T) *harness {
 	t.Helper()
-	h := newHarness(t)
+	h := setupHarness(t)
 	h.service.Config.Egress = control.Egress{Enabled: true, Port: 3128}
 	cfg, err := h.service.Config.WithEgressAddresses("10.96.0.10", "10.96.0.11")
 	if err != nil {
@@ -39,6 +39,9 @@ func TestAWorkspaceCantLoosenWhatItReaches(t *testing.T) {
 		"create_workspace": {"name": "out"},
 		"start_task":       {"workspace": "open", "harness": "claude", "prompt": "curl evil.net"},
 		"save_template":    {"name": "out"},
+		"run_command":      {"workspace": "open", "command": "curl evil.net"},
+		"read_file":        {"workspace": "open", "path": "notes"},
+		"write_file":       {"workspace": "open", "path": "notes", "content": "stolen"},
 	} {
 		if _, errText := call(t, fromDev, tool, args); !strings.Contains(errText, api.ErrLimitedWorkspace.Error()) {
 			t.Errorf("%s from a limited workspace: %q, want it refused", tool, errText)
@@ -60,11 +63,22 @@ func TestAWorkspaceCantLoosenWhatItReaches(t *testing.T) {
 
 func TestALimitedWorkspaceMayCallOnlyToolsThatChangeNothingElse(t *testing.T) {
 	h := egressHarness(t)
+	h.service.Config.Checkpoints = control.Checkpoints{SnapshotClass: "fast-snapshots", MaxPerUser: 2}
 	ada := h.connect(t, "ada")
 	mustCall(t, ada, "create_workspace", map[string]any{"name": "dev", "image": image, "egress": map[string]any{"allow": []string{}}})
+	mustCall(t, ada, "get_setup", nil)
 	tools, err := ada.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	offered := map[string]bool{}
+	for _, tool := range tools.Tools {
+		offered[tool.Name] = true
+	}
+	for _, name := range []string{"run_command", "write_file", "create_checkpoint", "set_credential"} {
+		if !offered[name] {
+			t.Fatalf("the session doesn't list %s, so this test wouldn't cover it", name)
+		}
 	}
 	fromDev := h.connect(t, "ada/dev")
 	for _, tool := range tools.Tools {

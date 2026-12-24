@@ -67,7 +67,7 @@ func (s *HTTPServer) Handler() (http.Handler, error) {
 	})
 	metadataURL := resource.Scheme + "://" + resource.Host + metadataPath + resource.Path
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
-		return s.Service.NewServer(workspace.Caller{User: workspace.Name(auth.TokenInfoFromContext(r.Context()).UserID)}, s.Version)
+		return s.Service.NewServer(workspace.Caller{User: workspace.Name(auth.TokenInfoFromContext(r.Context()).UserID)}, s.Version, r.URL.Query().Get("tools") == "all")
 	}, &mcp.StreamableHTTPOptions{SessionTimeout: sessionTimeout})
 	bearer := auth.RequireBearerToken(s.verify, &auth.RequireBearerTokenOptions{ResourceMetadataURL: metadataURL})
 
@@ -78,14 +78,23 @@ func (s *HTTPServer) Handler() (http.Handler, error) {
 	mux.Handle(metadataPath, metadata)
 	mux.Handle(metadataPath+resource.Path, metadata)
 	mux.Handle(resource.Path, bearer(mcpHandler))
+	var preview http.Handler
 	if s.Web != nil {
-		web, err := s.Web.handler(resource, s.Service, s.Verifier, s.Log)
+		if s.Service.Config.Previews.Serves(resource.Hostname()) {
+			return nil, fmt.Errorf("previews.domain %q holds the web app's own host %s; give previews a domain of their own", s.Service.Config.Previews.Domain, resource.Hostname())
+		}
+		web, previews, err := s.Web.handler(resource, s.Service, s.Verifier, s.Log)
 		if err != nil {
 			return nil, err
 		}
 		mux.Handle("/", web)
+		preview = previews
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if preview != nil && s.Service.Config.Previews.Serves(hostOf(r)) {
+			preview.ServeHTTP(w, r)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, MaxRequestBody)
 		mux.ServeHTTP(w, r)
 	}), nil

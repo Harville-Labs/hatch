@@ -32,11 +32,11 @@ Only a size with a GPU gets one, and only if your administrator gave you a `gpu`
 
 **Workaround:** ask your administrator for a GPU size and quota. See [GPU workspaces](../operate/gpu.md).
 
-## A sleeping workspace still counts against your quota
+## A sleeping workspace may not wake while others run
 
-Your quota counts every workspace you own, running or asleep, because a sleeping workspace keeps its volume and can wake at any time. Only deleting a workspace frees its share.
+A sleeping workspace frees its CPU, memory and GPU share of your quota and keeps its volume's share, and it still counts as one of your workspaces. Waking it takes the share back. When your running workspaces leave too little, `wake_workspace` refuses and names what is short, and `ssh` to it answers `Permission denied`.
 
-**Workaround:** call `get_quota` to see what you use, and delete workspaces you no longer need.
+**Workaround:** call `get_quota` to see what you use, then put another workspace to sleep or delete one you no longer need.
 
 ## Only the home directory persists
 

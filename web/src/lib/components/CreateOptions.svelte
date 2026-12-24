@@ -93,6 +93,13 @@ const summary = $derived(
         {#snippet hint()}Leave empty to keep it until you delete it. Its home is kept.{/snippet}
       </TextField>
 
+      <TextField id="ws-idle" bind:value={fields.idleTimeout} placeholder="30m">
+        {#snippet label()}Sleep when unused for <span class="font-normal text-foreground-muted">
+            (optional)
+          </span>{/snippet}
+        {#snippet hint()}Such as 30m, or never. Leave empty for hatch's default.{/snippet}
+      </TextField>
+
       <Checkbox
         bind:checked={fields.docker}
         label="Docker"

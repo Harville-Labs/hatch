@@ -138,37 +138,46 @@ Every tool acts only on your own workspaces: those whose `hatch.harville.dev/own
 
 ## Tools
 
-The server has 33 tools: the 28 below and the five task tools in [Hand work to agents from an orchestrator](orchestrators.md). The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
+These are the tools besides the five task tools in [Hand work to agents from an orchestrator](orchestrators.md). To keep an agent's context small, a session starts without the tools that change your account, marked *account* below. `get_setup` adds them to the session, and so does calling one by name. A client that ignores MCP's `tools/list_changed` can list them from the start: connect with `ssh -T hatch@hatch.example.com tools=all`, or add `?tools=all` to the HTTPS endpoint's URL.
+
+The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
 
 | Tool | Does | Annotations |
 |---|---|---|
-| `get_setup` | Checks your account and lists what is left to set up, with the owner's links. | read-only |
+| `get_setup` | Checks your account and lists what is left to set up, with the owner's links. Adds the account tools. | read-only |
 | `list_workspaces` | Lists your workspaces. | read-only |
 | `get_workspace` | Shows one workspace, with a `~/.ssh/config` entry. | read-only |
-| `create_workspace` | Creates a persistent workspace, from a template if you name one. | not destructive |
+| `create_workspace` | Creates a persistent workspace, from a template if you name one. With `wait`, answers once it is ready, or after 45 seconds with what it still waits for. | not destructive |
 | `wait_workspace` | Waits until a workspace runs, its repo and setup are done and its Remote Control connects, or it needs you. | read-only |
 | `list_templates` | Lists your saved templates. | read-only |
 | `save_template` | Saves create settings under a name. | idempotent |
 | `delete_template` | Deletes one of your templates. | destructive |
+| `create_checkpoint` | Saves a copy of a workspace's home directory. Listed, like the next two, only where [checkpoints](checkpoints.md) are on. | not destructive |
+| `list_checkpoints` | Lists your checkpoints. | read-only |
+| `delete_checkpoint` | Deletes a checkpoint. | destructive |
 | `connect_computer` | Adds a key this computer made, and returns a `~/.ssh/config` entry for every workspace. | not destructive |
 | `disconnect_computer` | Removes a computer's key. | destructive |
 | `request_workspace` | Claims a ready workspace from a warm pool, deleted when its ttl ends. | not destructive |
-| `update_workspace` | Changes the image, size, ttl, egress, or Remote Control harnesses. | destructive |
+| `update_workspace` | Changes the image, size, ttl, idle timeout, egress, or Remote Control harnesses. | destructive |
 | `sleep_workspace` | Suspends a workspace. | idempotent |
-| `wake_workspace` | Resumes a workspace. | idempotent |
+| `wake_workspace` | Resumes a workspace, if your quota has room for it. Takes `wait` too. | idempotent |
 | `delete_workspace` | Deletes a workspace and its home volume. | destructive |
 | `get_quota` | Shows your quota and what your workspaces count against it. | read-only |
 | `git_logins` | Reports whether GitHub and GitLab are linked, as whom and where. | read-only |
-| `list_model_servers` | Lists your model servers, without keys, and the latest check. | read-only |
-| `add_model_server` | Adds or replaces a model server and checks it. | idempotent |
-| `check_model_server` | Checks a model server again. | idempotent |
-| `set_model_server_models` | Picks the models OpenCode offers from a server. | idempotent |
-| `remove_model_server` | Removes a model server and its key. | destructive |
-| `list_credentials` | Lists your credentials' names. | read-only |
-| `set_credential` | Sets an environment variable every workspace gets. | idempotent |
-| `delete_credential` | Removes a credential. | destructive |
+| `list_model_servers` | Lists your model servers, without keys, and the latest check. | account, read-only |
+| `add_model_server` | Adds or replaces a model server and checks it. | account, idempotent |
+| `check_model_server` | Checks a model server again. | account, idempotent |
+| `set_model_server_models` | Picks the models OpenCode offers from a server. | account, idempotent |
+| `remove_model_server` | Removes a model server and its key. | account, destructive |
+| `list_credentials` | Lists your credentials' names. | account, read-only |
+| `set_credential` | Sets an environment variable every workspace gets. | account, idempotent |
+| `delete_credential` | Removes a credential. | account, destructive |
 | `build_image` | Builds and pushes a workspace image. | open world |
 | `build_status` | Waits for a build and reports it. | read-only |
+| `run_command` | Runs a shell command in a workspace. See [Run commands over MCP](commands.md). | destructive |
+| `get_command` | Shows, waits for or stops a command. | idempotent |
+| `read_file` | Reads a file in a workspace. | read-only |
+| `write_file` | Writes a file in a workspace. | destructive |
 | `screenshot_workspace` | Returns a workspace desktop's screen as an image. | read-only |
 
 ### What a workspace looks like
@@ -254,10 +263,11 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. Refused on a size that runs outside a VM, such as a GPU size under runc. |
 | `desktop` | no | `true` gives the workspace a desktop for GUI apps and computer use. See [Desktop in a workspace](desktop.md). It can't change later. |
 | `arch` | no | `amd64` or `arm64` pins the workspace to nodes of that CPU architecture. Empty means any node. It can't change later. Refused at once, before anything is created, when no node of that architecture can run workspaces; `get_quota` lists the ones that can. Another value is refused with the two allowed ones. |
-| `remoteControl` | no | A list of harnesses, from `claude`, `codex`, `t3` and `opencode`, whose Remote Control the workspace runs. The workspace installs each CLI that is missing, then waits for its sign-in. A Remote Control workspace sleeps once nobody drives it for its idle timeout, and connects again when it wakes. See [Remote Control](remote-control.md). |
+| `remoteControl` | no | A list of harnesses, from `claude`, `codex`, `t3` and `opencode`, whose Remote Control the workspace runs. The workspace installs each CLI the image doesn't have, then waits for its sign-in. A Remote Control workspace sleeps once nobody drives it for its idle timeout, and connects again when it wakes. See [Remote Control](remote-control.md). |
 | `repo` | no | A git repository to clone into `~/work/<repository name>` when the workspace first starts: an `https://`, `http://` or `ssh://` URL, or `git@host:path`. A URL with a user, password or token is refused. It can't change later. See [Templates and repositories](templates.md). |
 | `branch` | no | The branch of `repo` to check out. Empty means its default branch. |
 | `setup` | no | A shell command, at most 4,096 bytes, to run once in the clone, or in `~/work` without `repo`. It runs again on each start until it succeeds. |
+| `fromCheckpoint` | no | The name of one of your [checkpoints](checkpoints.md) to copy the home directory from. Not with `repo`, `branch` or `setup`. |
 | `egress` | no | The only domains the workspace reaches, such as `{"allow": ["github.com"]}`. Empty means the administrator's default. See [Limit what a workspace reaches](egress.md). |
 | `template` | no | The name of one of your templates to start from. Any other argument you give that isn't empty or `false` replaces the template's. |
 
@@ -368,7 +378,7 @@ Takes no arguments and returns your quota and what your workspaces count against
 
 `architectures` lists the CPU architectures `create_workspace`'s `arch` may name now: those with at least one node that is ready, not cordoned, carries the workspace template's node selector labels, and has no `NoSchedule` or `NoExecute` taint the template doesn't tolerate.
 
-`used` counts every workspace you own, sleeping ones included: their CPU and memory limits, a Docker daemon's and a desktop's included, their GPUs, and their volume sizes. Builds don't count. `gpu` in `quota` is 0 unless your administrator gave you GPUs.
+`used` counts the volume sizes of every workspace you own, and the CPU and memory limits and GPUs of those that are awake, a Docker daemon's and a desktop's included. Builds don't count. `gpu` in `quota` is 0 unless your administrator gave you GPUs.
 
 ### `build_image` and `build_status`
 

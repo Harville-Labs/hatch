@@ -81,6 +81,7 @@ The API lists Users, Sandboxes and build Jobs at each scrape, with a 10-second l
 | `invalid_name` | The username isn't a DNS-1123 label. |
 | `not_found`, `not_workspace`, `no_owner`, `owner_not_found` | The Sandbox is missing, unlabeled, has no owner label, or its owner has no User. |
 | `expired` | The workspace passed its ttl. |
+| `over_quota` | Waking the workspace would pass its owner's quota. |
 | `wake_timeout` | The workspace didn't become ready within `HATCH_WAKE_TIMEOUT`. |
 | `error` | Anything else, such as a Kubernetes API error. The gateway's log says what. |
 

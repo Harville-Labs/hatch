@@ -56,7 +56,7 @@ func (s *webServer) routes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/templates/{name}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 		var in hatchv1alpha1.WorkspaceSettings
 		if err := decode(r, &in); err != nil {
-			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with any of create's settings: image, size, disk, ttl, docker, desktop, arch, remoteControl, repo, branch, setup and egress: %v", err))
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with any of create's settings: image, size, disk, ttl, idleTimeout, docker, desktop, arch, remoteControl, repo, branch, setup and egress: %v", err))
 			return
 		}
 		list, err := s.service.SaveTemplate(r.Context(), user, hatchv1alpha1.WorkspaceTemplate{Name: r.PathValue("name"), WorkspaceSettings: in})
@@ -215,7 +215,7 @@ func (s *webServer) byName(op func(context.Context, workspace.Name, control.Name
 func (s *webServer) create(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 	var in control.CreateInput
 	if err := decode(r, &in); err != nil {
-		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with any of name, template, image, size, disk, ttl, docker, desktop, arch, remoteControl, repo, branch, setup and egress: %v", err))
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with any of name, template, image, size, disk, ttl, idleTimeout, docker, desktop, arch, remoteControl, repo, branch, setup and egress: %v", err))
 		return
 	}
 	view, err := s.service.Create(r.Context(), user, in)
@@ -231,7 +231,7 @@ func (s *webServer) delete(w http.ResponseWriter, r *http.Request, user workspac
 func (s *webServer) update(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 	var in control.UpdateInput
 	if err := decode(r, &in); err != nil {
-		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with any of image, size and ttl: %v", err))
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("the body must be a JSON object with any of image, size, ttl, idleTimeout and egress: %v", err))
 		return
 	}
 	in.Name = r.PathValue("name")

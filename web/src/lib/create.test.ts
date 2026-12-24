@@ -97,6 +97,12 @@ test("a template's row names its app, size and repository", () => {
   expect(describeTemplate({ name: "bare" })).toBe("");
 });
 
+test("a template's idle timeout is sent, and survives saving it again", () => {
+  const { fields } = fromTemplate(options, { name: "app", idleTimeout: "never" });
+  expect(createBody(fields, undefined).idleTimeout).toBe("never");
+  expect(settingsBody(fields, undefined).idleTimeout).toBe("never");
+});
+
 test("a template's harnesses are all kept while the form shows its first", () => {
   expect(keepTemplateHarnesses(["claude"], ["claude", "codex"])).toEqual(["claude", "codex"]);
 });

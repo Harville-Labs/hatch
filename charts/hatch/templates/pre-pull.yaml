@@ -1,0 +1,53 @@
+{{- with .Values.workspaces.prePull }}
+{{- if .enabled }}
+{{- $images := dict }}
+{{- range (($.Files.Get "files/workspace.yaml") | fromYaml).spec.podTemplate.spec.containers }}
+{{- $_ := set $images .name .image }}
+{{- end }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: hatch-pre-pull
+  labels:
+    {{- include "hatch.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: pre-pull
+spec:
+  selector:
+    matchLabels:
+      {{- include "hatch.prePullSelector" $ | nindent 6 }}
+  updateStrategy:
+    rollingUpdate:
+      maxUnavailable: 100%
+  template:
+    metadata:
+      labels:
+        {{- include "hatch.prePullSelector" $ | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 0
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        {{- range .images }}
+        - name: {{ . }}
+          image: {{ get $images . | required (printf "workspaces.prePull.images lists %q; use workspace, docker or desktop" .) }}
+          command: [sleep, infinity]
+          resources:
+            requests: {cpu: 1m, memory: 4Mi}
+            limits: {memory: 16Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+        {{- end }}
+{{- end }}
+{{- end }}

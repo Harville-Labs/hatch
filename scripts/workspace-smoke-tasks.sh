@@ -63,5 +63,17 @@ prove_tasks() {
   expect_ok "the state file says succeeded" sh -c "test \"\$(docker exec $tasks_container cat /home/hatch/.local/state/hatch/tasks/$id/state)\" = succeeded"
   expect_ok "no prompt or answer reaches the container's log" sh -c \
     "! docker logs $tasks_container 2>&1 | grep -q -e 'smoke bug' -e 'add a test' -e 'pull/9'"
+
+  expect_ok "the command server refuses a caller without the sign-in token" sh -c \
+    "test \"\$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:$tasks_port/commands)\" = 401"
+  ran=$(tasks_api POST /commands -d '{"command":"whoami; echo $PATH; exit 3"}')
+  if printf "%s\n" "$ran" | jq -e '.state == "exited" and .exitCode == 3 and (.output | startswith("hatch\n") and contains("/home/hatch/.local/bin"))' >/dev/null; then
+    pass "a command runs as the workspace user with a login shell's PATH"
+  else
+    fail "a command runs as the workspace user with a login shell's PATH: $ran"
+  fi
+  tasks_api POST /files/write -d '{"path":"notes/a.txt","content":"kept"}' >/dev/null
+  expect_ok "a written file belongs to the workspace user" sh -c \
+    "test \"\$(docker exec $tasks_container stat -c '%U %s' /home/hatch/notes/a.txt)\" = 'hatch 4'"
   docker rm -f "$tasks_container" >/dev/null
 }

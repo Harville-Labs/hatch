@@ -9,6 +9,7 @@ import (
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
+	"github.com/Harville-Labs/hatch/internal/idle"
 )
 
 var ErrQuota = errors.New("over quota")
@@ -37,6 +38,34 @@ func (c Config) ResourcesOf(b agentsv1beta1.SandboxBlueprint) Resources {
 		r.Storage.Add(v.Spec.Resources.Requests[corev1.ResourceStorage])
 	}
 	return r
+}
+
+// Held is what sb counts against its owner's quota now. A sleeping workspace
+// holds only its volumes; one the idler is restarting counts as running.
+func (c Config) Held(sb *agentsv1beta1.Sandbox) Resources {
+	r := c.ResourcesOf(sb.Spec.SandboxBlueprint)
+	if sb.Spec.OperatingMode == agentsv1beta1.SandboxOperatingModeSuspended && sb.Annotations[idle.RestartingAnnotation] != idle.Yes {
+		return Resources{Storage: r.Storage}
+	}
+	return r
+}
+
+// AdmitWake refuses to wake name when it and the workspaces of owned that run
+// would exceed the quota.
+func (c Config) AdmitWake(q hatchv1alpha1.Quota, owned []agentsv1beta1.Sandbox, name string) error {
+	var before, after []Resources
+	for i := range owned {
+		held := c.Held(&owned[i])
+		before = append(before, held)
+		if owned[i].Name == name {
+			held = c.ResourcesOf(owned[i].Spec.SandboxBlueprint)
+		}
+		after = append(after, held)
+	}
+	if err := Admit(q, before, after); err != nil {
+		return fmt.Errorf("workspace %s can't wake: %w; sleep or delete another workspace first", name, err)
+	}
+	return nil
 }
 
 func containerTotal(b agentsv1beta1.SandboxBlueprint, pick func(corev1.ResourceRequirements, corev1.ResourceName) resource.Quantity) Compute {
@@ -102,7 +131,7 @@ func Admit(q hatchv1alpha1.Quota, before, after []Resources) error {
 // QuotaReport is what get_quota returns.
 type QuotaReport struct {
 	Quota         Totals `json:"quota" jsonschema:"the most your workspaces may count, set by your administrator"`
-	Used          Totals `json:"used" jsonschema:"what your workspaces count now: CPU, memory and GPU limits, volume sizes, and every workspace, sleeping ones included"`
+	Used          Totals `json:"used" jsonschema:"what your workspaces count now: the CPU, memory and GPU limits of those that are awake, and the volumes and number of all of them"`
 	Architectures []Arch `json:"architectures" jsonschema:"CPU architectures create_workspace's arch may name now: those with a node ready to run workspaces"`
 }
 

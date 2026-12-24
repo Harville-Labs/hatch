@@ -101,13 +101,14 @@ func (s *SSHServer) handle(ctx context.Context, conn net.Conn, config *ssh.Serve
 func (s *SSHServer) session(ctx context.Context, caller workspace.Caller, channel ssh.Channel, reqs <-chan *ssh.Request) {
 	defer channel.Close()
 	for req := range reqs {
-		ok := req.Type == "shell"
+		all := req.Type == "exec" && string(req.Payload[min(4, len(req.Payload)):]) == allTools
+		ok := req.Type == "shell" || all
 		if req.WantReply {
 			_ = req.Reply(ok, nil)
 		}
 		if !ok {
 			if req.Type == "exec" || req.Type == "subsystem" {
-				fmt.Fprintf(channel.Stderr(), "hatch: the hatch API takes no command; connect with `ssh -T hatch@<gateway>` and speak MCP on stdin\n")
+				fmt.Fprintf(channel.Stderr(), "hatch: the hatch API takes no command but "+allTools+"; connect with `ssh -T hatch@<gateway>` and speak MCP on stdin\n")
 				exit(channel, 2)
 				return
 			}
@@ -120,12 +121,12 @@ func (s *SSHServer) session(ctx context.Context, caller workspace.Caller, channe
 				}
 			}
 		}()
-		s.serveMCP(ctx, caller, channel)
+		s.serveMCP(ctx, caller, channel, all)
 		return
 	}
 }
 
-func (s *SSHServer) serveMCP(ctx context.Context, caller workspace.Caller, channel ssh.Channel) {
+func (s *SSHServer) serveMCP(ctx context.Context, caller workspace.Caller, channel ssh.Channel, all bool) {
 	if _, err := s.Service.Fleet.User(ctx, caller.User); err != nil {
 		fmt.Fprintf(channel.Stderr(), "hatch: %v\n", err)
 		exit(channel, 1)
@@ -133,12 +134,14 @@ func (s *SSHServer) serveMCP(ctx context.Context, caller workspace.Caller, chann
 	}
 	s.Log.Info("MCP session", "user", caller.User, "workspace", caller.Workspace)
 	transport := &mcp.IOTransport{Reader: io.NopCloser(channel), Writer: closeWrite{channel}}
-	err := s.Service.NewServer(caller, s.Version).Run(ctx, transport)
+	err := s.Service.NewServer(caller, s.Version, all).Run(ctx, transport)
 	if err != nil && !errors.Is(err, io.EOF) && ctx.Err() == nil {
 		s.Log.Info("MCP session ended", "user", caller.User, "workspace", caller.Workspace, "err", err)
 	}
 	exit(channel, 0)
 }
+
+const allTools = "tools=all"
 
 type closeWrite struct{ ssh.Channel }
 
