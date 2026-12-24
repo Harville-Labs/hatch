@@ -6,6 +6,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- `workspaces.prePull.enabled=true` keeps the workspace images on every node, so the first workspace on a node, and the first after an upgrade, starts without downloading them.
 - `run_command`, `get_command`, `read_file` and `write_file` let an agent work in a workspace over MCP alone, without SSH or a key. Commands can run in the background, and a sleeping workspace wakes for them. A workspace needs this release's image: sleep and wake one that runs an older one. See [Run commands over MCP](docs/use/commands.md).
 - `create_workspace` and `wake_workspace` take `wait`, and answer once the workspace is ready to use, or after 45 seconds with what it still waits for, so an agent gets a working machine from one call.
 - `idleTimeout` in `create_workspace`, `update_workspace` and `save_template` sets how long a workspace may stay unused before it sleeps. Only an administrator could set it before.

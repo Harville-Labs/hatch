@@ -6,10 +6,10 @@ The gateway, the hatch API, the idler, every workspace, and every `User` live in
 
 ## 1. Create the namespace and the keys
 
-Run these from a clone of the hatch repository at the release you install, here `v0.1.0`:
+Run these from a clone of the hatch repository at the release you install, here `v0.1.8`:
 
 ```sh
-git clone --branch v0.1.0 https://github.com/Harville-Labs/hatch.git
+git clone --branch v0.1.8 https://github.com/Harville-Labs/hatch.git
 cd hatch
 scripts/preflight.sh   # add --allow-runc on a test cluster without a VM runtime
 kubectl create namespace hatch
@@ -31,10 +31,10 @@ Helm can't write OpenSSH public keys, so the chart doesn't make these. The scrip
 Each release publishes the chart to `oci://ghcr.io/harville-labs/charts/hatch`, with its version and its images' tags set to the release:
 
 ```sh
-helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.0 -n hatch
+helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.8 -n hatch
 ```
 
-The chart version has no `v`; the images it runs are tagged `v0.1.0`. The [releases page](https://github.com/Harville-Labs/hatch/releases) lists each version and what changed. To run an unreleased commit, install `charts/hatch` from a clone instead; its images use the `latest` tag that `main` publishes (see [Upgrading](upgrading.md#run-an-unreleased-commit)).
+The chart version has no `v`; the images it runs are tagged `v0.1.8`. The [releases page](https://github.com/Harville-Labs/hatch/releases) lists each version and what changed. To run an unreleased commit, install `charts/hatch` from a clone instead; its images use the `latest` tag that `main` publishes (see [Upgrading](upgrading.md#run-an-unreleased-commit)).
 
 The defaults expect a RuntimeClass named `kata`. To reach the gateway from outside the cluster and have the MCP server report that address, write a values file:
 
@@ -54,7 +54,7 @@ isolation:
 Set `deniedCIDRs` to your cluster's pod and Service ranges. Then install with it:
 
 ```sh
-helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.0 -n hatch -f values.yaml
+helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.8 -n hatch -f values.yaml
 ```
 
 Every value is in the [values reference](values.md).
@@ -121,4 +121,4 @@ You should get a shell as `hatch` in `/home/hatch`. If you're refused, see [Trou
 | ValidatingAdmissionPolicies `hatch-workspace-pods.hatch`, `hatch-workspace-sandboxes.hatch` | Workspace pod isolation. |
 | ServiceAccounts, Roles, and RoleBindings | Each component's permissions, in the release namespace only. |
 
-Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built for `linux/amd64` and `linux/arm64` (see [arm64 nodes](prerequisites.md#arm64-nodes)). Only a release publishes images. They are tagged with the release, such as `v0.1.0`, and `latest` names the newest one. CI signs each one; [Verify images](verify.md) shows how to check it.
+Images come from `ghcr.io/harville-labs/hatch/{gateway,api,workspace}`, built for `linux/amd64` and `linux/arm64` (see [arm64 nodes](prerequisites.md#arm64-nodes)). Only a release publishes images. They are tagged with the release, such as `v0.1.8`, and `latest` names the newest one. CI signs each one; [Verify images](verify.md) shows how to check it.

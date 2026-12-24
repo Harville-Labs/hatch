@@ -73,6 +73,10 @@ workspaces:
     medium: {cpu: "2", memory: 4Gi, requests: {cpu: "1"}}
     large: {cpu: "4", memory: 8Gi, requests: {cpu: "2"}}
   defaultSize: small
+  prePull:
+    enabled: false
+    images: [workspace]
+    nodeSelector: {}
   gpuResource: nvidia.com/gpu
   disk: 10Gi
   requestTTL: 1h
