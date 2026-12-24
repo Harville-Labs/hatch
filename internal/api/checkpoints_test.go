@@ -13,8 +13,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/control"
 )
 
-// stubSync puts a sync on PATH that writes its arguments to the returned file,
-// so a test doesn't wait for the machine's own disk.
 func stubSync(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
