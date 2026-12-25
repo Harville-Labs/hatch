@@ -38,7 +38,7 @@ On a cluster with agent-sandbox v1.0.14, a VM RuntimeClass named `kata`, and a n
 scripts/preflight.sh                                      # checks the cluster and says how to fix each problem
 kubectl create namespace hatch
 scripts/create-keys.sh hatch
-helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.8 -n hatch
+helm install hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.2.0 -n hatch
 kubectl -n hatch apply -f user.yaml -f workspace.yaml   # edited copies of examples/
 ssh -o IdentitiesOnly=yes -p 2222 dev@127.0.0.1           # after kubectl port-forward svc/hatch-gateway 2222:22
 ```

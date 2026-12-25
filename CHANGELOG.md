@@ -4,6 +4,8 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Added
 
 - `spawn_agent` starts another coding agent on a new machine of its own in one call, from a copy of the caller's repository with its unpushed and uncommitted work, and answers at once. `get_task` follows it, and `collect_agent` merges its changes back into the working tree. Its machine sleeps when it is done and is deleted after 24 hours. See [Spawn agents on other machines](docs/use/spawn.md).
@@ -261,7 +263,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Harville-Labs/hatch/compare/v0.1.8...v0.2.0
 [0.1.8]: https://github.com/Harville-Labs/hatch/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/Harville-Labs/hatch/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/Harville-Labs/hatch/compare/v0.1.5...v0.1.6
