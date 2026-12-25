@@ -1,7 +1,7 @@
 #!/bin/bash
 dir=$1 start=$2 bundle=$3 branch=$4 setup=$5
 mkdir -p "$dir"
-cd -- "$dir"
+cd -- "$dir" || exit 1
 if [ -n "$start" ]; then
   [ -e .git ] || git init -q
   if [ -f "$bundle" ]; then
