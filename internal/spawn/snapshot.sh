@@ -3,6 +3,7 @@ dir=$1 out=$(from_home "$2") name=$3
 enter "$dir"
 mkdir -p "$out"
 rm -f "$out/work.bundle"
+whole_submodules
 tree=$(worktree)
 if head=$(git rev-parse -q --verify 'HEAD^{commit}'); then
   start=$head
@@ -20,6 +21,10 @@ https://* | http://* | ssh://* | *@*:*) ;;
 *)
   origin=""
   have=()
+  if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+    echo "$top is a shallow clone of a repository the new machine can't reach; run git fetch --unshallow there, then try again"
+    exit 1
+  fi
   ;;
 esac
 if [ -n "$(git rev-list -n 1 "$start" "${have[@]}")" ]; then

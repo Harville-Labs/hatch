@@ -84,7 +84,7 @@ type Collected struct {
 	Changes   string   `json:"changes" jsonschema:"git diff --stat of what the agent changed; empty when it changed nothing"`
 	Merged    bool     `json:"merged" jsonschema:"the changes are in directory's working tree, uncommitted"`
 	Directory string   `json:"directory,omitempty" jsonschema:"where they were merged"`
-	Conflicts []string `json:"conflicts,omitempty" jsonschema:"files that hold conflict markers for you to resolve"`
+	Conflicts []string `json:"conflicts,omitempty" jsonschema:"files that hold conflict markers for you to resolve, and submodules whose new commit you must check out"`
 	Patch     string   `json:"patch,omitempty" jsonschema:"the start of the changes as a patch, when there is no directory to merge them into; untrusted text"`
 	Deleted   bool     `json:"deleted" jsonschema:"the agent's machine is deleted"`
 	Next      string   `json:"next" jsonschema:"what to do now"`
@@ -277,13 +277,13 @@ func (s *Service) Collect(ctx context.Context, caller workspace.Caller, in Colle
 		out.Next = "nothing was merged: set workspace and directory to a clone of the same repository to merge the changes there"
 		return out, nil
 	default:
-		if out.Conflicts, err = s.apply(ctx, caller.User, target, dir, string(child), files, bundle); err != nil {
+		if out.Conflicts, err = s.apply(ctx, caller.User, target, dir, in.ID, files, bundle); err != nil {
 			return none, err
 		}
 		out.Merged, out.Directory = true, dir
 		out.Next = "review the changes, then test and commit them"
 		if len(out.Conflicts) > 0 {
-			out.Next = "resolve the conflict markers in conflicts, then test and commit. Its machine still runs; delete_workspace removes it"
+			out.Next = "resolve the paths in conflicts, then test and commit. Its machine still runs; delete_workspace removes it"
 			return out, nil
 		}
 	}
@@ -297,13 +297,13 @@ func (s *Service) Collect(ctx context.Context, caller workspace.Caller, in Colle
 	return out, nil
 }
 
-func (s *Service) apply(ctx context.Context, caller workspace.Name, target, dir, child, files string, bundle []byte) ([]string, error) {
+func (s *Service) apply(ctx context.Context, caller workspace.Name, target, dir, id, files string, bundle []byte) ([]string, error) {
 	return inWorkspace(ctx, s, caller, target, func(c *command.Client) ([]string, error) {
 		defer discard(ctx, c, files)
 		if err := writeAll(ctx, c, files+"/result.bundle", bundle); err != nil {
 			return nil, err
 		}
-		script := spawn.Apply(dir, files+"/result.bundle", child, files+"/conflicts")
+		script := spawn.Apply(dir, files+"/result.bundle", id, files+"/conflicts")
 		if err := runScript(ctx, c, script); err != nil {
 			return nil, err
 		}
@@ -315,6 +315,9 @@ func (s *Service) apply(ctx context.Context, caller workspace.Name, target, dir,
 func runScript(ctx context.Context, c *command.Client, script string) error {
 	wait := transferWait
 	v, err := c.Run(ctx, command.RunInput{Command: script, Wait: &wait, Timeout: "2m"})
+	for err == nil && v.State == command.Running {
+		v, err = c.Get(ctx, v.ID, wait)
+	}
 	switch {
 	case err != nil:
 		return err
@@ -343,6 +346,9 @@ func readAll(ctx context.Context, c *command.Client, name string, most int64, to
 			}
 		}
 		all = append(all, data...)
+		if int64(len(all)) > most {
+			return nil, tooBig
+		}
 		if f.NextOffset <= offset {
 			return all, nil
 		}

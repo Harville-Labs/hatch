@@ -4,6 +4,7 @@
 package spawn
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -21,7 +22,11 @@ const (
 
 	// MaxBundle keeps an order within what one Kubernetes Secret holds.
 	MaxBundle = 640 << 10
+
+	maxOrder = 1000 << 10
 )
+
+var ErrOrder = errors.New("the prompt and the work to hand over are too much together; put the long part of the prompt in a file in the repository, or push the work to a branch")
 
 // Order is what a spawned machine does first. Dir is under the work
 // directory, and Start is the commit its agent begins from.
@@ -37,11 +42,16 @@ type Order struct {
 
 // Files are the order and its bundle, by the names a machine looks for.
 func (o Order) Files(bundle []byte) (map[string][]byte, error) {
-	data, err := json.Marshal(o)
-	if err != nil {
+	var data bytes.Buffer
+	enc := json.NewEncoder(&data)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(o); err != nil {
 		return nil, err
 	}
-	files := map[string][]byte{OrderKey: data}
+	if data.Len()+len(bundle) > maxOrder {
+		return nil, ErrOrder
+	}
+	files := map[string][]byte{OrderKey: data.Bytes()}
 	if len(bundle) > 0 {
 		files[BundleKey] = bundle
 	}

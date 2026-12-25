@@ -31,7 +31,7 @@ The harness must be signed in for your account, as for any [agent task](orchestr
 
 ## Collect
 
-`collect_agent` with the task's `id` merges the agent's changes into the working tree they came from. It makes no commit, and changes you made meanwhile stay. Files that both sides changed in the same place get conflict markers and are listed in `conflicts`. Set `delete` to remove the machine once the merge is clean. To have the agent change something first, use `send_task_message`, then collect again.
+`collect_agent` with the task's `id` merges the agent's changes into the working tree they came from. It makes no commit, and changes you made meanwhile stay. Files that both sides changed in the same place get conflict markers and are listed in `conflicts`, as is a submodule the agent moved to another commit. Set `delete` to remove the machine once the merge is clean. To have the agent change something first, use `send_task_message`, then collect again.
 
 To merge somewhere else, name a `directory`, and its `workspace`, that has the same history. Without any, the answer holds the changes as a patch.
 
@@ -41,5 +41,6 @@ To merge somewhere else, name a `directory`, and its `workspace`, that has the s
 - A machine is deleted 24 hours after it was spawned, work included. Set `ttl` for another time, or call `update_workspace` with `ttl: "0"` to keep it.
 - A spawned agent can't spawn more.
 - Commits and changes that aren't on `origin` may take at most 640 KiB compressed. Above that, push a branch and spawn with `repo` and `branch`. What comes back may take at most 8 MiB.
+- A git submodule with changes that aren't pushed is refused, both ways. Commit and push from inside it first.
 - If `origin` isn't an `https`, `http` or SSH URL, the whole history is handed over, within the same 640 KiB.
 - From a workspace with an [egress allow list](egress.md), both tools are refused.

@@ -252,3 +252,142 @@ func TestAnEditGitCouldMistakeForNoChangeIsHandedOver(t *testing.T) {
 		t.Errorf("handed over %q, want the edit", got)
 	}
 }
+
+func handed(t *testing.T, home string, info spawn.Info, setup string) (away string) {
+	t.Helper()
+	away = t.TempDir()
+	withClaude(t, away)
+	m, _ := machine(t, away, give(t, spawn.Order{Task: id, Harness: "claude", Prompt: "go", Dir: "app", Start: info.Start, Branch: "hatch/helper", Setup: setup}, []byte(read(t, home, "out", "work.bundle"))), nil, false)
+	start, err := m.Hold()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return away
+}
+
+func local(t *testing.T, script string) (home string, info spawn.Info) {
+	t.Helper()
+	home = t.TempDir()
+	must(t, home, "git init -q -b main work/app && cd work/app && "+script)
+	must(t, home, spawn.Snapshot("work/app", "out", "helper"))
+	info, err := spawn.ParseInfo(read(t, home, "out", "info"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return home, info
+}
+
+func collect(t *testing.T, away, home string, info spawn.Info) string {
+	t.Helper()
+	must(t, away, spawn.Result("work/app", "out"))
+	copyFile(t, filepath.Join(away, "out", "result.bundle"), filepath.Join(home, "in", "result.bundle"))
+	must(t, home, spawn.Apply(info.Top, "in/result.bundle", "helper", "in/conflicts"))
+	return read(t, home, "in", "conflicts")
+}
+
+func TestWorkGitCannotReadIsAnErrorNotAnEmptyChange(t *testing.T) {
+	home, info := local(t, "echo a >a && git add a && git commit -qm first")
+	away := handed(t, home, info, "")
+	for _, dir := range []string{home, away} {
+		must(t, dir, "cd work/app && echo edited >a && git init -q nested")
+	}
+	if out, err := run(t, home, spawn.Snapshot("work/app", "out", "helper")); err == nil {
+		t.Errorf("the hand-over left out work without an error: %s", out)
+	}
+	if out, err := run(t, away, spawn.Result("work/app", "out")); err == nil {
+		t.Errorf("the result left out work without an error: %s", out)
+	}
+}
+
+func TestTheMergeIgnoresTheUsersDiffSettings(t *testing.T) {
+	home, info := local(t, `echo '*.enc diff=up' >.gitattributes && printf 'one\ntwo\n' >list && git add -A && git commit -qm first &&
+		git config diff.up.textconv 'tr a-z A-Z <' && git config diff.noprefix true && git config color.ui always && git config diff.external false && git config diff.context 0 && git config diff.orderFile missing`)
+	away := handed(t, home, info, "")
+	must(t, away, "cd work/app && mkdir d && echo cipher >d/s.enc && sed -i s/two/TWO/ list")
+	if got := collect(t, away, home, info); got != "" {
+		t.Errorf("conflicts = %q", got)
+	}
+	if got := read(t, home, "work", "app", "d", "s.enc"); got != "cipher\n" {
+		t.Errorf("s.enc = %q", got)
+	}
+}
+
+func TestSetupMayLeaveAServerRunningAndCommit(t *testing.T) {
+	home, info := local(t, "echo a >a && git add a && git commit -qm first")
+	away := handed(t, home, info, "sleep 30 & git config user.name s; git config user.email s@s; echo gen >gen && git add gen && git commit -qm generated")
+	must(t, away, "cd work/app && echo b >b")
+	if got := collect(t, away, home, info); got != "" || read(t, home, "work", "app", "b") != "b\n" {
+		t.Errorf("conflicts = %q", got)
+	}
+}
+
+func TestCollectingAgainAfterAFollowUpMergesOnlyWhatIsNew(t *testing.T) {
+	home, info := local(t, "echo v0 >a && git add a && git commit -qm first")
+	away := handed(t, home, info, "")
+	for _, v := range []string{"v1", "v2"} {
+		must(t, away, "cd work/app && echo "+v+" | tee a >made")
+		if got := collect(t, away, home, info); got != "" {
+			t.Errorf("%s conflicts in %q", v, got)
+		}
+		if a, made := read(t, home, "work", "app", "a"), read(t, home, "work", "app", "made"); a != v+"\n" || made != v+"\n" {
+			t.Errorf("after %s: a = %q, made = %q", v, a, made)
+		}
+	}
+	must(t, home, "cd work/app && git checkout -q -- a && rm made")
+	if got := collect(t, away, home, info); got != "" || read(t, home, "work", "app", "made") != "v2\n" {
+		t.Errorf("work the user discarded can't be collected again: %q", got)
+	}
+}
+
+func TestACommitOnADeletedRemoteBranchIsFetchedByItsHash(t *testing.T) {
+	home, origin := parent(t)
+	must(t, home, "git -C '"+origin+"' config uploadpack.allowAnySHA1InWant true; cd work/app && git remote set-url origin '"+origin+"' && git checkout -q -b gone && echo g >g && git add g && git commit -qm g && git push -q origin gone && git -C '"+origin+"' branch -D gone && git remote set-url origin https://example.com/o/app.git && echo more >more")
+	must(t, home, spawn.Snapshot("work/app", "out", "helper"))
+	info, err := spawn.ParseInfo(read(t, home, "out", "info"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	away := t.TempDir()
+	withClaude(t, away)
+	must(t, away, "git clone -q 'file://"+origin+"' work/app")
+	m, _ := machine(t, away, give(t, spawn.Order{Task: id, Harness: "claude", Prompt: "go", Dir: "app", Start: info.Start, Branch: "hatch/helper"}, []byte(read(t, home, "out", "work.bundle"))), nil, false)
+	start, err := m.Hold()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, away, "work", "app", "g") != "g\n" || read(t, away, "work", "app", "more") != "more\n" {
+		t.Error("the new machine lacks some of the work")
+	}
+}
+
+func TestUnpushedSubmoduleWorkIsRefused(t *testing.T) {
+	home := t.TempDir()
+	must(t, home, "git init -q lib && cd lib && echo l >l && git add l && git commit -qm l && cd .. && git init -q app && cd app && git -c protocol.file.allow=always submodule --quiet add \"$HOME/lib\" lib && git commit -qm first")
+	must(t, home, spawn.Snapshot("app", "out", "helper"))
+	must(t, home, "echo edit >app/lib/l")
+	if out, err := run(t, home, spawn.Snapshot("app", "out", "helper")); err == nil || !strings.Contains(out, "submodule lib has changes") {
+		t.Errorf("an edit in a submodule: %v %s", err, out)
+	}
+}
+
+func TestARestartNeverPreparesATaskThatHadAFollowUp(t *testing.T) {
+	home := t.TempDir()
+	withClaude(t, home)
+	m, store := machine(t, home, give(t, spawn.Order{Task: id, Harness: "claude", Prompt: "go"}, nil), nil, false)
+	if start, err := m.Hold(); err != nil || start == nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(store.Dir, string(id))
+	must(t, home, "sed -i 's/\"turns\": *1/\"turns\":2/' '"+dir+"/task.json' && grep -q '\"turns\":2' '"+dir+"/task.json'")
+	if start, err := m.Hold(); start != nil || err != nil {
+		t.Errorf("a queued follow-up was taken for a task that never ran: %v", err)
+	}
+}

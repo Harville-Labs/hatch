@@ -17,8 +17,22 @@ from_home() {
 worktree() {
   local index=$scratch/index
   cp -p "$(git rev-parse --git-path index)" "$index" 2>/dev/null || true
-  GIT_INDEX_FILE=$index git add -A
+  GIT_INDEX_FILE=$index git add -A || return 1
   GIT_INDEX_FILE=$index git write-tree
+}
+
+changes() {
+  git diff-tree -r --no-textconv --no-ext-diff --no-color --src-prefix=a/ --dst-prefix=b/ "$@"
+}
+
+whole_submodules() {
+  [ -f .gitmodules ] || return 0
+  if ! git submodule --quiet foreach --recursive \
+    'if [ -n "$(git status --porcelain)$(git rev-list -n 1 HEAD --not --remotes)" ]; then echo "$displaypath"; exit 1; fi' \
+    2>/dev/null >"$scratch/submodule"; then
+    echo "submodule $(cat "$scratch/submodule") has changes that exist only on this machine; commit and push them from there, then try again"
+    exit 1
+  fi
 }
 
 commit() {

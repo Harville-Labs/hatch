@@ -3,20 +3,33 @@ dir=$1 bundle=$(from_home "$2") name=$3 out=$(from_home "$4")
 enter "$dir"
 exec 9>"$(git rev-parse --git-path hatch.lock)"
 flock 9
-base=refs/hatch/$name.base result=refs/hatch/$name.result
-if ! git fetch -q "$bundle" "+refs/hatch/base:$base" "+refs/hatch/result:$result"; then
+base=refs/hatch/$name.base result=refs/hatch/$name.result collected=refs/hatch/$name.collected
+if ! git fetch -q --no-recurse-submodules "$bundle" "+refs/hatch/base:$base" "+refs/hatch/result:$result"; then
   echo "$top doesn't have the commit the agent started from; git fetch there, then collect again"
   exit 1
 fi
-ours=$(commit "$(worktree)" -m "Work before the merge")
-status=0
-git merge-tree --write-tree --name-only --no-messages --merge-base="$base" "$ours" "$result" >"$scratch/merged" || status=$?
-[ "$status" -le 1 ] || exit "$status"
+tree=$(worktree)
+ours=$(commit "$tree" -m "Work before the merge")
+
+merge() {
+  local status=0
+  git -c core.quotePath=false merge-tree --write-tree --name-only --no-messages --merge-base="$1" "$ours" "$result" >"$scratch/merged" || status=$?
+  [ "$status" -le 1 ] || exit "$status"
+  return "$status"
+}
+
+if ! merge "$base" && git rev-parse -q --verify "$collected" >/dev/null; then
+  merge "$collected" || true
+fi
 merged=$(head -n 1 "$scratch/merged")
-if [ "$(git rev-parse "$ours^{tree}")" != "$merged" ]; then
-  git diff --binary "$ours" "$merged" >"$scratch/patch"
+if [ "$tree" != "$merged" ]; then
+  changes -p -U3 --binary --full-index "$tree" "$merged" >"$scratch/patch"
   git apply --whitespace=nowarn "$scratch/patch"
 fi
-tail -n +2 "$scratch/merged" >"$out"
+{
+  tail -n +2 "$scratch/merged"
+  git -c core.quotePath=false diff-tree -r "$tree" "$merged" | sed -n -E 's/^:([0-9]+ 160000|160000 [0-9]+) [^\t]*\t//p'
+} >"$out"
+git update-ref "$collected" "$result"
 git update-ref -d "$base"
 git update-ref -d "$result"

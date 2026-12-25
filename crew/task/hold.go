@@ -44,7 +44,8 @@ func (s *Store) Hold(in Held) (*Hold, error) {
 		return nil, fmt.Errorf("directory %q isn't under the work directory", in.Dir)
 	}
 	dir := s.taskDir(in.ID)
-	if state, err := readState(dir); err == nil && state != Queued {
+	state, err := readState(dir)
+	if m, merr := s.load(in.ID); err == nil && merr == nil && (state != Queued || m.Turns > 1) {
 		return nil, fmt.Errorf("task %s: %w", in.ID, ErrStarted)
 	}
 	if err := errors.Join(os.MkdirAll(s.Work, 0o755), os.MkdirAll(dir, 0o700)); err != nil {

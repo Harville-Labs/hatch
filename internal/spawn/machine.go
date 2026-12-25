@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Harville-Labs/hatch/crew/harness"
@@ -76,8 +77,8 @@ func (m Machine) prepare(ctx context.Context, o Order) error {
 	}
 	cmd := m.Shell(ctx, []string{"bash", "-c", common + prepare, "hatch-spawn",
 		filepath.Join(m.Tasks.Work, o.Dir), o.Start, filepath.Join(m.Dir, BundleKey), o.Branch, o.Setup})
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("%w: %s", err, tail(string(out)))
+	if out, err := run(cmd); err != nil {
+		return fmt.Errorf("%w: %s", err, tail(out))
 	}
 	h, err := harness.Named(o.Harness)
 	if err != nil {
@@ -92,6 +93,21 @@ func (m Machine) prepare(ctx context.Context, o Order) error {
 		}
 		return false, nil
 	})
+}
+
+func run(cmd *exec.Cmd) (string, error) {
+	log, err := os.CreateTemp("", "hatch-spawn-*.log")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(log.Name())
+	defer log.Close()
+	cmd.Stdout, cmd.Stderr = log, log
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	err = cmd.Run()
+	out, rerr := os.ReadFile(log.Name())
+	return string(out), errors.Join(err, rerr)
 }
 
 func (m Machine) await(ctx context.Context, ready func() (bool, error)) error {

@@ -50,7 +50,9 @@ prove_spawn() {
     git -c user.name=e2e -c user.email=e2e@localhost commit -qm first && sed -i s/one/ONE/ list'
   setup='mkdir -p ~/.local/bin && { echo \"#!/bin/sh\"; echo \"sed -i s/three/THREE/ list\"; tail -n +2 .codex-stub; } >~/.local/bin/codex && chmod +x ~/.local/bin/codex'
   in_ws 'cat >~/work/app/.codex-stub' <crew/test/bin/codex
-  if ! out=$(ws_tool spawn_agent "{\"name\":\"helper\",\"prompt\":\"spawned prompt\",\"harness\":\"codex\",\"size\":\"small\",\"directory\":\"work/app\",\"setup\":\"$setup\"}" 2>&1); then
+  expect_mcp "a template names the image a spawned machine runs" '"name":"spawned"' "$work/client" save_template \
+    "{\"name\":\"spawned\",\"image\":\"$workspace_image\"}"
+  if ! out=$(ws_tool spawn_agent "{\"template\":\"spawned\",\"name\":\"helper\",\"prompt\":\"spawned prompt\",\"harness\":\"codex\",\"size\":\"small\",\"directory\":\"work/app\",\"setup\":\"$setup\"}" 2>&1); then
     fail "spawn_agent: $out"
     return
   fi
