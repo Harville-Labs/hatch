@@ -31,6 +31,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 - **Breaking**: only a release publishes images. A push to `main` no longer publishes `latest` and `sha-<commit>` images; `latest` now names the newest release that isn't a pre-release, and its signature names that release's tag. To run a commit between releases, build its images as [Run an unreleased commit](docs/operate/upgrading.md#run-an-unreleased-commit) shows. A release tag's CI now also runs the end-to-end test before it publishes.
 - When a workspace's OpenCode service doesn't answer a pairing, or answers with something that isn't JSON, the error says why, such as `connection refused`.
 
+### Fixed
+
+- An MCP connection made just as the API restarts, as in an upgrade, no longer hangs for two minutes. The old API keeps answering for 5 seconds while the cluster stops sending it connections, so a restart takes that much longer.
+
 ## [0.1.8] - 2026-12-19
 
 ### Added

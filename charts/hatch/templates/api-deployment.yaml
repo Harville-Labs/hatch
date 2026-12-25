@@ -65,6 +65,10 @@ spec:
             - name: metrics
               containerPort: {{ .Values.metrics.port }}
           {{- include "hatch.probes" . | nindent 10 }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
