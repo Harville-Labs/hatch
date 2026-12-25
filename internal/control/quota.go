@@ -112,7 +112,7 @@ func Admit(q hatchv1alpha1.Quota, before, after []Resources) error {
 	was, now := UsageOf(before), UsageOf(after)
 	var errs []error
 	if now.Workspaces > was.Workspaces && now.Workspaces > int(q.Workspaces) {
-		errs = append(errs, fmt.Errorf("%w: %d workspaces would exceed the quota of %d", ErrQuota, now.Workspaces, q.Workspaces))
+		errs = append(errs, fmt.Errorf("%w: %d workspaces would exceed the quota of %d; delete_workspace frees one", ErrQuota, now.Workspaces, q.Workspaces))
 	}
 	if now.GPU > was.GPU && now.GPU > int64(q.GPU) {
 		errs = append(errs, fmt.Errorf("%w: gpu would total %d, above the quota of %d", ErrQuota, now.GPU, q.GPU))
@@ -130,9 +130,10 @@ func Admit(q hatchv1alpha1.Quota, before, after []Resources) error {
 
 // QuotaReport is what get_quota returns.
 type QuotaReport struct {
-	Quota         Totals `json:"quota" jsonschema:"the most your workspaces may count, set by your administrator"`
-	Used          Totals `json:"used" jsonschema:"what your workspaces count now: the CPU, memory and GPU limits of those that are awake, and the volumes and number of all of them"`
-	Architectures []Arch `json:"architectures" jsonschema:"CPU architectures create_workspace's arch may name now: those with a node ready to run workspaces"`
+	Quota         Totals       `json:"quota" jsonschema:"the most your workspaces may count, set by your administrator"`
+	Used          Totals       `json:"used" jsonschema:"what your workspaces count now: the CPU, memory and GPU limits of those that are awake, and the volumes and number of all of them"`
+	Sizes         []SizeOption `json:"sizes" jsonschema:"the sizes a workspace can have, with the CPU, memory and GPUs of each"`
+	Architectures []Arch       `json:"architectures" jsonschema:"CPU architectures create_workspace's arch may name now: those with a node ready to run workspaces"`
 }
 
 type Totals struct {

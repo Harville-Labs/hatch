@@ -237,11 +237,34 @@ func (b taskBackend) Get(ctx context.Context, in task.GetInput) (task.View, erro
 	if err != nil {
 		return task.View{}, err
 	}
+	deadline := time.Now().Add(min(time.Duration(max(in.Wait, 0))*time.Second, task.MaxWait))
+	for {
+		left := time.Until(deadline)
+		v, err := b.get(ctx, name, local, int(left.Round(time.Second).Seconds()))
+		if err == nil {
+			return v, nil
+		}
+		v, ok := b.starting(ctx, name, err)
+		if !ok || v.ID != in.ID {
+			return task.View{}, err
+		}
+		if left < startingPoll {
+			return v, nil
+		}
+		select {
+		case <-ctx.Done():
+			return v, nil
+		case <-time.After(startingPoll):
+		}
+	}
+}
+
+func (b taskBackend) get(ctx context.Context, name workspace.Name, local string, wait int) (task.View, error) {
 	client, err := b.reach(ctx, name)
 	if err != nil {
 		return task.View{}, err
 	}
-	v, err := client.Get(ctx, task.GetInput{ID: local, Wait: in.Wait})
+	v, err := client.Get(ctx, task.GetInput{ID: local, Wait: wait})
 	return labeled(name, v, err)
 }
 
@@ -307,6 +330,10 @@ func (b taskBackend) List(ctx context.Context, in task.ListInput) (task.List, er
 			defer mu.Unlock()
 			if err != nil {
 				only = peerError(name, err)
+				if v, ok := b.starting(ctx, name, only); ok {
+					out.Tasks = append(out.Tasks, task.Summarize(v))
+					only = nil
+				}
 				return
 			}
 			for _, t := range l.Tasks {

@@ -100,7 +100,7 @@ No tool answers a key, token, device code or credential's value. The server's in
 
 ## From inside a workspace
 
-An agent in a workspace can call the same tools, for instance to start a fresh workspace per task. Every workspace `create_workspace` makes ships with what it needs:
+An agent in a workspace can call the same tools, for instance to [spawn more agents on machines of their own](spawn.md). Every workspace `create_workspace` makes ships with what it needs:
 
 - **A key of its own.** hatch mints an SSH key for the workspace and mounts it read-only at `/etc/hatch/mcp`. It acts as the workspace's owner, on the MCP server only: the gateway refuses it for `ssh <any-workspace>@<gateway>`, the workspace's own name included.
 - **An `ssh` alias.** `ssh hatch-mcp` reaches the gateway's in-cluster Service with that key and the gateway's pinned host key. It needs no `-T` and asks nothing.
@@ -111,7 +111,7 @@ An agent in a workspace can call the same tools, for instance to start a fresh w
   <figcaption>An agent in one workspace starts another, as the same owner.</figcaption>
 </figure>
 
-So the server is the command `ssh hatch-mcp`:
+So the server is the command `ssh hatch-mcp`. A workspace adds it to Claude Code, Codex and OpenCode the first time it starts; remove it from one and it stays removed. To add it back:
 
 ```sh
 claude mcp add --scope user hatch -- ssh hatch-mcp
@@ -162,7 +162,7 @@ The annotations tell a client which tools only read and which can lose data, so 
 | `sleep_workspace` | Suspends a workspace. | idempotent |
 | `wake_workspace` | Resumes a workspace, if your quota has room for it. Takes `wait` too. | idempotent |
 | `delete_workspace` | Deletes a workspace and its home volume. | destructive |
-| `get_quota` | Shows your quota and what your workspaces count against it. | read-only |
+| `get_quota` | Shows your quota, what your workspaces count against it, and the sizes a workspace can have. | read-only |
 | `git_logins` | Reports whether GitHub and GitLab are linked, as whom and where. | read-only |
 | `list_model_servers` | Lists your model servers, without keys, and the latest check. | account, read-only |
 | `add_model_server` | Adds or replaces a model server and checks it. | account, idempotent |
@@ -174,6 +174,8 @@ The annotations tell a client which tools only read and which can lose data, so 
 | `delete_credential` | Removes a credential. | account, destructive |
 | `build_image` | Builds and pushes a workspace image. | open world |
 | `build_status` | Waits for a build and reports it. | read-only |
+| `spawn_agent` | Starts another agent on a new machine, from a copy of your repository. See [Spawn agents on other machines](spawn.md). | not destructive |
+| `collect_agent` | Merges what a spawned agent changed into your repository. | destructive |
 | `run_command` | Runs a shell command in a workspace. See [Run commands over MCP](commands.md). | destructive |
 | `get_command` | Shows, waits for or stops a command. | idempotent |
 | `read_file` | Reads a file in a workspace. | read-only |

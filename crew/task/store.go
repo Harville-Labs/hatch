@@ -80,7 +80,7 @@ func (s *Store) Start(ctx context.Context, in StartInput) (View, error) {
 	return s.view(ctx, m.ID, readTail)
 }
 
-func (s *Store) queue(m meta, prompt string) error {
+func (s *Store) record(m meta, prompt string) error {
 	dir := s.taskDir(m.ID)
 	data, err := json.Marshal(m)
 	if err != nil {
@@ -92,7 +92,13 @@ func (s *Store) queue(m meta, prompt string) error {
 	if err := writeFile(dir, promptFile(m.Turns), []byte(prompt)); err != nil {
 		return err
 	}
-	if _, err := transition(dir, Queued); err != nil {
+	_, err = transition(dir, Queued)
+	return err
+}
+
+func (s *Store) queue(m meta, prompt string) error {
+	dir := s.taskDir(m.ID)
+	if err := s.record(m, prompt); err != nil {
 		return err
 	}
 	if err := s.launch(m.ID); err != nil {
@@ -104,12 +110,16 @@ func (s *Store) queue(m meta, prompt string) error {
 }
 
 func (s *Store) launch(id ID) error {
-	dir := s.taskDir(id)
-	lock, err := lockAlive(dir)
+	lock, err := lockAlive(s.taskDir(id))
 	if err != nil {
 		return fmt.Errorf("take the alive lock: %w", err)
 	}
+	return s.launchLocked(id, lock)
+}
+
+func (s *Store) launchLocked(id ID, lock *os.File) error {
 	defer lock.Close()
+	dir := s.taskDir(id)
 	log, err := os.OpenFile(filepath.Join(dir, "runner.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err

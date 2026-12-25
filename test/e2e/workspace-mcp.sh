@@ -32,6 +32,46 @@ mcp_key_of() {
   chmod 600 "$2"
 }
 
+spawned_state() {
+  ws_tool get_task "{\"id\":\"$1\",\"wait\":5}" 2>/dev/null | jq -r .state
+}
+
+prove_spawn() {
+  step "prove an agent spawns another on its own machine and collects its work"
+  in_ws 'jq -e ".mcpServers.hatch.command == \"ssh\"" ~/.claude.json >/dev/null' &&
+    pass "a workspace's Claude Code is connected to hatch" || fail "$(in_ws 'cat ~/.claude.json ~/.local/state/hatch/connect-mcp.log')"
+  for _ in $(seq 30); do
+    in_ws 'grep -q "^\[mcp_servers.hatch\]" ~/.codex/config.toml' 2>/dev/null && break
+    sleep 2
+  done
+  in_ws 'grep -q "^\[mcp_servers.hatch\]" ~/.codex/config.toml' && pass "a workspace's Codex is connected to hatch" ||
+    fail "$(in_ws 'cat ~/.local/state/hatch/connect-mcp.log')"
+  in_ws 'git init -q -b main ~/work/app && cd ~/work/app && printf "one\ntwo\nthree\nfour\nfive\n" >list && git add -A &&
+    git -c user.name=e2e -c user.email=e2e@localhost commit -qm first && sed -i s/one/ONE/ list'
+  setup='mkdir -p ~/.local/bin && { echo \"#!/bin/sh\"; echo \"sed -i s/five/FIVE/ list\"; tail -n +2 .codex-stub; } >~/.local/bin/codex && chmod +x ~/.local/bin/codex'
+  in_ws 'cat >~/work/app/.codex-stub' <crew/test/bin/codex
+  expect_mcp "a template names the image a spawned machine runs" '"name":"spawned"' "$work/client" save_template \
+    "{\"name\":\"spawned\",\"image\":\"$workspace_image\"}"
+  if ! out=$(ws_tool spawn_agent "{\"template\":\"spawned\",\"name\":\"helper\",\"prompt\":\"spawned prompt\",\"harness\":\"codex\",\"size\":\"small\",\"directory\":\"work/app\",\"setup\":\"$setup\"}" 2>&1); then
+    fail "spawn_agent: $out"
+    return
+  fi
+  id=$(printf "%s\n" "$out" | jq -r .id)
+  for _ in $(seq 60); do
+    state=$(spawned_state "$id")
+    case $state in succeeded | failed) break ;; esac
+    sleep 2
+  done
+  [ "$state" = succeeded ] && pass "the spawned agent ran on its own machine" ||
+    fail "the spawned task is $state: $(ws_tool get_task "{\"id\":\"$id\"}" 2>&1)"
+  in_ws 'sed -i s/two/TWO/ ~/work/app/list'
+  out=$(ws_tool collect_agent "{\"id\":\"$id\",\"delete\":true}" 2>&1 || true)
+  printf "%s\n" "$out" | grep -q '"merged":true' && [ "$(in_ws 'tr "\n" , <~/work/app/list')" = ONE,TWO,three,four,FIVE, ] &&
+    pass "collect_agent merges its work with the changes made meanwhile" || fail "collect_agent: $out; list: $(in_ws 'cat ~/work/app/list')"
+  kubectl -n "$namespace" wait --for=delete sandbox/helper --timeout=60s >/dev/null 2>&1 &&
+    pass "collect_agent deletes the machine" || fail "sandbox helper is still there"
+}
+
 prove_workspace_mcp() {
   step "prove an agent in a workspace drives the MCP server with the workspace's own key"
   ws_mcp=fanout
@@ -78,6 +118,8 @@ prove_workspace_mcp() {
     fi
   done
   expect_ws_tool "a workspace deletes a sibling" '"deleted":"child"' delete_workspace '{"name":"child","confirm":"child"}'
+
+  prove_spawn
 
   step "prove rotating and deleting revoke the key"
   mcp_key_of "$ws_mcp" "$work/mcp-old"

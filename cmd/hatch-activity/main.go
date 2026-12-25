@@ -21,8 +21,11 @@ import (
 	"github.com/Harville-Labs/hatch/internal/command"
 	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/login"
+	"github.com/Harville-Labs/hatch/internal/spawn"
 	"github.com/Harville-Labs/hatch/internal/tunnel"
 )
+
+const prepareWait = time.Hour
 
 func main() {
 	listen := flag.String("listen", fmt.Sprintf(":%d", idle.Port), "address to serve the activity report on")
@@ -106,8 +109,28 @@ func serveSignIns(addr, token, home, envDir string, names []string, states func(
 		}
 	}
 	tasks := taskStore(home)
+	start, err := spawn.Machine{
+		Dir:    "/etc/hatch/mcp",
+		Home:   home,
+		State:  os.DirFS(filepath.Join(home, ".local", "state", "hatch")),
+		Clones: os.Getenv("HATCH_REPO") != "",
+		Tasks:  tasks,
+		Shell:  func(ctx context.Context, args []string) *exec.Cmd { return login.Shell(ctx, home, args) },
+	}.Hold()
+	if err != nil {
+		log.Error("queue the task this workspace was spawned for", "err", err)
+	}
 	if err := tasks.Reconcile(); err != nil {
 		log.Warn("couldn't fail the tasks a restart cut off", "err", err)
+	}
+	if start != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), prepareWait)
+			defer cancel()
+			if err := start(ctx); err != nil {
+				log.Error("start the agent this workspace was spawned for", "err", err)
+			}
+		}()
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/tasks", login.Bearer(token, taskhttp.Handler(tasks)))

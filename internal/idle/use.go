@@ -18,7 +18,7 @@ const (
 	// UseRemoteControl is a Remote Control harness that ran at least
 	// HarnessBusyTicks of CPU in one sample, as it does while someone drives it.
 	UseRemoteControl Use = "remote-control"
-	// UseTask is an agent task whose state is running.
+	// UseTask is an agent task whose state is running or queued.
 	UseTask Use = "task"
 )
 

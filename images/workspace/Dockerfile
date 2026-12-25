@@ -117,6 +117,7 @@ COPY internal/computer ./internal/computer
 COPY internal/screen ./internal/screen
 COPY cmd/hatch-login ./cmd/hatch-login
 COPY internal/login ./internal/login
+COPY internal/spawn ./internal/spawn
 COPY internal/tunnel ./internal/tunnel
 COPY crew ./crew
 ARG VERSION=dev TARGETOS TARGETARCH
@@ -167,6 +168,7 @@ COPY --chmod=0755 images/workspace/start.sh /usr/local/bin/hatch-workspace-start
 COPY --chmod=0755 images/workspace/remote-control.sh /usr/local/bin/hatch-remote-control
 COPY --chmod=0755 images/workspace/forge.sh /usr/local/bin/hatch-forge
 COPY --chmod=0755 images/workspace/setup.sh /usr/local/bin/hatch-setup
+COPY --chmod=0755 images/workspace/connect-mcp.sh /usr/local/bin/hatch-connect-mcp
 USER 1000:1000
 WORKDIR /home/hatch
 EXPOSE 2222 8222 8224
