@@ -20,7 +20,7 @@ func run(t *testing.T, home, script string) (string, error) {
 	t.Helper()
 	cmd := exec.Command("bash", "-c", script)
 	cmd.Dir = home
-	cmd.Env = append(cmd.Environ(), "HOME="+home, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@b", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@b")
+	cmd.Env = append(cmd.Environ(), "HOME="+home, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=maintenance.auto", "GIT_CONFIG_VALUE_0=false", "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@b", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@b")
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -62,11 +62,11 @@ func machine(t *testing.T, home, mcp string, state fstest.MapFS, clones bool) (s
 	shell := func(ctx context.Context, args []string) *exec.Cmd {
 		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 		cmd.Dir = home
-		cmd.Env = append(cmd.Environ(), "HOME="+home, "GIT_CONFIG_GLOBAL=/dev/null")
+		cmd.Env = append(cmd.Environ(), "HOME="+home, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=maintenance.auto", "GIT_CONFIG_VALUE_0=false")
 		return cmd
 	}
 	store := &task.Store{Dir: filepath.Join(home, "tasks"), Work: filepath.Join(home, "work"), Launch: func(task.ID) *exec.Cmd {
-		return shell(context.Background(), []string{"bash", "-c", "touch $HOME/launched; sleep 5"})
+		return shell(context.Background(), []string{"bash", "-c", "true"})
 	}}
 	return spawn.Machine{Dir: mcp, Home: home, State: state, Clones: clones, Tasks: store, Shell: shell}, store
 }
@@ -319,7 +319,7 @@ func TestTheMergeIgnoresTheUsersDiffSettings(t *testing.T) {
 
 func TestSetupMayLeaveAServerRunningAndCommit(t *testing.T) {
 	home, info := local(t, "echo a >a && git add a && git commit -qm first")
-	away := handed(t, home, info, "sleep 30 & git config user.name s; git config user.email s@s; echo gen >gen && git add gen && git commit -qm generated")
+	away := handed(t, home, info, "sleep 12 & git config user.name s; git config user.email s@s; echo gen >gen && git add gen && git commit -qm generated")
 	must(t, away, "cd work/app && echo b >b")
 	if got := collect(t, away, home, info); got != "" || read(t, home, "work", "app", "b") != "b\n" {
 		t.Errorf("conflicts = %q", got)
@@ -398,7 +398,7 @@ func TestNoMaintenanceRunsBesideTheMerge(t *testing.T) {
 	must(t, away, "cd work/app && echo b >b")
 	must(t, away, spawn.Result("work/app", "out"))
 	copyFile(t, filepath.Join(away, "out", "result.bundle"), filepath.Join(home, "in", "result.bundle"))
-	if trace := must(t, home, "export GIT_TRACE=1\n"+spawn.Apply(info.Top, "in/result.bundle", "helper", "in/conflicts")); !strings.Contains(trace, "fetch") || strings.Contains(trace, "maintenance run") {
+	if trace := must(t, home, "unset GIT_CONFIG_COUNT\nexport GIT_TRACE=1\n"+spawn.Apply(info.Top, "in/result.bundle", "helper", "in/conflicts")); !strings.Contains(trace, "fetch") || strings.Contains(trace, "maintenance run") {
 		t.Errorf("git repacks the repository while the merge writes to it: %s", trace)
 	}
 }
