@@ -133,6 +133,11 @@ describe("how each harness signs in", () => {
     expect(signInNote("opencode", undefined)).toContain("SSH");
   });
 
+  test("Scuttle approves a pairing code in each workspace", () => {
+    expect(harnessLabel("scuttle")).toBe("Scuttle");
+    expect(signInNote("scuttle", undefined)).toContain("pairing code once in each workspace");
+  });
+
   test("Antigravity signs in with Google in each workspace", () => {
     expect(harnessLabel("antigravity")).toBe("Antigravity");
     expect(signInNote("antigravity", undefined)).toBe(

@@ -38,8 +38,15 @@ antigravity)
   set -- --remote-control
   ready="Remote control on for this session\."
   ;;
+scuttle)
+  cli=scuttle
+  installer=https://api.usescuttle.com/install.sh shell=sh
+  prepare=true
+  set -- service run
+  ready="Scuttle is running at "
+  ;;
 *)
-  echo "hatch-remote-control: unknown harness '$harness'; expected claude, codex, t3, opencode or antigravity" >&2
+  echo "hatch-remote-control: unknown harness '$harness'; expected claude, codex, t3, opencode, antigravity or scuttle" >&2
   exit 2
   ;;
 esac
@@ -138,6 +145,7 @@ found() {
         sed -n 's/^ *\([a-z0-9][a-z0-9-]\{0,62\}\) *$/\1/p')"
     ;;
   codex) write name "$(echo "$1" | sed -n "s/.*$ready\([A-Za-z0-9._-]\{1,64\}\)\..*/\1/p" | head -n 1)" ;;
+  scuttle) write name "$(jq -r '.environmentName // empty | select(test("^[A-Za-z0-9._-]{1,64}$"))' "$HOME/.scuttle/cloud.json" 2>/dev/null)" ;;
   esac
 }
 

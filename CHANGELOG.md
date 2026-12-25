@@ -4,6 +4,11 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Remote Control for Scuttle: `remoteControl` accepts `scuttle`, which installs Scuttle on first start, shows its pairing code on the workspace page, and runs `scuttle service run`, so the workspace shows up in Scuttle on every device of that account.
+- `connect_computer` also answers `desktopApps`: the entries that show each workspace as a remote machine in the Claude and ChatGPT desktop apps, for an agent on that computer to merge into the files those apps read.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

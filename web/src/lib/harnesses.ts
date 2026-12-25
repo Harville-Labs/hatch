@@ -14,6 +14,7 @@ const known: Record<string, Harness> = {
     where: "antigravity.google.com",
     namesEachSession: true,
   },
+  scuttle: { label: "Scuttle", app: "Scuttle", where: "the Scuttle apps" },
 };
 
 export function harnessLabel(name: string): string {
@@ -108,6 +109,10 @@ export function sshSignIn(harness: string, alias: string): string[] {
       return [
         `\`ssh -t ${alias} agy login --no-browser\`, open the Google link it prints, and paste the code back.`,
       ];
+    case "scuttle":
+      return [
+        `\`ssh -t ${alias} scuttle pair --force --no-service\`, then approve the code in Scuttle under Settings, Connect & Account.`,
+      ];
     default:
       return [];
   }
@@ -127,6 +132,8 @@ export function signInNote(harness: string, shared: LoginState | undefined): str
       return "Uses your model servers or a provider key from the Account page, or a sign-in over SSH.";
     case "antigravity":
       return "Signs in with Google once in each workspace, from its page.";
+    case "scuttle":
+      return "Approves a Scuttle pairing code once in each workspace. It drives Claude, Codex and others, so sign in to one of them too.";
     default:
       return "Signs in once in the workspace.";
   }

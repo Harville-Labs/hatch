@@ -32,7 +32,7 @@ inputs:
     description: Run a desktop beside the workspace.
     default: "false"
   remote-control:
-    description: Comma-separated harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity.
+    description: Comma-separated harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode, antigravity and scuttle.
     default: ""
   wait:
     description: Wait until the workspace runs and each Remote Control harness connects or needs its owner.

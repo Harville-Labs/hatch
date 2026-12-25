@@ -47,6 +47,7 @@ var Harnesses = []Harness{
 	{Name: "t3", CLI: "t3", File: ".t3/userdata/secrets/cloud-relay-environment-credential.bin", Login: []string{"t3", "up", "--connect", "--yes", "--headless"}, UserCode: DeviceCode, App: "https://app.t3.codes"},
 	{Name: "opencode", CLI: "opencode", Pairs: true},
 	{Name: "antigravity", CLI: "agy", Status: []string{"login", "--status"}, Login: []string{"agy", "login", "--no-browser"}, Logout: []string{"agy", "logout"}, App: "https://antigravity.google.com"},
+	{Name: "scuttle", CLI: "scuttle", File: ".scuttle/cloud.json", Login: []string{"scuttle", "pair", "--force", "--no-service"}, UserCode: DeviceCode, Logout: []string{"scuttle", "unpair", "--force"}},
 }
 
 // HarnessNamed finds a harness by name.
