@@ -4,6 +4,8 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Added
 
 - `spawn_agent` starts another coding agent on a new machine of its own in one call, from a copy of the caller's repository with its unpushed and uncommitted work, and answers at once. `get_task` follows it, and `collect_agent` merges its changes back into the working tree. Its machine sleeps when it is done and is deleted after 24 hours. See [Spawn agents on other machines](docs/use/spawn.md).
@@ -28,6 +30,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 - Kubernetes checks every second whether a starting workspace's SSH server answers. It checked every 10 seconds, so a start or a wake whose first check came too early lost up to 10 seconds. Workspaces created before this release keep their old check. `wait_workspace` and `start_task` answer as soon as the workspace's state changes instead of looking every 3 seconds.
 - **Breaking**: only a release publishes images. A push to `main` no longer publishes `latest` and `sha-<commit>` images; `latest` now names the newest release that isn't a pre-release, and its signature names that release's tag. To run a commit between releases, build its images as [Run an unreleased commit](docs/operate/upgrading.md#run-an-unreleased-commit) shows. A release tag's CI now also runs the end-to-end test before it publishes.
 - When a workspace's OpenCode service doesn't answer a pairing, or answers with something that isn't JSON, the error says why, such as `connection refused`.
+
+### Fixed
+
+- An MCP connection made just as the API restarts, as in an upgrade, no longer hangs for two minutes. The old API keeps answering for 5 seconds while the cluster stops sending it connections, so a restart takes that much longer.
 
 ## [0.1.8] - 2026-12-19
 
@@ -261,7 +267,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Harville-Labs/hatch/compare/v0.1.8...v0.2.0
 [0.1.8]: https://github.com/Harville-Labs/hatch/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/Harville-Labs/hatch/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/Harville-Labs/hatch/compare/v0.1.5...v0.1.6

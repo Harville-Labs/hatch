@@ -1,14 +1,14 @@
 # Upgrading
 
-Each release has a tag such as `v0.1.8`, images tagged with it, and a chart at `oci://ghcr.io/harville-labs/charts/hatch` whose version is the release without the `v`. The chart pins every hatch image, the workspace template's included, to its release. The [changelog](https://github.com/Harville-Labs/hatch/blob/main/CHANGELOG.md) and the [releases page](https://github.com/Harville-Labs/hatch/releases) list what changed, and mark each breaking change.
+Each release has a tag such as `v0.2.0`, images tagged with it, and a chart at `oci://ghcr.io/harville-labs/charts/hatch` whose version is the release without the `v`. The chart pins every hatch image, the workspace template's included, to its release. The [changelog](https://github.com/Harville-Labs/hatch/blob/main/CHANGELOG.md) and the [releases page](https://github.com/Harville-Labs/hatch/releases) list what changed, and mark each breaking change.
 
 ## Release candidates
 
-Before a release, a candidate such as `v0.1.8-rc.1` is tagged and published the same way, as a pre-release: images tagged `v0.1.8-rc.1` and chart version `0.1.8-rc.1`. Helm and Flux skip pre-releases unless asked. `helm install --version 0.1.8-rc.1` picks one by name, and a semver range takes candidates when its lower bound has a pre-release part, such as `>=0.1.8-0 <0.2.0`. The final release then supersedes its candidates in that range. A tag's CI runs every check, the smoke test and the end-to-end test on the tagged commit, and publishes nothing unless all of them pass.
+Before a release, a candidate such as `v0.2.0-rc.1` is tagged and published the same way, as a pre-release: images tagged `v0.2.0-rc.1` and chart version `0.2.0-rc.1`. Helm and Flux skip pre-releases unless asked. `helm install --version 0.2.0-rc.1` picks one by name, and a semver range takes candidates when its lower bound has a pre-release part, such as `>=0.2.0-0 <0.3.0`. The final release then supersedes its candidates in that range. A tag's CI runs every check, the smoke test and the end-to-end test on the tagged commit, and publishes nothing unless all of them pass.
 
 ## Upgrade the chart
 
-1. Check out the release you upgrade to in your clone of the repository, such as `git checkout v0.1.8`.
+1. Check out the release you upgrade to in your clone of the repository, such as `git checkout v0.2.0`.
 2. Read `CHANGELOG.md` for every version between yours and the new one. Do what each **Breaking** entry says before you continue.
 3. Apply the `User` CRD. Helm installs CRDs from a chart's `crds/` directory but never upgrades them, so `helm upgrade` alone leaves the old schema in place:
 
@@ -21,7 +21,7 @@ Before a release, a candidate such as `v0.1.8-rc.1` is tagged and published the 
 4. Upgrade the release with your values:
 
     ```sh
-    helm upgrade hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.1.8 -n hatch -f values.yaml
+    helm upgrade hatch oci://ghcr.io/harville-labs/charts/hatch --version 0.2.0 -n hatch -f values.yaml
     ```
 
     To keep the values the release already has, use `--reuse-values` instead of `-f`.
