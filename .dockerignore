@@ -6,6 +6,7 @@ images
 !images/workspace/remote-control.sh
 !images/workspace/forge.sh
 !images/workspace/setup.sh
+!images/workspace/connect-mcp.sh
 !images/workspace/gitconfig
 !images/workspace/clis
 !images/desktop/start.sh
