@@ -46,9 +46,9 @@ prove_spawn() {
   done
   in_ws 'grep -q "^\[mcp_servers.hatch\]" ~/.codex/config.toml' && pass "a workspace's Codex is connected to hatch" ||
     fail "$(in_ws 'cat ~/.local/state/hatch/connect-mcp.log')"
-  in_ws 'git init -q -b main ~/work/app && cd ~/work/app && printf "one\ntwo\nthree\n" >list && git add -A &&
+  in_ws 'git init -q -b main ~/work/app && cd ~/work/app && printf "one\ntwo\nthree\nfour\nfive\n" >list && git add -A &&
     git -c user.name=e2e -c user.email=e2e@localhost commit -qm first && sed -i s/one/ONE/ list'
-  setup='mkdir -p ~/.local/bin && { echo \"#!/bin/sh\"; echo \"sed -i s/three/THREE/ list\"; tail -n +2 .codex-stub; } >~/.local/bin/codex && chmod +x ~/.local/bin/codex'
+  setup='mkdir -p ~/.local/bin && { echo \"#!/bin/sh\"; echo \"sed -i s/five/FIVE/ list\"; tail -n +2 .codex-stub; } >~/.local/bin/codex && chmod +x ~/.local/bin/codex'
   in_ws 'cat >~/work/app/.codex-stub' <crew/test/bin/codex
   expect_mcp "a template names the image a spawned machine runs" '"name":"spawned"' "$work/client" save_template \
     "{\"name\":\"spawned\",\"image\":\"$workspace_image\"}"
@@ -66,7 +66,7 @@ prove_spawn() {
     fail "the spawned task is $state: $(ws_tool get_task "{\"id\":\"$id\"}" 2>&1)"
   in_ws 'sed -i s/two/TWO/ ~/work/app/list'
   out=$(ws_tool collect_agent "{\"id\":\"$id\",\"delete\":true}" 2>&1 || true)
-  printf "%s\n" "$out" | grep -q '"merged":true' && [ "$(in_ws 'tr "\n" , <~/work/app/list')" = ONE,TWO,THREE, ] &&
+  printf "%s\n" "$out" | grep -q '"merged":true' && [ "$(in_ws 'tr "\n" , <~/work/app/list')" = ONE,TWO,three,four,FIVE, ] &&
     pass "collect_agent merges its work with the changes made meanwhile" || fail "collect_agent: $out; list: $(in_ws 'cat ~/work/app/list')"
   kubectl -n "$namespace" wait --for=delete sandbox/helper --timeout=60s >/dev/null 2>&1 &&
     pass "collect_agent deletes the machine" || fail "sandbox helper is still there"
