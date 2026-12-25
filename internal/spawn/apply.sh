@@ -4,7 +4,7 @@ enter "$dir"
 exec 9>"$(git rev-parse --git-path hatch.lock)"
 flock 9
 base=refs/hatch/$name.base result=refs/hatch/$name.result collected=refs/hatch/$name.collected
-if ! git fetch -q --no-recurse-submodules "$bundle" "+refs/hatch/base:$base" "+refs/hatch/result:$result"; then
+if ! git fetch -q --no-auto-maintenance --no-recurse-submodules "$bundle" "+refs/hatch/base:$base" "+refs/hatch/result:$result"; then
   echo "$top doesn't have the commit the agent started from; git fetch there, then collect again"
   exit 1
 fi

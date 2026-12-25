@@ -6,11 +6,11 @@ if [ -n "$start" ]; then
   [ -e .git ] || git init -q
   if [ -f "$bundle" ]; then
     for needed in $(LC_ALL=C sed -n -e '/^$/q' -e 's/^-\([0-9a-f]*\).*/\1/p' "$bundle"); do
-      git cat-file -e "$needed^{commit}" 2>/dev/null || git fetch -q --no-recurse-submodules origin "$needed"
+      git cat-file -e "$needed^{commit}" 2>/dev/null || git fetch -q --no-auto-maintenance --no-recurse-submodules origin "$needed"
     done
-    git fetch -q --no-recurse-submodules "$bundle" '+refs/hatch/*:refs/hatch/*'
+    git fetch -q --no-auto-maintenance --no-recurse-submodules "$bundle" '+refs/hatch/*:refs/hatch/*'
   elif ! git cat-file -e "$start^{commit}" 2>/dev/null; then
-    git fetch -q --no-recurse-submodules origin "$start"
+    git fetch -q --no-auto-maintenance --no-recurse-submodules origin "$start"
   fi
   git checkout -q -f -B "$branch" "$start"
 fi

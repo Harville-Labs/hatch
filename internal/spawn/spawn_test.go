@@ -391,3 +391,14 @@ func TestARestartNeverPreparesATaskThatHadAFollowUp(t *testing.T) {
 		t.Errorf("a queued follow-up was taken for a task that never ran: %v", err)
 	}
 }
+
+func TestNoMaintenanceRunsBesideTheMerge(t *testing.T) {
+	home, info := local(t, "echo a >a && git add a && git commit -qm first")
+	away := handed(t, home, info, "")
+	must(t, away, "cd work/app && echo b >b")
+	must(t, away, spawn.Result("work/app", "out"))
+	copyFile(t, filepath.Join(away, "out", "result.bundle"), filepath.Join(home, "in", "result.bundle"))
+	if trace := must(t, home, "export GIT_TRACE=1\n"+spawn.Apply(info.Top, "in/result.bundle", "helper", "in/conflicts")); !strings.Contains(trace, "fetch") || strings.Contains(trace, "maintenance run") {
+		t.Errorf("git repacks the repository while the merge writes to it: %s", trace)
+	}
+}
