@@ -77,6 +77,8 @@ func TestToolsCarryAnnotations(t *testing.T) {
 		"read_file":               {readOnly: true},
 		"write_file":              {destructive: true},
 		"start_task":              {},
+		"spawn_agent":             {},
+		"collect_agent":           {destructive: true},
 		"get_task":                {readOnly: true},
 		"list_tasks":              {readOnly: true},
 		"send_task_message":       {},

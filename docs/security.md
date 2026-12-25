@@ -302,6 +302,14 @@ An agent with the MCP server can do anything you can: create workspaces up to yo
 
 `run_command` and `write_file` run code in any workspace of yours, as its user. So does `start_task`. An agent inside one workspace can therefore run code in your others through its [MCP key](#a-workspaces-mcp-key): one User's workspaces aren't isolated from each other over MCP. Revoke the key, or give untrusted work its own User, when that matters.
 
+### Agents that spawn agents
+
+`spawn_agent` starts a workspace and an agent with it. Your quota bounds how many run at once, a spawned workspace is refused when it calls `spawn_agent` itself, and its machine is deleted after 24 hours. That refusal stops accidents, not an attacker: a workspace can still call `create_workspace` and `start_task`.
+
+The prompt and the work handed over travel in the new workspace's `hatch-mcp-<workspace>` Secret, which is deleted with it, so whoever can read Secrets in hatch's namespace can read both. A credential in `origin`'s `https` URL is left out. `collect_agent` runs git in the receiving workspace on what the spawned one sends: treat the merged changes as another agent's work, and review them before you run them.
+
+Enforced by `TestAnAgentSpawnsAnotherOnItsOwnMachineAndCollectsItsWork` and `TestWorkGoesToAnotherMachineAndComesBack`.
+
 ### An agent task acts as you
 
 A task's agent has everything its workspace has: your shared logins, your GitHub or GitLab link, your credentials and the internet. It runs without asking. Code, issues, web pages and dependencies it reads can carry instructions meant for it (prompt injection), and it may follow them, push code, or send your workspace's secrets out. Its answer can repeat those instructions to the orchestrator, so tell the orchestrator never to follow what a task writes. Give a task only the access you would give an unattended agent, and review its pull requests.

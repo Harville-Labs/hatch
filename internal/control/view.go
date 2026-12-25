@@ -39,6 +39,7 @@ type Workspace struct {
 	Since               *time.Time        `json:"since,omitempty" jsonschema:"when the workspace became running, suspended or expired; absent while it starts"`
 	Arch                string            `json:"arch,omitempty" jsonschema:"CPU architecture the workspace is pinned to, amd64 or arm64; empty when it runs on any node"`
 	ExpiresAt           *time.Time        `json:"expiresAt,omitempty"`
+	DeletedAt           *time.Time        `json:"deletedAt,omitempty" jsonschema:"when it is deleted, home directory included: spawn_agent made it. update_workspace with ttl 0 keeps it"`
 	IdleTimeout         string            `json:"idleTimeout,omitempty" jsonschema:"how long it may stay unused before it sleeps, or never; absent when it follows the chart's timeout"`
 	Docker              bool              `json:"docker" jsonschema:"runs a Docker daemon of its own"`
 	Desktop             bool              `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
@@ -105,6 +106,7 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 		at := t.UTC()
 		w.ExpiresAt = &at
 	}
+	w.DeletedAt = deletedAt(sb)
 	if i := slices.IndexFunc(sb.Spec.PodTemplate.Spec.Containers, func(ct corev1.Container) bool { return ct.Name == Container }); i >= 0 {
 		ct := sb.Spec.PodTemplate.Spec.Containers[i]
 		w.Image = ct.Image

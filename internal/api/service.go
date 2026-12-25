@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -130,11 +131,15 @@ func (s *Service) Get(ctx context.Context, caller workspace.Name, in control.Nam
 }
 
 func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.CreateInput) (control.Workspace, error) {
-	asked := time.Now()
 	in, err := s.fromTemplate(ctx, caller, in)
 	if err != nil {
 		return control.Workspace{}, err
 	}
+	return s.create(ctx, caller, in, nil)
+}
+
+func (s *Service) create(ctx context.Context, caller workspace.Name, in control.CreateInput, first *firstTask) (control.Workspace, error) {
+	asked := time.Now()
 	if in.Name == "" {
 		in.Name = newName()
 	}
@@ -161,6 +166,13 @@ func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.
 		return control.Workspace{}, err
 	}
 	sb := control.WithMCPKey(s.Config.Render(caller, c, s.Now()), key.Public)
+	var files map[string][]byte
+	if first != nil {
+		sb = control.WithSpawned(sb, first.spawned)
+		if files, err = first.order.Files(first.bundle); err != nil {
+			return control.Workspace{}, err
+		}
+	}
 	if err := s.startFrom(ctx, caller, in, sb); err != nil {
 		return control.Workspace{}, err
 	}
@@ -177,7 +189,9 @@ func (s *Service) Create(ctx context.Context, caller workspace.Name, in control.
 	if err != nil {
 		return control.Workspace{}, err
 	}
-	if err := s.Fleet.CreateSecret(ctx, s.Config.MCPKeySecret(created, key, s.GatewayHostKey)); err != nil {
+	secret := s.Config.MCPKeySecret(created, key, s.GatewayHostKey)
+	maps.Copy(secret.Data, files)
+	if err := s.Fleet.CreateSecret(ctx, secret); err != nil {
 		return control.Workspace{}, errors.Join(fmt.Errorf("workspace %s: its pod can't start without its MCP key, so it was deleted: %w", c.Name, err), s.Fleet.Delete(ctx, created))
 	}
 	go s.timeStart(ctx, "new", created, asked)
@@ -400,6 +414,7 @@ func (s *Service) Quota(ctx context.Context, caller workspace.Name, _ struct{}) 
 		used = append(used, s.Config.Held(&owned[i]))
 	}
 	report := control.Report(user.Spec.Quota, control.UsageOf(used))
+	report.Sizes = s.Config.FormOptions().Sizes
 	report.Architectures, err = s.architectures(ctx)
 	return report, err
 }

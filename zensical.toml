@@ -33,6 +33,7 @@ nav = [
       "use/harnesses/pi.md",
     ] },
     "use/mcp.md",
+    "use/spawn.md",
     "use/commands.md",
     "use/previews.md",
     "use/checkpoints.md",

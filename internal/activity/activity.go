@@ -188,14 +188,15 @@ func RemoteControlProcesses(dir fs.FS, harnesses []string) []idle.RemoteControlP
 }
 
 // TaskRunning reports whether an agent task in dir's tasks directory has
-// running in its tasks/<id>/state file.
+// running or queued in its tasks/<id>/state file: a spawned one is queued while
+// its machine gets ready.
 func TaskRunning(dir fs.FS) bool {
 	tasks, err := fs.ReadDir(dir, "tasks")
 	if err != nil {
 		return false
 	}
 	for _, task := range tasks {
-		if state, _ := readState(dir, "tasks/"+task.Name()+"/state"); task.IsDir() && state == "running" {
+		if state, _ := readState(dir, "tasks/"+task.Name()+"/state"); task.IsDir() && (state == "running" || state == "queued") {
 			return true
 		}
 	}

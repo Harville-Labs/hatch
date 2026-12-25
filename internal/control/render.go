@@ -118,6 +118,9 @@ func (c Config) apply(sb *agentsv1beta1.Sandbox, u Update, now time.Time) {
 	}
 	if u.SetTTL {
 		sb.Spec.Lifecycle = lifecycle(u.TTL, now)
+		if _, spawned := SpawnedOf(sb); spawned {
+			deleteAtShutdown(sb)
+		}
 	}
 	switch u.IdleTimeout {
 	case "":
