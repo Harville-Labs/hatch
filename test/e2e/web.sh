@@ -202,7 +202,11 @@ prove_web_self_service() {
     pass "the app lists ada's workspaces" || fail "the app can't list ada's workspaces"
   [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $app_token" "$web_url/api/v1/workspaces/$workspace/sleep")" = 403 ] &&
     pass "an app with only read can't sleep a workspace" || fail "an app with only read wasn't refused a sleep"
-  expect_web "ada disconnects the app" 200 '"tokens"' ada DELETE /api/tokens/e2e-app
+  curl -s -H "Authorization: Bearer $app_token" "$web_url/api/v1/account" | jq -r '"[127.0.0.1]:'"$port"' " + .ssh.hostKey' >"$work/app_known_hosts"
+  client "$work/client" -o UserKnownHostsFile="$work/app_known_hosts" true >/dev/null 2>&1 &&
+    pass "a login that trusts only the host key the app gets succeeds" || fail "the gateway answers with another host key than the app got: $(cat "$work/app_known_hosts")"
+  curl -s -X DELETE -H "Authorization: Bearer $app_token" "$web_url/api/v1/app" | grep -q '"disconnected":"e2e-app"' &&
+    pass "the app disconnects itself" || fail "the app can't disconnect itself"
   eventually "the disconnected app gets 401" app_refused
   kubectl -n "$namespace" get secret hatch-env-ada -o jsonpath='{.metadata.labels.hatch\.harville\.dev/owner}' |
     grep -qx ada && pass "hatch-env-ada carries its owner label" || fail "hatch-env-ada has no owner label"

@@ -40,6 +40,9 @@ type Waited struct {
 	Ready         bool              `json:"ready" jsonschema:"the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"`
 	RemoteControl []SignIn          `json:"remoteControl,omitempty" jsonschema:"each harness: signedIn, remoteControl (installing, install-failed, waiting-login, starting, connected or failed), remoteControlUrl, the link to its environment, remoteControlName, the name its app shows, and app, where to open it"`
 	Next          string            `json:"next" jsonschema:"what to do now"`
+
+	blocked bool
+	reason  string
 }
 
 type WakeInput struct {
@@ -91,7 +94,9 @@ func (s *Service) Wait(ctx context.Context, caller workspace.Name, in WaitInput)
 			return Waited{}, err
 		}
 		out := Waited{Workspace: w}
-		if done := s.waited(ctx, caller, &out); done {
+		done := s.waited(ctx, caller, &out)
+		out.blocked, out.reason = done && !out.Ready, out.Next
+		if done {
 			return out, nil
 		}
 		if time.Until(deadline) < waitPoll {

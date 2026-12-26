@@ -272,12 +272,17 @@
               },
               "port": {
                 "type": "integer"
+              },
+              "hostKey": {
+                "type": "string",
+                "description": "the public host key every workspace answers with, as a known_hosts line has it after the host: its type, a space, and the key in base64"
               }
             },
             "description": "where every workspace answers SSH; the SSH user is the workspace's name",
             "required": [
               "host",
-              "port"
+              "port",
+              "hostKey"
             ]
           }
         },
@@ -324,13 +329,12 @@
           },
           "identityFile": {
             "type": "string",
-            "description": "where the private key is on this computer, such as ~/.ssh/hatch_scuttle; sshConfig points at it"
+            "description": "where the private key is on this computer, such as ~/.ssh/hatch_scuttle; set it to get sshConfig, whose entries point at it"
           }
         },
         "required": [
           "computer",
-          "publicKey",
-          "identityFile"
+          "publicKey"
         ],
         "additionalProperties": false
       },
@@ -346,7 +350,7 @@
           },
           "sshConfig": {
             "type": "string",
-            "description": "a ~/.ssh/config entry for each workspace the user has now"
+            "description": "with identityFile: a ~/.ssh/config entry for each workspace the user has now"
           },
           "hosts": {
             "type": [
@@ -356,13 +360,12 @@
             "items": {
               "type": "string"
             },
-            "description": "the Host names sshConfig defines, one per workspace"
+            "description": "the workspaces the key logs in to now, by the name that is both their SSH user and their Host in sshConfig"
           }
         },
         "required": [
           "computer",
           "expiresAt",
-          "sshConfig",
           "hosts"
         ]
       },
@@ -506,6 +509,18 @@
           "verification_uri_complete",
           "expires_in",
           "interval"
+        ]
+      },
+      "Disconnected": {
+        "type": "object",
+        "properties": {
+          "disconnected": {
+            "type": "string",
+            "description": "the app that was disconnected"
+          }
+        },
+        "required": [
+          "disconnected"
         ]
       },
       "Error": {
@@ -749,9 +764,13 @@
             "type": "boolean",
             "description": "with wait: the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"
           },
+          "blocked": {
+            "type": "boolean",
+            "description": "with wait: waiting longer won't make it ready: show the user next, which says what they have to do"
+          },
           "next": {
             "type": "string",
-            "description": "what to do now"
+            "description": "what the workspace waits for or what the user does now, to show to them"
           }
         },
         "required": [
@@ -1318,6 +1337,10 @@
             "type": "boolean",
             "description": "the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"
           },
+          "blocked": {
+            "type": "boolean",
+            "description": "waiting longer won't make it ready: show the user next, which says what they have to do"
+          },
           "remoteControl": {
             "type": [
               "null",
@@ -1358,7 +1381,7 @@
           },
           "next": {
             "type": "string",
-            "description": "what the user does now"
+            "description": "what the workspace waits for or what the user does now, to show to them"
           }
         },
         "required": [
@@ -1851,6 +1874,36 @@
           }
         },
         "summary": "Who the token acts as, their quota, and what a workspace can be made with"
+      }
+    },
+    "/app": {
+      "delete": {
+        "description": "Needs no scope.",
+        "operationId": "disconnectApp",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disconnected"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Disconnect this app: its token and the SSH keys it registered stop working"
       }
     },
     "/computers": {

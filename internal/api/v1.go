@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/crew/task"
 	"github.com/Harville-Labs/hatch/internal/control"
@@ -76,7 +78,13 @@ type V1Account struct {
 	App     *V1App              `json:"app,omitempty" jsonschema:"the connected app whose token this is; absent for the user's own token"`
 	Quota   control.QuotaReport `json:"quota"`
 	Options control.FormOptions `json:"options" jsonschema:"what POST /workspaces accepts"`
-	SSH     control.Gateway     `json:"ssh" jsonschema:"where every workspace answers SSH; the SSH user is the workspace's name"`
+	SSH     V1SSH               `json:"ssh" jsonschema:"where every workspace answers SSH; the SSH user is the workspace's name"`
+}
+
+type V1SSH struct {
+	control.Gateway
+
+	HostKey string `json:"hostKey" jsonschema:"the public host key every workspace answers with, as a known_hosts line has it after the host: its type, a space, and the key in base64"`
 }
 
 type V1App struct {
@@ -88,14 +96,18 @@ type V1App struct {
 type V1Computer struct {
 	Computer     string `json:"computer" jsonschema:"a name for the computer the app runs on; connecting the same name again replaces its key"`
 	PublicKey    string `json:"publicKey" jsonschema:"the public key the app generated on this computer: the one line of its .pub file. Never send the private key"`
-	IdentityFile string `json:"identityFile" jsonschema:"where the private key is on this computer, such as ~/.ssh/hatch_scuttle; sshConfig points at it"`
+	IdentityFile string `json:"identityFile,omitempty" jsonschema:"where the private key is on this computer, such as ~/.ssh/hatch_scuttle; set it to get sshConfig, whose entries point at it"`
 }
 
 type V1Connected struct {
 	Computer  string    `json:"computer"`
 	ExpiresAt time.Time `json:"expiresAt" jsonschema:"when the key stops working"`
-	SSHConfig string    `json:"sshConfig" jsonschema:"a ~/.ssh/config entry for each workspace the user has now"`
-	Hosts     []string  `json:"hosts" jsonschema:"the Host names sshConfig defines, one per workspace"`
+	SSHConfig string    `json:"sshConfig,omitempty" jsonschema:"with identityFile: a ~/.ssh/config entry for each workspace the user has now"`
+	Hosts     []string  `json:"hosts" jsonschema:"the workspaces the key logs in to now, by the name that is both their SSH user and their Host in sshConfig"`
+}
+
+type V1Disconnected struct {
+	Disconnected string `json:"disconnected" jsonschema:"the app that was disconnected"`
 }
 
 type V1Task struct {
@@ -110,8 +122,18 @@ type V1Task struct {
 type V1Waited struct {
 	Workspace     control.Workspace `json:"workspace"`
 	Ready         bool              `json:"ready" jsonschema:"the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"`
+	Blocked       bool              `json:"blocked,omitempty" jsonschema:"waiting longer won't make it ready: show the user next, which says what they have to do"`
 	RemoteControl []V1RemoteControl `json:"remoteControl,omitempty"`
-	Next          string            `json:"next" jsonschema:"what the user does now"`
+	Next          string            `json:"next" jsonschema:"what the workspace waits for or what the user does now, to show to them"`
+}
+
+// V1Started is a new workspace, and with wait, whether it is ready.
+type V1Started struct {
+	control.Workspace
+
+	Ready   bool   `json:"ready,omitempty" jsonschema:"with wait: the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"`
+	Blocked bool   `json:"blocked,omitempty" jsonschema:"with wait: waiting longer won't make it ready: show the user next, which says what they have to do"`
+	Next    string `json:"next,omitempty" jsonschema:"what the workspace waits for or what the user does now, to show to them"`
 }
 
 type V1RemoteControl struct {
@@ -124,7 +146,7 @@ type V1RemoteControl struct {
 }
 
 func v1Waited(w Waited) V1Waited {
-	out := V1Waited{Workspace: w.Workspace, Ready: w.Ready, Next: w.Next}
+	out := V1Waited{Workspace: w.Workspace, Ready: w.Ready, Blocked: w.blocked, Next: v1Next(w)}
 	for _, r := range w.RemoteControl {
 		out.RemoteControl = append(out.RemoteControl, V1RemoteControl{
 			Harness: r.Harness, SignedIn: r.SignedIn, RemoteControl: r.RemoteControl,
@@ -134,25 +156,45 @@ func v1Waited(w Waited) V1Waited {
 	return out
 }
 
+func v1Next(w Waited) string {
+	switch {
+	case w.Ready && len(w.RemoteControl) == 0:
+		return "connect over SSH: " + w.Workspace.SSH
+	case w.Workspace.State == control.StateSuspended:
+		return "it is asleep: wake it, or log in over SSH"
+	case w.Workspace.State == control.StateExpired:
+		return "its time limit ended: give it a new one to start it again"
+	case w.Workspace.SetupStatus == "clone-failed":
+		return fmt.Sprintf("cloning %s failed: if it is private, link GitHub or GitLab on hatch's Account page, then put the workspace to sleep and wake it to try again", w.Workspace.Repo)
+	}
+	return w.reason
+}
+
+func (s *Service) v1Create(r *http.Request, c v1Caller, in control.CreateInput) (V1Started, error) {
+	view, err := s.Create(r.Context(), c.user, in)
+	if err != nil || !in.Wait {
+		return V1Started{Workspace: view}, err
+	}
+	waited, err := s.Wait(r.Context(), c.user, WaitInput{Name: view.Name, Timeout: startWait.String()})
+	if err != nil {
+		return V1Started{Workspace: view, Next: "it started, but hatch can't tell whether it is ready: " + err.Error()}, nil
+	}
+	return V1Started{Workspace: waited.Workspace, Ready: waited.Ready, Blocked: waited.blocked, Next: v1Next(waited)}, nil
+}
+
 type V1Message struct {
 	Prompt string `json:"prompt" jsonschema:"the follow-up for the agent; the task must have finished its last turn"`
 }
 
 var v1Routes = []v1Route{
 	route("getAccount", "GET /account", workspace.ScopeRead, http.StatusOK, "Who the token acts as, their quota, and what a workspace can be made with", (*Service).v1Account),
+	route("disconnectApp", "DELETE /app", "", http.StatusOK, "Disconnect this app: its token and the SSH keys it registered stop working", (*Service).v1Disconnect),
 	route("listWorkspaces", "GET /workspaces", workspace.ScopeRead, http.StatusOK, "List workspaces",
 		func(s *Service, r *http.Request, c v1Caller, _ noBody) (WorkspaceList, error) {
 			views, err := s.List(r.Context(), c.user)
 			return WorkspaceList{Workspaces: views}, err
 		}),
-	route("createWorkspace", "POST /workspaces", workspace.ScopeWorkspaces, http.StatusCreated, "Create a workspace; with wait, answer once it is ready",
-		func(s *Service, r *http.Request, c v1Caller, in control.CreateInput) (Started, error) {
-			view, err := s.Create(r.Context(), c.user, in)
-			if err != nil {
-				return Started{}, err
-			}
-			return s.started(r.Context(), c.user, view, in.Wait), nil
-		}),
+	route("createWorkspace", "POST /workspaces", workspace.ScopeWorkspaces, http.StatusCreated, "Create a workspace; with wait, answer once it is ready", (*Service).v1Create),
 	route("getWorkspace", "GET /workspaces/{name}", workspace.ScopeRead, http.StatusOK, "Get a workspace", named((*Service).Get)),
 	route("updateWorkspace", "PATCH /workspaces/{name}", workspace.ScopeWorkspaces, http.StatusOK, "Change a workspace",
 		func(s *Service, r *http.Request, c v1Caller, in control.UpdateInput) (control.Workspace, error) {
@@ -208,15 +250,30 @@ var v1Routes = []v1Route{
 
 func (s *Service) v1Account(r *http.Request, c v1Caller, _ noBody) (V1Account, error) {
 	quota, err := s.Quota(r.Context(), c.user, struct{}{})
-	out := V1Account{User: string(c.user), Quota: quota, Options: s.Config.FormOptions(), SSH: s.Config.Gateway}
+	out := V1Account{User: string(c.user), Quota: quota, Options: s.Config.FormOptions(), SSH: V1SSH{Gateway: s.Config.Gateway, HostKey: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(s.GatewayHostKey)))}}
 	if c.app != nil {
 		out.App = &V1App{Name: c.app.Name, Scopes: c.app.Scopes, ExpiresAt: c.app.ExpiresAt}
 	}
 	return out, err
 }
 
+func (s *Service) v1Disconnect(r *http.Request, c v1Caller, _ noBody) (V1Disconnected, error) {
+	if c.app == nil {
+		return V1Disconnected{}, errors.New("this isn't an app's token; revoke your own tokens on hatch's Account page")
+	}
+	_, err := s.revokeToken(r.Context(), c.user, func(t workspace.APIToken) bool { return t.Hash == c.app.Hash })
+	return V1Disconnected{Disconnected: c.app.Name}, err
+}
+
 func (s *Service) v1Connect(r *http.Request, c v1Caller, in V1Computer) (V1Connected, error) {
+	pathless := in.IdentityFile == ""
+	if pathless {
+		in.IdentityFile = "~/.ssh/hatch"
+	}
 	out, err := s.connectFor(r.Context(), c, in)
+	if pathless {
+		out.SSHConfig = ""
+	}
 	return V1Connected{Computer: out.Computer, ExpiresAt: out.ExpiresAt, SSHConfig: out.SSHConfig, Hosts: out.Hosts}, err
 }
 
@@ -275,7 +332,7 @@ func (s *webServer) v1Authed(op v1Route) http.Handler {
 		case err != nil:
 			s.log.Error("couldn't check an app's token", "err", err)
 			writeJSONError(w, http.StatusInternalServerError, "the hatch API couldn't check the token; try again later")
-		case !slices.Contains(token.Scopes, op.scope):
+		case op.scope != "" && !slices.Contains(token.Scopes, op.scope):
 			writeJSONError(w, http.StatusForbidden, fmt.Sprintf("this app wasn't given the %q scope; disconnect it in hatch, then connect it again and ask for it", op.scope))
 		default:
 			op.serve(s, w, r, v1Caller{user: user, app: &token})

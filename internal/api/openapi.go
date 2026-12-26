@@ -89,9 +89,13 @@ func describe(op v1Route, schemas object) (object, error) {
 	for _, q := range op.query {
 		params = append(params, object{"name": q.name, "in": "query", "required": q.required, "description": q.description, "schema": object{"type": "string"}})
 	}
+	needs := "Needs no scope."
+	if op.scope != "" {
+		needs = fmt.Sprintf("Needs the `%s` scope.", op.scope)
+	}
 	described := object{
 		"operationId": op.id, "summary": op.summary,
-		"description": fmt.Sprintf("Needs the `%s` scope.", op.scope),
+		"description": needs,
 		"parameters":  params,
 		"responses": object{
 			strconv.Itoa(op.status): object{"description": http.StatusText(op.status), "content": object{"application/json": object{"schema": out}}},
