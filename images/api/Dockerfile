@@ -21,6 +21,7 @@ COPY internal ./internal
 COPY crew ./crew
 COPY images/workspace/remote-control.sh ./images/workspace/remote-control.sh
 COPY images/gateway/Dockerfile ./images/gateway/Dockerfile
+COPY docs/use/openapi.json ./docs/use/openapi.json
 RUN --mount=type=cache,target=/root/.cache/go-build go vet ./... && go test ./...
 ARG VERSION=dev TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/hatch-api ./cmd/hatch-api
