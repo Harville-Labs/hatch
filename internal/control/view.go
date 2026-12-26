@@ -40,6 +40,7 @@ type Workspace struct {
 	Arch                string            `json:"arch,omitempty" jsonschema:"CPU architecture the workspace is pinned to, amd64 or arm64; empty when it runs on any node"`
 	ExpiresAt           *time.Time        `json:"expiresAt,omitempty"`
 	DeletedAt           *time.Time        `json:"deletedAt,omitempty" jsonschema:"when it is deleted, home directory included: spawn_agent made it. update_workspace with ttl 0 keeps it"`
+	Group               string            `json:"group,omitempty" jsonschema:"the group whose tasks start_task sends here"`
 	IdleTimeout         string            `json:"idleTimeout,omitempty" jsonschema:"how long it may stay unused before it sleeps, or never; absent when it follows the chart's timeout"`
 	Docker              bool              `json:"docker" jsonschema:"runs a Docker daemon of its own"`
 	Desktop             bool              `json:"desktop" jsonschema:"runs a desktop: GUI apps open on its display, screenshot_workspace shows it"`
@@ -81,6 +82,7 @@ func (c Config) View(sb *agentsv1beta1.Sandbox) Workspace {
 		GPU:            r.GPU,
 		Arch:           string(ArchOf(sb)),
 		Requested:      Requested(sb),
+		Group:          GroupOf(sb),
 		IdleTimeout:    sb.Annotations[idle.TimeoutAnnotation],
 		FollowsDefault: c.FollowsDefault(sb),
 		Docker:         Docker.In(sb),

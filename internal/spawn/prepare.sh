@@ -13,6 +13,8 @@ if [ -n "$start" ]; then
     git fetch -q --no-auto-maintenance --no-recurse-submodules origin "$start"
   fi
   git checkout -q -f -B "$branch" "$start"
+elif [ -n "$branch" ]; then
+  git checkout -q "$branch" -- 2>/dev/null || git checkout -q --no-track -b "$branch" origin/HEAD
 fi
 if [ -e .git ] && head=$(git rev-parse -q --verify 'HEAD^{commit}'); then
   git update-ref refs/hatch/start "$head"

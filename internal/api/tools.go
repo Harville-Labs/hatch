@@ -50,7 +50,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *
 			"To run on a CPU architecture, set create_workspace's arch to amd64 or arm64, one of those get_quota lists as having nodes; it can't change later. " +
 			"To work in a workspace from here, use run_command, read_file and write_file; no SSH key is needed. " +
 			"When a job needs more CPU, memory or a GPU than your machine has, or parts of it can run in parallel, call spawn_agent: one call starts another agent on its own machine from a copy of your repository, uncommitted changes included; get_task follows it and collect_agent merges its changes back. get_quota lists the sizes and how much you have left. " +
-			"To hand coding work to an agent on the owner's subscriptions: start_task with a workspace, harness (claude, codex or opencode) and prompt, then get_task with wait until it finishes. " + tools.Instructions,
+			"To hand coding work to an agent on the owner's subscriptions: start_task with a workspace, or a group to have hatch spread tasks over several machines, a harness (claude, codex or opencode) and prompt, then get_task with wait until it finishes. " + tools.Instructions,
 	})
 	known := map[string]bool{}
 	account := &accountTools{add: func() { s.addAccountTools(server, map[string]bool{}, caller) }, names: map[string]bool{}}

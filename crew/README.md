@@ -74,7 +74,7 @@ It makes a bearer token in `~/.config/crew/serve-token` the first time and logs 
 
 | Tool | What it does |
 | --- | --- |
-| `start_task` | Starts `harness` (claude, codex or opencode) on `prompt`. With `repo`, clones it into the work directory first, or reuses the clone, and checks out `branch`. With the hatch backend, `workspace` picks the workspace and `createIfMissing` creates it. |
+| `start_task` | Starts `harness` (claude, codex or opencode) on `prompt`. With `repo`, clones it into the work directory first, or reuses the clone, and checks out `branch`. With the hatch backend, `workspace` picks the workspace and `createIfMissing` creates it, or `group` lets hatch pick one of a template's machines, at most `machines` of them. |
 | `get_task` | The task's state (queued, running, succeeded, failed, cancelled), final answer or error, last 30 steps, pull request links, and git status and diff stat. `wait` (up to 60 seconds) answers as soon as it finishes. |
 | `list_tasks` | Tasks, newest first. |
 | `send_task_message` | A follow-up in the same agent session, once the last turn has finished. |

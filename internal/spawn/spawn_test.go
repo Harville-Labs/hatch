@@ -402,3 +402,24 @@ func TestNoMaintenanceRunsBesideTheMerge(t *testing.T) {
 		t.Errorf("git repacks the repository while the merge writes to it: %s", trace)
 	}
 }
+
+func TestAFirstTaskWithoutHandedOverWorkStartsOnItsBranch(t *testing.T) {
+	for branch, want := range map[string]string{"there": "there theirs", "new": "new main"} {
+		t.Run(branch, func(t *testing.T) {
+			home := t.TempDir()
+			withClaude(t, home)
+			must(t, home, "git init -q -b main origin && cd origin && git commit -q --allow-empty -m main && git checkout -q -b there && git commit -q --allow-empty -m theirs && git checkout -q main && git clone -q . ../work/app")
+			m, _ := machine(t, home, give(t, spawn.Order{Task: task.NewID(), Harness: "claude", Prompt: "go", Dir: "app", Branch: branch}, nil), nil, false)
+			start, err := m.Hold()
+			if err != nil || start == nil {
+				t.Fatalf("the machine found no order: %v", err)
+			}
+			if err := start(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.TrimSpace(must(t, home, "cd work/app && echo $(git branch --show-current) $(git log -1 --format=%s)")); got != want {
+				t.Errorf("the task starts on %q, want %q", got, want)
+			}
+		})
+	}
+}

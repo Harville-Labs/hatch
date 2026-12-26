@@ -170,6 +170,7 @@ type firstTask struct {
 	order   spawn.Order
 	bundle  []byte
 	spawned control.Spawned
+	group   workspace.Name
 }
 
 func (s *Service) handOver(ctx context.Context, caller workspace.Caller, in SpawnInput, create *control.CreateInput, first *firstTask) error {
