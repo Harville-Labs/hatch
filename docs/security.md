@@ -316,6 +316,8 @@ A task's agent has everything its workspace has: your shared logins, your GitHub
 
 An API token gives its holder everything MCP gives you. Keep it in the bot's secret store, give it a short expiry, and revoke it when the bot no longer needs it.
 
+An app you [connect](use/api.md) gets a token that works only on `/api/v1`, for the scopes you approved, for 90 days. Only `read` keeps an app from your credentials: a workspace's setup command and an agent run with them, and an SSH key the app registers logs in as you, to hatch's MCP server too. hatch can't check an app's name, and someone can send you a link to connect their app. Approve only a code that an app of yours is showing you. Disconnecting an app revokes its token and removes the SSH keys it registered through `/api/v1`, but not a key it added over SSH or left in a workspace. Asking to connect needs no sign-in, so whoever reaches the API can fill its 20,000 places, each held for 10 minutes, and block new connections meanwhile. Connected apps keep working. If you distrust an app that had more than `read`, check your computers and keys too.
+
 ### A stolen token
 
 An ID token is a bearer credential. Anyone who holds an unexpired one can act as its User until it expires. hatch doesn't revoke ID tokens; an API token is revoked on the Account page. To cut off a person at once, delete `spec.oidc` from their User, and disable them at the provider.

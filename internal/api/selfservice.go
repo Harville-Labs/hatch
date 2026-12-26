@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/sandbox"
 	"github.com/Harville-Labs/hatch/internal/workspace"
@@ -46,12 +47,16 @@ func (s *Service) RemoveKey(ctx context.Context, caller workspace.Name, fingerpr
 }
 
 func (s *Service) changeKeys(ctx context.Context, caller workspace.Name, change func(workspace.Keys) (workspace.Keys, error)) (KeyList, error) {
+	return s.changeKeysOf(ctx, caller, func(_ *hatchv1alpha1.User, k workspace.Keys) (workspace.Keys, error) { return change(k) })
+}
+
+func (s *Service) changeKeysOf(ctx context.Context, caller workspace.Name, change func(*hatchv1alpha1.User, workspace.Keys) (workspace.Keys, error)) (KeyList, error) {
 	defer s.lock(caller)()
 	user, err := s.Fleet.User(ctx, caller)
 	if err != nil {
 		return KeyList{}, err
 	}
-	next, err := change(sandbox.KeysOf(user))
+	next, err := change(user, sandbox.KeysOf(user))
 	if err != nil {
 		return KeyList{}, err
 	}

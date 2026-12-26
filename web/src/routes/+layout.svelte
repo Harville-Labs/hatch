@@ -89,7 +89,10 @@ async function handleSignOut() {
     <span class="sr-only">Loading hatch</span>
   </div>
 {:else if view.kind === "signedOut"}
-  <SignedOut problem={view.problem} />
+  <SignedOut
+    problem={view.problem}
+    returnTo={page.url.pathname === "/connect" ? page.url.pathname + page.url.search : null}
+  />
 {:else if view.kind === "failed"}
   <main class="grid min-h-dvh place-items-center px-4">
     <Card.Root class="w-full max-w-md gap-0 p-7">

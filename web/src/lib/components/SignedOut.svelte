@@ -4,7 +4,11 @@ import * as Card from "@sivir-ui/svelte/components/card";
 import type { SignInProblem } from "../format.ts";
 import ErrorNotice from "./ErrorNotice.svelte";
 
-let { problem }: { problem: SignInProblem | null } = $props();
+let { problem, returnTo }: { problem: SignInProblem | null; returnTo: string | null } = $props();
+
+const signIn = $derived(
+  returnTo === null ? "/auth/login" : `/auth/login?${new URLSearchParams({ return: returnTo })}`,
+);
 
 const messages: Record<SignInProblem, string> = {
   failed:
@@ -24,6 +28,6 @@ const messages: Record<SignInProblem, string> = {
     {#if problem}
       <ErrorNotice class="mt-5" message={messages[problem]} />
     {/if}
-    <Button href="/auth/login" data-sveltekit-reload class="mt-6 w-full">Sign in</Button>
+    <Button href={signIn} data-sveltekit-reload class="mt-6 w-full">Sign in</Button>
   </Card.Root>
 </main>

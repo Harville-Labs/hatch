@@ -7,7 +7,7 @@ import * as Card from "@sivir-ui/svelte/components/card";
 import { Skeleton } from "@sivir-ui/svelte/components/skeleton";
 import { onMount } from "svelte";
 import { type ApiToken, type CreatedToken, listTokens, revokeToken } from "../api.ts";
-import { describeToken, installCommand } from "../tokens.ts";
+import { describeScope, describeToken, installCommand } from "../tokens.ts";
 import ConfirmDialog, { type Confirmation } from "./ConfirmDialog.svelte";
 import CopyLine from "./CopyLine.svelte";
 import ErrorNotice from "./ErrorNotice.svelte";
@@ -38,10 +38,12 @@ function created(next: CreatedToken) {
 
 function confirmRevoke(token: ApiToken) {
   confirmation = {
-    title: `Revoke ${token.name}?`,
-    description: `Anything that uses ${token.name} can no longer reach hatch.`,
-    action: "Revoke",
-    pendingLabel: "Revoking",
+    title: token.scopes ? `Disconnect ${token.name}?` : `Revoke ${token.name}?`,
+    description: token.scopes
+      ? `${token.name} can no longer reach hatch, and the SSH keys it added are removed. Workspaces it made stay.`
+      : `Anything that uses ${token.name} can no longer reach hatch.`,
+    action: token.scopes ? "Disconnect" : "Revoke",
+    pendingLabel: token.scopes ? "Disconnecting" : "Revoking",
     run: async () => {
       tokens = await revokeToken(token.name);
       if (fresh?.name === token.name) fresh = null;
@@ -51,10 +53,11 @@ function confirmRevoke(token: ApiToken) {
 </script>
 
 <section id="tokens" aria-labelledby="tokens-heading" class="scroll-mt-6">
-  <h2 id="tokens-heading" class="text-lg font-semibold tracking-tight">API tokens</h2>
+  <h2 id="tokens-heading" class="text-lg font-semibold tracking-tight">Apps and API tokens</h2>
   <p class="mt-0.5 max-w-3xl text-sm text-foreground-muted">
     A token lets a bot or script use hatch's MCP tools as you, such as an orchestrator that hands
-    coding tasks to agents in your workspaces. A token can't make or revoke tokens.
+    coding tasks to agents in your workspaces. An app you connect gets a token of its own, limited
+    to what you allowed. No token can make or revoke tokens.
   </p>
 
   {#if loadError}
@@ -100,15 +103,22 @@ function confirmRevoke(token: ApiToken) {
                   {/if}
                 </div>
                 <p class="mt-0.5 text-xs text-foreground-muted">{line}</p>
+                {#if token.scopes}
+                  <ul class="mt-1 list-disc pl-4 text-xs text-foreground-muted">
+                    {#each token.scopes as scope (scope)}
+                      <li>{describeScope(scope)}</li>
+                    {/each}
+                  </ul>
+                {/if}
               </div>
               <Button
                 variant="ghost"
                 size="sm"
                 class="text-foreground-muted hover:text-error"
-                aria-label={`Revoke ${token.name}`}
+                aria-label={`${token.scopes ? "Disconnect" : "Revoke"} ${token.name}`}
                 onclick={() => confirmRevoke(token)}
               >
-                Revoke
+                {token.scopes ? "Disconnect" : "Revoke"}
               </Button>
             </li>
           {/each}

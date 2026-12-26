@@ -22,7 +22,20 @@ export function tokenNameProblem(name: string): string | null {
 
 export function describeToken(token: ApiToken, now: Date): string {
   const ends = expiry(token.expiresAt, now);
-  return [ago("Created", token.createdAt, now), ends.text].filter(Boolean).join(" · ");
+  const made = ago(token.scopes ? "Connected" : "Created", token.createdAt, now);
+  return [made, ends.text].filter(Boolean).join(" · ");
+}
+
+const scopes: Record<string, string> = {
+  read: "See your workspaces, their agent tasks and answers, your templates and your quota",
+  workspaces:
+    "Create, change, wake, sleep and delete workspaces, including their files. A new one can run a setup command with your credentials",
+  tasks: "Start and stop agents in your workspaces, with your credentials and agent logins",
+  ssh: "Log in to all your workspaces and to hatch over SSH, which lets it do almost anything you can",
+};
+
+export function describeScope(scope: string): string {
+  return scopes[scope] ?? scope;
 }
 
 export function installCommand(origin: string): string {

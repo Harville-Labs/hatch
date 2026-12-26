@@ -41,6 +41,7 @@ nav = [
     "use/mcp-https.md",
     "use/orchestrators.md",
     "use/web.md",
+    "use/api.md",
     "use/ci.md",
     "use/sleep-and-wake.md",
     "use/docker.md",

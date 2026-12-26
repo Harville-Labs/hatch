@@ -75,6 +75,16 @@ spec:
                       description: Name is what the user called the token.
                       pattern: ^[A-Za-z0-9][A-Za-z0-9._ -]{0,62}$
                       type: string
+                    scopes:
+                      description: |-
+                        Scopes are what an app the user connected may do with the token, on
+                        /api/v1 only. A token without scopes is one the user made, and does
+                        what the user can.
+                      items:
+                        type: string
+                      maxItems: 20
+                      type: array
+                      x-kubernetes-list-type: set
                   required:
                   - createdAt
                   - expiresAt
