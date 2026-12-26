@@ -13,7 +13,7 @@ const choices = [
     value: "remote",
     icon: RadioTower,
     title: "Remote Control",
-    text: "Drive it from Claude, Codex, T3 Code, OpenCode or Antigravity on any device. hatch runs the agent in the workspace.",
+    text: "Drive it from Claude, Codex, T3 Code, OpenCode, Antigravity or Scuttle on any device. hatch runs the agent in the workspace.",
   },
   {
     value: "ssh",

@@ -46,6 +46,8 @@ func (l *LoginPods) CreateJob(ctx context.Context, job *batchv1.Job) (*batchv1.J
 	ctx, cancel := context.WithTimeout(ctx, replaceWait)
 	defer cancel()
 	err := wait.PollUntilContextCancel(ctx, pollEvery, true, func(ctx context.Context) (bool, error) {
+		ctx, cancel := pollContext(ctx)
+		defer cancel()
 		var err error
 		created, err = l.jobs.Create(ctx, job, metav1.CreateOptions{})
 		if apierrors.IsAlreadyExists(err) {

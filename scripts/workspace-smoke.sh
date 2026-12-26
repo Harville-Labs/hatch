@@ -103,6 +103,14 @@ printf '\033[2J\033[H> working on it\n'
 sleep 600
 AGY
 chmod +x "$work/home/.local/bin/agy"
+cat >"$work/home/.local/bin/scuttle" <<'SCUTTLE'
+#!/bin/sh
+echo "$(pwd) $*" >>"$HOME/scuttle-runs"
+echo "Scuttle 0.10.0 service starting."
+echo "Scuttle is running at http://127.0.0.1:4310"
+sleep 600
+SCUTTLE
+chmod +x "$work/home/.local/bin/scuttle"
 mkdir -p "$work/home/.t3/userdata/secrets"
 echo credential >"$work/home/.t3/userdata/secrets/cloud-relay-environment-credential.bin"
 echo '{}' >"$work/home/.claude/.credentials.json"
@@ -122,7 +130,7 @@ start() {
     -v "$work/home:/home/hatch" \
     -v "$work/upstream:/etc/hatch/upstream:ro" \
     -v "$work/env:/etc/hatch/env:ro" \
-    -e HATCH_REMOTE_CONTROL='claude codex t3 opencode antigravity bogus' -e HATCH_SIGNIN_TOKEN=smoke-signin \
+    -e HATCH_REMOTE_CONTROL='claude codex t3 opencode antigravity scuttle bogus' -e HATCH_SIGNIN_TOKEN=smoke-signin \
     "$image" >/dev/null
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if docker exec "$container" test -f "$host_key.pub" 2>/dev/null; then break; fi
@@ -232,7 +240,7 @@ signins() {
 expect_ok "the sign-in server refuses a caller without its token" sh -c \
   "test \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$signin_port/)\" = 401"
 expect_ok "the sign-in server reads each login from the workspace: an empty file, a login file, a provider key" signins \
-  '[.harnesses[] | {(.harness): .signedIn}] | add == {"claude": "yes", "codex": "no", "t3": "yes", "opencode": "yes", "antigravity": "no"}'
+  '[.harnesses[] | {(.harness): .signedIn}] | add == {"claude": "yes", "codex": "no", "t3": "yes", "opencode": "yes", "antigravity": "no", "scuttle": "no"}'
 expect_ok "an SSH session never gets the sign-in token" client -i "$work/upstream_key" hatch@127.0.0.1 '! env | grep -q HATCH_SIGNIN_TOKEN'
 expect_ok "hatch-login --check exits 1 for a harness that isn't signed in" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'hatch-login --check codex; test $? -eq 1'
@@ -289,6 +297,10 @@ sleep 11
 expect_ok "antigravity stays connected after the ready line is gone, and keeps no link or name" client -i "$work/upstream_key" hatch@127.0.0.1 \
   'grep -qx connected ~/.local/state/hatch/remote-control-antigravity.state &&
    ! test -e ~/.local/state/hatch/remote-control-antigravity.url && ! test -e ~/.local/state/hatch/remote-control-antigravity.name'
+client -i "$work/upstream_key" hatch@127.0.0.1 'mkdir -p ~/.scuttle && echo "{\"environmentName\":\"smoke-box\",\"machineToken\":\"scm_smoke\"}" >~/.scuttle/cloud.json'
+eventually "a paired scuttle runs scuttle service run and reports connected under its environment's name" 60 \
+  'grep -qx "/home/hatch/work service run" ~/scuttle-runs && grep -qx connected ~/.local/state/hatch/remote-control-scuttle.state &&
+   grep -qx smoke-box ~/.local/state/hatch/remote-control-scuttle.name'
 if docker logs "$container" 2>&1 | grep -q "unknown harness 'bogus'"; then pass "an unknown harness is logged and ignored"; else fail "an unknown harness is logged and ignored"; fi
 
 client -i "$work/upstream_key" hatch@127.0.0.1 'tmux kill-session -t smoke'

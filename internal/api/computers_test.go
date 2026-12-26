@@ -56,6 +56,15 @@ func TestConnectComputerGivesThisComputerAKeyAndTheSSHConfigOfEveryWorkspace(t *
 	if strings.Count(config, "IdentityFile ~/.ssh/hatch_laptop\n") != 2 || strings.Count(config, "IdentitiesOnly yes") != 2 {
 		t.Errorf("sshConfig doesn't point both hosts at the computer's key:\n%s", config)
 	}
+	apps := toJSON(t, got["desktopApps"])
+	for _, want := range []string{
+		`{"id":"hatch-dev","name":"hatch: dev","sshHost":"dev"}`,
+		`{"projects":[{"label":"hatch: lab","remotePath":"/home/hatch"}],"sshAlias":"lab"}`,
+	} {
+		if !strings.Contains(apps, want) {
+			t.Errorf("desktopApps lacks %s:\n%s", want, apps)
+		}
+	}
 	expires, err := time.Parse(time.RFC3339, got["expiresAt"].(string))
 	if err != nil || expires.Before(before.Add(30*24*time.Hour-time.Minute)) || expires.After(time.Now().Add(30*24*time.Hour)) {
 		t.Errorf("expiresAt = %v, %v; want 30 days from now", got["expiresAt"], err)

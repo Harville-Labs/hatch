@@ -8,6 +8,7 @@ import (
 	"time"
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
+	"github.com/Harville-Labs/hatch/internal/control"
 	"github.com/Harville-Labs/hatch/internal/sandbox"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
@@ -43,12 +44,15 @@ type DisconnectComputerInput struct {
 }
 
 // Connected is what connect_computer answers: the key's computer and expiry,
-// and a ~/.ssh/config entry for each of the caller's workspaces.
+// and what reaches each of the caller's workspaces from it: a ~/.ssh/config
+// entry, and the entries its desktop apps read.
 type Connected struct {
 	Computer  string    `json:"computer"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	SSHConfig string    `json:"sshConfig" jsonschema:"append to ~/.ssh/config on this computer, replacing any Host block of the same name; then ssh <workspace> works"`
 	Hosts     []string  `json:"hosts" jsonschema:"the Host names sshConfig defines, one per workspace"`
+
+	DesktopApps []control.DesktopApp `json:"desktopApps" jsonschema:"for each of these apps installed on this computer, the entries that show the workspaces in it as remote machines"`
 }
 
 type Disconnected struct {
@@ -111,6 +115,7 @@ func (s *Service) ConnectComputer(ctx context.Context, caller workspace.Caller, 
 		out.SSHConfig += s.Config.SSHConfigEntry(w.Name, in.IdentityFile)
 		out.Hosts = append(out.Hosts, w.Name)
 	}
+	out.DesktopApps = control.DesktopApps(out.Hosts)
 	return out, nil
 }
 

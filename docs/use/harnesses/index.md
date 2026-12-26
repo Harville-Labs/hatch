@@ -14,6 +14,7 @@ Every coding-agent harness reaches a workspace one of two ways. A CLI harness ru
 | [Antigravity CLI](antigravity.md) | Workspace | `antigravity.google/cli/install.sh` | `agy -p` | `agy mcp add` |
 | [Grok Build (formerly Cursor)](grok-build.md) | Workspace | `x.ai/cli/unified/install.sh` | `grok -p` | `grok mcp add` |
 | [T3 Code](t3-code.md) | Workspace | `t3.codes/install.sh` | `t3 serve` | Through each provider CLI |
+| [Scuttle](scuttle.md) | Workspace | `api.usescuttle.com/install.sh` | `scuttle service run` | Through each provider CLI |
 | [OpenCode](opencode.md) | Workspace, or your machine | In the image | `opencode run`, `opencode serve` | `opencode mcp add`, over SSH or HTTPS |
 | [Pi](pi.md) | Workspace | `pi.dev/install.sh` | `pi -p` | `pi mcp add` |
 
