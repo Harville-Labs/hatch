@@ -341,11 +341,12 @@
             "type": "string"
           },
           "expiresAt": {
-            "type": "string"
+            "type": "string",
+            "description": "when the key stops working"
           },
           "sshConfig": {
             "type": "string",
-            "description": "append to ~/.ssh/config on this computer, replacing any Host block of the same name; then ssh \u003cworkspace\u003e works"
+            "description": "a ~/.ssh/config entry for each workspace the user has now"
           },
           "hosts": {
             "type": [
@@ -424,7 +425,7 @@
             "items": {
               "type": "string"
             },
-            "description": "harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, the OpenCode app or Antigravity can drive it from anywhere. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"
+            "description": "harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode, antigravity and scuttle, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, the OpenCode app or Antigravity can drive it from anywhere. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"
           },
           "repo": {
             "type": "string",
@@ -657,6 +658,10 @@
               "string"
             ],
             "description": "when it is deleted, home directory included: spawn_agent made it. update_workspace with ttl 0 keeps it"
+          },
+          "group": {
+            "type": "string",
+            "description": "the group whose tasks start_task sends here"
           },
           "idleTimeout": {
             "type": "string",
@@ -989,7 +994,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, the OpenCode app or Antigravity can drive it from anywhere. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"
+                  "description": "harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode, antigravity and scuttle, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, the OpenCode app or Antigravity can drive it from anywhere. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"
                 },
                 "repo": {
                   "type": "string",
@@ -1088,7 +1093,7 @@
             "items": {
               "type": "string"
             },
-            "description": "harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity; an empty list turns it off; omitted keeps it. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"
+            "description": "harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode, antigravity and scuttle; an empty list turns it off; omitted keeps it. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"
           }
         },
         "additionalProperties": false
@@ -1207,6 +1212,10 @@
                   "string"
                 ],
                 "description": "when it is deleted, home directory included: spawn_agent made it. update_workspace with ttl 0 keeps it"
+              },
+              "group": {
+                "type": "string",
+                "description": "the group whose tasks start_task sends here"
               },
               "idleTimeout": {
                 "type": "string",
@@ -1470,6 +1479,10 @@
             ],
             "description": "when it is deleted, home directory included: spawn_agent made it. update_workspace with ttl 0 keeps it"
           },
+          "group": {
+            "type": "string",
+            "description": "the group whose tasks start_task sends here"
+          },
           "idleTimeout": {
             "type": "string",
             "description": "how long it may stay unused before it sleeps, or never; absent when it follows the chart's timeout"
@@ -1686,6 +1699,10 @@
                     "string"
                   ],
                   "description": "when it is deleted, home directory included: spawn_agent made it. update_workspace with ttl 0 keeps it"
+                },
+                "group": {
+                  "type": "string",
+                  "description": "the group whose tasks start_task sends here"
                 },
                 "idleTimeout": {
                   "type": "string",

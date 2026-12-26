@@ -155,7 +155,7 @@ The annotations tell a client which tools only read and which can lose data, so 
 | `create_checkpoint` | Saves a copy of a workspace's home directory. Listed, like the next two, only where [checkpoints](checkpoints.md) are on. | not destructive |
 | `list_checkpoints` | Lists your checkpoints. | read-only |
 | `delete_checkpoint` | Deletes a checkpoint. | destructive |
-| `connect_computer` | Adds a key this computer made, and returns a `~/.ssh/config` entry for every workspace. | not destructive |
+| `connect_computer` | Adds a key this computer made, and returns a `~/.ssh/config` entry for every workspace, and the entries that show them in the Claude and ChatGPT desktop apps. | not destructive |
 | `disconnect_computer` | Removes a computer's key. | destructive |
 | `request_workspace` | Claims a ready workspace from a warm pool, deleted when its ttl ends. | not destructive |
 | `update_workspace` | Changes the image, size, ttl, idle timeout, egress, or Remote Control harnesses. | destructive |
@@ -231,7 +231,7 @@ Takes no arguments. It reads only what hatch has recorded, so it never starts a 
 {"by": "owner", "step": "Sign in to Claude once on the Account page (https://hatch.example.com/account#logins); every workspace with Claude Remote Control, and every claude task, uses that login.", "url": "https://hatch.example.com/account#logins"}
 ```
 
-A workspace whose Codex, T3 Code or Antigravity signs in on its own gets a step to call `wait_workspace`, which says whether it needs that sign-in, with the workspace page's `url`.
+A workspace whose Codex, T3 Code, Antigravity or Scuttle signs in on its own gets a step to call `wait_workspace`, which says whether it needs that sign-in, with the workspace page's `url`.
 
 ### Model servers and credentials
 
@@ -265,7 +265,7 @@ The `sshConfig` entry sets `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_ed25
 | `docker` | no | `true` gives the workspace a Docker daemon of its own. See [Docker in a workspace](docker.md). It can't change later. Refused on a size that runs outside a VM, such as a GPU size under runc. |
 | `desktop` | no | `true` gives the workspace a desktop for GUI apps and computer use. See [Desktop in a workspace](desktop.md). It can't change later. |
 | `arch` | no | `amd64` or `arm64` pins the workspace to nodes of that CPU architecture. Empty means any node. It can't change later. Refused at once, before anything is created, when no node of that architecture can run workspaces; `get_quota` lists the ones that can. Another value is refused with the two allowed ones. |
-| `remoteControl` | no | A list of harnesses, from `claude`, `codex`, `t3` and `opencode`, whose Remote Control the workspace runs. The workspace installs each CLI the image doesn't have, then waits for its sign-in. A Remote Control workspace sleeps once nobody drives it for its idle timeout, and connects again when it wakes. See [Remote Control](remote-control.md). |
+| `remoteControl` | no | A list of harnesses, from `claude`, `codex`, `t3`, `opencode`, `antigravity` and `scuttle`, whose Remote Control the workspace runs. The workspace installs each CLI the image doesn't have, then waits for its sign-in. A Remote Control workspace sleeps once nobody drives it for its idle timeout, and connects again when it wakes. See [Remote Control](remote-control.md). |
 | `repo` | no | A git repository to clone into `~/work/<repository name>` when the workspace first starts: an `https://`, `http://` or `ssh://` URL, or `git@host:path`. A URL with a user, password or token is refused. It can't change later. See [Templates and repositories](templates.md). |
 | `branch` | no | The branch of `repo` to check out. Empty means its default branch. |
 | `setup` | no | A shell command, at most 4,096 bytes, to run once in the clone, or in `~/work` without `repo`. It runs again on each start until it succeeds. |

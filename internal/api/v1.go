@@ -91,6 +91,13 @@ type V1Computer struct {
 	IdentityFile string `json:"identityFile" jsonschema:"where the private key is on this computer, such as ~/.ssh/hatch_scuttle; sshConfig points at it"`
 }
 
+type V1Connected struct {
+	Computer  string    `json:"computer"`
+	ExpiresAt time.Time `json:"expiresAt" jsonschema:"when the key stops working"`
+	SSHConfig string    `json:"sshConfig" jsonschema:"a ~/.ssh/config entry for each workspace the user has now"`
+	Hosts     []string  `json:"hosts" jsonschema:"the Host names sshConfig defines, one per workspace"`
+}
+
 type V1Task struct {
 	Harness string `json:"harness" jsonschema:"the agent to run: claude, codex or opencode"`
 	Prompt  string `json:"prompt" jsonschema:"the task for the agent, in plain words; it runs without asking questions"`
@@ -208,14 +215,19 @@ func (s *Service) v1Account(r *http.Request, c v1Caller, _ noBody) (V1Account, e
 	return out, err
 }
 
-func (s *Service) v1Connect(r *http.Request, c v1Caller, in V1Computer) (Connected, error) {
+func (s *Service) v1Connect(r *http.Request, c v1Caller, in V1Computer) (V1Connected, error) {
+	out, err := s.connectFor(r.Context(), c, in)
+	return V1Connected{Computer: out.Computer, ExpiresAt: out.ExpiresAt, SSHConfig: out.SSHConfig, Hosts: out.Hosts}, err
+}
+
+func (s *Service) connectFor(ctx context.Context, c v1Caller, in V1Computer) (Connected, error) {
 	if c.app == nil {
-		return s.ConnectComputer(r.Context(), workspace.Caller{User: c.user}, "the hatch API", ConnectComputerInput{Computer: in.Computer, PublicKey: in.PublicKey, IdentityFile: in.IdentityFile})
+		return s.ConnectComputer(ctx, workspace.Caller{User: c.user}, "the hatch API", ConnectComputerInput{Computer: in.Computer, PublicKey: in.PublicKey, IdentityFile: in.IdentityFile})
 	}
 	if !identityFile.MatchString(in.IdentityFile) {
 		return Connected{}, ErrIdentityFile
 	}
-	return s.connect(r.Context(), c.user, in.IdentityFile, func(user *hatchv1alpha1.User, k workspace.Keys) (workspace.Keys, workspace.Computer, error) {
+	return s.connect(ctx, c.user, in.IdentityFile, func(user *hatchv1alpha1.User, k workspace.Keys) (workspace.Keys, workspace.Computer, error) {
 		if !slices.ContainsFunc(sandbox.TokensOf(user), func(t workspace.APIToken) bool { return t.Hash == c.app.Hash }) {
 			return workspace.Keys{}, workspace.Computer{}, errAppGone
 		}

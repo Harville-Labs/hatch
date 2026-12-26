@@ -22,9 +22,10 @@ import (
 )
 
 const (
-	logLines  = 40
-	logBytes  = 16 << 10
-	pollEvery = time.Second
+	logLines    = 40
+	logBytes    = 16 << 10
+	pollEvery   = time.Second
+	pollTimeout = 10 * time.Second
 )
 
 // Builds reads and writes the image build Jobs of the hatch API and reads
@@ -127,12 +128,18 @@ func (c jobClient) get(ctx context.Context, name string) (*batchv1.Job, error) {
 
 func (c jobClient) await(ctx context.Context, name string, done func(*batchv1.Job) bool) error {
 	return wait.PollUntilContextCancel(ctx, pollEvery, true, func(ctx context.Context) (bool, error) {
+		ctx, cancel := pollContext(ctx)
+		defer cancel()
 		job, err := c.get(ctx, name)
 		if err != nil || job == nil {
 			return false, err
 		}
 		return done(job), nil
 	})
+}
+
+func pollContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), pollTimeout)
 }
 
 func (c jobClient) podsOf(ctx context.Context, job *batchv1.Job) ([]corev1.Pod, error) {

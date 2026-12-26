@@ -29,6 +29,7 @@ nav = [
       "use/harnesses/antigravity.md",
       "use/harnesses/grok-build.md",
       "use/harnesses/t3-code.md",
+      "use/harnesses/scuttle.md",
       "use/harnesses/opencode.md",
       "use/harnesses/pi.md",
     ] },

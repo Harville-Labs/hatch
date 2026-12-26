@@ -52,7 +52,7 @@ type UpdateInput struct {
 	Egress      *hatchv1alpha1.Egress `json:"egress,omitempty" jsonschema:"new limit on what the workspace reaches; omitted keeps it. A new allow list holds within seconds; turning the limit on or off restarts the pod"`
 	IdleTimeout string                `json:"idleTimeout,omitempty" jsonschema:"sleep after nothing has used the workspace for this long, such as 30m, at least 1m; never keeps it awake; default follows the chart's timeout again; empty keeps it"`
 
-	RemoteControl *[]string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity; an empty list turns it off; omitted keeps it. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"`
+	RemoteControl *[]string `json:"remoteControl,omitempty" jsonschema:"harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode, antigravity and scuttle; an empty list turns it off; omitted keeps it. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"`
 }
 
 type RequestInput struct {

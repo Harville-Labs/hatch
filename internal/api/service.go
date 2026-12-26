@@ -93,6 +93,8 @@ type Service struct {
 	mu    sync.Mutex
 	locks map[workspace.Name]*sync.Mutex
 	waits *slots
+
+	placing map[workspace.Name]int
 }
 
 func (s *Service) lock(caller workspace.Name) func() {
@@ -170,6 +172,9 @@ func (s *Service) create(ctx context.Context, caller workspace.Name, in control.
 	var files map[string][]byte
 	if first != nil {
 		sb = control.WithSpawned(sb, first.spawned)
+		if first.group != "" {
+			sb = control.WithGroup(sb, first.group)
+		}
 		if files, err = first.order.Files(first.bundle); err != nil {
 			return control.Workspace{}, err
 		}

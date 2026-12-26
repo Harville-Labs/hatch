@@ -64,7 +64,7 @@ describe("signInPending", () => {
 
 describe("sshSignIn", () => {
   it("gives each harness a command to sign in over SSH", () => {
-    for (const harness of ["claude", "codex", "t3", "opencode", "antigravity"]) {
+    for (const harness of ["claude", "codex", "t3", "opencode", "antigravity", "scuttle"]) {
       expect(sshSignIn(harness, "dev").join(" ")).toContain("dev");
     }
   });

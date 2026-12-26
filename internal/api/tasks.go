@@ -32,7 +32,7 @@ const (
 )
 
 var (
-	ErrTaskWorkspace = errors.New("workspace is required: name the hatch workspace the agent runs in, and set createIfMissing to create it")
+	ErrTaskWorkspace = errors.New("workspace is required: name the hatch workspace the agent runs in, and set createIfMissing to create it, or name a group to let hatch pick one")
 	ErrNoTaskServer  = errors.New("it has no task server, which also runs commands: it started before hatch ran tasks, or its image is older than hatch's. sleep_workspace it, then start_task or run_command wakes it with one; if it still has none, update_workspace it to hatch's workspace image")
 	ErrTaskAsleep    = errors.New("it is asleep, so its tasks and commands can't be read until it wakes. wake_workspace starts it")
 	ErrTaskID        = errors.New("a task id is <workspace>.<task>, as start_task answered it")
@@ -73,6 +73,15 @@ type taskBackend struct {
 }
 
 func (b taskBackend) Start(ctx context.Context, in task.StartInput) (task.View, error) {
+	if in.Machines < 0 || (in.Machines > 0 && in.Group == "") {
+		return task.View{}, ErrGroupMachines
+	}
+	if in.Group != "" {
+		if in.Workspace != "" || in.CreateIfMissing {
+			return task.View{}, ErrGroupOrWorkspace
+		}
+		return b.startInGroup(ctx, in)
+	}
 	name, err := workspace.ParseName(in.Workspace)
 	if in.Workspace == "" || err != nil {
 		return task.View{}, errors.Join(ErrTaskWorkspace, err)

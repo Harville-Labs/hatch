@@ -60,6 +60,26 @@ A client with several keys, from an agent or from `~/.ssh/id_*`, moves on to its
 
 hatch doesn't relax this rule for convenience. An attacker who knows only your public key could interleave keys the same way to wake your workspace.
 
+## Show workspaces in your desktop apps
+
+There are two ways to make a new machine show up in an app by itself.
+
+**Through the app's own account.** Create the workspace with [Remote Control](remote-control.md) for that app. Nothing changes on your computer, and it works on every device, phones included. Claude, Codex, T3 Code, Antigravity and Scuttle work this way once the workspace is signed in. OpenCode pairs each device with a link.
+
+**Over SSH.** An agent on your computer can add the machine to the apps there. Tell it: "Create a hatch workspace and add it to my desktop apps." After it creates the workspace, it calls `connect_computer` with this computer's existing key, writes `sshConfig`, and adds the entries of `desktopApps` that are missing from the file each app reads, leaving yours as they are:
+
+| App | File | Shows the workspace |
+|---|---|---|
+| Claude | `~/.claude/settings.json`, under `sshConfigs` | In the environment selector, after a restart |
+| ChatGPT (Codex) | `~/.codex/codex-app/config.json`, under `remoteConnections` | Under **Connections**, with `/home/hatch` as a project, after a restart |
+| T3 Code, Scuttle | None: they suggest the hosts in `~/.ssh/config` | When you add an SSH environment and pick it |
+| OpenCode | None | [Pair it](harnesses/opencode.md) instead |
+
+The entries name the `~/.ssh/config` host, so the address and key stay in one place. An app can't answer SSH's questions, so [pin the gateway's host key](#the-gateways-host-key) first. An agent inside a workspace or in the cloud can't change files on your computer: use Remote Control there.
+
+!!! note "Not verified"
+    The entries are tested by `TestConnectComputerGivesThisComputerAKeyAndTheSSHConfigOfEveryWorkspace`, but no desktop app was run with them. The Claude entry follows [Anthropic's documentation](https://code.claude.com/docs/en/desktop-ssh-admin). OpenAI doesn't document the Codex file. Its format comes from [Railway's CLI](https://github.com/railwayapp/cli), which writes the same one, and may change.
+
 ## The Claude app and Codex
 
 Both apps can run their agent on a remote machine over SSH. [Claude app](harnesses/claude-app.md) and [ChatGPT app (Codex)](harnesses/codex-app.md) have the steps for each. Add a remote host in the app's SSH settings and give it the `dev` alias, or the gateway address, the workspace name as the user, and your key file. Then pick `/home/hatch` or a directory under it as the project folder, so your work survives a sleep.
