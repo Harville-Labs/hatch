@@ -98,7 +98,7 @@ func (s *Service) GetSetup(ctx context.Context, caller workspace.Caller) (Setup,
 		st.Templates = append(st.Templates, t.Name)
 	}
 	for _, t := range s.tokenList(sandbox.TokensOf(user)).Tokens {
-		if !t.Expired {
+		if !t.Expired && len(t.Scopes) == 0 {
 			st.APITokens++
 		}
 	}

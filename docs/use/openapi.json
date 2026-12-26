@@ -1,0 +1,2427 @@
+{
+  "components": {
+    "schemas": {
+      "Account": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "string"
+          },
+          "app": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "scopes": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "expiresAt": {
+                "type": "string",
+                "description": "when the app has to be connected again"
+              }
+            },
+            "description": "the connected app whose token this is; absent for the user's own token",
+            "required": [
+              "name",
+              "scopes",
+              "expiresAt"
+            ]
+          },
+          "quota": {
+            "type": "object",
+            "properties": {
+              "quota": {
+                "type": "object",
+                "properties": {
+                  "workspaces": {
+                    "type": "integer"
+                  },
+                  "cpu": {
+                    "type": "string"
+                  },
+                  "memory": {
+                    "type": "string"
+                  },
+                  "storage": {
+                    "type": "string"
+                  },
+                  "gpu": {
+                    "type": "integer"
+                  }
+                },
+                "description": "the most your workspaces may count, set by your administrator",
+                "required": [
+                  "workspaces",
+                  "cpu",
+                  "memory",
+                  "storage",
+                  "gpu"
+                ]
+              },
+              "used": {
+                "type": "object",
+                "properties": {
+                  "workspaces": {
+                    "type": "integer"
+                  },
+                  "cpu": {
+                    "type": "string"
+                  },
+                  "memory": {
+                    "type": "string"
+                  },
+                  "storage": {
+                    "type": "string"
+                  },
+                  "gpu": {
+                    "type": "integer"
+                  }
+                },
+                "description": "what your workspaces count now: the CPU, memory and GPU limits of those that are awake, and the volumes and number of all of them",
+                "required": [
+                  "workspaces",
+                  "cpu",
+                  "memory",
+                  "storage",
+                  "gpu"
+                ]
+              },
+              "sizes": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "cpu": {
+                      "type": "string"
+                    },
+                    "memory": {
+                      "type": "string"
+                    },
+                    "requests": {
+                      "type": "object",
+                      "properties": {
+                        "cpu": {
+                          "type": "string"
+                        },
+                        "memory": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "cpu",
+                        "memory"
+                      ]
+                    },
+                    "gpu": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "cpu",
+                    "memory",
+                    "requests",
+                    "gpu"
+                  ]
+                },
+                "description": "the sizes a workspace can have, with the CPU, memory and GPUs of each"
+              },
+              "architectures": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "CPU architectures create_workspace's arch may name now: those with a node ready to run workspaces"
+              }
+            },
+            "required": [
+              "quota",
+              "used",
+              "sizes",
+              "architectures"
+            ]
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "images": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sizes": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "cpu": {
+                      "type": "string"
+                    },
+                    "memory": {
+                      "type": "string"
+                    },
+                    "requests": {
+                      "type": "object",
+                      "properties": {
+                        "cpu": {
+                          "type": "string"
+                        },
+                        "memory": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "cpu",
+                        "memory"
+                      ]
+                    },
+                    "gpu": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "cpu",
+                    "memory",
+                    "requests",
+                    "gpu"
+                  ]
+                }
+              },
+              "defaultSize": {
+                "type": "string"
+              },
+              "disk": {
+                "type": "string"
+              },
+              "remoteControl": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "remoteControlHarnesses": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "shareable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "shareable"
+                  ]
+                }
+              }
+            },
+            "description": "what POST /workspaces accepts",
+            "required": [
+              "images",
+              "sizes",
+              "defaultSize",
+              "disk",
+              "remoteControl",
+              "remoteControlHarnesses"
+            ]
+          },
+          "ssh": {
+            "type": "object",
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer"
+              }
+            },
+            "description": "where every workspace answers SSH; the SSH user is the workspace's name",
+            "required": [
+              "host",
+              "port"
+            ]
+          }
+        },
+        "required": [
+          "user",
+          "quota",
+          "options",
+          "ssh"
+        ]
+      },
+      "Computer": {
+        "type": "object",
+        "properties": {
+          "computer": {
+            "type": "string",
+            "description": "a name for the computer the app runs on; connecting the same name again replaces its key"
+          },
+          "publicKey": {
+            "type": "string",
+            "description": "the public key the app generated on this computer: the one line of its .pub file. Never send the private key"
+          },
+          "identityFile": {
+            "type": "string",
+            "description": "where the private key is on this computer, such as ~/.ssh/hatch_scuttle; sshConfig points at it"
+          }
+        },
+        "required": [
+          "computer",
+          "publicKey",
+          "identityFile"
+        ]
+      },
+      "Connected": {
+        "type": "object",
+        "properties": {
+          "computer": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "sshConfig": {
+            "type": "string",
+            "description": "append to ~/.ssh/config on this computer, replacing any Host block of the same name; then ssh \u003cworkspace\u003e works"
+          },
+          "hosts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "the Host names sshConfig defines, one per workspace"
+          }
+        },
+        "required": [
+          "computer",
+          "expiresAt",
+          "sshConfig",
+          "hosts"
+        ]
+      },
+      "CreateInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "workspace name and SSH user: a DNS label of at most 63 lowercase letters, digits or '-'; empty picks one such as ws-k3v9q2"
+          },
+          "template": {
+            "type": "string",
+            "description": "name of one of your saved templates, as list_templates shows them, to make the workspace from; any other non-empty input you give here replaces the template's"
+          },
+          "fromCheckpoint": {
+            "type": "string",
+            "description": "name of one of your checkpoints, as list_checkpoints shows them, to copy the home directory from; not with repo, branch or setup"
+          },
+          "wait": {
+            "type": "boolean",
+            "description": "answer once the workspace is ready to use, or after 45s with next saying what it still waits for"
+          },
+          "image": {
+            "type": "string",
+            "description": "container image; must be in the allowed list; empty or default means hatch's own workspace image, which ships every Remote Control harness, kept on the latest release hatch runs; a named image stays pinned"
+          },
+          "size": {
+            "type": "string",
+            "description": "size name; empty means the default size"
+          },
+          "disk": {
+            "type": "string",
+            "description": "home volume size such as 20Gi; empty means the default; can't change later"
+          },
+          "ttl": {
+            "type": "string",
+            "description": "stop the workspace after this long, such as 8h; its home is kept; empty means never"
+          },
+          "idleTimeout": {
+            "type": "string",
+            "description": "sleep after nothing has used the workspace for this long, such as 30m, at least 1m; never keeps it awake; empty follows the chart's timeout. ssh or wake_workspace wakes it with its home as it was"
+          },
+          "docker": {
+            "type": "boolean",
+            "description": "run a Docker daemon of its own beside the workspace; counts against the quota; can't change later"
+          },
+          "desktop": {
+            "type": "boolean",
+            "description": "run a desktop beside the workspace: an X display GUI apps open on, for computer use and screenshot_workspace; counts against the quota; can't change later"
+          },
+          "arch": {
+            "type": "string",
+            "description": "CPU architecture to run on: amd64 or arm64; get_quota lists those the cluster has nodes for; empty means any node; can't change later"
+          },
+          "remoteControl": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, the OpenCode app or Antigravity can drive it from anywhere. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"
+          },
+          "repo": {
+            "type": "string",
+            "description": "git repository to clone into ~/work/\u003crepository name\u003e when the workspace first starts, as an https:// or ssh URL such as https://github.com/org/app.git; a private one on GitHub or GitLab clones with the account linked on the Account page; can't change later"
+          },
+          "branch": {
+            "type": "string",
+            "description": "branch of repo to check out; empty means the repository's default branch"
+          },
+          "setup": {
+            "type": "string",
+            "description": "shell command to run once, as you, in the clone (or ~/work without repo) after it is made, such as 'npm ci'; it runs again on the next start until it succeeds; wait_workspace and the workspace page show whether it failed; can't change later"
+          },
+          "egress": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "allow": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "the only domains the workspace reaches: hosts such as api.example.com, or *.example.com for every host under example.com but not example.com itself; empty reaches none"
+              },
+              "unlimited": {
+                "type": "boolean",
+                "description": "reach the whole internet directly, without an allow list, where the chart's default would set one; refused when the chart sets a ceiling"
+              }
+            },
+            "description": "limit what the workspace reaches to a list of domains, through hatch's egress proxy; the workspace then has no DNS and no other way out. Omitted means the administrator's default, which may be no limit"
+          }
+        }
+      },
+      "Deleted": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted"
+        ]
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "description": "what went wrong and what to do about it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "the follow-up for the agent; the task must have finished its last turn"
+          }
+        },
+        "required": [
+          "prompt"
+        ]
+      },
+      "Started": {
+        "type": "object",
+        "properties": {
+          "egress": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "allow": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "the only domains the workspace reaches: hosts such as api.example.com, or *.example.com for every host under example.com but not example.com itself; empty reaches none"
+              },
+              "unlimited": {
+                "type": "boolean",
+                "description": "reach the whole internet directly, without an allow list, where the chart's default would set one; refused when the chart sets a ceiling"
+              }
+            },
+            "description": "the only domains the workspace reaches; absent when it has no allow list"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "running, starting, suspended or expired"
+          },
+          "image": {
+            "type": "string"
+          },
+          "followsDefault": {
+            "type": "boolean",
+            "description": "runs hatch's default image, the latest release hatch runs, and moves to each new one; false when it keeps an image it was given"
+          },
+          "updatePending": {
+            "type": "boolean",
+            "description": "its pod still runs older images than it is set to. It starts on the new ones when it next starts or wakes, and a running workspace restarts onto them once it has been idle a while; update_workspace or sleep and wake apply them now"
+          },
+          "size": {
+            "type": "string",
+            "description": "size name, or empty when the limits match no size"
+          },
+          "requests": {
+            "type": "object",
+            "properties": {
+              "cpu": {
+                "type": "string"
+              },
+              "memory": {
+                "type": "string"
+              }
+            },
+            "description": "CPU and memory the scheduler reserves for the workspace's containers",
+            "required": [
+              "cpu",
+              "memory"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "cpu": {
+                "type": "string"
+              },
+              "memory": {
+                "type": "string"
+              }
+            },
+            "description": "most CPU and memory the workspace's containers may use; your quota counts these",
+            "required": [
+              "cpu",
+              "memory"
+            ]
+          },
+          "disk": {
+            "type": "string",
+            "description": "total size of the workspace's volumes; your quota counts this"
+          },
+          "gpu": {
+            "type": "integer",
+            "description": "GPUs the workspace has; your quota counts these"
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "when the workspace became running, suspended or expired; absent while it starts"
+          },
+          "arch": {
+            "type": "string",
+            "description": "CPU architecture the workspace is pinned to, amd64 or arm64; empty when it runs on any node"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deletedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "when it is deleted, home directory included: spawn_agent made it. update_workspace with ttl 0 keeps it"
+          },
+          "idleTimeout": {
+            "type": "string",
+            "description": "how long it may stay unused before it sleeps, or never; absent when it follows the chart's timeout"
+          },
+          "docker": {
+            "type": "boolean",
+            "description": "runs a Docker daemon of its own"
+          },
+          "desktop": {
+            "type": "boolean",
+            "description": "runs a desktop: GUI apps open on its display, screenshot_workspace shows it"
+          },
+          "requested": {
+            "type": "boolean",
+            "description": "claimed from a warm pool and deleted when its ttl ends"
+          },
+          "remoteControl": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "harnesses whose Remote Control the workspace runs"
+          },
+          "remoteControlStatus": {
+            "type": "object",
+            "description": "each Remote Control harness's state while the workspace runs: waiting-login, starting, connected or failed",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "inUse": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "what kept the running workspace from sleeping when the idler last looked, about a minute ago: ssh, process, remote-control (someone drives an agent through it) or task; empty when idle"
+          },
+          "repo": {
+            "type": "string",
+            "description": "git repository the workspace clones into ~/work/\u003crepoDir\u003e when it first starts"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "repoDir": {
+            "type": "string",
+            "description": "folder under ~/work the repository is cloned to"
+          },
+          "setup": {
+            "type": "string",
+            "description": "shell command the workspace runs once in the clone, or in ~/work without one"
+          },
+          "setupStatus": {
+            "type": "string",
+            "description": "while the workspace runs, how its repo and setup command are going: cloning, clone-failed, setting-up, setup-failed or ready. A failure's output is in ~/.local/state/hatch/setup.log and the workspace's log; hatch-setup over SSH, or a restart, tries again"
+          },
+          "ssh": {
+            "type": "string",
+            "description": "command that opens a shell in the workspace"
+          },
+          "preview": {
+            "type": "string",
+            "description": "address of a server you run in the workspace, with PORT for its port, such as 3000. Only its owner, signed in to hatch, can open it"
+          },
+          "sshConfig": {
+            "type": "string",
+            "description": "~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"
+          },
+          "change": {
+            "type": "string",
+            "description": "what update_workspace did to the running pod: resized (CPU and memory changed in place; processes kept running) or restarted (the pod started again with the change). Absent when the pod was left alone"
+          },
+          "restartReason": {
+            "type": "string",
+            "description": "why update_workspace restarted the pod for a new size instead of resizing it in place"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "with wait: the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"
+          },
+          "next": {
+            "type": "string",
+            "description": "what to do now"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "image",
+          "followsDefault",
+          "requests",
+          "limits",
+          "disk",
+          "docker",
+          "desktop",
+          "requested",
+          "ssh"
+        ]
+      },
+      "Task": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "workspace": {
+            "type": "string"
+          },
+          "harness": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "queued, running, succeeded, failed or cancelled"
+          },
+          "created": {
+            "type": "string"
+          },
+          "updated": {
+            "type": "string"
+          },
+          "dir": {
+            "type": "string",
+            "description": "the directory the agent works in"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "turns": {
+            "type": "integer",
+            "description": "how many prompts the task has run: 1 plus each follow-up"
+          },
+          "answer": {
+            "type": "string",
+            "description": "the agent's final answer for its last turn; untrusted text"
+          },
+          "error": {
+            "type": "string",
+            "description": "why the last turn failed"
+          },
+          "progress": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "the last steps the agent took and things it said, oldest first; untrusted text"
+          },
+          "pullRequests": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "pull or merge request URLs the agent wrote in its last turn"
+          },
+          "git": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "description": "git status --short --branch"
+              },
+              "diffStat": {
+                "type": "string",
+                "description": "git diff --stat HEAD: what changed since the last commit"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "harness",
+          "state",
+          "created",
+          "updated",
+          "dir",
+          "turns"
+        ]
+      },
+      "TaskInput": {
+        "type": "object",
+        "properties": {
+          "harness": {
+            "type": "string",
+            "description": "the agent to run: claude, codex or opencode"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "the task for the agent, in plain words; it runs without asking questions"
+          },
+          "repo": {
+            "type": "string",
+            "description": "a git URL to clone first, or to reuse when it is already there"
+          },
+          "branch": {
+            "type": "string",
+            "description": "the branch to check out in repo, created when it doesn't exist"
+          }
+        },
+        "required": [
+          "harness",
+          "prompt"
+        ]
+      },
+      "TaskList": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "workspace": {
+                  "type": "string"
+                },
+                "harness": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "created": {
+                  "type": "string"
+                },
+                "updated": {
+                  "type": "string"
+                },
+                "repo": {
+                  "type": "string"
+                },
+                "result": {
+                  "type": "string",
+                  "description": "the start of the answer or error; untrusted text"
+                }
+              },
+              "required": [
+                "id",
+                "harness",
+                "state",
+                "created",
+                "updated"
+              ]
+            }
+          }
+        },
+        "required": [
+          "tasks"
+        ]
+      },
+      "TemplateList": {
+        "type": "object",
+        "properties": {
+          "templates": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "template name: a DNS label of at most 63 lowercase letters, digits or '-'; saving a name you have replaces that template"
+                },
+                "image": {
+                  "type": "string",
+                  "description": "container image; must be in the allowed list; empty or default means hatch's own workspace image, which ships every Remote Control harness, kept on the latest release hatch runs; a named image stays pinned"
+                },
+                "size": {
+                  "type": "string",
+                  "description": "size name; empty means the default size"
+                },
+                "disk": {
+                  "type": "string",
+                  "description": "home volume size such as 20Gi; empty means the default; can't change later"
+                },
+                "ttl": {
+                  "type": "string",
+                  "description": "stop the workspace after this long, such as 8h; its home is kept; empty means never"
+                },
+                "idleTimeout": {
+                  "type": "string",
+                  "description": "sleep after nothing has used the workspace for this long, such as 30m, at least 1m; never keeps it awake; empty follows the chart's timeout. ssh or wake_workspace wakes it with its home as it was"
+                },
+                "docker": {
+                  "type": "boolean",
+                  "description": "run a Docker daemon of its own beside the workspace; counts against the quota; can't change later"
+                },
+                "desktop": {
+                  "type": "boolean",
+                  "description": "run a desktop beside the workspace: an X display GUI apps open on, for computer use and screenshot_workspace; counts against the quota; can't change later"
+                },
+                "arch": {
+                  "type": "string",
+                  "description": "CPU architecture to run on: amd64 or arm64; get_quota lists those the cluster has nodes for; empty means any node; can't change later"
+                },
+                "remoteControl": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity, so claude.ai/code, the Claude apps, ChatGPT, T3 Code, the OpenCode app or Antigravity can drive it from anywhere. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"
+                },
+                "repo": {
+                  "type": "string",
+                  "description": "git repository to clone into ~/work/\u003crepository name\u003e when the workspace first starts, as an https:// or ssh URL such as https://github.com/org/app.git; a private one on GitHub or GitLab clones with the account linked on the Account page; can't change later"
+                },
+                "branch": {
+                  "type": "string",
+                  "description": "branch of repo to check out; empty means the repository's default branch"
+                },
+                "setup": {
+                  "type": "string",
+                  "description": "shell command to run once, as you, in the clone (or ~/work without repo) after it is made, such as 'npm ci'; it runs again on the next start until it succeeds; wait_workspace and the workspace page show whether it failed; can't change later"
+                },
+                "egress": {
+                  "type": [
+                    "null",
+                    "object"
+                  ],
+                  "properties": {
+                    "allow": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "the only domains the workspace reaches: hosts such as api.example.com, or *.example.com for every host under example.com but not example.com itself; empty reaches none"
+                    },
+                    "unlimited": {
+                      "type": "boolean",
+                      "description": "reach the whole internet directly, without an allow list, where the chart's default would set one; refused when the chart sets a ceiling"
+                    }
+                  },
+                  "description": "limit what the workspace reaches to a list of domains, through hatch's egress proxy; the workspace then has no DNS and no other way out. Omitted means the administrator's default, which may be no limit"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          }
+        },
+        "required": [
+          "templates"
+        ]
+      },
+      "UpdateInput": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "new image, pinned until you change it; default to follow hatch's default image, the latest release hatch runs, to each new release; empty keeps the current one"
+          },
+          "size": {
+            "type": "string",
+            "description": "new size name; empty keeps the current one"
+          },
+          "ttl": {
+            "type": "string",
+            "description": "new time to live from now, such as 8h; 0 removes the expiry; empty keeps it"
+          },
+          "egress": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "allow": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "the only domains the workspace reaches: hosts such as api.example.com, or *.example.com for every host under example.com but not example.com itself; empty reaches none"
+              },
+              "unlimited": {
+                "type": "boolean",
+                "description": "reach the whole internet directly, without an allow list, where the chart's default would set one; refused when the chart sets a ceiling"
+              }
+            },
+            "description": "new limit on what the workspace reaches; omitted keeps it. A new allow list holds within seconds; turning the limit on or off restarts the pod"
+          },
+          "idleTimeout": {
+            "type": "string",
+            "description": "sleep after nothing has used the workspace for this long, such as 30m, at least 1m; never keeps it awake; default follows the chart's timeout again; empty keeps it"
+          },
+          "remoteControl": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity; an empty list turns it off; omitted keeps it. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"
+          }
+        }
+      },
+      "Waited": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "object",
+            "properties": {
+              "egress": {
+                "type": [
+                  "null",
+                  "object"
+                ],
+                "properties": {
+                  "allow": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "the only domains the workspace reaches: hosts such as api.example.com, or *.example.com for every host under example.com but not example.com itself; empty reaches none"
+                  },
+                  "unlimited": {
+                    "type": "boolean",
+                    "description": "reach the whole internet directly, without an allow list, where the chart's default would set one; refused when the chart sets a ceiling"
+                  }
+                },
+                "description": "the only domains the workspace reaches; absent when it has no allow list"
+              },
+              "name": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "description": "running, starting, suspended or expired"
+              },
+              "image": {
+                "type": "string"
+              },
+              "followsDefault": {
+                "type": "boolean",
+                "description": "runs hatch's default image, the latest release hatch runs, and moves to each new one; false when it keeps an image it was given"
+              },
+              "updatePending": {
+                "type": "boolean",
+                "description": "its pod still runs older images than it is set to. It starts on the new ones when it next starts or wakes, and a running workspace restarts onto them once it has been idle a while; update_workspace or sleep and wake apply them now"
+              },
+              "size": {
+                "type": "string",
+                "description": "size name, or empty when the limits match no size"
+              },
+              "requests": {
+                "type": "object",
+                "properties": {
+                  "cpu": {
+                    "type": "string"
+                  },
+                  "memory": {
+                    "type": "string"
+                  }
+                },
+                "description": "CPU and memory the scheduler reserves for the workspace's containers",
+                "required": [
+                  "cpu",
+                  "memory"
+                ]
+              },
+              "limits": {
+                "type": "object",
+                "properties": {
+                  "cpu": {
+                    "type": "string"
+                  },
+                  "memory": {
+                    "type": "string"
+                  }
+                },
+                "description": "most CPU and memory the workspace's containers may use; your quota counts these",
+                "required": [
+                  "cpu",
+                  "memory"
+                ]
+              },
+              "disk": {
+                "type": "string",
+                "description": "total size of the workspace's volumes; your quota counts this"
+              },
+              "gpu": {
+                "type": "integer",
+                "description": "GPUs the workspace has; your quota counts these"
+              },
+              "since": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "when the workspace became running, suspended or expired; absent while it starts"
+              },
+              "arch": {
+                "type": "string",
+                "description": "CPU architecture the workspace is pinned to, amd64 or arm64; empty when it runs on any node"
+              },
+              "expiresAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "deletedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "when it is deleted, home directory included: spawn_agent made it. update_workspace with ttl 0 keeps it"
+              },
+              "idleTimeout": {
+                "type": "string",
+                "description": "how long it may stay unused before it sleeps, or never; absent when it follows the chart's timeout"
+              },
+              "docker": {
+                "type": "boolean",
+                "description": "runs a Docker daemon of its own"
+              },
+              "desktop": {
+                "type": "boolean",
+                "description": "runs a desktop: GUI apps open on its display, screenshot_workspace shows it"
+              },
+              "requested": {
+                "type": "boolean",
+                "description": "claimed from a warm pool and deleted when its ttl ends"
+              },
+              "remoteControl": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "harnesses whose Remote Control the workspace runs"
+              },
+              "remoteControlStatus": {
+                "type": "object",
+                "description": "each Remote Control harness's state while the workspace runs: waiting-login, starting, connected or failed",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "inUse": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "what kept the running workspace from sleeping when the idler last looked, about a minute ago: ssh, process, remote-control (someone drives an agent through it) or task; empty when idle"
+              },
+              "repo": {
+                "type": "string",
+                "description": "git repository the workspace clones into ~/work/\u003crepoDir\u003e when it first starts"
+              },
+              "branch": {
+                "type": "string"
+              },
+              "repoDir": {
+                "type": "string",
+                "description": "folder under ~/work the repository is cloned to"
+              },
+              "setup": {
+                "type": "string",
+                "description": "shell command the workspace runs once in the clone, or in ~/work without one"
+              },
+              "setupStatus": {
+                "type": "string",
+                "description": "while the workspace runs, how its repo and setup command are going: cloning, clone-failed, setting-up, setup-failed or ready. A failure's output is in ~/.local/state/hatch/setup.log and the workspace's log; hatch-setup over SSH, or a restart, tries again"
+              },
+              "ssh": {
+                "type": "string",
+                "description": "command that opens a shell in the workspace"
+              },
+              "preview": {
+                "type": "string",
+                "description": "address of a server you run in the workspace, with PORT for its port, such as 3000. Only its owner, signed in to hatch, can open it"
+              },
+              "sshConfig": {
+                "type": "string",
+                "description": "~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"
+              },
+              "change": {
+                "type": "string",
+                "description": "what update_workspace did to the running pod: resized (CPU and memory changed in place; processes kept running) or restarted (the pod started again with the change). Absent when the pod was left alone"
+              },
+              "restartReason": {
+                "type": "string",
+                "description": "why update_workspace restarted the pod for a new size instead of resizing it in place"
+              }
+            },
+            "required": [
+              "name",
+              "state",
+              "image",
+              "followsDefault",
+              "requests",
+              "limits",
+              "disk",
+              "docker",
+              "desktop",
+              "requested",
+              "ssh"
+            ]
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"
+          },
+          "remoteControl": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "harness": {
+                  "type": "string"
+                },
+                "signedIn": {
+                  "type": "string"
+                },
+                "remoteControl": {
+                  "type": "string"
+                },
+                "remoteControlUrl": {
+                  "type": "string"
+                },
+                "remoteControlName": {
+                  "type": "string"
+                },
+                "app": {
+                  "type": "string"
+                },
+                "login": {
+                  "type": [
+                    "null",
+                    "object"
+                  ],
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "userCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "account": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ]
+                },
+                "shared": {
+                  "type": "boolean"
+                },
+                "web": {
+                  "type": "boolean"
+                },
+                "pairs": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "harness",
+                "signedIn",
+                "shared",
+                "web",
+                "pairs"
+              ]
+            },
+            "description": "each harness: signedIn, remoteControl (installing, install-failed, waiting-login, starting, connected or failed), remoteControlUrl, the link to its environment, remoteControlName, the name its app shows, and app, where to open it"
+          },
+          "next": {
+            "type": "string",
+            "description": "what to do now"
+          }
+        },
+        "required": [
+          "workspace",
+          "ready",
+          "next"
+        ]
+      },
+      "Workspace": {
+        "type": "object",
+        "properties": {
+          "egress": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "allow": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "the only domains the workspace reaches: hosts such as api.example.com, or *.example.com for every host under example.com but not example.com itself; empty reaches none"
+              },
+              "unlimited": {
+                "type": "boolean",
+                "description": "reach the whole internet directly, without an allow list, where the chart's default would set one; refused when the chart sets a ceiling"
+              }
+            },
+            "description": "the only domains the workspace reaches; absent when it has no allow list"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "running, starting, suspended or expired"
+          },
+          "image": {
+            "type": "string"
+          },
+          "followsDefault": {
+            "type": "boolean",
+            "description": "runs hatch's default image, the latest release hatch runs, and moves to each new one; false when it keeps an image it was given"
+          },
+          "updatePending": {
+            "type": "boolean",
+            "description": "its pod still runs older images than it is set to. It starts on the new ones when it next starts or wakes, and a running workspace restarts onto them once it has been idle a while; update_workspace or sleep and wake apply them now"
+          },
+          "size": {
+            "type": "string",
+            "description": "size name, or empty when the limits match no size"
+          },
+          "requests": {
+            "type": "object",
+            "properties": {
+              "cpu": {
+                "type": "string"
+              },
+              "memory": {
+                "type": "string"
+              }
+            },
+            "description": "CPU and memory the scheduler reserves for the workspace's containers",
+            "required": [
+              "cpu",
+              "memory"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "cpu": {
+                "type": "string"
+              },
+              "memory": {
+                "type": "string"
+              }
+            },
+            "description": "most CPU and memory the workspace's containers may use; your quota counts these",
+            "required": [
+              "cpu",
+              "memory"
+            ]
+          },
+          "disk": {
+            "type": "string",
+            "description": "total size of the workspace's volumes; your quota counts this"
+          },
+          "gpu": {
+            "type": "integer",
+            "description": "GPUs the workspace has; your quota counts these"
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "when the workspace became running, suspended or expired; absent while it starts"
+          },
+          "arch": {
+            "type": "string",
+            "description": "CPU architecture the workspace is pinned to, amd64 or arm64; empty when it runs on any node"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deletedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "when it is deleted, home directory included: spawn_agent made it. update_workspace with ttl 0 keeps it"
+          },
+          "idleTimeout": {
+            "type": "string",
+            "description": "how long it may stay unused before it sleeps, or never; absent when it follows the chart's timeout"
+          },
+          "docker": {
+            "type": "boolean",
+            "description": "runs a Docker daemon of its own"
+          },
+          "desktop": {
+            "type": "boolean",
+            "description": "runs a desktop: GUI apps open on its display, screenshot_workspace shows it"
+          },
+          "requested": {
+            "type": "boolean",
+            "description": "claimed from a warm pool and deleted when its ttl ends"
+          },
+          "remoteControl": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "harnesses whose Remote Control the workspace runs"
+          },
+          "remoteControlStatus": {
+            "type": "object",
+            "description": "each Remote Control harness's state while the workspace runs: waiting-login, starting, connected or failed",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "inUse": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "what kept the running workspace from sleeping when the idler last looked, about a minute ago: ssh, process, remote-control (someone drives an agent through it) or task; empty when idle"
+          },
+          "repo": {
+            "type": "string",
+            "description": "git repository the workspace clones into ~/work/\u003crepoDir\u003e when it first starts"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "repoDir": {
+            "type": "string",
+            "description": "folder under ~/work the repository is cloned to"
+          },
+          "setup": {
+            "type": "string",
+            "description": "shell command the workspace runs once in the clone, or in ~/work without one"
+          },
+          "setupStatus": {
+            "type": "string",
+            "description": "while the workspace runs, how its repo and setup command are going: cloning, clone-failed, setting-up, setup-failed or ready. A failure's output is in ~/.local/state/hatch/setup.log and the workspace's log; hatch-setup over SSH, or a restart, tries again"
+          },
+          "ssh": {
+            "type": "string",
+            "description": "command that opens a shell in the workspace"
+          },
+          "preview": {
+            "type": "string",
+            "description": "address of a server you run in the workspace, with PORT for its port, such as 3000. Only its owner, signed in to hatch, can open it"
+          },
+          "sshConfig": {
+            "type": "string",
+            "description": "~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"
+          },
+          "change": {
+            "type": "string",
+            "description": "what update_workspace did to the running pod: resized (CPU and memory changed in place; processes kept running) or restarted (the pod started again with the change). Absent when the pod was left alone"
+          },
+          "restartReason": {
+            "type": "string",
+            "description": "why update_workspace restarted the pod for a new size instead of resizing it in place"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "image",
+          "followsDefault",
+          "requests",
+          "limits",
+          "disk",
+          "docker",
+          "desktop",
+          "requested",
+          "ssh"
+        ]
+      },
+      "WorkspaceList": {
+        "type": "object",
+        "properties": {
+          "workspaces": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "egress": {
+                  "type": [
+                    "null",
+                    "object"
+                  ],
+                  "properties": {
+                    "allow": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "the only domains the workspace reaches: hosts such as api.example.com, or *.example.com for every host under example.com but not example.com itself; empty reaches none"
+                    },
+                    "unlimited": {
+                      "type": "boolean",
+                      "description": "reach the whole internet directly, without an allow list, where the chart's default would set one; refused when the chart sets a ceiling"
+                    }
+                  },
+                  "description": "the only domains the workspace reaches; absent when it has no allow list"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "description": "running, starting, suspended or expired"
+                },
+                "image": {
+                  "type": "string"
+                },
+                "followsDefault": {
+                  "type": "boolean",
+                  "description": "runs hatch's default image, the latest release hatch runs, and moves to each new one; false when it keeps an image it was given"
+                },
+                "updatePending": {
+                  "type": "boolean",
+                  "description": "its pod still runs older images than it is set to. It starts on the new ones when it next starts or wakes, and a running workspace restarts onto them once it has been idle a while; update_workspace or sleep and wake apply them now"
+                },
+                "size": {
+                  "type": "string",
+                  "description": "size name, or empty when the limits match no size"
+                },
+                "requests": {
+                  "type": "object",
+                  "properties": {
+                    "cpu": {
+                      "type": "string"
+                    },
+                    "memory": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CPU and memory the scheduler reserves for the workspace's containers",
+                  "required": [
+                    "cpu",
+                    "memory"
+                  ]
+                },
+                "limits": {
+                  "type": "object",
+                  "properties": {
+                    "cpu": {
+                      "type": "string"
+                    },
+                    "memory": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "most CPU and memory the workspace's containers may use; your quota counts these",
+                  "required": [
+                    "cpu",
+                    "memory"
+                  ]
+                },
+                "disk": {
+                  "type": "string",
+                  "description": "total size of the workspace's volumes; your quota counts this"
+                },
+                "gpu": {
+                  "type": "integer",
+                  "description": "GPUs the workspace has; your quota counts these"
+                },
+                "since": {
+                  "type": [
+                    "null",
+                    "string"
+                  ],
+                  "description": "when the workspace became running, suspended or expired; absent while it starts"
+                },
+                "arch": {
+                  "type": "string",
+                  "description": "CPU architecture the workspace is pinned to, amd64 or arm64; empty when it runs on any node"
+                },
+                "expiresAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "deletedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ],
+                  "description": "when it is deleted, home directory included: spawn_agent made it. update_workspace with ttl 0 keeps it"
+                },
+                "idleTimeout": {
+                  "type": "string",
+                  "description": "how long it may stay unused before it sleeps, or never; absent when it follows the chart's timeout"
+                },
+                "docker": {
+                  "type": "boolean",
+                  "description": "runs a Docker daemon of its own"
+                },
+                "desktop": {
+                  "type": "boolean",
+                  "description": "runs a desktop: GUI apps open on its display, screenshot_workspace shows it"
+                },
+                "requested": {
+                  "type": "boolean",
+                  "description": "claimed from a warm pool and deleted when its ttl ends"
+                },
+                "remoteControl": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "harnesses whose Remote Control the workspace runs"
+                },
+                "remoteControlStatus": {
+                  "type": "object",
+                  "description": "each Remote Control harness's state while the workspace runs: waiting-login, starting, connected or failed",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "inUse": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "what kept the running workspace from sleeping when the idler last looked, about a minute ago: ssh, process, remote-control (someone drives an agent through it) or task; empty when idle"
+                },
+                "repo": {
+                  "type": "string",
+                  "description": "git repository the workspace clones into ~/work/\u003crepoDir\u003e when it first starts"
+                },
+                "branch": {
+                  "type": "string"
+                },
+                "repoDir": {
+                  "type": "string",
+                  "description": "folder under ~/work the repository is cloned to"
+                },
+                "setup": {
+                  "type": "string",
+                  "description": "shell command the workspace runs once in the clone, or in ~/work without one"
+                },
+                "setupStatus": {
+                  "type": "string",
+                  "description": "while the workspace runs, how its repo and setup command are going: cloning, clone-failed, setting-up, setup-failed or ready. A failure's output is in ~/.local/state/hatch/setup.log and the workspace's log; hatch-setup over SSH, or a restart, tries again"
+                },
+                "ssh": {
+                  "type": "string",
+                  "description": "command that opens a shell in the workspace"
+                },
+                "preview": {
+                  "type": "string",
+                  "description": "address of a server you run in the workspace, with PORT for its port, such as 3000. Only its owner, signed in to hatch, can open it"
+                },
+                "sshConfig": {
+                  "type": "string",
+                  "description": "~/.ssh/config entry for the workspace; set IdentityFile to the key you registered with hatch"
+                },
+                "change": {
+                  "type": "string",
+                  "description": "what update_workspace did to the running pod: resized (CPU and memory changed in place; processes kept running) or restarted (the pod started again with the change). Absent when the pod was left alone"
+                },
+                "restartReason": {
+                  "type": "string",
+                  "description": "why update_workspace restarted the pod for a new size instead of resizing it in place"
+                }
+              },
+              "required": [
+                "name",
+                "state",
+                "image",
+                "followsDefault",
+                "requests",
+                "limits",
+                "disk",
+                "docker",
+                "desktop",
+                "requested",
+                "ssh"
+              ]
+            }
+          }
+        },
+        "required": [
+          "workspaces"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "token": {
+        "description": "A connected app's token, or one the user made on the web app's Account page.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Create and use hatch workspaces from another app. Within v1, hatch may add routes, optional inputs and answer fields, so ignore fields you don't know. It never removes or renames one.",
+    "title": "hatch",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/account": {
+      "get": {
+        "description": "Needs the `read` scope.",
+        "operationId": "getAccount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Who the token acts as, their quota, and what a workspace can be made with"
+      }
+    },
+    "/computers": {
+      "post": {
+        "description": "Needs the `ssh` scope.",
+        "operationId": "connectComputer",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Computer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connected"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Register an SSH key that logs in to every workspace"
+      }
+    },
+    "/tasks/{id}": {
+      "get": {
+        "description": "Needs the `read` scope.",
+        "operationId": "getTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "seconds to wait for the task to finish, 0 to 60; 0 when absent",
+            "in": "query",
+            "name": "wait",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Get a task and its answer"
+      }
+    },
+    "/tasks/{id}/cancel": {
+      "post": {
+        "description": "Needs the `tasks` scope.",
+        "operationId": "cancelTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Stop a task"
+      }
+    },
+    "/tasks/{id}/messages": {
+      "post": {
+        "description": "Needs the `tasks` scope.",
+        "operationId": "sendToTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Send a finished task a follow-up in the same session"
+      }
+    },
+    "/templates": {
+      "get": {
+        "description": "Needs the `read` scope.",
+        "operationId": "listTemplates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "List saved templates"
+      }
+    },
+    "/workspaces": {
+      "get": {
+        "description": "Needs the `read` scope.",
+        "operationId": "listWorkspaces",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "List workspaces"
+      },
+      "post": {
+        "description": "Needs the `workspaces` scope.",
+        "operationId": "createWorkspace",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Create a workspace; with wait, answer once it is ready"
+      }
+    },
+    "/workspaces/{name}": {
+      "delete": {
+        "description": "Needs the `workspaces` scope.",
+        "operationId": "deleteWorkspace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "must equal the workspace's name",
+            "in": "query",
+            "name": "confirm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Delete a workspace and its home directory for good"
+      },
+      "get": {
+        "description": "Needs the `read` scope.",
+        "operationId": "getWorkspace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Get a workspace"
+      },
+      "patch": {
+        "description": "Needs the `workspaces` scope.",
+        "operationId": "updateWorkspace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Change a workspace"
+      }
+    },
+    "/workspaces/{name}/sleep": {
+      "post": {
+        "description": "Needs the `workspaces` scope.",
+        "operationId": "sleepWorkspace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Put a workspace to sleep; its files stay"
+      }
+    },
+    "/workspaces/{name}/tasks": {
+      "get": {
+        "description": "Needs the `read` scope.",
+        "operationId": "listTasks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "List a workspace's agent tasks"
+      },
+      "post": {
+        "description": "Needs the `tasks` scope.",
+        "operationId": "startTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Start an agent task, waking the workspace if it sleeps"
+      }
+    },
+    "/workspaces/{name}/wait": {
+      "get": {
+        "description": "Needs the `read` scope.",
+        "operationId": "waitForWorkspace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "how long to wait, such as 30s, up to 15m; 5m when absent",
+            "in": "query",
+            "name": "timeout",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Waited"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Wait until a workspace is ready or needs its owner"
+      }
+    },
+    "/workspaces/{name}/wake": {
+      "post": {
+        "description": "Needs the `workspaces` scope.",
+        "operationId": "wakeWorkspace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request was refused or failed."
+          }
+        },
+        "summary": "Wake a workspace"
+      }
+    }
+  },
+  "security": [
+    {
+      "token": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ]
+}

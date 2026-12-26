@@ -86,6 +86,7 @@ type webServer struct {
 	secure    bool
 	refreshes singleflight.Group
 	streams   slots
+	apps      appRequests
 	mcpURL    string
 }
 
@@ -147,7 +148,7 @@ func (s *webServer) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := webLogin{State: rand.Text(), Verifier: oauth2.GenerateVerifier(), Nonce: rand.Text()}
-	if to := r.URL.Query().Get("return"); strings.HasPrefix(to, previewAuthorize+"?") {
+	if to := r.URL.Query().Get("return"); strings.HasPrefix(to, previewAuthorize+"?") || connectReturn.MatchString(to) {
 		l.Return = to
 	}
 	if err := s.setCookie(w, loginCookie, loginMaxAge, l); err != nil {

@@ -199,7 +199,7 @@ func keyNames(secret *corev1.Secret, err error) ([]string, error) {
 func (c *Client) SetAPITokens(ctx context.Context, name workspace.Name, resourceVersion string, tokens []workspace.APIToken) (*hatchv1alpha1.User, error) {
 	list := make([]hatchv1alpha1.APIToken, 0, len(tokens))
 	for _, t := range tokens {
-		list = append(list, hatchv1alpha1.APIToken{Name: t.Name, Hash: t.Hash, CreatedAt: metav1.NewTime(t.CreatedAt), ExpiresAt: metav1.NewTime(t.ExpiresAt)})
+		list = append(list, hatchv1alpha1.APIToken{Name: t.Name, Hash: t.Hash, CreatedAt: metav1.NewTime(t.CreatedAt), ExpiresAt: metav1.NewTime(t.ExpiresAt), Scopes: convert[string](t.Scopes)})
 	}
 	user, err := c.patchUser(ctx, name, "apiTokens", []map[string]any{
 		{"op": "test", "path": "/metadata/resourceVersion", "value": resourceVersion},
@@ -213,9 +213,17 @@ func (c *Client) SetAPITokens(ctx context.Context, name workspace.Name, resource
 func TokensOf(user *hatchv1alpha1.User) []workspace.APIToken {
 	tokens := make([]workspace.APIToken, 0, len(user.Spec.APITokens))
 	for _, t := range user.Spec.APITokens {
-		tokens = append(tokens, workspace.APIToken{Name: t.Name, Hash: t.Hash, CreatedAt: t.CreatedAt.Time, ExpiresAt: t.ExpiresAt.Time})
+		tokens = append(tokens, workspace.APIToken{Name: t.Name, Hash: t.Hash, CreatedAt: t.CreatedAt.Time, ExpiresAt: t.ExpiresAt.Time, Scopes: convert[workspace.Scope](t.Scopes)})
 	}
 	return tokens
+}
+
+func convert[To, From ~string](from []From) []To {
+	var to []To
+	for _, v := range from {
+		to = append(to, To(v))
+	}
+	return to
 }
 
 const tokenTTL = 5 * time.Second
@@ -232,14 +240,15 @@ func (t *tokenCache) forget() {
 	t.holders = nil
 }
 
-// TokenOwner names the one User holding an unexpired API token with hash.
-func (c *Client) TokenOwner(ctx context.Context, hash string, now time.Time) (workspace.Name, error) {
+// TokenOwner finds the unexpired API token with hash and names the one User
+// holding it.
+func (c *Client) TokenOwner(ctx context.Context, hash string, now time.Time) (workspace.Name, workspace.APIToken, error) {
 	c.tokens.mu.Lock()
 	defer c.tokens.mu.Unlock()
 	if c.tokens.holders == nil || time.Since(c.tokens.read) > tokenTTL {
 		users, err := c.Users(ctx)
 		if err != nil {
-			return "", err
+			return "", workspace.APIToken{}, err
 		}
 		holders := make([]workspace.TokenHolder, 0, len(users))
 		for _, u := range users {
@@ -247,6 +256,5 @@ func (c *Client) TokenOwner(ctx context.Context, hash string, now time.Time) (wo
 		}
 		c.tokens.holders, c.tokens.read = holders, time.Now()
 	}
-	name, _, err := workspace.TokenOwner(c.tokens.holders, hash, now)
-	return name, err
+	return workspace.TokenOwner(c.tokens.holders, hash, now)
 }

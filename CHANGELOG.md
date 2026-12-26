@@ -4,6 +4,11 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- `/api/v1`, an HTTP API with an OpenAPI document that other apps can build on: workspaces, agent tasks, templates, quota and SSH keys. Within v1, hatch never removes or renames a route or field.
+- Connect an app to hatch without copying a token: the app shows a code, you approve what it may do in the web app, and it gets a token of its own for 90 days. Disconnect it on the Account page, which also removes the SSH keys it added. Apply the `User` CRD when you upgrade, or connecting an app is refused.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

@@ -15,7 +15,11 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-var ErrTokenFromToken = errors.New("API tokens are made and revoked only from the web app's Account page while signed in; a request with a bearer token can't change them")
+var (
+	ErrTokenFromToken = errors.New("API tokens and apps are managed only in the web app while signed in; a request with a bearer token can't change them")
+	ErrAppToken       = errors.New("an app's token works only on /api/v1")
+	ErrScopesLost     = errors.New("this cluster's User CRD is older than hatch and can't keep an app's permissions; ask your administrator to apply the CRD, as hatch's upgrade guide says")
+)
 
 // TokenView is one of the caller's API tokens, without its secret.
 type TokenView struct {
@@ -23,6 +27,8 @@ type TokenView struct {
 	CreatedAt time.Time `json:"createdAt"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	Expired   bool      `json:"expired"`
+	// Scopes are what a connected app may do; absent for a token the User made.
+	Scopes []workspace.Scope `json:"scopes,omitempty"`
 }
 
 type TokenList struct {
@@ -51,7 +57,7 @@ func (s *Service) tokenList(tokens []workspace.APIToken) TokenList {
 }
 
 func tokenView(t workspace.APIToken, now time.Time) TokenView {
-	return TokenView{Name: t.Name, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, Expired: !now.Before(t.ExpiresAt)}
+	return TokenView{Name: t.Name, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, Expired: !now.Before(t.ExpiresAt), Scopes: t.Scopes}
 }
 
 func (s *Service) Tokens(ctx context.Context, caller workspace.Name) (TokenList, error) {
@@ -83,14 +89,46 @@ func (s *Service) CreateToken(ctx context.Context, caller workspace.Name, in Tok
 	return CreatedToken{TokenView: tokenView(made, s.Now()), Token: raw}, nil
 }
 
+// RevokeToken revokes a token, and removes the SSH keys of an app's.
 func (s *Service) RevokeToken(ctx context.Context, caller workspace.Name, name string) (TokenList, error) {
-	var out TokenList
-	err := s.changeTokens(ctx, caller, func(tokens []workspace.APIToken) ([]workspace.APIToken, error) {
-		next, err := workspace.RevokeToken(tokens, name)
-		out = s.tokenList(next)
+	defer s.lock(caller)()
+	user, err := s.Fleet.User(ctx, caller)
+	if err != nil {
+		return TokenList{}, err
+	}
+	tokens := sandbox.TokensOf(user)
+	next, err := workspace.RevokeToken(tokens, name)
+	if err != nil {
+		return TokenList{}, err
+	}
+	revoked := tokens[slices.IndexFunc(tokens, func(t workspace.APIToken) bool { return t.Name == name })]
+	keys := sandbox.KeysOf(user)
+	if left, err := keys.DisconnectApp(revoked); err != nil {
+		return TokenList{}, err
+	} else if len(revoked.Scopes) > 0 && len(left.Computers) < len(keys.Computers) {
+		if user, err = s.Fleet.SetSSHKeys(ctx, caller, user.ResourceVersion, left); err != nil {
+			return TokenList{}, err
+		}
+	}
+	_, err = s.Fleet.SetAPITokens(ctx, caller, user.ResourceVersion, next)
+	return s.tokenList(next), err
+}
+
+// AddApp makes a token with scopes for app.
+func (s *Service) AddApp(ctx context.Context, caller workspace.Name, app string, scopes []workspace.Scope) (CreatedToken, error) {
+	raw, err := workspace.NewAppToken(rand.Text())
+	if err != nil {
+		return CreatedToken{}, err
+	}
+	var made workspace.APIToken
+	if err := s.changeTokens(ctx, caller, func(tokens []workspace.APIToken) ([]workspace.APIToken, error) {
+		next, t, err := workspace.AddApp(tokens, app, workspace.HashToken(raw), scopes, s.Now())
+		made = t
 		return next, err
-	})
-	return out, err
+	}); err != nil {
+		return CreatedToken{}, err
+	}
+	return CreatedToken{TokenView: tokenView(made, s.Now()), Token: raw}, nil
 }
 
 func (s *Service) changeTokens(ctx context.Context, caller workspace.Name, change func([]workspace.APIToken) ([]workspace.APIToken, error)) error {
@@ -103,8 +141,16 @@ func (s *Service) changeTokens(ctx context.Context, caller workspace.Name, chang
 	if err != nil {
 		return err
 	}
-	_, err = s.Fleet.SetAPITokens(ctx, caller, user.ResourceVersion, next)
-	return err
+	saved, err := s.Fleet.SetAPITokens(ctx, caller, user.ResourceVersion, next)
+	if err != nil {
+		return err
+	}
+	stored := sandbox.TokensOf(saved)
+	if len(stored) != len(next) || !slices.EqualFunc(stored, next, func(a, b workspace.APIToken) bool { return slices.Equal(a.Scopes, b.Scopes) }) {
+		_, err = s.Fleet.SetAPITokens(ctx, caller, saved.ResourceVersion, sandbox.TokensOf(user))
+		return errors.Join(ErrScopesLost, err)
+	}
+	return nil
 }
 
 func (s *Service) bearerCaller(ctx context.Context, v Verifier, raw string) (workspace.Name, time.Time, error) {
@@ -112,14 +158,24 @@ func (s *Service) bearerCaller(ctx context.Context, v Verifier, raw string) (wor
 		name, token, err := identify(ctx, v, s.Fleet, raw)
 		return name, token.Expiry, err
 	}
+	if workspace.IsAppToken(raw) {
+		return "", time.Time{}, fmt.Errorf("%w: %w", auth.ErrInvalidToken, ErrAppToken)
+	}
 	if !workspace.WellFormed(raw) {
 		return "", time.Time{}, fmt.Errorf("%w: %w", auth.ErrInvalidToken, workspace.ErrTokenUnknown)
 	}
-	name, err := s.Fleet.TokenOwner(ctx, workspace.HashToken(raw), s.Now())
+	name, _, err := s.Fleet.TokenOwner(ctx, workspace.HashToken(raw), s.Now())
 	if errors.Is(err, workspace.ErrTokenUnknown) {
 		return "", time.Time{}, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
 	}
 	return name, time.Time{}, err
+}
+
+func (s *Service) appCaller(ctx context.Context, raw string) (workspace.Name, workspace.APIToken, error) {
+	if !workspace.WellFormed(raw) {
+		return "", workspace.APIToken{}, workspace.ErrTokenUnknown
+	}
+	return s.Fleet.TokenOwner(ctx, workspace.HashToken(raw), s.Now())
 }
 
 func (s *webServer) tokenRoutes(mux *http.ServeMux) {

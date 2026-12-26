@@ -49,7 +49,7 @@ type Fleet interface {
 	CreateSecret(ctx context.Context, secret *corev1.Secret) error
 	SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys workspace.Keys) (*hatchv1alpha1.User, error)
 	SetAPITokens(ctx context.Context, name workspace.Name, resourceVersion string, tokens []workspace.APIToken) (*hatchv1alpha1.User, error)
-	TokenOwner(ctx context.Context, hash string, now time.Time) (workspace.Name, error)
+	TokenOwner(ctx context.Context, hash string, now time.Time) (workspace.Name, workspace.APIToken, error)
 	SetTemplates(ctx context.Context, name workspace.Name, resourceVersion string, templates []hatchv1alpha1.WorkspaceTemplate) (*hatchv1alpha1.User, error)
 	EnvNames(ctx context.Context, owner workspace.Name) ([]string, error)
 	SetEnv(ctx context.Context, owner workspace.Name, name, value string) ([]string, error)

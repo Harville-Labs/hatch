@@ -133,6 +133,8 @@ func (s *webServer) routes(mux *http.ServeMux) {
 	s.taskRoutes(mux)
 	s.modelServerRoutes(mux)
 	s.operatorRoutes(mux)
+	s.connectRoutes(mux)
+	s.v1Routes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, fmt.Sprintf("no route %s %s", r.Method, r.URL.Path))
 	})
@@ -276,12 +278,12 @@ func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error)
 		writeJSONError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, workspace.ErrNotFound), errors.Is(err, workspace.ErrKeyNotFound), errors.Is(err, workspace.ErrNoToken),
 		errors.Is(err, control.ErrLoginsOff), errors.Is(err, control.ErrUnknownLogin), errors.Is(err, control.ErrUnknownTemplate),
-		errors.Is(err, control.ErrNoModelServer):
+		errors.Is(err, control.ErrNoModelServer), errors.Is(err, ErrNoAppRequest):
 		writeJSONError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrLoginPod), errors.Is(err, login.ErrStatus), errors.Is(err, ErrLogout), errors.Is(err, ErrSignInPeer), errors.Is(err, login.ErrPairing):
 		s.log.Warn("a login pod or sign-in server failed", "err", err)
 		writeJSONError(w, http.StatusBadGateway, err.Error())
-	case errors.Is(err, ErrNotRunning), errors.Is(err, ErrNoSignInServer), errors.Is(err, ErrSignInStarting), errors.Is(err, ErrNoRemoteControl), errors.As(err, new(refusal)):
+	case errors.Is(err, ErrNotRunning), errors.Is(err, ErrNoSignInServer), errors.Is(err, ErrSignInStarting), errors.Is(err, ErrNoRemoteControl), errors.Is(err, workspace.ErrComputerHeld), errors.As(err, new(refusal)):
 		writeJSONError(w, http.StatusConflict, err.Error())
 	case errors.As(err, &kube) && !apierrors.IsAlreadyExists(err), errors.Is(err, context.DeadlineExceeded):
 		s.log.Error("a web request failed", "err", err)

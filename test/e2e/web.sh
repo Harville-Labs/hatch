@@ -132,6 +132,7 @@ eventually() {
 }
 
 refused_login() { ! client "$1" true; }
+app_refused() { [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $app_token" "$web_url/api/v1/workspaces")" = 401 ]; }
 session_env() { [ "$(client "$work/client" "printenv $1 || echo unset" 2>/dev/null)" = "$2" ]; }
 
 bearer() {
@@ -193,6 +194,16 @@ prove_web_self_service() {
   out=$(curl -s -H "Authorization: Bearer $(mint eve-sub "$oidc_audience" 1h)" -w '\n%{http_code}' "$web_url/api/workspaces")
   [ "$(printf "%s\n" "$out" | tail -1)" = 401 ] && pass "a bearer token for an unmapped identity gets 401" ||
     fail "an unmapped bearer token: $out"
+  device=$(curl -s "$web_url/api/v1/connect/device" -d client_id=e2e-app -d scope=read)
+  expect_web "ada connects an app" 200 'e2e-app' ada POST "/api/connect/$(printf "%s" "$device" | jq -r .user_code)" '{"approve":true}'
+  app_token=$(curl -s "$web_url/api/v1/connect/token" -d client_id=e2e-app -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
+    -d "device_code=$(printf "%s" "$device" | jq -r .device_code)" | jq -r .access_token)
+  curl -s -H "Authorization: Bearer $app_token" "$web_url/api/v1/workspaces" | grep -q "\"name\":\"$workspace\"" &&
+    pass "the app lists ada's workspaces" || fail "the app can't list ada's workspaces"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $app_token" "$web_url/api/v1/workspaces/$workspace/sleep")" = 403 ] &&
+    pass "an app with only read can't sleep a workspace" || fail "an app with only read wasn't refused a sleep"
+  expect_web "ada disconnects the app" 200 '"tokens"' ada DELETE /api/tokens/e2e-app
+  eventually "the disconnected app gets 401" app_refused
   kubectl -n "$namespace" get secret hatch-env-ada -o jsonpath='{.metadata.labels.hatch\.harville\.dev/owner}' |
     grep -qx ada && pass "hatch-env-ada carries its owner label" || fail "hatch-env-ada has no owner label"
   eventually "a new session in ada's workspace has the credential" session_env E2E_WEB_KEY "$web_value"

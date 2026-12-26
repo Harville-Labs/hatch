@@ -133,6 +133,14 @@ type APIToken struct {
 	// ExpiresAt is when the API stops accepting it.
 	// +required
 	ExpiresAt metav1.Time `json:"expiresAt"`
+
+	// Scopes are what an app the user connected may do with the token, on
+	// /api/v1 only. A token without scopes is one the user made, and does
+	// what the user can.
+	// +optional
+	// +listType=set
+	// +kubebuilder:validation:MaxItems=20
+	Scopes []string `json:"scopes,omitempty"`
 }
 
 // OIDCIdentity names one account at one OpenID Connect provider by its

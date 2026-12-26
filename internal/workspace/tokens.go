@@ -24,7 +24,7 @@ const (
 
 var (
 	tokenName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._ -]{0,62}$`)
-	tokenPattern = regexp.MustCompile(`^hatch_[A-Z2-7]{26}$`)
+	tokenPattern = regexp.MustCompile(`^hatch_(app_)?[A-Z2-7]{26}$`)
 
 	ErrTokenName     = errors.New("the token's name must be 1 to 63 letters, digits, spaces, '.', '_' or '-', starting with a letter or digit, such as grok-bot")
 	ErrTokenTTL      = fmt.Errorf("expiresIn must be a Go duration from 1h to %s (a year), such as 720h", MaxTokenTTL)
@@ -34,12 +34,14 @@ var (
 	ErrTokenUnknown  = errors.New("no User has this API token, or it expired")
 )
 
-// APIToken is one token a User made, known by the hash of its secret.
+// APIToken is one token a User made, or an app they connected holds, known by
+// the hash of its secret. Only an app's has Scopes.
 type APIToken struct {
 	Name      string
 	Hash      string
 	CreatedAt time.Time
 	ExpiresAt time.Time
+	Scopes    []Scope
 }
 
 // IsToken reports whether raw has the shape of an API token.

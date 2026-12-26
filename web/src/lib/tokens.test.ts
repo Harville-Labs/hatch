@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { describeToken, installCommand, lifetimes, tokenNameProblem } from "./tokens.ts";
+import {
+  describeScope,
+  describeToken,
+  installCommand,
+  lifetimes,
+  tokenNameProblem,
+} from "./tokens.ts";
 
 const now = new Date("2026-12-18T12:00:00Z");
 
@@ -62,5 +68,14 @@ describe("install command", () => {
     expect(installCommand("https://hatch.example.com")).toBe(
       "curl -fsSL https://hatch.example.com/install | sh",
     );
+  });
+});
+
+describe("app scopes", () => {
+  test("every scope hatch gives says what it allows, and an unknown one shows its name", () => {
+    for (const scope of ["read", "workspaces", "tasks", "ssh"]) {
+      expect(describeScope(scope)).not.toBe(scope);
+    }
+    expect(describeScope("later")).toBe("later");
   });
 });

@@ -169,6 +169,13 @@ const apiToken = z.object({
   createdAt: z.string(),
   expiresAt: z.string(),
   expired: z.boolean(),
+  scopes: z.optional(z.array(z.string())),
+});
+const appRequest = z.object({
+  app: z.string(),
+  code: z.string(),
+  scopes: z.array(z.string()),
+  expiresAt: z.string(),
 });
 const createdToken = z.object({ ...apiToken.shape, token: z.string() });
 const tokenList = z.object({ tokens: z.array(apiToken) });
@@ -200,6 +207,7 @@ export type WorkspaceLogs = z.infer<typeof workspaceLogs>;
 export type SignIn = z.infer<typeof signIn>;
 export type Pairing = z.infer<typeof pairing>;
 export type ApiToken = z.infer<typeof apiToken>;
+export type AppRequest = z.infer<typeof appRequest>;
 export type CreatedToken = z.infer<typeof createdToken>;
 export type Task = z.infer<typeof task>;
 export type TaskState = Task["state"];
@@ -372,6 +380,18 @@ export function createToken(name: string, expiresIn: string): Promise<CreatedTok
     ...jsonBody("POST", { name, expiresIn }),
     cache: "no-store",
   }).catch(signInAgain);
+}
+
+export function getAppRequest(code: string): Promise<AppRequest> {
+  return call(appRequest, `/api/connect/${encodeURIComponent(code)}`).catch(signInAgain);
+}
+
+export function decideAppRequest(code: string, approve: boolean): Promise<AppRequest> {
+  return call(
+    appRequest,
+    `/api/connect/${encodeURIComponent(code)}`,
+    jsonBody("POST", { approve }),
+  ).catch(signInAgain);
 }
 
 export async function revokeToken(name: string): Promise<ApiToken[]> {
