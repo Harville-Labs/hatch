@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
@@ -80,6 +81,25 @@ func TestStartTaskSpreadsOverAGroupsMachinesAndReusesThem(t *testing.T) {
 	}
 	if list, _ := sandboxes.List(context.Background(), metav1.ListOptions{}); len(list.Items) != 2 {
 		t.Errorf("a group of 2 has %d machines", len(list.Items))
+	}
+}
+
+func TestAGroupQueuesOnAMachineThatDoesNotAnswerYet(t *testing.T) {
+	m := newMachines(t)
+	ada := m.h.connect(t, "ada")
+	mustCall(t, ada, "save_template", map[string]any{"name": "one", "image": image, "size": "small", "repo": "ssh://git@github.com/o/app.git"})
+	args := map[string]any{"group": "one", "harness": "codex", "prompt": "go", "machines": 1}
+	name, _ := mustCall(t, ada, "start_task", args)["workspace"].(string)
+
+	m.h.service.TaskStartWait = 100 * time.Millisecond
+	_, errText := call(t, ada, "start_task", args)
+	if !strings.Contains(errText, name) || !strings.Contains(errText, api.ErrTaskNotReady.Error()) {
+		t.Errorf("with its only machine starting, the task got %q; want it to wait for %s", errText, name)
+	}
+
+	args["harness"] = "opencode"
+	if _, errText := call(t, ada, "start_task", args); !strings.Contains(errText, api.ErrGroupFull.Error()) {
+		t.Errorf("with the group's one machine running another harness: %q", errText)
 	}
 }
 

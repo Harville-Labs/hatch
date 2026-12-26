@@ -147,7 +147,7 @@ func checkout(ctx context.Context, m meta, log string) error {
 		}
 	} else {
 		origin, err := git(m.Dir, "remote", "get-url", "origin")
-		if err != nil || strings.TrimSpace(string(origin)) != m.Repo {
+		if err != nil || !SameRepo(strings.TrimSpace(string(origin)), m.Repo) {
 			return fmt.Errorf("%s already exists and isn't a clone of %s; move it away or use that repo's URL", m.Dir, m.Repo)
 		}
 		if _, err := git(m.Dir, "fetch", "--quiet", "origin"); err != nil {
@@ -160,7 +160,11 @@ func checkout(ctx context.Context, m meta, log string) error {
 	if _, err := git(m.Dir, "checkout", m.Branch, "--"); err == nil {
 		return nil
 	}
-	if _, err := git(m.Dir, "checkout", "-b", m.Branch); err != nil {
+	from := "HEAD"
+	if _, err := git(m.Dir, "rev-parse", "--quiet", "--verify", "origin/HEAD"); err == nil {
+		from = "origin/HEAD"
+	}
+	if _, err := git(m.Dir, "checkout", "--no-track", "-b", m.Branch, from); err != nil {
 		return fmt.Errorf("couldn't check out or create branch %s: %w", m.Branch, err)
 	}
 	return nil

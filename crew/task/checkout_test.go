@@ -38,12 +38,16 @@ func TestCheckoutClonesThenReusesTheCloneAndTracksOrCreatesTheBranch(t *testing.
 	if got := git(t, m.Dir, "rev-parse", "--abbrev-ref", "HEAD"); got != "feature" {
 		t.Errorf("checked out %q, want the remote's feature branch", got)
 	}
+	git(t, m.Dir, "commit", "-q", "--allow-empty", "-m", "an earlier task's")
 	m.Branch = "crew/new"
 	if err := checkout(context.Background(), m, log); err != nil {
 		t.Fatal(err)
 	}
 	if got := git(t, m.Dir, "rev-parse", "--abbrev-ref", "HEAD"); got != "crew/new" {
 		t.Errorf("checked out %q, want a new branch", got)
+	}
+	if got := git(t, m.Dir, "log", "--format=%s"); got != "first" {
+		t.Errorf("a new branch starts with %q, want only the default branch's commits", got)
 	}
 	m.Repo = filepath.Join(root, "other")
 	if err := checkout(context.Background(), m, log); err == nil || !strings.Contains(err.Error(), "isn't a clone of") {

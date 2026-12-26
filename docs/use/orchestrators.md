@@ -71,10 +71,13 @@ hatch sends each task to the first of these there is:
 
 `get_task` and `send_task_message` take the task's id as always, and a follow-up goes to the machine that has the task's session.
 
-- A group holds only the machines `start_task` made for it, for the harness it made them for. Workspaces you create from the template yourself never get its tasks. `list_workspaces` shows each machine's `group`.
+- A group holds only the machines `start_task` made for it. Each runs the harness it was made for and those in the template's `remoteControl`. Workspaces you create from the template yourself never get its tasks. `list_workspaces` shows each machine's `group`.
 - The machines sleep after 15 minutes without use, or the template's `idleTimeout`. They ignore the template's `ttl`: `delete_workspace` removes one.
 - A task without `repo` works in the template's repository.
-- A machine keeps the files and branches of the tasks before it. Give each task a `branch`, and have it push its work. For a clean copy of your own uncommitted work each time, use [`spawn_agent`](mcp.md) instead.
+- A machine keeps the files and branches of the tasks before it. Give each task a `branch` of its own, and have it push its work: a new branch starts from the repository's default branch, but without `branch` a task goes on from where the last one stopped. Files left uncommitted stay too, so use one group per repository.
+- Codex and OpenCode sign in on each machine. A new one fails its tasks until you do, and tasks go to the group's other free machines first.
+- An agent on a group's machine shouldn't start a task in its own group and wait for it: once the group is full, that task can wait behind the agent.
+- For a clean copy of your own uncommitted work each time, use [`spawn_agent`](mcp.md) instead.
 - hatch places tasks, not chats. A conversation you open in the Claude app, ChatGPT or another app stays on the machine you pick there.
 
 ## A system prompt for the orchestrator

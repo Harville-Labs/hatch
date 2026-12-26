@@ -43,13 +43,13 @@ var (
 	ErrBusy        = errors.New("the task is still running; wait for get_task to report it finished, or cancel_task it")
 	ErrNoSession   = errors.New("the task's agent never reported a session, so there is nothing to follow up; start_task a new one")
 	ErrPrompt      = fmt.Errorf("prompt must be 1 to %d KiB of text", MaxPrompt>>10)
-	ErrRepo        = errors.New("repo must be a git URL: https://host/owner/repo(.git) or git@host:owner/repo(.git)")
+	ErrRepo        = errors.New("repo must be a git URL: https://host/owner/repo(.git), ssh://git@host/owner/repo(.git) or git@host:owner/repo(.git)")
 	ErrBranch      = errors.New("branch must be 1 to 200 letters, digits, '.', '_', '-' or '/', not starting with '-' or '/' and without '..'")
 	ErrWorkspace   = errors.New("this crew runs tasks on this machine and has no workspaces; leave workspace empty, or run crew with the hatch backend")
 	ErrUnavailable = errors.New("the task's files are unreadable")
 
 	idPattern     = regexp.MustCompile(`^t[a-z2-7]{12}$`)
-	httpsRepo     = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)+/?$`)
+	httpsRepo     = regexp.MustCompile(`^(https?://|ssh://([A-Za-z0-9._-]+@)?)[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)+/?$`)
 	scpRepo       = regexp.MustCompile(`^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$`)
 	branchPattern = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._/-]{0,199}$`)
 	dirPattern    = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
@@ -79,7 +79,7 @@ type StartInput struct {
 	Harness         string `json:"harness" jsonschema:"the agent to run: claude, codex or opencode"`
 	Prompt          string `json:"prompt" jsonschema:"the task for the agent, in plain words; it runs without asking questions, so say what done looks like"`
 	Repo            string `json:"repo,omitempty" jsonschema:"a git URL to clone into the work directory first, or to reuse when it is already there"`
-	Branch          string `json:"branch,omitempty" jsonschema:"the branch to check out in repo, created when it doesn't exist"`
+	Branch          string `json:"branch,omitempty" jsonschema:"the branch to check out in repo, created from the repository's default branch when it doesn't exist"`
 }
 
 type IDInput struct {
@@ -160,6 +160,12 @@ func repoDir(repo string) (string, error) {
 	}
 	return dir, nil
 }
+
+// SameRepo reports whether two URLs differ at most in a trailing .git or
+// slash.
+func SameRepo(a, b string) bool { return bareRepo(a) == bareRepo(b) }
+
+func bareRepo(url string) string { return strings.TrimSuffix(strings.TrimSuffix(url, "/"), ".git") }
 
 func contains(list []string, v string) bool {
 	for _, s := range list {

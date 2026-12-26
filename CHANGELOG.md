@@ -8,6 +8,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 - Machine groups: `start_task` takes `group`, the name of a saved template, instead of `workspace`. hatch sends the task to a free machine of the group, wakes a sleeping one, or makes another, up to `machines` or your quota, and queues it on the least busy machine after that.
 
+### Changed
+
+- `start_task` with a `branch` that doesn't exist creates it from the repository's default branch, not from whatever the clone had checked out, so a pull request no longer carries an earlier task's commits.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

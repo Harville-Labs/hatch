@@ -23,22 +23,28 @@ func WithGroup(sb *agentsv1beta1.Sandbox, group workspace.Name) *agentsv1beta1.S
 func GroupOf(sb *agentsv1beta1.Sandbox) string { return sb.Annotations[groupAnnotation] }
 
 // Member is a machine of a group and the tasks on it that haven't finished.
+// Silent says that it runs but doesn't tell its tasks, as while it wakes, and
+// Failed that its last task failed.
 type Member struct {
-	Name  workspace.Name
-	Awake bool
-	Tasks int
+	Name   workspace.Name
+	Awake  bool
+	Tasks  int
+	Silent bool
+	Failed bool
 }
+
+func (m Member) busy() bool { return m.Silent || m.Tasks > 0 }
 
 // Place orders where a group's next task may go, best first: a free machine
 // that is awake, a free one that sleeps, a new machine, which is a nil
 // Member and only offered when the group may grow, and then the busy ones by
-// how much they have to do.
+// how much they have to do, the silent ones last.
 func Place(members []Member, grow bool) []*Member {
 	sorted := slices.Clone(members)
 	slices.SortFunc(sorted, func(a, b Member) int {
-		return cmp.Or(cmp.Compare(a.Tasks, b.Tasks), compareAwake(a, b), cmp.Compare(a.Name, b.Name))
+		return cmp.Or(falseFirst(a.Silent, b.Silent), cmp.Compare(a.Tasks, b.Tasks), falseFirst(a.Failed, b.Failed), falseFirst(!a.Awake, !b.Awake), cmp.Compare(a.Name, b.Name))
 	})
-	busy := slices.IndexFunc(sorted, func(m Member) bool { return m.Tasks > 0 })
+	busy := slices.IndexFunc(sorted, Member.busy)
 	if busy < 0 {
 		busy = len(sorted)
 	}
@@ -52,11 +58,11 @@ func Place(members []Member, grow bool) []*Member {
 	return order
 }
 
-func compareAwake(a, b Member) int {
+func falseFirst(a, b bool) int {
 	switch {
-	case a.Awake == b.Awake:
+	case a == b:
 		return 0
-	case a.Awake:
+	case b:
 		return -1
 	}
 	return 1

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	agentsv1beta1 "sigs.k8s.io/agent-sandbox/api/v1beta1"
 
@@ -18,12 +19,15 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-const maxGroupPrefix = 56
+const (
+	maxGroupPrefix = 56
+	memberTimeout  = 5 * time.Second
+)
 
 var (
 	ErrGroupOrWorkspace = errors.New("give group, to let hatch pick the machine, or workspace, to name it, not both")
 	ErrGroupMachines    = errors.New("machines needs a group and can't be negative")
-	ErrGroupFull        = errors.New("none of the group's machines answers and it can't have another; look at them with list_workspaces, or raise machines")
+	ErrGroupFull        = errors.New("none of its machines runs this harness and it can't have another; raise machines, delete one, or add the harness to the template's remoteControl")
 )
 
 func (b taskBackend) startInGroup(ctx context.Context, in task.StartInput) (task.View, error) {
@@ -53,7 +57,6 @@ func (b taskBackend) startInGroup(ctx context.Context, in task.StartInput) (task
 			return v, nil
 		}
 		v, err = b.startOn(ctx, name, local)
-		b.s.placed(name, -1)
 		if !errors.Is(err, control.ErrQuota) {
 			return v, err
 		}
@@ -62,6 +65,7 @@ func (b taskBackend) startInGroup(ctx context.Context, in task.StartInput) (task
 }
 
 func (b taskBackend) startOn(ctx context.Context, name workspace.Name, in task.StartInput) (task.View, error) {
+	defer b.s.placed(name, -1)
 	client, err := b.ready(ctx, name)
 	if err != nil {
 		return task.View{}, err
@@ -112,18 +116,19 @@ func (b taskBackend) members(ctx context.Context, group workspace.Name, h string
 		}
 		wg.Go(func() {
 			m := control.Member{Name: workspace.Name(sb.Name), Awake: sb.Spec.OperatingMode != agentsv1beta1.SandboxOperatingModeSuspended}
+			m.Tasks = b.s.placed(m.Name, 0)
 			if m.Awake {
+				ctx, cancel := context.WithTimeout(ctx, memberTimeout)
+				defer cancel()
 				l, err := b.List(ctx, task.ListInput{Workspace: sb.Name})
-				if err != nil {
-					return
-				}
+				m.Silent = err != nil
+				m.Failed = len(l.Tasks) > 0 && l.Tasks[0].State == task.Failed
 				for _, t := range l.Tasks {
 					if !t.State.Done() {
 						m.Tasks++
 					}
 				}
 			}
-			m.Tasks += b.s.placed(m.Name, 0)
 			mu.Lock()
 			defer mu.Unlock()
 			members = append(members, m)
@@ -143,7 +148,7 @@ func (b taskBackend) grow(ctx context.Context, group workspace.Name, create cont
 	if !slices.Contains(create.RemoteControl, in.Harness) {
 		create.RemoteControl = append(slices.Clone(create.RemoteControl), in.Harness)
 	}
-	if in.Repo != create.Repo {
+	if !task.SameRepo(in.Repo, create.Repo) {
 		create.Repo, create.Branch, create.Setup = in.Repo, "", ""
 	}
 	order := spawn.Order{Task: task.NewID(), Harness: in.Harness, Prompt: in.Prompt, Branch: in.Branch, Setup: create.Setup}
