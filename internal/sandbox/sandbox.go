@@ -26,13 +26,21 @@ import (
 
 	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 var ErrAlreadyPinned = errors.New("another login pinned a host key first; log in again")
 
 func setMode(ctx context.Context, sandboxes sandboxclient.SandboxInterface, name string, mode agentsv1beta1.SandboxOperatingMode) (*agentsv1beta1.Sandbox, error) {
-	patch := []byte(`{"spec":{"operatingMode":"` + mode + `"}}`)
+	change := map[string]any{"spec": map[string]any{"operatingMode": mode}}
+	if mode == agentsv1beta1.SandboxOperatingModeSuspended {
+		change["metadata"] = map[string]any{"annotations": map[string]any{idle.SetupStatusAnnotation: nil}}
+	}
+	patch, err := json.Marshal(change)
+	if err != nil {
+		return nil, err
+	}
 	sb, err := sandboxes.Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("set sandbox %s to %s: %w", name, mode, err)

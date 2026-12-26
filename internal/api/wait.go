@@ -184,6 +184,9 @@ func (s *Service) waited(ctx context.Context, caller workspace.Name, out *Waited
 		out.Next = setupNext
 		return false
 	}
+	if next == "" {
+		next = "its Remote Control is still installing or starting"
+	}
 	out.Ready, out.Next = ready, next
 	return ready
 }

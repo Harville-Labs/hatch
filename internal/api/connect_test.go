@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"io"
@@ -13,7 +14,11 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+
 	"github.com/Harville-Labs/hatch/internal/api"
+	"github.com/Harville-Labs/hatch/internal/idle"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
@@ -236,6 +241,71 @@ func TestAnAppIsToldWhenWaitingIsNoUse(t *testing.T) {
 	}
 	if status, body, _ := app.do(http.MethodGet, "/api/v1/workspaces/web/wait?timeout=1s", "", auth...); status != http.StatusOK || !strings.Contains(body, `"blocked":true`) || strings.Contains(body, "wake_workspace") {
 		t.Errorf("a sleeping workspace: %d %s", status, body)
+	}
+}
+
+func TestAnAppReadsWhatRemoteControlWaitsFor(t *testing.T) {
+	h := newWebHarness(t, webSecret)
+	auth := []string{"Authorization", "Bearer " + h.connectApp(t, signedInAs(t, h, "ada-sub"), "Scuttle", "read workspaces")}
+	app := h.browser(t)
+	app.do(http.MethodPost, "/api/v1/workspaces", `{"name":"rc","remoteControl":["codex"]}`, auth...)
+	startPod(t, h.sandbox, h.kube, "rc", "10.0.0.9")
+	for state, want := range map[string]string{"installing": `"next":"its Remote Control is still installing`, "connected": `"next":"it is ready`} {
+		serveRemoteControl(t, h, "rc", state)
+		if status, body, _ := app.do(http.MethodGet, "/api/v1/workspaces/rc/wait?timeout=1s", "", auth...); status != http.StatusOK || strings.Contains(body, `"blocked"`) || !strings.Contains(body, want) {
+			t.Errorf("while %s: %d %s", state, status, body)
+		}
+	}
+}
+
+func TestSleepingForgetsAFailedClone(t *testing.T) {
+	h := newWebHarness(t, webSecret)
+	auth := []string{"Authorization", "Bearer " + h.connectApp(t, signedInAs(t, h, "ada-sub"), "Scuttle", "read workspaces")}
+	app := h.browser(t)
+	app.do(http.MethodPost, "/api/v1/workspaces", `{"name":"app","repo":"https://github.com/org/app.git"}`, auth...)
+	wait := func() string {
+		_, body, _ := app.do(http.MethodGet, "/api/v1/workspaces/app/wait?timeout=1s", "", auth...)
+		return body
+	}
+	sandboxes := h.sandbox.AgentsV1beta1().Sandboxes(namespace)
+	patch := `{"metadata":{"annotations":{"` + idle.SetupStatusAnnotation + `":"clone-failed"}}}`
+	if _, err := sandboxes.Patch(context.Background(), "app", types.MergePatchType, []byte(patch), metav1.PatchOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if body := wait(); !strings.Contains(body, `"next":"it is starting"`) {
+		t.Errorf("starting again after a failed clone: %s", body)
+	}
+	markReady(t, h.sandbox, "app")
+	if body := wait(); !strings.Contains(body, `"blocked":true`) || !strings.Contains(body, "Account page") {
+		t.Errorf("after a failed clone: %s", body)
+	}
+	for _, step := range []string{"sleep", "wake"} {
+		if status, body, _ := app.do(http.MethodPost, "/api/v1/workspaces/app/"+step, "", auth...); status != http.StatusOK {
+			t.Fatalf("%s: %d %s", step, status, body)
+		}
+	}
+	if body := wait(); strings.Contains(body, `"blocked"`) {
+		t.Errorf("woken to clone again: %s", body)
+	}
+}
+
+func TestAnAppDisconnectingTwiceAtOnceIsToldItIsGone(t *testing.T) {
+	h := newWebHarness(t, webSecret)
+	auth := []string{"Authorization", "Bearer " + h.connectApp(t, signedInAs(t, h, "ada-sub"), "Scuttle", "read")}
+	statuses := make(chan int)
+	for range 4 {
+		app := h.browser(t)
+		go func() {
+			status, _, _ := app.do(http.MethodDelete, "/api/v1/app", "", auth...)
+			statuses <- status
+		}()
+	}
+	got := map[int]int{}
+	for range 4 {
+		got[<-statuses]++
+	}
+	if got[http.StatusOK] != 1 || got[http.StatusUnauthorized] != 3 {
+		t.Errorf("4 disconnects at once: %v, want one 200 and three 401", got)
 	}
 }
 

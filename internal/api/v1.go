@@ -160,11 +160,13 @@ func v1Next(w Waited) string {
 	switch {
 	case w.Ready && len(w.RemoteControl) == 0:
 		return "connect over SSH: " + w.Workspace.SSH
+	case w.Ready:
+		return "it is ready: its Remote Control is connected, so its apps show it"
 	case w.Workspace.State == control.StateSuspended:
 		return "it is asleep: wake it, or log in over SSH"
 	case w.Workspace.State == control.StateExpired:
 		return "its time limit ended: give it a new one to start it again"
-	case w.Workspace.SetupStatus == "clone-failed":
+	case w.blocked && w.Workspace.SetupStatus == "clone-failed":
 		return fmt.Sprintf("cloning %s failed: if it is private, link GitHub or GitLab on hatch's Account page, then put the workspace to sleep and wake it to try again", w.Workspace.Repo)
 	}
 	return w.reason
@@ -177,7 +179,7 @@ func (s *Service) v1Create(r *http.Request, c v1Caller, in control.CreateInput) 
 	}
 	waited, err := s.Wait(r.Context(), c.user, WaitInput{Name: view.Name, Timeout: startWait.String()})
 	if err != nil {
-		return V1Started{Workspace: view, Next: "it started, but hatch can't tell whether it is ready: " + err.Error()}, nil
+		return V1Started{Workspace: view, Next: "it is starting"}, nil
 	}
 	return V1Started{Workspace: waited.Workspace, Ready: waited.Ready, Blocked: waited.blocked, Next: v1Next(waited)}, nil
 }
@@ -262,6 +264,9 @@ func (s *Service) v1Disconnect(r *http.Request, c v1Caller, _ noBody) (V1Disconn
 		return V1Disconnected{}, errors.New("this isn't an app's token; revoke your own tokens on hatch's Account page")
 	}
 	_, err := s.revokeToken(r.Context(), c.user, func(t workspace.APIToken) bool { return t.Hash == c.app.Hash })
+	if errors.Is(err, workspace.ErrNoToken) {
+		err = errAppGone
+	}
 	return V1Disconnected{Disconnected: c.app.Name}, err
 }
 
