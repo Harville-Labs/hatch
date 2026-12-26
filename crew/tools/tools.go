@@ -49,7 +49,8 @@ func Add(server *mcp.Server, b Backend, workspaces bool) []string {
 		"With repo, it clones the repo into the work directory first (or reuses the clone) and checks out branch. Poll get_task with wait until it finishes."
 	if workspaces {
 		mcp.AddTool(server, &mcp.Tool{Name: "start_task", Annotations: additive, Description: startDescription +
-			" It runs in the named hatch workspace, waking it if it sleeps; createIfMissing creates it first."}, handler(b.Start))
+			" It runs in the named hatch workspace, waking it if it sleeps; createIfMissing creates it first. " +
+			"With group instead, hatch spreads tasks over the machines of a saved template and adds machines as they fill up; use it to run several tasks at once. A machine keeps the files of the tasks before, so have each agent push a branch."}, handler(b.Start))
 	} else {
 		mcp.AddTool(server, &mcp.Tool{Name: "start_task", Annotations: additive, Description: startDescription},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in LocalStart) (*mcp.CallToolResult, task.View, error) {

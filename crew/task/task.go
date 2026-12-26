@@ -73,6 +73,8 @@ func ParseID(raw string) (ID, error) {
 // a backend that runs tasks in hatch workspaces.
 type StartInput struct {
 	Workspace       string `json:"workspace,omitempty" jsonschema:"the hatch workspace to run in; only for the hatch backend"`
+	Group           string `json:"group,omitempty" jsonschema:"instead of workspace: the name of a saved template. hatch picks a free machine made from it, wakes one, or makes another; only for the hatch backend"`
+	Machines        int    `json:"machines,omitempty" jsonschema:"the most machines group may have; once all are busy, tasks wait their turn. 0 means as many as your quota allows; only for the hatch backend"`
 	CreateIfMissing bool   `json:"createIfMissing,omitempty" jsonschema:"create the workspace when it doesn't exist; only for the hatch backend"`
 	Harness         string `json:"harness" jsonschema:"the agent to run: claude, codex or opencode"`
 	Prompt          string `json:"prompt" jsonschema:"the task for the agent, in plain words; it runs without asking questions, so say what done looks like"`
@@ -111,7 +113,7 @@ type Start struct {
 
 // ParseStart checks what start_task was given. It takes no workspace.
 func ParseStart(in StartInput, harnesses []string) (Start, error) {
-	if in.Workspace != "" || in.CreateIfMissing {
+	if in.Workspace != "" || in.CreateIfMissing || in.Group != "" || in.Machines != 0 {
 		return Start{}, ErrWorkspace
 	}
 	if !contains(harnesses, in.Harness) {
