@@ -23,13 +23,14 @@ const (
 	T3          Harness = "t3"
 	OpenCode    Harness = "opencode"
 	Antigravity Harness = "antigravity"
+	Scuttle     Harness = "scuttle"
 
 	RemoteControlEnv    = "HATCH_REMOTE_CONTROL"
 	remoteControlJoiner = ","
 )
 
 var (
-	harnesses         = []Harness{Claude, Codex, T3, OpenCode, Antigravity}
+	harnesses         = []Harness{Claude, Codex, T3, OpenCode, Antigravity, Scuttle}
 	ErrUnknownHarness = errors.New("unknown remoteControl harness")
 )
 

@@ -1,6 +1,6 @@
 # Remote Control
 
-A workspace is reachable only over SSH, through the gateway. Remote Control turns it into a device that claude.ai/code, the Claude apps, ChatGPT, T3 Code's apps, the OpenCode app, or antigravity.google.com can drive from anywhere. The workspace keeps an outbound connection to the harness's service open, so nothing new listens in the cluster.
+A workspace is reachable only over SSH, through the gateway. Remote Control turns it into a device that claude.ai/code, the Claude apps, ChatGPT, T3 Code's apps, the OpenCode app, antigravity.google.com, or Scuttle's apps can drive from anywhere. The workspace keeps an outbound connection to the harness's service open, so nothing new listens in the cluster.
 
 The workspace image has Codex and OpenCode, so they start at once. When a workspace starts, hatch installs each other harness you name whose CLI is missing, with the vendor's own installer, into your home directory. The CLI stays there across restarts and updates itself. A CLI you installed yourself is used as it is, ahead of [the image's](agents.md#the-agents-in-the-image). hatch then runs the remote-control command of each harness in a `tmux` session, and starts it again whenever it exits.
 
@@ -11,6 +11,7 @@ The workspace image has Codex and OpenCode, so they start at once. When a worksp
 | T3 Code | `t3` | `t3 serve --no-lan` | `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin` | No: each workspace is its own T3 environment with its own key pair | [T3 Code remote access](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md), [CLI](https://github.com/pingdotgg/t3code/blob/main/docs/user/cli.md) |
 | OpenCode | `opencode` | `opencode serve --service` | `opencode auth list` lists a provider, your credentials set a `*_API_KEY`, or `opencode models` lists a model of a provider its config sets, such as a [model server](harnesses/opencode.md#add-it-on-the-account-page) | No | [OpenCode docs](https://opencode.ai/docs/web/) |
 | Antigravity CLI | `antigravity` | `agy --remote-control` | `agy login --status` exits 0 | No | [Antigravity docs](https://antigravity.google/docs/remote-control.md), [Antigravity](harnesses/antigravity.md#remote-control) |
+| Scuttle | `scuttle` | `scuttle service run` | `~/.scuttle/cloud.json` | No: each workspace is paired as its own machine | [Scuttle Connect](https://github.com/aidan-neel/scuttle/blob/main/docs/connect.md), [Scuttle](harnesses/scuttle.md) |
 | Grok Build | Not supported | | | | [Grok Build](harnesses/grok-build.md#remote-control) |
 | Pi | Not supported | | | | [Pi](harnesses/pi.md#remote-control) |
 
@@ -43,7 +44,7 @@ The web app's `GET /api/session` lists the names in `options.remoteControl`, and
 
 ## Turn it on
 
-Pass `remoteControl` to `create_workspace` with the harnesses you want, from `claude`, `codex`, `t3`, `opencode` and `antigravity`:
+Pass `remoteControl` to `create_workspace` with the harnesses you want, from `claude`, `codex`, `t3`, `opencode`, `antigravity` and `scuttle`:
 
 ```json
 {"name": "dev", "image": "ghcr.io/harville-labs/hatch/workspace:latest", "remoteControl": ["claude"]}
@@ -68,9 +69,10 @@ Open the workspace's page. Its **Remote Control** section lists each Remote Cont
 - **Codex** and **T3 Code**: **Sign in** runs `codex login --device-auth` or `t3 up --connect --yes --headless` in the workspace and shows the link and the code it prints, each with a copy button. Open the link, enter the code, and approve. The page shows `signed in` once the CLI writes its login, and Remote Control starts within 30 seconds. For Codex, turn on device code login in your ChatGPT security settings first.
 - **Claude Code**: **Sign in** runs `claude auth login` and shows its link; paste the code the page shows back.
 - **Antigravity**: **Sign in** runs `agy login --no-browser` and shows its Google link; sign in and paste the code the page shows back. With shared logins on, this is the same sign-in as on the **Account** page, and it signs in every workspace at once.
+- **Scuttle**: **Sign in** runs `scuttle pair --force --no-service` and shows its link and code. Approve it with the Scuttle account your apps use.
 - **OpenCode** has no sign-in of its own to run. It counts as signed in once `opencode auth list` lists a provider, your [credentials](harnesses/index.md#provider-credentials) set a provider key such as `ANTHROPIC_API_KEY`, or its config sets a provider, as a [model server on the Account page](harnesses/opencode.md#add-it-on-the-account-page) does, keyless or not. Until then, the page shows the `opencode auth login` command. Once it is connected, **Pair a device** pairs a phone or browser; see [OpenCode](#opencode).
 
-**Sign out** runs `codex logout` or `agy logout`, empties T3 Code's or Claude Code's login file, and stops that harness's Remote Control. Signing out of a shared Claude Code login signs out every workspace, and the supervisor stops Remote Control in each within 30 seconds. **Start over** replaces a sign-in whose code expired. When hatch can't check a login, the page says `can't verify` rather than guessing. Signing in from the web app needs a workspace that runs; one whose Remote Control was turned on before this release has no sign-in server until you save its Remote Control again, which restarts it.
+**Sign out** runs `codex logout`, `agy logout` or `scuttle unpair --force`, empties T3 Code's or Claude Code's login file, and stops that harness's Remote Control. Signing out of a shared Claude Code login signs out every workspace, and the supervisor stops Remote Control in each within 30 seconds. **Start over** replaces a sign-in whose code expired. When hatch can't check a login, the page says `can't verify` rather than guessing. Signing in from the web app needs a workspace that runs; one whose Remote Control was turned on before this release has no sign-in server until you save its Remote Control again, which restarts it.
 
 The API carries the same steps: `GET /api/workspaces/<name>/sign-ins`, `POST /api/workspaces/<name>/sign-ins/<harness>` to start, `POST .../<harness>/code` with `{"code": "..."}`, `DELETE .../<harness>` to sign out, and `POST .../<harness>/install` to retry a harness whose install failed.
 
@@ -88,9 +90,11 @@ For Codex, sign in with a device code or a copied login, so `~/.codex/auth.json`
 
 For Antigravity, run `ssh -t dev agy login --no-browser`, open the link, and paste the code back.
 
+For Scuttle, run `ssh -t dev scuttle pair --force --no-service` and approve the code it prints in Scuttle under **Settings → Connect & Account**.
+
 For T3 Code and OpenCode, see [T3 Code](#t3-code) and [OpenCode](#opencode) below.
 
-The supervisor checks every 30 seconds for the CLI on `PATH`, and then runs `hatch-login --check <harness>`, the same check the web app uses. It looks for the login file of a harness that has one: `~/.claude/.credentials.json` for Claude Code, `~/.codex/auth.json` for Codex, and `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin` for T3 Code. OpenCode has no login file: it counts as signed in with a provider key in your credentials or a provider in `opencode auth list`. Antigravity counts as signed in when `agy login --status` exits 0.
+The supervisor checks every 30 seconds for the CLI on `PATH`, and then runs `hatch-login --check <harness>`, the same check the web app uses. It looks for the login file of a harness that has one: `~/.claude/.credentials.json` for Claude Code, `~/.codex/auth.json` for Codex, `~/.t3/userdata/secrets/cloud-relay-environment-credential.bin` for T3 Code, and `~/.scuttle/cloud.json` for Scuttle. OpenCode has no login file: it counts as signed in with a provider key in your credentials or a provider in `opencode auth list`. Antigravity counts as signed in when `agy login --status` exits 0.
 
 ## First-run questions
 
@@ -106,10 +110,10 @@ While the workspace runs, `get_workspace`, `list_workspaces` and the web app sho
 | `install-failed` | All five tries failed. The installer's output is in `~/.local/state/hatch/remote-control-<harness>.log`. **Retry install** on the workspace's page tries five more times, and so does a restart. Installing the CLI over SSH yourself works too: the supervisor picks it up. |
 | `waiting-login` | It isn't signed in: its login file is missing or empty, or OpenCode has no provider. A session that ran is stopped when its login goes. |
 | `starting` | Its `tmux` session runs, but hasn't printed its ready line yet. |
-| `connected` | Its session printed its ready line: Claude Code's `Code anywhere with the Claude mobile app or <link>`, Codex's `This machine is available for remote control as <name>`, T3 Code's `tunnel connection registered`, OpenCode's `server listening`, or Antigravity's `Remote control on for this session.` For OpenCode that means its server is up; its relay can take a minute more. A harness stays `connected` until its session ends, even once its screen no longer shows the line. |
+| `connected` | Its session printed its ready line: Claude Code's `Code anywhere with the Claude mobile app or <link>`, Codex's `This machine is available for remote control as <name>`, T3 Code's `tunnel connection registered`, OpenCode's `server listening`, Antigravity's `Remote control on for this session.`, or Scuttle's `Scuttle is running at <address>`. For Scuttle that means its server is up and the workspace is paired, not that Scuttle Connect answered. For OpenCode that means its server is up; its relay can take a minute more. A harness stays `connected` until its session ends, even once its screen no longer shows the line. |
 | `failed` | Its session ended before its ready line three times in a row. Its log says why. |
 
-When it is connected, the web app's sign-ins and `wait_workspace` carry `remoteControlUrl`, the link Claude Code printed to its environment under `https://claude.ai/code`, and `remoteControlName`, the machine name Codex shows in ChatGPT. Pick a Claude Code workspace by that link or by the workspace's name, which is also its host name. The supervisor never reads a pairing code, token or one-time link, and none reaches `wait_workspace`, MCP or a log. The one exception is OpenCode's pairing link, which the workspace page asks for when you pair a device; see [OpenCode](#opencode).
+When it is connected, the web app's sign-ins and `wait_workspace` carry `remoteControlUrl`, the link Claude Code printed to its environment under `https://claude.ai/code`, and `remoteControlName`, the machine name Codex shows in ChatGPT or the environment name Scuttle shows. Pick a Claude Code workspace by that link or by the workspace's name, which is also its host name. The supervisor never reads a pairing code, token or one-time link, and none reaches `wait_workspace`, MCP or a log. The one exception is OpenCode's pairing link, which the workspace page asks for when you pair a device; see [OpenCode](#opencode).
 
 The supervisor writes the state to `~/.local/state/hatch/remote-control-<harness>.state`, the workspace's activity report passes it on, and the idler records it on the Sandbox about once a minute. It can lag by that much, and a stopped workspace shows none.
 

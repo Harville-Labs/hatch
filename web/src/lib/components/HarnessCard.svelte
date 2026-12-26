@@ -168,6 +168,14 @@ const pairs = $derived(state === "connected" && signIn?.pairs === true && signIn
         </span>
         {harness === "codex" ? "as the machine." : "from your environments."}
       </p>
+    {:else if state === "connected" && harness === "scuttle"}
+      <p class="text-sm text-foreground-muted">
+        In Scuttle, pick
+        <span class="rounded-sm bg-secondary px-1 py-px font-mono text-xs text-foreground">
+          {signIn?.remoteControlName ?? name}
+        </span>
+        from your environments. Every device signed in to the same Scuttle account lists it.
+      </p>
     {:else if pairs && signIns}
       <PairDevice
         {name}

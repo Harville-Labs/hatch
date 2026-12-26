@@ -109,6 +109,14 @@ function confirmSignOut() {
         </p>
       </ProviderCard>
     {/if}
+    {#if harnesses.includes("scuttle")}
+      <ProviderCard title="Scuttle" status="uses Claude, Codex and others" tone="neutral">
+        <p>
+          Scuttle drives the agents signed in in the workspace. Each workspace also approves one
+          pairing code, from its page, and then shows up in Scuttle on every device.
+        </p>
+      </ProviderCard>
+    {/if}
   </div>
 </section>
 
