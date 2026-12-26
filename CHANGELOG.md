@@ -10,7 +10,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 - `connect_computer` also answers `desktopApps`: the entries that show each workspace as a remote machine in the Claude and ChatGPT desktop apps, for an agent on that computer to merge into the files those apps read.
 - Machine groups: `start_task` takes `group`, the name of a saved template, instead of `workspace`. hatch sends the task to a free machine of the group, wakes a sleeping one, or makes another, up to `machines` or your quota, and queues it on the least busy machine after that.
 - `/api/v1`, an HTTP API with an OpenAPI document that other apps can build on: workspaces, agent tasks, templates, quota and SSH keys. Within v1, hatch never removes or renames a route or field.
-- Connect an app to hatch without copying a token: the app shows a code, you approve what it may do in the web app, and it gets a token of its own for 90 days. Disconnect it on the Account page, which also removes the SSH keys it added. Apply the `User` CRD when you upgrade, or connecting an app is refused.
+- Connect an app to hatch without copying a token: the app shows a code, you approve what it may do in the web app, and it gets a token of its own for 90 days. Disconnect it on the Account page or in the app, which also removes the SSH keys it added. Apply the `User` CRD when you upgrade, or connecting an app is refused.
 
 ### Changed
 

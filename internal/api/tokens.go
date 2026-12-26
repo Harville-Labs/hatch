@@ -91,17 +91,25 @@ func (s *Service) CreateToken(ctx context.Context, caller workspace.Name, in Tok
 
 // RevokeToken revokes a token, and removes the SSH keys of an app's.
 func (s *Service) RevokeToken(ctx context.Context, caller workspace.Name, name string) (TokenList, error) {
+	return s.revokeToken(ctx, caller, func(t workspace.APIToken) bool { return t.Name == name })
+}
+
+func (s *Service) revokeToken(ctx context.Context, caller workspace.Name, match func(workspace.APIToken) bool) (TokenList, error) {
 	defer s.lock(caller)()
 	user, err := s.Fleet.User(ctx, caller)
 	if err != nil {
 		return TokenList{}, err
 	}
 	tokens := sandbox.TokensOf(user)
-	next, err := workspace.RevokeToken(tokens, name)
+	i := slices.IndexFunc(tokens, match)
+	if i < 0 {
+		return TokenList{}, workspace.ErrNoToken
+	}
+	revoked := tokens[i]
+	next, err := workspace.RevokeToken(tokens, revoked.Name)
 	if err != nil {
 		return TokenList{}, err
 	}
-	revoked := tokens[slices.IndexFunc(tokens, func(t workspace.APIToken) bool { return t.Name == name })]
 	if len(revoked.Scopes) == 0 {
 		_, err = s.Fleet.SetAPITokens(ctx, caller, user.ResourceVersion, next)
 	} else {

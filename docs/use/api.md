@@ -51,10 +51,10 @@ An app's token works on `/api/v1` only, not on MCP, previews or the web app's ow
 
     ```sh
     curl https://hatch.example.com/api/v1/computers -H "Authorization: Bearer $TOKEN" \
-      -d '{"computer":"laptop-scuttle","publicKey":"ssh-ed25519 AAAA...","identityFile":"~/.ssh/hatch_scuttle"}'
+      -d '{"computer":"laptop-scuttle","publicKey":"ssh-ed25519 AAAA..."}'
     ```
 
-    The key ends with the app's token, and hatch removes it when the user disconnects the app.
+    The key ends with the app's token, and hatch removes it when the user disconnects the app. Add `identityFile`, the private key's path, to get `~/.ssh/config` entries in the answer.
 
 2. Create the workspace, and wait for it:
 
@@ -62,12 +62,12 @@ An app's token works on `/api/v1` only, not on MCP, previews or the web app's ow
     curl https://hatch.example.com/api/v1/workspaces -H "Authorization: Bearer $TOKEN" -d '{"name":"api-work","wait":true}'
     ```
 
-    It answers when the workspace is `ready`, or after 45 seconds. Then call `GET /workspaces/api-work/wait` until `ready` is true, or show the user `next`, which says what it waits for.
+    It answers when the workspace is `ready`, or after 45 seconds. Then call `GET /workspaces/api-work/wait` until `ready` is true. `next` says what it waits for, in words for the user. If `blocked` is true, waiting longer won't help until the user does what `next` says.
 
-3. Connect over SSH as user `api-work`, to the `host` and `port` that `GET /account` answers in `ssh`. A login wakes a sleeping workspace.
+3. Connect over SSH as user `api-work`, to the `host` and `port` that `GET /account` answers in `ssh`. Pin its `hostKey`, which every workspace answers with, so ssh doesn't have to trust the first login. A login wakes a sleeping workspace.
 
 ## Disconnect an app
 
-On the web app's **Account** page, under **Apps and API tokens**, select **Disconnect**. The app's token and the SSH keys it added stop working. Workspaces it made stay.
+On the web app's **Account** page, under **Apps and API tokens**, select **Disconnect**. The app's token and the SSH keys it added stop working. Workspaces it made stay. An app does the same to itself with `DELETE /app`, which needs no scope: call it when the user disconnects hatch in your app.
 
 You can also use your own API token from that page on `/api/v1`. It isn't limited by scopes.
