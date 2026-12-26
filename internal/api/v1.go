@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,12 +13,17 @@ import (
 	"strings"
 	"time"
 
+	hatchv1alpha1 "github.com/Harville-Labs/hatch/api/v1alpha1"
 	"github.com/Harville-Labs/hatch/crew/task"
 	"github.com/Harville-Labs/hatch/internal/control"
+	"github.com/Harville-Labs/hatch/internal/login"
+	"github.com/Harville-Labs/hatch/internal/sandbox"
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
 const v1Prefix = "/api/v1"
+
+var errAppGone = errors.New("this app isn't connected to hatch any more; connect it again")
 
 type v1Caller struct {
 	user workspace.Name
@@ -92,6 +98,35 @@ type V1Task struct {
 	Branch  string `json:"branch,omitempty" jsonschema:"the branch to check out in repo, created when it doesn't exist"`
 }
 
+// V1Waited is Waited without the sign-ins hatch is running, whose codes and
+// accounts are the user's alone.
+type V1Waited struct {
+	Workspace     control.Workspace `json:"workspace"`
+	Ready         bool              `json:"ready" jsonschema:"the workspace runs, its repo and setup command are done, and every Remote Control harness is connected"`
+	RemoteControl []V1RemoteControl `json:"remoteControl,omitempty"`
+	Next          string            `json:"next" jsonschema:"what the user does now"`
+}
+
+type V1RemoteControl struct {
+	Harness           string         `json:"harness"`
+	SignedIn          login.SignedIn `json:"signedIn" jsonschema:"whether the workspace holds the harness's login"`
+	RemoteControl     string         `json:"remoteControl,omitempty" jsonschema:"installing, install-failed, waiting-login, starting, connected or failed"`
+	RemoteControlURL  string         `json:"remoteControlUrl,omitempty" jsonschema:"the link to its environment"`
+	RemoteControlName string         `json:"remoteControlName,omitempty" jsonschema:"the name its app shows"`
+	App               string         `json:"app,omitempty" jsonschema:"where to open it"`
+}
+
+func v1Waited(w Waited) V1Waited {
+	out := V1Waited{Workspace: w.Workspace, Ready: w.Ready, Next: w.Next}
+	for _, r := range w.RemoteControl {
+		out.RemoteControl = append(out.RemoteControl, V1RemoteControl{
+			Harness: r.Harness, SignedIn: r.SignedIn, RemoteControl: r.RemoteControl,
+			RemoteControlURL: r.RemoteControlURL, RemoteControlName: r.RemoteControlName, App: r.App,
+		})
+	}
+	return out
+}
+
 type V1Message struct {
 	Prompt string `json:"prompt" jsonschema:"the follow-up for the agent; the task must have finished its last turn"`
 }
@@ -126,8 +161,9 @@ var v1Routes = []v1Route{
 	route("wakeWorkspace", "POST /workspaces/{name}/wake", workspace.ScopeWorkspaces, http.StatusOK, "Wake a workspace", named((*Service).Wake)),
 	route("sleepWorkspace", "POST /workspaces/{name}/sleep", workspace.ScopeWorkspaces, http.StatusOK, "Put a workspace to sleep; its files stay", named((*Service).Sleep)),
 	route("waitForWorkspace", "GET /workspaces/{name}/wait", workspace.ScopeRead, http.StatusOK, "Wait until a workspace is ready or needs its owner",
-		func(s *Service, r *http.Request, c v1Caller, _ noBody) (Waited, error) {
-			return s.Wait(r.Context(), c.user, WaitInput{Name: r.PathValue("name"), Timeout: r.URL.Query().Get("timeout")})
+		func(s *Service, r *http.Request, c v1Caller, _ noBody) (V1Waited, error) {
+			waited, err := s.Wait(r.Context(), c.user, WaitInput{Name: r.PathValue("name"), Timeout: r.URL.Query().Get("timeout")})
+			return v1Waited(waited), err
 		}, v1Query{"timeout", "how long to wait, such as 30s, up to 15m; 5m when absent", false}),
 	route("listTemplates", "GET /templates", workspace.ScopeRead, http.StatusOK, "List saved templates",
 		func(s *Service, r *http.Request, c v1Caller, _ noBody) (control.TemplateList, error) {
@@ -179,7 +215,10 @@ func (s *Service) v1Connect(r *http.Request, c v1Caller, in V1Computer) (Connect
 	if !identityFile.MatchString(in.IdentityFile) {
 		return Connected{}, ErrIdentityFile
 	}
-	return s.connect(r.Context(), c.user, in.IdentityFile, func(k workspace.Keys) (workspace.Keys, workspace.Computer, error) {
+	return s.connect(r.Context(), c.user, in.IdentityFile, func(user *hatchv1alpha1.User, k workspace.Keys) (workspace.Keys, workspace.Computer, error) {
+		if !slices.ContainsFunc(sandbox.TokensOf(user), func(t workspace.APIToken) bool { return t.Hash == c.app.Hash }) {
+			return workspace.Keys{}, workspace.Computer{}, errAppGone
+		}
 		return k.ConnectApp(*c.app, in.Computer, in.PublicKey, s.Now())
 	})
 }
@@ -211,15 +250,21 @@ func (s *webServer) v1Authed(op v1Route) http.Handler {
 			own.ServeHTTP(w, r)
 			return
 		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, "hatch couldn't read the body: "+err.Error())
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 		user, token, err := s.service.appCaller(r.Context(), raw)
 		switch {
 		case errors.Is(err, workspace.ErrTokenUnknown):
-			writeJSONError(w, http.StatusUnauthorized, "this app isn't connected to hatch any more; connect it again")
+			s.respond(w, 0, nil, errAppGone)
 		case err != nil:
 			s.log.Error("couldn't check an app's token", "err", err)
 			writeJSONError(w, http.StatusInternalServerError, "the hatch API couldn't check the token; try again later")
 		case !slices.Contains(token.Scopes, op.scope):
-			writeJSONError(w, http.StatusForbidden, fmt.Sprintf("this app wasn't given the %q scope; connect it again and ask for it", op.scope))
+			writeJSONError(w, http.StatusForbidden, fmt.Sprintf("this app wasn't given the %q scope; disconnect it in hatch, then connect it again and ask for it", op.scope))
 		default:
 			op.serve(s, w, r, v1Caller{user: user, app: &token})
 		}

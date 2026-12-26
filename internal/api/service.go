@@ -48,6 +48,7 @@ type Fleet interface {
 	Resize(ctx context.Context, pod *corev1.Pod, container string, r corev1.ResourceRequirements) error
 	CreateSecret(ctx context.Context, secret *corev1.Secret) error
 	SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys workspace.Keys) (*hatchv1alpha1.User, error)
+	SetTokensAndKeys(ctx context.Context, name workspace.Name, resourceVersion string, tokens []workspace.APIToken, keys workspace.Keys) (*hatchv1alpha1.User, error)
 	SetAPITokens(ctx context.Context, name workspace.Name, resourceVersion string, tokens []workspace.APIToken) (*hatchv1alpha1.User, error)
 	TokenOwner(ctx context.Context, hash string, now time.Time) (workspace.Name, workspace.APIToken, error)
 	SetTemplates(ctx context.Context, name workspace.Name, resourceVersion string, templates []hatchv1alpha1.WorkspaceTemplate) (*hatchv1alpha1.User, error)

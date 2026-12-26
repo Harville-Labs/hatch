@@ -35,7 +35,7 @@ var Scopes = []Scope{ScopeRead, ScopeWorkspaces, ScopeTasks, ScopeSSH}
 var (
 	ErrAppName      = fmt.Errorf("client_id must be the app's name: 1 to %d letters, digits, spaces, '.', '_' or '-', starting with a letter or digit, such as Scuttle", maxAppName)
 	ErrScope        = errors.New("scope must be a space-separated list of read, workspaces, tasks and ssh")
-	ErrComputerHeld = errors.New("another app or computer uses that name or key; pick another computer name and make a new key")
+	ErrComputerHeld = errors.New("another app or computer uses that name or key; disconnect the app that has it, or pick another computer name and make a new key")
 )
 
 // ParseAppName checks what an app calls itself.
@@ -74,6 +74,7 @@ func NewAppToken(secret string) (string, error) {
 // AddApp adds a token for app, named after it with a number when the User has
 // a token of that name.
 func AddApp(tokens []APIToken, app, hash string, scopes []Scope, now time.Time) ([]APIToken, APIToken, error) {
+	tokens = unexpired(tokens, now)
 	name := app
 	for n := 2; slices.ContainsFunc(tokens, func(t APIToken) bool { return t.Name == name }); n++ {
 		name = fmt.Sprintf("%s %d", app, n)
@@ -97,24 +98,41 @@ func (k Keys) ConnectApp(token APIToken, name, rawKey string, now time.Time) (Ke
 	}
 	origin := clip(appOrigin + token.Name)
 	if slices.ContainsFunc(k.Computers, func(c Computer) bool {
-		return c.Origin != origin && (c.Name == name || c.Fingerprint == key.Fingerprint)
+		return c.Origin != origin && now.Before(c.ExpiresAt) && (c.Name == name || c.Fingerprint == key.Fingerprint)
 	}) {
 		return Keys{}, Computer{}, ErrComputerHeld
 	}
 	return k.Connect(name, rawKey, origin, now, token.ExpiresAt.Sub(now))
 }
 
-// DisconnectApp removes every key the app holding token connected.
-func (k Keys) DisconnectApp(token APIToken) (Keys, error) {
+// DisconnectApp drops every key the app holding token connected. A User keeps
+// at least one key line, so when the app's are the only ones, the last stays
+// but expires now.
+func (k Keys) DisconnectApp(token APIToken, now time.Time) Keys {
+	theirs := map[string]bool{}
+	var next Keys
 	for _, c := range k.Computers {
-		if c.Origin != clip(appOrigin+token.Name) {
+		if c.Origin == clip(appOrigin+token.Name) {
+			theirs[c.Fingerprint] = true
 			continue
 		}
-		next, err := k.Remove(c.Fingerprint)
-		if err != nil {
-			return Keys{}, err
-		}
-		k = next
+		next.Computers = append(next.Computers, c)
 	}
-	return k, nil
+	for _, line := range k.Lines {
+		if !theirs[describe(line).Fingerprint] {
+			next.Lines = append(next.Lines, line)
+		}
+	}
+	if len(next.Lines) > 0 || len(k.Lines) == 0 {
+		return next
+	}
+	last := k.Lines[len(k.Lines)-1]
+	next.Lines = []string{last}
+	for _, c := range k.Computers {
+		if c.Fingerprint == describe(last).Fingerprint {
+			c.ExpiresAt = now.UTC()
+			next.Computers = append(next.Computers, c)
+		}
+	}
+	return next
 }

@@ -89,7 +89,7 @@ func AddToken(tokens []APIToken, name, hash string, now time.Time, ttl time.Dura
 	if !tokenName.MatchString(name) {
 		return nil, APIToken{}, ErrTokenName
 	}
-	kept := slices.DeleteFunc(slices.Clone(tokens), func(t APIToken) bool { return !now.Before(t.ExpiresAt) })
+	kept := unexpired(tokens, now)
 	if slices.ContainsFunc(kept, func(t APIToken) bool { return t.Name == name }) {
 		return nil, APIToken{}, ErrTokenExists
 	}
@@ -98,6 +98,10 @@ func AddToken(tokens []APIToken, name, hash string, now time.Time, ttl time.Dura
 	}
 	t := APIToken{Name: name, Hash: hash, CreatedAt: now.UTC().Truncate(time.Second), ExpiresAt: now.Add(ttl).UTC().Truncate(time.Second)}
 	return append(kept, t), t, nil
+}
+
+func unexpired(tokens []APIToken, now time.Time) []APIToken {
+	return slices.DeleteFunc(slices.Clone(tokens), func(t APIToken) bool { return !now.Before(t.ExpiresAt) })
 }
 
 // RevokeToken removes the token named name.

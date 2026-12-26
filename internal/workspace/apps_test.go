@@ -58,8 +58,44 @@ func TestAnAppsKeysEndWithItAndNeverReplaceOthers(t *testing.T) {
 	if err != nil || !c.ExpiresAt.Equal(app.ExpiresAt) {
 		t.Fatalf("ConnectApp = %+v, %v", c, err)
 	}
-	keys, err = keys.DisconnectApp(app)
-	if err != nil || len(keys.Lines) != 1 || len(keys.Computers) != 1 || keys.Computers[0].Name != "laptop" {
-		t.Errorf("after DisconnectApp: %+v, %v", keys, err)
+	keys = keys.DisconnectApp(app, now)
+	if len(keys.Lines) != 1 || len(keys.Computers) != 1 || keys.Computers[0].Name != "laptop" {
+		t.Errorf("after DisconnectApp: %+v", keys)
+	}
+}
+
+func TestDisconnectingAnAppExpiresAUsersOnlyKey(t *testing.T) {
+	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	app := workspace.APIToken{Name: "Scuttle", ExpiresAt: now.Add(48 * time.Hour)}
+	keys, _, err := workspace.Keys{}.ConnectApp(app, "laptop", appKey, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys = keys.DisconnectApp(app, now)
+	if len(keys.Lines) != 1 || len(keys.Active(now)) != 0 {
+		t.Errorf("the User has %d lines, %d of them active", len(keys.Lines), len(keys.Active(now)))
+	}
+}
+
+func TestAnAppConnectedAgainAfterItExpiredKeepsItsNameAndComputer(t *testing.T) {
+	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	tokens, first, err := workspace.AddApp(nil, "Scuttle", "a", []workspace.Scope{workspace.ScopeSSH}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, _, err := workspace.Keys{}.ConnectApp(first, "laptop", appKey, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := first.ExpiresAt.Add(time.Hour)
+	_, again, err := workspace.AddApp(tokens, "Scuttle", "b", []workspace.Scope{workspace.ScopeSSH}, later)
+	if err != nil || again.Name != "Scuttle" {
+		t.Fatalf("connected again as %q, %v", again.Name, err)
+	}
+	other := workspace.APIToken{Name: "Other", ExpiresAt: later.Add(48 * time.Hour)}
+	for _, app := range []workspace.APIToken{again, other} {
+		if _, _, err := keys.ConnectApp(app, "laptop", appKey, later); err != nil {
+			t.Errorf("%s reusing an expired computer: %v", app.Name, err)
+		}
 	}
 }

@@ -23,8 +23,36 @@ var openAPI = sync.OnceValues(func() ([]byte, error) {
 	schemas := object{"Error": object{
 		"type": "object", "required": []string{"error"},
 		"properties": object{"error": object{"type": "string", "description": "what went wrong and what to do about it"}},
+	}, "OAuthError": object{
+		"type": "object", "required": []string{"error"},
+		"properties": object{"error": object{"type": "string"}, "error_description": object{"type": "string"}},
 	}}
 	paths := object{}
+	for _, op := range []struct {
+		path, id, summary string
+		fields            []string
+		answer            reflect.Type
+	}{
+		{"/connect/device", "startConnecting", "Ask for a code that connects an app (RFC 8628 device authorization)", []string{"client_id", "scope"}, reflect.TypeFor[DeviceCode]()},
+		{"/connect/token", "finishConnecting", "Get the app's token once its user approved it (RFC 8628 access token)", []string{"grant_type", "client_id", "device_code"}, reflect.TypeFor[AppToken]()},
+	} {
+		answer, err := component(op.answer, schemas, true)
+		if err != nil {
+			return nil, err
+		}
+		fields := object{}
+		for _, f := range op.fields {
+			fields[f] = object{"type": "string"}
+		}
+		paths[op.path] = object{"post": object{
+			"operationId": op.id, "summary": op.summary, "security": []object{},
+			"requestBody": object{"required": true, "content": object{"application/x-www-form-urlencoded": object{"schema": object{"type": "object", "required": op.fields, "properties": fields}}}},
+			"responses": object{
+				"200": object{"description": "OK", "content": object{"application/json": object{"schema": answer}}},
+				"400": object{"description": "Refused, or not approved yet: error is an OAuth error code such as authorization_pending.", "content": object{"application/json": object{"schema": reference("OAuthError")}}},
+			},
+		}}
+	}
 	for _, op := range v1Routes {
 		described, err := describe(op, schemas)
 		if err != nil {
@@ -50,7 +78,7 @@ var openAPI = sync.OnceValues(func() ([]byte, error) {
 })
 
 func describe(op v1Route, schemas object) (object, error) {
-	out, err := component(op.out, schemas)
+	out, err := component(op.out, schemas, true)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +101,7 @@ func describe(op v1Route, schemas object) (object, error) {
 	if op.in == reflect.TypeFor[noBody]() {
 		return described, nil
 	}
-	in, err := component(op.in, schemas)
+	in, err := component(op.in, schemas, false)
 	if err != nil {
 		return nil, err
 	}
@@ -102,13 +130,15 @@ func reference(name string) object {
 	return object{"$ref": "#/components/schemas/" + name}
 }
 
-func component(t reflect.Type, schemas object) (object, error) {
+func component(t reflect.Type, schemas object, answer bool) (object, error) {
 	if schemas[schemaName(t)] == nil {
 		schema, err := jsonschema.ForType(t, &jsonschema.ForOptions{})
 		if err != nil {
 			return nil, err
 		}
-		open(schema)
+		if answer {
+			open(schema)
+		}
 		schemas[schemaName(t)] = schema
 	}
 	return reference(schemaName(t)), nil

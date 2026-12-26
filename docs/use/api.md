@@ -2,7 +2,7 @@
 
 An app can list, create, wake and delete your workspaces, run agents in them and log in to them, all from its own screens. It uses the HTTP API at `/api/v1` on your hatch's web address, such as `https://hatch.example.com/api/v1`. The API needs the [web app](../operate/web.md) turned on.
 
-The [OpenAPI document](openapi.json) describes every route. Your hatch serves its own at `/api/v1/openapi.json`, without a sign-in, so you can generate a client from it.
+The [OpenAPI document](openapi.json) describes every route and field. Your hatch serves its own at `/api/v1/openapi.json`, without a sign-in, so you can generate a client from it.
 
 Within v1, hatch may add routes, optional inputs and answer fields, so ignore fields you don't know. It never removes or renames one.
 
@@ -28,7 +28,7 @@ An app gets a token of its own through the OAuth device flow ([RFC 8628](https:/
 
 4. Send it with every request, as `Authorization: Bearer <access_token>`.
 
-The code works for 10 minutes and the token for 90 days. After that, or once the user disconnects the app, requests get a 401: connect again.
+The code works for 10 minutes and the token for 90 days. After that, or once the user disconnects the app, requests get a 401: connect again. To get another scope sooner, have the user disconnect the app first. Connected twice, it counts as two apps, and the second can't reuse the first one's computer name or key.
 
 ## Scopes
 
@@ -41,7 +41,7 @@ Ask only for what your app uses.
 | `tasks` | Start, follow up and stop agent tasks |
 | `ssh` | Register an SSH key that logs in to every workspace and to hatch's MCP server |
 
-Only `read` is harmless. A workspace's setup command and an agent both run with the user's credentials, and an SSH key reaches everything in every workspace.
+Only `read` keeps an app away from the user's credentials. A workspace's setup command and an agent both run with the user's credentials, and an SSH key reaches everything in every workspace.
 
 An app's token works on `/api/v1` only, not on MCP, previews or the web app's own routes. It can't read or change credentials, keys the app didn't add, or tokens. An app with `ssh` can do most of that anyway, through hatch's MCP server.
 

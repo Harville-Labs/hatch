@@ -29,6 +29,14 @@ var (
 // User is still at resourceVersion, so a change made since it was read is
 // never lost.
 func (c *Client) SetSSHKeys(ctx context.Context, name workspace.Name, resourceVersion string, keys workspace.Keys) (*hatchv1alpha1.User, error) {
+	return c.patchUser(ctx, name, "sshKeys", append(unchangedSince(resourceVersion), keyChanges(keys)...))
+}
+
+func unchangedSince(resourceVersion string) []map[string]any {
+	return []map[string]any{{"op": "test", "path": "/metadata/resourceVersion", "value": resourceVersion}}
+}
+
+func keyChanges(keys workspace.Keys) []map[string]any {
 	computers := make([]hatchv1alpha1.Computer, 0, len(keys.Computers))
 	for _, k := range keys.Computers {
 		computers = append(computers, hatchv1alpha1.Computer{
@@ -36,11 +44,10 @@ func (c *Client) SetSSHKeys(ctx context.Context, name workspace.Name, resourceVe
 			ConnectedAt: metav1.NewTime(k.ConnectedAt), ExpiresAt: metav1.NewTime(k.ExpiresAt),
 		})
 	}
-	return c.patchUser(ctx, name, "sshKeys", []map[string]any{
-		{"op": "test", "path": "/metadata/resourceVersion", "value": resourceVersion},
+	return []map[string]any{
 		{"op": "replace", "path": "/spec/sshKeys", "value": keys.Lines},
 		{"op": "add", "path": "/spec/computers", "value": computers},
-	})
+	}
 }
 
 func (c *Client) patchUser(ctx context.Context, name workspace.Name, field string, ops []map[string]any) (*hatchv1alpha1.User, error) {
@@ -197,16 +204,25 @@ func keyNames(secret *corev1.Secret, err error) ([]string, error) {
 // SetAPITokens replaces the User's spec.apiTokens, only if the User is still
 // at resourceVersion.
 func (c *Client) SetAPITokens(ctx context.Context, name workspace.Name, resourceVersion string, tokens []workspace.APIToken) (*hatchv1alpha1.User, error) {
+	user, err := c.patchUser(ctx, name, "apiTokens", append(unchangedSince(resourceVersion), tokenChange(tokens)))
+	c.tokens.forget()
+	return user, err
+}
+
+// SetTokensAndKeys does what SetAPITokens and SetSSHKeys do, both or neither.
+func (c *Client) SetTokensAndKeys(ctx context.Context, name workspace.Name, resourceVersion string, tokens []workspace.APIToken, keys workspace.Keys) (*hatchv1alpha1.User, error) {
+	ops := append(unchangedSince(resourceVersion), tokenChange(tokens))
+	user, err := c.patchUser(ctx, name, "apiTokens and sshKeys", append(ops, keyChanges(keys)...))
+	c.tokens.forget()
+	return user, err
+}
+
+func tokenChange(tokens []workspace.APIToken) map[string]any {
 	list := make([]hatchv1alpha1.APIToken, 0, len(tokens))
 	for _, t := range tokens {
 		list = append(list, hatchv1alpha1.APIToken{Name: t.Name, Hash: t.Hash, CreatedAt: metav1.NewTime(t.CreatedAt), ExpiresAt: metav1.NewTime(t.ExpiresAt), Scopes: convert[string](t.Scopes)})
 	}
-	user, err := c.patchUser(ctx, name, "apiTokens", []map[string]any{
-		{"op": "test", "path": "/metadata/resourceVersion", "value": resourceVersion},
-		{"op": "add", "path": "/spec/apiTokens", "value": list},
-	})
-	c.tokens.forget()
-	return user, err
+	return map[string]any{"op": "add", "path": "/spec/apiTokens", "value": list}
 }
 
 // TokensOf reads a User's API tokens.

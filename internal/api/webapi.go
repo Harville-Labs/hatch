@@ -274,6 +274,8 @@ func (s *webServer) respond(w http.ResponseWriter, status int, v any, err error)
 		httpjson.Write(w, status, v)
 	case taskStatus(err) != 0:
 		writeJSONError(w, taskStatus(err), err.Error())
+	case errors.Is(err, errAppGone):
+		writeJSONError(w, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, ErrNotOperator):
 		writeJSONError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, workspace.ErrNotFound), errors.Is(err, workspace.ErrKeyNotFound), errors.Is(err, workspace.ErrNoToken),

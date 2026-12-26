@@ -19,7 +19,7 @@ import (
 const (
 	appRequestAge  = 10 * time.Minute
 	appPoll        = 5 * time.Second
-	maxAppRequests = 1000
+	maxAppRequests = 20_000
 	connectPage    = "/connect"
 	deviceGrant    = "urn:ietf:params:oauth:grant-type:device_code"
 	codeLetters    = "BCDFGHJKLMNPQRSTVWXZ"
@@ -65,33 +65,42 @@ type pendingApp struct {
 type appRequests struct {
 	mu           sync.Mutex
 	byDeviceHash map[string]*pendingApp
+	byCode       map[string]*pendingApp
 }
 
 func (a *appRequests) add(device string, r AppRequest, now time.Time) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.byDeviceHash == nil {
-		a.byDeviceHash = map[string]*pendingApp{}
+		a.byDeviceHash, a.byCode = map[string]*pendingApp{}, map[string]*pendingApp{}
 	}
 	for hash, p := range a.byDeviceHash {
 		if !now.Before(p.ExpiresAt) {
-			delete(a.byDeviceHash, hash)
+			a.drop(hash)
 		}
 	}
 	if len(a.byDeviceHash) >= maxAppRequests {
 		return false
 	}
-	a.byDeviceHash[workspace.HashToken(device)] = &pendingApp{AppRequest: r}
+	if a.byCode[r.Code] != nil {
+		return false
+	}
+	p := &pendingApp{AppRequest: r}
+	a.byDeviceHash[workspace.HashToken(device)], a.byCode[r.Code] = p, p
 	return true
 }
 
+func (a *appRequests) drop(hash string) {
+	delete(a.byCode, a.byDeviceHash[hash].Code)
+	delete(a.byDeviceHash, hash)
+}
+
 func (a *appRequests) waiting(code string, now time.Time) (*pendingApp, error) {
-	for _, p := range a.byDeviceHash {
-		if p.Code == code && p.state == appWaiting && now.Before(p.ExpiresAt) {
-			return p, nil
-		}
+	p := a.byCode[code]
+	if p == nil || p.state != appWaiting || !now.Before(p.ExpiresAt) {
+		return nil, ErrNoAppRequest
 	}
-	return nil, ErrNoAppRequest
+	return p, nil
 }
 
 func (a *appRequests) find(code string, now time.Time) (AppRequest, error) {
@@ -136,10 +145,10 @@ func (a *appRequests) poll(device, app string, now time.Time) (CreatedToken, str
 	case p == nil || p.App != app:
 		return CreatedToken{}, "invalid_grant"
 	case p.state == appApproved:
-		delete(a.byDeviceHash, hash)
+		a.drop(hash)
 		return p.token, ""
 	case p.state == appDenied:
-		delete(a.byDeviceHash, hash)
+		a.drop(hash)
 		return CreatedToken{}, "access_denied"
 	case !now.Before(p.ExpiresAt):
 		return CreatedToken{}, "expired_token"

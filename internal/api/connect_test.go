@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"flag"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -238,5 +239,58 @@ func TestTheOpenAPIDocumentIsCurrent(t *testing.T) {
 	}
 	if string(want) != served {
 		t.Error("docs/use/openapi.json is out of date: run scripts/generate.sh. Within v1, only add routes, optional inputs and answer fields")
+	}
+}
+
+type slowBody struct {
+	first, rest io.Reader
+	started     chan struct{}
+	release     chan struct{}
+}
+
+func (b *slowBody) Read(p []byte) (int, error) {
+	if n, err := b.first.Read(p); err == nil {
+		return n, nil
+	}
+	if b.started != nil {
+		close(b.started)
+		b.started = nil
+		<-b.release
+	}
+	return b.rest.Read(p)
+}
+
+func TestAnAppDisconnectedDuringARequestAddsNoKey(t *testing.T) {
+	h := newWebHarness(t, webSecret)
+	ada := signedInAs(t, h, "ada-sub")
+	token := h.connectApp(t, ada, "Scuttle", "ssh")
+	started, release := make(chan struct{}), make(chan struct{})
+	body := &slowBody{first: strings.NewReader("{"), started: started, release: release,
+		rest: strings.NewReader(`"computer":"laptop","publicKey":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f app","identityFile":"~/.ssh/a"}`)}
+	req, err := http.NewRequest(http.MethodPost, h.url+"/api/v1/computers", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	answered := make(chan int)
+	go func() {
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			answered <- 0
+			return
+		}
+		resp.Body.Close()
+		answered <- resp.StatusCode
+	}()
+	<-started
+	if status, out, _ := ada.do(http.MethodDelete, "/api/tokens/Scuttle", ""); status != http.StatusOK {
+		t.Fatalf("disconnect: %d %s", status, out)
+	}
+	close(release)
+	if status := <-answered; status != http.StatusUnauthorized {
+		t.Errorf("the request that outlived the app: %d", status)
+	}
+	if _, keys, _ := ada.do(http.MethodGet, "/api/keys", ""); strings.Contains(keys, "laptop") {
+		t.Errorf("a disconnected app added a key: %s", keys)
 	}
 }

@@ -102,15 +102,11 @@ func (s *Service) RevokeToken(ctx context.Context, caller workspace.Name, name s
 		return TokenList{}, err
 	}
 	revoked := tokens[slices.IndexFunc(tokens, func(t workspace.APIToken) bool { return t.Name == name })]
-	keys := sandbox.KeysOf(user)
-	if left, err := keys.DisconnectApp(revoked); err != nil {
-		return TokenList{}, err
-	} else if len(revoked.Scopes) > 0 && len(left.Computers) < len(keys.Computers) {
-		if user, err = s.Fleet.SetSSHKeys(ctx, caller, user.ResourceVersion, left); err != nil {
-			return TokenList{}, err
-		}
+	if len(revoked.Scopes) == 0 {
+		_, err = s.Fleet.SetAPITokens(ctx, caller, user.ResourceVersion, next)
+	} else {
+		_, err = s.Fleet.SetTokensAndKeys(ctx, caller, user.ResourceVersion, next, sandbox.KeysOf(user).DisconnectApp(revoked, s.Now()))
 	}
-	_, err = s.Fleet.SetAPITokens(ctx, caller, user.ResourceVersion, next)
 	return s.tokenList(next), err
 }
 

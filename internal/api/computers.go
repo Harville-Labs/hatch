@@ -94,15 +94,15 @@ func (s *Service) ConnectComputer(ctx context.Context, caller workspace.Caller, 
 	if caller.Workspace != "" {
 		origin = fmt.Sprintf("%s, from workspace %s", origin, caller.Workspace)
 	}
-	return s.connect(ctx, caller.User, in.IdentityFile, func(k workspace.Keys) (workspace.Keys, workspace.Computer, error) {
+	return s.connect(ctx, caller.User, in.IdentityFile, func(_ *hatchv1alpha1.User, k workspace.Keys) (workspace.Keys, workspace.Computer, error) {
 		return k.Connect(in.Computer, in.PublicKey, origin, s.Now(), ttl)
 	})
 }
 
-func (s *Service) connect(ctx context.Context, caller workspace.Name, identityFile string, add func(workspace.Keys) (workspace.Keys, workspace.Computer, error)) (Connected, error) {
+func (s *Service) connect(ctx context.Context, caller workspace.Name, identityFile string, add func(*hatchv1alpha1.User, workspace.Keys) (workspace.Keys, workspace.Computer, error)) (Connected, error) {
 	var computer workspace.Computer
-	if _, err := s.changeKeys(ctx, caller, func(k workspace.Keys) (workspace.Keys, error) {
-		next, c, err := add(k)
+	if _, err := s.changeKeysOf(ctx, caller, func(user *hatchv1alpha1.User, k workspace.Keys) (workspace.Keys, error) {
+		next, c, err := add(user, k)
 		computer = c
 		return next, err
 	}); err != nil {

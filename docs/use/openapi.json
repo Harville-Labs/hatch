@@ -288,6 +288,29 @@
           "ssh"
         ]
       },
+      "AppToken": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "scope"
+        ]
+      },
       "Computer": {
         "type": "object",
         "properties": {
@@ -308,7 +331,8 @@
           "computer",
           "publicKey",
           "identityFile"
-        ]
+        ],
+        "additionalProperties": false
       },
       "Connected": {
         "type": "object",
@@ -435,9 +459,11 @@
                 "description": "reach the whole internet directly, without an allow list, where the chart's default would set one; refused when the chart sets a ceiling"
               }
             },
-            "description": "limit what the workspace reaches to a list of domains, through hatch's egress proxy; the workspace then has no DNS and no other way out. Omitted means the administrator's default, which may be no limit"
+            "description": "limit what the workspace reaches to a list of domains, through hatch's egress proxy; the workspace then has no DNS and no other way out. Omitted means the administrator's default, which may be no limit",
+            "additionalProperties": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Deleted": {
         "type": "object",
@@ -448,6 +474,37 @@
         },
         "required": [
           "deleted"
+        ]
+      },
+      "DeviceCode": {
+        "type": "object",
+        "properties": {
+          "device_code": {
+            "type": "string"
+          },
+          "user_code": {
+            "type": "string"
+          },
+          "verification_uri": {
+            "type": "string"
+          },
+          "verification_uri_complete": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer"
+          },
+          "interval": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device_code",
+          "user_code",
+          "verification_uri",
+          "verification_uri_complete",
+          "expires_in",
+          "interval"
         ]
       },
       "Error": {
@@ -472,7 +529,22 @@
         },
         "required": [
           "prompt"
-        ]
+        ],
+        "additionalProperties": false
+      },
+      "OAuthError": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "error_description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
       },
       "Started": {
         "type": "object",
@@ -808,7 +880,8 @@
         "required": [
           "harness",
           "prompt"
-        ]
+        ],
+        "additionalProperties": false
       },
       "TaskList": {
         "type": "object",
@@ -1000,7 +1073,8 @@
                 "description": "reach the whole internet directly, without an allow list, where the chart's default would set one; refused when the chart sets a ceiling"
               }
             },
-            "description": "new limit on what the workspace reaches; omitted keeps it. A new allow list holds within seconds; turning the limit on or off restarts the pod"
+            "description": "new limit on what the workspace reaches; omitted keeps it. A new allow list holds within seconds; turning the limit on or off restarts the pod",
+            "additionalProperties": false
           },
           "idleTimeout": {
             "type": "string",
@@ -1016,7 +1090,8 @@
             },
             "description": "harnesses whose Remote Control the workspace runs, from claude, codex, t3, opencode and antigravity; an empty list turns it off; omitted keeps it. hatch installs each missing CLI when the workspace starts and answers its first-run questions; each harness waits only for its sign-in, and Claude's uses your shared login when hatch has one. wait_workspace reports when each is connected and how to find it in its app. The workspace still sleeps once nobody drives it for its idle timeout, and Remote Control connects again when it wakes"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Waited": {
         "type": "object",
@@ -1246,69 +1321,35 @@
                   "type": "string"
                 },
                 "signedIn": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "whether the workspace holds the harness's login"
                 },
                 "remoteControl": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "installing, install-failed, waiting-login, starting, connected or failed"
                 },
                 "remoteControlUrl": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "the link to its environment"
                 },
                 "remoteControlName": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "the name its app shows"
                 },
                 "app": {
-                  "type": "string"
-                },
-                "login": {
-                  "type": [
-                    "null",
-                    "object"
-                  ],
-                  "properties": {
-                    "state": {
-                      "type": "string"
-                    },
-                    "url": {
-                      "type": "string"
-                    },
-                    "userCode": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "account": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "state"
-                  ]
-                },
-                "shared": {
-                  "type": "boolean"
-                },
-                "web": {
-                  "type": "boolean"
-                },
-                "pairs": {
-                  "type": "boolean"
+                  "type": "string",
+                  "description": "where to open it"
                 }
               },
               "required": [
                 "harness",
-                "signedIn",
-                "shared",
-                "web",
-                "pairs"
+                "signedIn"
               ]
-            },
-            "description": "each harness: signedIn, remoteControl (installing, install-failed, waiting-login, starting, connected or failed), remoteControlUrl, the link to its environment, remoteControlName, the name its app shows, and app, where to open it"
+            }
           },
           "next": {
             "type": "string",
-            "description": "what to do now"
+            "description": "what the user does now"
           }
         },
         "required": [
@@ -1833,6 +1874,112 @@
           }
         },
         "summary": "Register an SSH key that logs in to every workspace"
+      }
+    },
+    "/connect/device": {
+      "post": {
+        "operationId": "startConnecting",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "client_id",
+                  "scope"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceCode"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            },
+            "description": "Refused, or not approved yet: error is an OAuth error code such as authorization_pending."
+          }
+        },
+        "security": [],
+        "summary": "Ask for a code that connects an app (RFC 8628 device authorization)"
+      }
+    },
+    "/connect/token": {
+      "post": {
+        "operationId": "finishConnecting",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "device_code": {
+                    "type": "string"
+                  },
+                  "grant_type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "grant_type",
+                  "client_id",
+                  "device_code"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppToken"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            },
+            "description": "Refused, or not approved yet: error is an OAuth error code such as authorization_pending."
+          }
+        },
+        "security": [],
+        "summary": "Get the app's token once its user approved it (RFC 8628 access token)"
       }
     },
     "/tasks/{id}": {
