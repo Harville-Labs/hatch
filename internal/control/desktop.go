@@ -8,8 +8,8 @@ const WorkspaceHome = "/home/hatch"
 type DesktopApp struct {
 	App   string `json:"app"`
 	File  string `json:"file" jsonschema:"the JSON file on this computer the app reads its remote machines from"`
-	Merge any    `json:"merge" jsonschema:"what to add to file: replace the entries of the same mergeBy, and keep every other key and entry"`
-	By    string `json:"mergeBy" jsonschema:"the field that names one entry of the list in merge"`
+	Merge any    `json:"merge" jsonschema:"what to add to file: only the entries whose mergeBy value it lacks. Leave every key and entry it has as it is"`
+	By    string `json:"mergeBy" jsonschema:"the field that tells whether file already has an entry of the list in merge"`
 	Then  string `json:"then" jsonschema:"what makes the app show them"`
 }
 

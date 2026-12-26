@@ -33,6 +33,7 @@ A workspace added this way doesn't sleep while Scuttle is open: Scuttle keeps an
 
 ## Limits
 
+- If you remove the machine in Scuttle's own settings, hatch still shows it as signed in and `connected`. Select **Sign out** on the workspace's page, then pair it again.
 - Scuttle can't wake a workspace that sleeps. It shows as offline until you wake it with `ssh dev`, the web app or `wake_workspace`.
 - Other processes in the workspace can reach Scuttle's server on `127.0.0.1:4310`, which has no login of its own.
 - The image doesn't include Scuttle, because its repository has no license that lets hatch redistribute it.

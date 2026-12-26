@@ -45,7 +45,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *
 			"To give someone a machine for an agent app: create_workspace with remoteControl set to the harness (claude, codex, t3, opencode, antigravity or scuttle), and wait set, then wait_workspace until it reports connected, and pass on its remoteControlUrl or remoteControlName. " +
 			"To connect this computer over SSH (\"connect me to my hatch machine\"): if it has no key for hatch, generate one with `ssh-keygen -t ed25519 -N '' -f ~/.ssh/hatch_<computer>`, " +
 			"call connect_computer with the .pub line, the computer's name and that path, write the sshConfig it answers into ~/.ssh/config, replacing Host blocks of the same name, then `ssh <workspace>` works. " +
-			"To make a machine show up in this computer's desktop apps too, do that again with the same key after you create it, and merge each entry of desktopApps into the file it names, for the apps installed here. " +
+			"To make a machine show up in this computer's desktop apps too, do that again with the same key after you create it, and add each entry of desktopApps that the file it names lacks, for the apps installed here. " +
 			"Never send a private key; the key expires after 30 days unless you connect again. " +
 			"To run on a CPU architecture, set create_workspace's arch to amd64 or arm64, one of those get_quota lists as having nodes; it can't change later. " +
 			"To work in a workspace from here, use run_command, read_file and write_file; no SSH key is needed. " +
@@ -117,7 +117,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *
 		Name: "connect_computer", Annotations: additive,
 		Description: "Let this computer reach every workspace of yours over SSH. Generate a key here first, such as `ssh-keygen -t ed25519 -N '' -f ~/.ssh/hatch_<computer>`, and send only its public half. " +
 			"Connecting the same computer name again replaces its key and renews it; the key stops working after expiresIn, 30 days by default. " +
-			"Answers sshConfig: write it into ~/.ssh/config, replacing Host blocks of the same name, and `ssh <workspace>` works. Answers desktopApps too: the entries that show the workspaces in the Claude and ChatGPT desktop apps; merge them for the apps installed here. Call it again with the same key after you create a workspace. A session from inside a workspace can't call it unless the administrator allows it.",
+			"Answers sshConfig: write it into ~/.ssh/config, replacing Host blocks of the same name, and `ssh <workspace>` works. Answers desktopApps too: the entries that show the workspaces in the Claude and ChatGPT desktop apps; add those missing for the apps installed here. Call it again with the same key after you create a workspace. A session from inside a workspace can't call it unless the administrator allows it.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in ConnectComputerInput) (*mcp.CallToolResult, Connected, error) {
 		out, err := s.ConnectComputer(ctx, caller, clientOf(req), in)
 		return nil, out, err

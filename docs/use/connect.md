@@ -66,7 +66,7 @@ There are two ways to make a new machine show up in an app by itself.
 
 **Through the app's own account.** Create the workspace with [Remote Control](remote-control.md) for that app. Nothing changes on your computer, and it works on every device, phones included. Claude, Codex, T3 Code, Antigravity and Scuttle work this way once the workspace is signed in. OpenCode pairs each device with a link.
 
-**Over SSH.** An agent on your computer can add the machine to the apps there. Tell it: "Create a hatch workspace and add it to my desktop apps." After it creates the workspace, it calls `connect_computer` with this computer's existing key, writes `sshConfig`, and merges `desktopApps` into the file each app reads:
+**Over SSH.** An agent on your computer can add the machine to the apps there. Tell it: "Create a hatch workspace and add it to my desktop apps." After it creates the workspace, it calls `connect_computer` with this computer's existing key, writes `sshConfig`, and adds the entries of `desktopApps` that are missing from the file each app reads, leaving yours as they are:
 
 | App | File | Shows the workspace |
 |---|---|---|
