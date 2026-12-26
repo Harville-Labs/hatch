@@ -4,23 +4,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
-### Added
-
-- Remote Control for Scuttle: `remoteControl` accepts `scuttle`, which installs Scuttle on first start, shows its pairing code on the workspace page, and runs `scuttle service run`, so the workspace shows up in Scuttle on every device of that account.
-- `connect_computer` also answers `desktopApps`: the entries that show each workspace as a remote machine in the Claude and ChatGPT desktop apps, for an agent on that computer to merge into the files those apps read.
-- Machine groups: `start_task` takes `group`, the name of a saved template, instead of `workspace`. hatch sends the task to a free machine of the group, wakes a sleeping one, or makes another, up to `machines` or your quota, and queues it on the least busy machine after that.
-- `/api/v1`, an HTTP API with an OpenAPI document that other apps can build on: workspaces, agent tasks, templates, quota and SSH keys. Within v1, hatch never removes or renames a route or field.
-- Connect an app to hatch without copying a token: the app shows a code, you approve what it may do in the web app, and it gets a token of its own for 90 days. Disconnect it on the Account page or in the app, which also removes the SSH keys it added. Apply the `User` CRD when you upgrade, or connecting an app is refused.
-
-### Changed
-
-- `start_task` with a `branch` that doesn't exist creates it from the repository's default branch, not from whatever the clone had checked out, so a pull request no longer carries an earlier task's commits.
-
-### Fixed
-
-- `build_image` and `build_status` no longer fail now and then with a rate limiter error when a build outlasts their wait. They answer that it still runs.
-
-## [0.2.0] - 2026-12-25
+## [0.2.0] - 2026-12-26
 
 ### Added
 
@@ -37,6 +21,11 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 - Workspaces stay on the latest release. A workspace created without an image, or set back with `update_workspace` and `image: "default"`, follows hatch's default images: the workspace image and its Docker and desktop sidecars. When hatch is upgraded, the API saves the new release's images into each such workspace. A sleeping one starts on them when it wakes, and the idler restarts a running one onto them once nothing has used it for the chart's new `idler.updateAfter` (`15m`): no SSH session, no other process, no busy Remote Control harness and no running agent task. Its home volume stays; `0` or `never` leaves it for its next start. A workspace given an image, a build included, stays pinned. Which one a workspace is lives in its Sandbox's `hatch.harville.dev/image-policy` annotation, `default` or `pinned`. A workspace created before this release that runs a `ghcr.io/harville-labs/hatch/workspace:vX.Y.Z` release follows the default, since hatch gave it that image; any other image stays pinned. `get_workspace`, `list_workspaces` and the web API return `followsDefault` and `updatePending`, the web app's edit form chooses **Default (latest release)** or **A specific image**, and the workspace page shows which it is and whether an update waits. The idler counts its restarts in `hatch_idler_update_restarts_total`. See [Upgrade workspaces](docs/operate/upgrading.md#upgrade-workspaces).
 - Limit a workspace to a list of domains, and let it use credentials it can't read. With the chart's new `egress.enabled`, off by default, `create_workspace`, `update_workspace` and templates take `egress`, such as `{"allow": ["github.com", "*.example.com"]}`. Such a workspace reaches only the new `hatch-egress` proxy and the gateway, by NetworkPolicy, and has no DNS. `egress.default` and `egress.ceiling` set the administrator's default and limit. The proxy adds the headers in Secret `hatch-egress-secrets`, such as an API key, to HTTPS requests to their host, for the Users each entry names. From inside a limited workspace, hatch's MCP tools only read, sleep and wake. Releases publish a new image, `egress`. Apply the new `User` CRD before upgrading. See [Limit egress](docs/operate/egress.md).
 - `scripts/preflight.sh` checks a cluster before you install hatch: Kubernetes, agent-sandbox, the VM runtime, NetworkPolicy enforcement, storage and your permissions. It says how to fix each problem, probes in a temporary namespace that it deletes, and prints JSON for agents with `--json`. See [Check the cluster](docs/operate/prerequisites.md#check-the-cluster).
+- Remote Control for Scuttle: `remoteControl` accepts `scuttle`, which installs Scuttle on first start, shows its pairing code on the workspace page, and runs `scuttle service run`, so the workspace shows up in Scuttle on every device of that account.
+- `connect_computer` also answers `desktopApps`: the entries that show each workspace as a remote machine in the Claude and ChatGPT desktop apps, for an agent on that computer to merge into the files those apps read.
+- Machine groups: `start_task` takes `group`, the name of a saved template, instead of `workspace`. hatch sends the task to a free machine of the group, wakes a sleeping one, or makes another, up to `machines` or your quota, and queues it on the least busy machine after that.
+- `/api/v1`, an HTTP API with an OpenAPI document that other apps can build on: workspaces, agent tasks, templates, quota and SSH keys. Within v1, hatch never removes or renames a route or field.
+- Connect an app to hatch without copying a token: the app shows a code, you approve what it may do in the web app, and it gets a token of its own for 90 days. Disconnect it on the Account page or in the app, which also removes the SSH keys it added. Apply the `User` CRD when you upgrade, or connecting an app is refused.
 
 ### Changed
 
@@ -46,10 +35,12 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 - Kubernetes checks every second whether a starting workspace's SSH server answers. It checked every 10 seconds, so a start or a wake whose first check came too early lost up to 10 seconds. Workspaces created before this release keep their old check. `wait_workspace` and `start_task` answer as soon as the workspace's state changes instead of looking every 3 seconds.
 - **Breaking**: only a release publishes images. A push to `main` no longer publishes `latest` and `sha-<commit>` images; `latest` now names the newest release that isn't a pre-release, and its signature names that release's tag. To run a commit between releases, build its images as [Run an unreleased commit](docs/operate/upgrading.md#run-an-unreleased-commit) shows. A release tag's CI now also runs the end-to-end test before it publishes.
 - When a workspace's OpenCode service doesn't answer a pairing, or answers with something that isn't JSON, the error says why, such as `connection refused`.
+- `start_task` with a `branch` that doesn't exist creates it from the repository's default branch, not from whatever the clone had checked out, so a pull request no longer carries an earlier task's commits.
 
 ### Fixed
 
 - An MCP connection made just as the API restarts, as in an upgrade, no longer hangs for two minutes. The old API keeps answering for 5 seconds while the cluster stops sending it connections, so a restart takes that much longer.
+- `build_image` and `build_status` no longer fail now and then with a rate limiter error when a build outlasts their wait. They answer that it still runs.
 
 ## [0.1.8] - 2026-12-19
 
