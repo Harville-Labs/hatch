@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- `build_image` and `build_status` no longer fail now and then with a rate limiter error when a build outlasts their wait. They answer that it still runs.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added
