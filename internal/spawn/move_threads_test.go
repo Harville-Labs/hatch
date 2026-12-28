@@ -79,6 +79,30 @@ var conversations = map[string]carried{
 			}
 		},
 	},
+	"grok": {
+		env: "GROK_SESSION_ID=" + uuid,
+		setup: func(tr trip) {
+			saved := filepath.Join(tr.home, ".grok", "sessions", "%2FUsers%2Fada%2Fapp", uuid)
+			tr.write(`{"info":{"id":"`+uuid+`","cwd":"/Users/ada/app"},"git_root_dir":"/Users/ada/app/","generated_title":"Fix the parser"}`, saved, "summary.json")
+			tr.write("{}\n", saved, "chat_history.jsonl")
+			tr.write("", saved, "chat_history.jsonl.lock")
+			tr.write("out", saved, "terminal", "1.txt")
+			tr.write("hunter2", tr.home, ".grok", "auth.json")
+			if err := os.Symlink(filepath.Join(tr.home, ".grok", "auth.json"), filepath.Join(saved, "link")); err != nil {
+				tr.t.Fatal(err)
+			}
+		},
+		resume: "grok --trust --resume " + uuid + " PROMPT",
+		arrived: func(t *testing.T, tr trip, dir string) {
+			saved := filepath.Join(tr.away, ".grok", "sessions", strings.ReplaceAll(dir, "/", "%2F"), uuid)
+			if got := must(t, saved, "find . -type f | sort | tr '\n' ' '"); got != "./chat_history.jsonl ./summary.json ./terminal/1.txt " {
+				t.Errorf("files = %s", got)
+			}
+			if got := read(t, saved, "summary.json"); strings.Contains(got, "/Users/ada") || strings.Count(got, dir) != 2 {
+				t.Errorf("summary.json = %s", got)
+			}
+		},
+	},
 	"antigravity": {
 		env: "ANTIGRAVITY_CONVERSATION_ID=" + uuid,
 		setup: func(tr trip) {
