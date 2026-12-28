@@ -91,7 +91,7 @@ In a thread that T3 Code or Scuttle runs, use `t3` or `scuttle`, whichever provi
 | Codex 0.180.0, OpenCode 2.6.7, Pi 1.12.0 and Grok Build 2.0.30 resume a moved conversation in its new directory and answer the first message | Tried by hand with hatch's scripts, the real CLIs and a stand-in model. A Codex thread that ran with full access started with the workspace's default |
 | A moved Codex thread shows in the Codex app, and a moved OpenCode session on a paired device | Not tried. Codex resumed on its app server, but without the connection to ChatGPT |
 | Grok Build and Pi with a real sign-in or key | Not tried |
-| Antigravity CLI 1.6.4 opens a moved conversation in its new directory | Tried by hand in print mode with a stand-in model. Its link comes from Antigravity's source, and what follows its first questions wasn't tried |
+| Antigravity CLI 1.6.4 opens a moved conversation in its new directory | Tried by hand in print mode with a stand-in model. hatch looks for a link in the form Antigravity documents, which wasn't seen on a signed-in CLI, and what follows its first questions wasn't tried |
 | Scuttle's agent moves its own thread | From [Scuttle's source](https://github.com/aidan-neel/scuttle/pull/538). Not tried with a workspace |
 | T3 Code moves a thread with its git work | Tried by hand between two environments on one computer. Linking a workspace over an SSH tunnel wasn't tried |
 

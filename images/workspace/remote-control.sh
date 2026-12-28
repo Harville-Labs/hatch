@@ -1,7 +1,7 @@
 #!/bin/sh
 set -u
 
-harness=${1:-} moved=${2:-} ready=""
+harness=${1:-} moved=${2:-}
 state=$HOME/.local/state/hatch
 move=$state/moves/$moved
 of_move() {
@@ -51,17 +51,7 @@ scuttle)
   set -- service run
   ready="Scuttle is running at "
   ;;
-pi)
-  cli=pi
-  installer=https://pi.dev/install.sh shell=sh
-  prepare=true
-  ;;
-grok)
-  cli=grok
-  installer=https://x.ai/cli/unified/install.sh shell=bash
-  prepare=true
-  ;;
-*) cli="" ;;
+*) cli="" prepare=true ;;
 esac
 link="" asks=""
 if [ -n "$moved" ]; then
@@ -69,11 +59,16 @@ if [ -n "$moved" ]; then
   case $harness in
   claude) link=yes ready="https://claude\.ai/code/session_" ;;
   antigravity) link=yes ready="https://antigravity\.google\.com/r/" asks="enter (Confirm|Select)|Terms of Service" ;;
-  grok) ready="Shift\+Tab:mode" asks="Choose a sign-in method" ;;
+  pi) cli=pi installer=https://pi.dev/install.sh shell=sh ready="" ;;
+  grok)
+    cli=grok
+    installer=https://x.ai/cli/unified/install.sh shell=bash
+    ready="Shift\+Tab:mode" asks="Choose a sign-in method"
+    ;;
   *) ready="" ;;
   esac
 fi
-if [ -z "$cli" ] || [ -z "$moved$ready" ]; then
+if [ -z "$cli" ]; then
   echo "hatch-remote-control: unknown harness '$harness'; expected claude, codex, t3, opencode, antigravity or scuttle" >&2
   exit 2
 fi
