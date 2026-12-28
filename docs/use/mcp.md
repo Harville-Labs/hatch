@@ -176,6 +176,7 @@ The annotations tell a client which tools only read and which can lose data, so 
 | `build_status` | Waits for a build and reports it. | read-only |
 | `spawn_agent` | Starts another agent on a new machine, from a copy of your repository. See [Spawn agents on other machines](spawn.md). | not destructive |
 | `collect_agent` | Merges what a spawned agent changed into your repository. | destructive |
+| `move_session` | Moves the running session that calls it, conversation and git work, from your computer to a workspace. See [Move a running session](move.md). | not destructive |
 | `run_command` | Runs a shell command in a workspace. See [Run commands over MCP](commands.md). | destructive |
 | `get_command` | Shows, waits for or stops a command. | idempotent |
 | `read_file` | Reads a file in a workspace. | read-only |
