@@ -79,6 +79,38 @@ var conversations = map[string]carried{
 			}
 		},
 	},
+	"antigravity": {
+		env: "ANTIGRAVITY_CONVERSATION_ID=" + uuid,
+		setup: func(tr trip) {
+			home := filepath.Join(tr.home, ".gemini", "antigravity-cli")
+			tr.write("plan\n", home, "brain", uuid, "plan.md")
+			tr.write("hunter2", home, "oauth_creds.json")
+			must(tr.t, tr.home, "mkdir -p '"+home+"/conversations' && python3 - '"+home+"/conversations/"+uuid+`.db' <<'PY'
+import sqlite3, sys
+old = b"file:///Users/ada/app"
+workspace = b"\n" + bytes([len(old)]) + old
+data = b"\n" + bytes([len(workspace)]) + workspace + b"\x10\x96\x01" + b"\x1a" + bytes([len(old) + 4]) + old + b"/sub"
+c = sqlite3.connect(sys.argv[1])
+c.execute("create table trajectory_metadata_blob (id text, data blob)")
+c.execute("insert into trajectory_metadata_blob values ('main', ?)", (data,))
+c.commit()
+PY`)
+		},
+		resume: "agy --remote-control -r " + uuid + " -i PROMPT",
+		arrived: func(t *testing.T, tr trip, dir string) {
+			home := filepath.Join(tr.away, ".gemini", "antigravity-cli")
+			if read(t, home, "brain", uuid, "plan.md") != "plan\n" {
+				t.Error("the conversation's plan didn't arrive")
+			}
+			uri := "file://" + dir
+			workspace := "\n" + string(rune(len(uri))) + uri
+			want := "\n" + string(rune(len(workspace))) + workspace + "\x10\x96\x01" + "\x1a" + string(rune(len(uri)+4)) + uri + "/sub"
+			got := must(t, home, "python3 -c 'import sqlite3,sys;sys.stdout.buffer.write(sqlite3.connect(\"conversations/"+uuid+".db\").execute(\"select data from trajectory_metadata_blob\").fetchone()[0])'")
+			if len(uri) < 120 && got != want {
+				t.Errorf("metadata = %q, want %q", got, want)
+			}
+		},
+	},
 }
 
 func (tr trip) carry(harness, dir string) (string, error) {
