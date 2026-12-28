@@ -9,14 +9,28 @@ import (
 	"strings"
 )
 
-// A Mover is a harness whose running session can move to a workspace. Its
-// export script runs on the computer the session is on. It defines
-// export_thread, which sets session to the running session's id and writes its
-// conversation to the file it is given. The workspace image's hatch-move and
-// hatch-remote-control import and resume it.
-type Mover struct {
-	Harness string
+// A Mover is how the running session of one harness gets to a workspace. It is
+// a Thread, which hatch carries there.
+type Mover interface {
+	Harness() string
+	// Command is the shell command that carries out to on the computer the
+	// session runs on, or "" when hatch has nothing to send. It works in any
+	// POSIX shell, and with macOS's bash and tools.
+	Command(to Move) string
+	// Next tells the session what to do once workspace is ready.
+	Next(workspace string) string
+}
+
+// A Thread is a harness whose conversation hatch carries. Its export script
+// runs on the computer the session is on: export_thread sets session to the
+// running session's id and saves its conversation in the directory it is given,
+// and where_to_open says where the moved session is. link starts every link it
+// may answer, or is "" when the harness has none. The workspace image's threads
+// directory imports and resumes it.
+type Thread struct {
+	harness string
 	export  string
+	link    string
 }
 
 var (
@@ -26,17 +40,23 @@ var (
 	claudeThread string
 
 	movers = []Mover{
-		{Harness: "claude", export: claudeThread},
+		Thread{harness: "claude", export: claudeThread, link: "https://claude.ai/code/"},
 	}
 
 	ErrNoMover = errors.New("hatch can't move a conversation of that harness")
 )
 
+const (
+	threadNext = "make this your last step: run command in your shell with a timeout of 10 minutes, exactly as it is, and give the owner what it prints about where to open the session. " +
+		"Then stop working on this thread here: from that moment both copies would go their own way. " +
+		"If command fails, do what it says and run the same command again; it never starts a second copy, and another move_session call without workspace would make another workspace"
+)
+
 // MoverNamed finds the Mover of a harness.
 func MoverNamed(harness string) (Mover, error) {
-	i := slices.IndexFunc(movers, func(m Mover) bool { return m.Harness == harness })
+	i := slices.IndexFunc(movers, func(m Mover) bool { return m.Harness() == harness })
 	if i < 0 {
-		return Mover{}, fmt.Errorf("%q: %w; harness must be one of: %s", harness, ErrNoMover, strings.Join(MoverNames(), ", "))
+		return nil, fmt.Errorf("%q: %w; harness must be one of: %s", harness, ErrNoMover, strings.Join(MoverNames(), ", "))
 	}
 	return movers[i], nil
 }
@@ -45,29 +65,30 @@ func MoverNamed(harness string) (Mover, error) {
 func MoverNames() []string {
 	names := make([]string, len(movers))
 	for i, m := range movers {
-		names[i] = m.Harness
+		names[i] = m.Harness()
 	}
 	return names
 }
 
 // Move is where a running session goes: through the gateway at Host and Port,
 // which proves itself with HostKey, to Workspace. Directory is the one it works
-// in on the computer it leaves. Link starts every link its harness answers.
+// in on the computer it leaves.
 type Move struct {
 	Workspace string
 	Host      string
 	Port      int
 	HostKey   string
 	Directory string
-	Link      string
 }
+
+func (t Thread) Harness() string        { return t.harness }
+func (t Thread) Command(to Move) string { return to.command(t.harness, t.export, t.link) }
+func (t Thread) Next(string) string     { return threadNext }
 
 const moveEnd = "HATCH_MOVE"
 
-// Command is the shell command that carries out to on the computer m's session
-// runs on. It works in any POSIX shell, and with macOS's bash and tools.
-func (m Mover) Command(to Move) string {
-	args := quote([]string{m.Harness, to.Workspace, to.Host, strconv.Itoa(to.Port), to.HostKey, to.Directory, to.Link})
-	script := strings.TrimPrefix(common, "#!/bin/bash\n") + work + m.export + move
+func (to Move) command(harness, export, link string) string {
+	args := quote([]string{harness, to.Workspace, to.Host, strconv.Itoa(to.Port), to.HostKey, to.Directory, link})
+	script := strings.TrimPrefix(common, "#!/bin/bash\n") + work + export + move
 	return "bash -s -- " + args + " <<'" + moveEnd + "'\n{\n" + script + "exit 0\n} </dev/null\n" + moveEnd + "\n"
 }

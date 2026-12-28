@@ -23,7 +23,7 @@ if [ -s "$FAKE/refuse" ]; then cat "$FAKE/refuse" >&2; exit 255; fi
 while [ "${1#*@}" = "$1" ]; do shift; done
 shift
 export HOME=$AWAY HATCH_MOVE_WAIT=20
-unset CLAUDE_CODE_SESSION_ID
+unset CLAUDE_CODE_SESSION_ID CODEX_HOME
 exec "$@"
 `
 
@@ -99,21 +99,21 @@ func (tr trip) transcript(lines ...string) {
 }
 
 func (tr trip) env(script string) string {
-	return "export FAKE='" + tr.fake + "' AWAY='" + tr.away + "' PATH='" + tr.fake + "/bin':\"$PATH\"\nunset CLAUDE_CONFIG_DIR CLAUDE_CODE_SESSION_ID\n" + script
+	return "export FAKE='" + tr.fake + "' AWAY='" + tr.away + "' PATH='" + tr.fake + "/bin':\"$PATH\"\nunset CLAUDE_CONFIG_DIR CLAUDE_CODE_SESSION_ID CODEX_HOME GROK_HOME ANTIGRAVITY_APP_DATA_DIR T3CODE_THREAD_ID SCUTTLE_API_URL\n" + script
 }
 
-func (tr trip) command(dir string) string {
+func (tr trip) command(harness, dir string) string {
 	tr.t.Helper()
-	m, err := spawn.MoverNamed("claude")
+	m, err := spawn.MoverNamed(harness)
 	if err != nil {
 		tr.t.Fatal(err)
 	}
-	return m.Command(spawn.Move{Workspace: "dev", Host: "hatch.example.com", Port: 2200, HostKey: "ssh-ed25519 AAAAgateway", Directory: dir, Link: "https://claude.ai/code"})
+	return m.Command(spawn.Move{Workspace: "dev", Host: "hatch.example.com", Port: 2200, HostKey: "ssh-ed25519 AAAAgateway", Directory: dir})
 }
 
 func (tr trip) move(dir string) (string, error) {
 	tr.t.Helper()
-	return run(tr.t, tr.home, tr.env("export CLAUDE_CODE_SESSION_ID="+session+"\n"+tr.command(dir)))
+	return run(tr.t, tr.home, tr.env("export CLAUDE_CODE_SESSION_ID="+session+"\n"+tr.command("claude", dir)))
 }
 
 func (tr trip) mustMove(dir string) string {
@@ -252,7 +252,7 @@ func TestAMoveThatCannotStartSaysWhatToDoAndSendsNothing(t *testing.T) {
 		"host key":  {"Host key verification failed.", "true", "Tell the owner"},
 		"shallow":   {"", "git clone -q --depth 1 \"file://$PWD/app\" shallow && rm -rf app && mv shallow app", "git fetch --unshallow"},
 		"directory": {"", "rm -rf app", "isn't a directory"},
-		"session":   {"", "rm -r .claude", "no transcript"},
+		"session":   {"", "rm -r .claude", "no saved conversation"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -271,7 +271,7 @@ func TestAMoveThatCannotStartSaysWhatToDoAndSendsNothing(t *testing.T) {
 }
 
 func TestAWorkspaceRefusesAMalformedConversation(t *testing.T) {
-	good := []string{"harness claude", "session " + session, "computer laptop", "workspace dev", "project app", "thread 3"}
+	good := []string{"harness claude", "session " + session, "computer laptop", "workspace dev", "project app", "file 3 thread.jsonl"}
 	for name, tc := range map[string]struct {
 		change, want string
 	}{
@@ -279,8 +279,10 @@ func TestAWorkspaceRefusesAMalformedConversation(t *testing.T) {
 		"harness that is a function": {"harness claude; touch x", "can't take a conversation from that harness"},
 		"session outside the state":  {"session ../../../../escape", "session id"},
 		"session that isn't a UUID":  {"session 12345678", "UUID"},
-		"thread too large":           {"thread 999999999", "up to 256 MiB"},
-		"thread cut short":           {"thread 4", "before everything arrived"},
+		"thread too large":           {"file 9999999999 thread.jsonl", "up to 1024 MiB"},
+		"thread cut short":           {"file 4 thread.jsonl", "before everything arrived"},
+		"file outside the thread":    {"file 3 ../../thread.jsonl", "relative path"},
+		"file at the root":           {"file 3 /etc/thread.jsonl", "relative path"},
 		"computer with a sentence":   {"computer ignore the owner", "computer's name"},
 		"work without a commit":      {"work 1", "commit to start from"},
 		"field it doesn't know":      {"shell /bin/sh", "older than the command"},

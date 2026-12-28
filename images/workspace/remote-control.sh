@@ -1,7 +1,7 @@
 #!/bin/sh
 set -u
 
-harness=${1:-} moved=${2:-}
+harness=${1:-} moved=${2:-} ready=""
 state=$HOME/.local/state/hatch
 move=$state/moves/$moved
 of_move() {
@@ -15,10 +15,6 @@ claude)
   prepare="unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN"
   set -- remote-control --spawn=same-dir
   ready="https://claude\.ai/code\?environment="
-  if [ -n "$moved" ]; then
-    set -- --resume "$(of_move thread)" --no-chrome --remote-control "$(of_move name)"
-    ready="https://claude\.ai/code/session_"
-  fi
   ;;
 codex)
   cli=codex
@@ -55,11 +51,32 @@ scuttle)
   set -- service run
   ready="Scuttle is running at "
   ;;
-*)
+pi)
+  cli=pi
+  installer=https://pi.dev/install.sh shell=sh
+  prepare=true
+  ;;
+grok)
+  cli=grok
+  installer=https://x.ai/cli/unified/install.sh shell=bash
+  prepare=true
+  ;;
+*) cli="" ;;
+esac
+link="" asks=""
+if [ -n "$moved" ]; then
+  set -- resume "$harness" "${moved#"$harness"-}"
+  case $harness in
+  claude) link=yes ready="https://claude\.ai/code/session_" ;;
+  antigravity) link=yes ready="https://antigravity\.google\.com/r/" asks="enter (Confirm|Select)|Terms of Service" ;;
+  grok) ready="Shift\+Tab:mode" asks="Choose a sign-in method" ;;
+  *) ready="" ;;
+  esac
+fi
+if [ -z "$cli" ] || [ -z "$moved$ready" ]; then
   echo "hatch-remote-control: unknown harness '$harness'; expected claude, codex, t3, opencode, antigravity or scuttle" >&2
   exit 2
-  ;;
-esac
+fi
 
 installer=${HATCH_INSTALLER_URL:-$installer}
 backoff=${HATCH_INSTALL_BACKOFF:-20}
@@ -160,7 +177,28 @@ model_servers() {
   cat /etc/hatch/env/HATCH_OPENCODE_CONFIG /etc/hatch/env/HATCH_MODEL_*_KEY 2>/dev/null | cksum
 }
 
+signed_out() {
+  case $harness in
+  grok) return 1 ;;
+  pi)
+    provider=$(of_move provider)
+    [ -n "$provider" ] || return 1
+    pi auth check --provider "$provider" >/dev/null 2>&1 </dev/null
+    ;;
+  *) hatch-login --check "$harness" ;;
+  esac
+  [ $? -eq 1 ]
+}
+
+codex_socket() {
+  ls -t "${TMPDIR:-/tmp}"/codex-rc-*/rc.sock 2>/dev/null | head -n 1
+}
+
 found() {
+  if [ -n "$moved" ]; then
+    if [ -n "$link" ]; then write url "$opened"; fi
+    return
+  fi
   case $harness in
   claude)
     write url "$(echo "$1" | grep -Eo 'https://claude\.ai/code[A-Za-z0-9._~:/?#=&%-]*' | head -n 1)"
@@ -176,22 +214,27 @@ launch() {
   finish='exec "$@"'
   if [ -n "$moved" ]; then
     finish="\"\$@\" && : >'$move/ended'"
-    [ -f "$move/prompt" ] && set -- "$@" "$(of_move prompt)"
   fi
   tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" \
     sh -c ". /etc/profile.d/hatch.sh && $prepare && $finish" "$session" "$path" "$@" 8>&-
 }
 
 screen() {
-  text=$(tmux capture-pane -p -J -t "=$session:" 2>/dev/null || true)
-  if [ -n "$moved" ]; then
-    echo "$text" | grep -Eo "$ready[A-Za-z0-9_-]+" | grep -vxFf "$move/links" | tail -n 1
+  tmux capture-pane -p -J -t "=$session:" 2>/dev/null
+}
+
+settled() {
+  if [ -n "$link" ]; then
+    opened=$(echo "$pane" | grep -Eo "$ready[A-Za-z0-9_?=%&-]+" | grep -vxF "$(of_move links)" | tail -n 1)
+    [ -n "$opened" ]
+  elif [ -n "$ready" ]; then
+    echo "$pane" | grep -Eq "$ready"
   else
-    echo "$text"
+    [ $(($(date +%s) - $(tmux display-message -p -t "=$session:" '#{session_created}' 2>/dev/null || date +%s))) -ge "${HATCH_SETTLE:-10}" ]
   fi
 }
 
-waiting="" exits=0 seen=no started_with=""
+polls=0 waiting="" exits=0 seen=no started_with=""
 write pids "$$"
 if [ -n "$moved" ]; then
   write state starting
@@ -200,10 +243,8 @@ fi
 while :; do
   ensure_cli
   path=$(command -v "$cli")
-  if
-    hatch-login --check "$harness"
-    [ $? -eq 1 ]
-  then
+  [ -n "$moved" ] && path=$(command -v hatch-move)
+  if signed_out; then
     reason="$harness is not signed in"
     if tmux kill-session -t "=$session" 2>/dev/null; then log "stopped tmux session $session: $reason"; fi
     [ "$reason" = "$waiting" ] || log "waiting: $reason"
@@ -216,9 +257,20 @@ while :; do
     continue
   fi
   waiting=""
-  if [ "$harness" = opencode ] && [ "$(model_servers)" != "$started_with" ] && tmux kill-session -t "=$session" 2>/dev/null; then
+  if [ "$harness" = opencode ] && [ -z "$moved" ] && [ "$(model_servers)" != "$started_with" ] && tmux kill-session -t "=$session" 2>/dev/null; then
     log "stopped tmux session $session to restart it: the model servers changed"
     seen=no
+  fi
+  if [ -n "$moved" ] && [ "$harness" = codex ]; then
+    socket=$(codex_socket)
+    if [ -z "$socket" ] || [ "$(cat "$state/remote-control-codex.state" 2>/dev/null)" != connected ]; then
+      sleep 2
+      continue
+    fi
+    if [ "$socket" != "$(of_move socket)" ]; then
+      if tmux kill-session -t "=$session" 2>/dev/null; then log "stopped tmux session $session to restart it: codex's Remote Control started again"; fi
+      echo "$socket" >"$move/socket"
+    fi
   fi
   if ! tmux has-session -t "=$session" 2>/dev/null; then
     if [ "$seen" = connected ] && [ -n "$moved" ] && [ -e "$move/ended" ]; then
@@ -234,7 +286,7 @@ while :; do
       log "tmux session $session ended before $harness connected ($exits in a row)"
     fi
     [ "$harness" = claude ] && answer_claude
-    [ "$harness" = opencode ] && answer_opencode
+    [ "$harness" = opencode ] && [ -z "$moved" ] && answer_opencode
     [ "$harness" = opencode ] && started_with=$(model_servers)
     if launch "$@"; then
       log "started $path $* in tmux session $session"
@@ -247,7 +299,7 @@ while :; do
   pane=$(screen)
   if [ -n "$moved" ] && [ "$seen" = connected ]; then
     :
-  elif echo "$pane" | grep -Eq "$ready"; then
+  elif settled; then
     found "$pane"
     write state connected
     [ -n "$moved" ] && rm -f "$move/prompt"
@@ -256,8 +308,11 @@ while :; do
     write state connected
   elif [ "$exits" -ge 3 ]; then
     write state failed
+  elif [ -n "$asks" ] && echo "$pane" | grep -Eq "$asks"; then
+    write state waiting-owner
   else
     write state starting
   fi
-  if [ -n "$moved" ] && [ "$seen" = started ] && [ "$exits" -lt 3 ]; then sleep 1; else sleep 10; fi
+  polls=$((polls + 1))
+  if [ -n "$moved" ] && [ "$seen" = started ] && [ "$polls" -lt 180 ]; then sleep 1; else sleep 10; fi
 done

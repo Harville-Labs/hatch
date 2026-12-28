@@ -4,7 +4,8 @@ LC_ALL=C
 
 state=$HOME/.local/state/hatch
 moves=$state/moves
-max_thread=$((256 << 20))
+max_thread=$((1 << 30))
+max_files=4096
 max_work=$((2 << 30))
 threads=${HATCH_THREADS:-/usr/local/lib/hatch/threads}
 link_wait=${HATCH_MOVE_WAIT:-180}
@@ -31,20 +32,40 @@ known() {
   . "$threads/$harness.sh"
 }
 
+first_move() {
+  [ ! -e "$moves/$key/ended" ] ||
+    fail "this conversation moved here before and was quit here; resume it here over SSH, or call move_session without workspace to move this copy to a new one"
+}
+
+unclaimed() {
+  [ ! -e "$1" ] || fail "this workspace already has this conversation; call move_session without workspace to move this copy to a new one"
+  written+=("$1")
+}
+
 here() {
   [ -e "$moves/$key/dir" ] && ! [ -e "$moves/$key/ended" ]
 }
 
 answer() {
-  local current="" link
+  local current="" link name=""
+  if ! [ -e "$moves/$key/harness" ]; then
+    echo "state arrived"
+    echo "dir $(cat "$moves/$key/dir")"
+    return
+  fi
   env -u LC_ALL nohup hatch-remote-control "$harness" "$key" </dev/null >/dev/null 2>&1 9>&- &
   for _ in $(seq "$link_wait"); do
     current=$(cat "$state/moved-$key.state" 2>/dev/null || true)
-    case $current in connected | waiting-login | install-failed | failed) break ;; esac
+    case $current in
+    connected | waiting-login | waiting-owner | install-failed | failed) break ;;
+    esac
     sleep 1
   done
   echo "state ${current:-starting}"
   echo "dir $(cat "$moves/$key/dir")"
+  if declare -F current_name >/dev/null; then name=$(current_name || true); fi
+  echo "name ${name:-$(cat "$moves/$key/name")}"
+  echo "machine $(cat "$state/remote-control-$harness.name" 2>/dev/null || true)"
   if [ "$current" = connected ]; then
     link=$(cat "$state/moved-$key.url" 2>/dev/null || true)
     echo "link $link"
@@ -56,9 +77,10 @@ number() {
 }
 
 read_header() {
-  harness="" session="" computer="" workspace="" project="" branch="" head="" start="" origin="" thread_size="" work_size=0
+  harness="" session="" computer="" workspace="" project="" branch="" head="" start="" origin="" work_size=0 thread_size=0
+  sizes=() names=()
   local line value
-  for _ in $(seq 16); do
+  for _ in $(seq $((max_files + 16))); do
     IFS= read -r -t 120 -n 4096 line || fail "the connection ended before everything arrived; run the command again"
     [ -n "$line" ] || return 0
     value=${line#* }
@@ -72,17 +94,23 @@ read_header() {
     head) head=$value ;;
     start) start=$value ;;
     origin) origin=$value ;;
-    thread) thread_size=$value ;;
+    file) sizes+=("${value%% *}") names+=("${value#* }") ;;
     work) work_size=$value ;;
     *) fail "this workspace's image is older than the command; sleep_workspace, then wake_workspace, moves it to hatch's latest image" ;;
     esac
   done
-  fail "the header is too long"
+  fail "the conversation has more than $max_files files, the most that can move"
 }
 
 check_header() {
   local commit='^([0-9a-f]{40}|[0-9a-f]{64})$'
   known
+  local n
+  for n in ${sizes[@]+"${!sizes[@]}"}; do
+    number conversation "${sizes[n]}" "$max_thread"
+    thread_size=$((thread_size + 10#${sizes[n]}))
+    [[ ${names[n]} =~ ^[^/]+(/[^/]+){0,8}$ && /${names[n]}/ != */../* && /${names[n]}/ != */./* ]] || fail "a file of the conversation has a name that isn't a relative path"
+  done
   number conversation "$thread_size" "$max_thread"
   number "repository's history" "$work_size" "$max_work"
   [[ $computer =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "the computer's name isn't valid"
@@ -131,12 +159,13 @@ restore_work() (
 )
 
 prompt() {
-  local arrived="No files came with it, because the directory wasn't a git repository."
+  local titled="" arrived="No files came with it, because the directory wasn't a git repository."
   if [ "$work_size" -gt 0 ]; then
     arrived="The git repository is there with its unpushed commits and uncommitted changes. Files git ignores, such as .env files, installed packages and build output, didn't come with it."
   fi
+  if [ "$name" != "$workspace-${dir##*/}" ]; then titled=", \"$name\","; fi
   cat <<EOF
-This conversation was moved from the computer $computer to the hatch workspace $workspace, and you are now running there. Your working directory is now $dir. $arrived Other paths, servers and background processes from before the move are gone, and commands now run on Linux. The command that moved the conversation shows as interrupted, but it succeeded: don't run it again. Continue the work that was in progress. If nothing was, say in one sentence that you are ready.
+This conversation$titled was moved from the computer $computer to the hatch workspace $workspace, and you are now running there. Your working directory is now $dir. $arrived Other paths, servers and background processes from before the move are gone, and commands now run on Linux. The command that moved the conversation shows as interrupted, but it succeeded: don't run it again, and don't move the conversation again. Continue the work that was in progress. If nothing was, say in one sentence that you are ready.
 EOF
 }
 
@@ -153,20 +182,27 @@ receive() {
 }
 
 import() {
-  written="" dir="" thread=""
+  written=() dir="" thread=""
   partial=$(mktemp -d "$moves/.partial.XXXXXX")
-  trap 'rm -rf "$partial" ${dir:+"$dir"} ${written:+"$written"}' EXIT
-  take "$thread_size" "$partial/arrived"
+  trap 'rm -rf "$partial" ${dir:+"$dir"} ${written[@]+"${written[@]}"}' EXIT
+  files=$partial/files
+  mkdir "$files"
+  local n
+  for n in ${sizes[@]+"${!sizes[@]}"}; do
+    mkdir -p "$(dirname "$files/${names[n]}")"
+    take "${sizes[n]}" "$files/${names[n]}"
+  done
   [ "$work_size" -eq 0 ] || take "$work_size" "$partial/work.bundle"
   make_dir
   [ "$work_size" -eq 0 ] || restore_work "$partial/work.bundle"
-  import_thread "$partial/arrived"
-  rm -f "$partial/arrived" "$partial/work.bundle"
-  echo "$harness" >"$partial/harness"
+  name=$workspace-${dir##*/}
+  import_thread
+  rm -rf "$files" "$partial/work.bundle"
+  [ -z "$thread" ] || echo "$harness" >"$partial/harness"
   echo "$thread" >"$partial/thread"
   echo "$dir" >"$partial/dir"
-  echo "$workspace-${dir##*/}" >"$partial/name"
-  prompt >"$partial/prompt"
+  printf %s "$name" | tr '\000-\037\177' ' ' | cut -c1-120 >"$partial/name"
+  prompt | tr '\000-\011\013-\037\177' ' ' >"$partial/prompt"
   rm -rf "${moves:?}/$key" "$state/moved-$key".*
   mv "$partial" "$moves/$key"
   trap - EXIT
@@ -179,5 +215,12 @@ find)
   if here; then answer; else echo "state new"; fi
   ;;
 receive) receive ;;
+resume)
+  harness=${2:-} session=${3:-}
+  known
+  move=$moves/$key
+  thread=$(cat "$move/thread") name=$(cat "$move/name") dir=$(cat "$move/dir")
+  if [ -s "$move/prompt" ]; then resume_thread "$(cat "$move/prompt")"; else resume_thread; fi
+  ;;
 *) fail "usage: hatch-move find <harness> <session>, or hatch-move receive with a moved conversation on stdin" ;;
 esac

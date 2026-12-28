@@ -7,7 +7,7 @@ moved_state="\$HOME/.local/state/hatch/moved-claude-$moved_session"
 start_moved() {
   docker run -d --name "$move_container" -p "127.0.0.1:$move_port:2222" -p "127.0.0.1:$move_activity_port:8222" \
     -v "$work/move/home:/home/hatch" -v "$work/sshd:/etc/hatch/sshd:ro" -v "$work/upstream:/etc/hatch/upstream:ro" \
-    -e HATCH_REMOTE_CONTROL=claude "$image" >/dev/null
+    -e HATCH_REMOTE_CONTROL='claude codex opencode' "$image" >/dev/null
   for _ in $(seq 20); do
     if docker exec "$move_container" test -f "$host_key.pub" 2>/dev/null; then break; fi
     sleep 1
@@ -15,12 +15,19 @@ start_moved() {
 }
 
 move_here() {
+  from=$1 link=$2
+  shift 2
   {
     echo '{'
-    cat internal/spawn/common.sh internal/spawn/work.sh internal/spawn/threads/claude.sh internal/spawn/move.sh
+    cat internal/spawn/common.sh internal/spawn/work.sh "internal/spawn/threads/$from.sh" internal/spawn/move.sh
     printf 'exit 0\n} </dev/null\n'
-  } | HOME=$work/move/laptop CLAUDE_CONFIG_DIR='' CLAUDE_CODE_SESSION_ID=$moved_session /bin/bash -s -- claude hatch 127.0.0.1 "$move_port" \
-    "$(docker exec "$move_container" cat "$host_key.pub" | cut -d' ' -f1,2)" "$work/move/laptop/app" https://claude.ai/code
+  } | env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME -u ANTIGRAVITY_APP_DATA_DIR -u T3CODE_THREAD_ID -u SCUTTLE_API_URL HOME="$work/move/laptop" "$@" \
+    /bin/bash -s -- "$from" hatch 127.0.0.1 "$move_port" \
+    "$(docker exec "$move_container" cat "$host_key.pub" | cut -d' ' -f1,2)" "$work/move/laptop/app" "$link"
+}
+
+move_claude() {
+  move_here claude https://claude.ai/code/ "CLAUDE_CODE_SESSION_ID=$moved_session"
 }
 
 in_moved() {
@@ -86,11 +93,11 @@ CLAUDE
   docker run --rm -u 0 -v "$work:/w" --entrypoint chown "$image" -R 1000:1000 /w/move/home
   start_moved
 
-  if move_here >"$work/move/out" 2>&1; then pass "a session moves to a workspace whose claude isn't signed in yet"; else fail "a session moves to a workspace whose claude isn't signed in yet: $(cat "$work/move/out")"; fi
+  if move_claude >"$work/move/out" 2>&1; then pass "a session moves to a workspace whose claude isn't signed in yet"; else fail "a session moves to a workspace whose claude isn't signed in yet: $(cat "$work/move/out")"; fi
   expect_ok "it says so, and that the session starts by itself" grep -q "isn't signed in there yet. Once the owner signs in" "$work/move/out"
   in_moved 'echo {} >~/.claude/.credentials.json'
   moved_eventually "the moved session starts once claude is signed in" "grep -qx connected $moved_state.state"
-  if move_here >"$work/move/out" 2>&1 && grep -qx "Open it here: https://claude.ai/code/session_moved" "$work/move/out"; then
+  if move_claude >"$work/move/out" 2>&1 && grep -qx "Open it here: https://claude.ai/code/session_moved" "$work/move/out"; then
     pass "running the command again prints the moved session's link, not the one from before the move"
   else
     fail "running the command again prints the moved session's link, not the one from before the move: $(cat "$work/move/out")"

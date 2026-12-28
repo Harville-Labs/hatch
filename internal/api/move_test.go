@@ -32,7 +32,7 @@ func TestMoveSessionMakesAWorkspaceThatStays(t *testing.T) {
 		t.Errorf("%s: shutdown %v, annotations %v; want a workspace that runs claude and is never deleted", name, sb.Spec.ShutdownTime, sb.Annotations)
 	}
 	pin := workspace.HostKeyLine(h.service.GatewayHostKey)
-	if !strings.HasPrefix(command, "bash -s -- 'claude' '"+name+"' 'hatch.example.com' '22' '"+pin+`' '/Users/ada/it'\''s' 'https://claude.ai/code' <<'`) {
+	if !strings.HasPrefix(command, "bash -s -- 'claude' '"+name+"' 'hatch.example.com' '22' '"+pin+`' '/Users/ada/it'\''s' 'https://claude.ai/code/' <<'`) {
 		t.Errorf("command = %.300s", command)
 	}
 	for _, shell := range []string{"bash", "sh"} {
