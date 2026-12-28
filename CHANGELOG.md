@@ -4,6 +4,10 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- `move_session` moves a running agent session from your computer to a workspace. Tell the agent "I'm about to leave, move this thread to another machine", and the conversation carries on there, with the repository's unpushed commits and uncommitted changes. Claude Code sessions move, and the agent gives you a claude.ai link to open on your phone.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

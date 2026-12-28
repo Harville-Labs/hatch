@@ -22,6 +22,10 @@ mkdir -p "$HOME/.rustup/toolchains" && ln -sfn /usr/local/rust "$HOME/.rustup/to
 for harness in ${HATCH_REMOTE_CONTROL:-}; do
   /usr/local/bin/hatch-remote-control "$harness" </dev/null &
 done
+for move in "$HOME"/.local/state/hatch/moves/*/; do
+  [ -f "$move/harness" ] || continue
+  /usr/local/bin/hatch-remote-control "$(cat "$move/harness")" "$(basename "$move")" </dev/null &
+done
 if [ -n "${HATCH_REPO:-}${HATCH_SETUP:-}" ]; then
   rm -f "$HOME/.local/state/hatch/setup.state"
   /usr/local/bin/hatch-setup </dev/null &

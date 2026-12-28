@@ -164,11 +164,17 @@ func RemoteControlStates(dir fs.FS, harnesses []string) func() map[string]string
 
 // RemoteControlProcesses reads the PIDs each harness's supervisor writes to
 // remote-control-<harness>.pids in dir: its own, then its harness command's
-// while one runs. A file that doesn't hold one or two PIDs is left out.
+// while one runs. The supervisor of a thread that move_session brought writes
+// them to moved-<harness>-<session>.pids. A file that doesn't hold one or two
+// PIDs is left out.
 func RemoteControlProcesses(dir fs.FS, harnesses []string) []idle.RemoteControlProcesses {
-	var all []idle.RemoteControlProcesses
+	files, _ := fs.Glob(dir, "moved-*.pids")
 	for _, h := range harnesses {
-		value, _ := readState(dir, "remote-control-"+h+".pids")
+		files = append(files, "remote-control-"+h+".pids")
+	}
+	var all []idle.RemoteControlProcesses
+	for _, name := range files {
+		value, _ := readState(dir, name)
 		fields := strings.Fields(value)
 		if len(fields) == 0 || len(fields) > 2 {
 			continue

@@ -1,7 +1,13 @@
 #!/bin/sh
 set -u
 
-harness=${1:-}
+harness=${1:-} moved=${2:-}
+state=$HOME/.local/state/hatch
+move=$state/moves/$moved
+of_move() {
+  cat "$move/$1" 2>/dev/null
+}
+
 case $harness in
 claude)
   cli=claude
@@ -9,6 +15,10 @@ claude)
   prepare="unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN"
   set -- remote-control --spawn=same-dir
   ready="https://claude\.ai/code\?environment="
+  if [ -n "$moved" ]; then
+    set -- --resume "$(of_move thread)" --no-chrome --remote-control "$(of_move name)"
+    ready="https://claude\.ai/code/session_"
+  fi
   ;;
 codex)
   cli=codex
@@ -57,8 +67,14 @@ tries_max=5
 
 . /etc/profile.d/hatch.sh
 session=remote-control-$harness
-state=$HOME/.local/state/hatch
 work=$HOME/work
+if [ -n "$moved" ]; then
+  session=moved-$moved
+  work=$(of_move dir)
+  exec 8>"$move/lock"
+  flock -n 8 || exit 0
+  [ -e "$move/ended" ] && exit 0
+fi
 mkdir -p "$work" "$state"
 
 log() {
@@ -74,13 +90,20 @@ write() {
 }
 
 install_cli() {
+  (
+    flock 9
+    command -v "$cli" >/dev/null || run_installer
+  ) 9>"$state/install-$cli.lock"
+  hash -r
+  command -v "$cli" >/dev/null
+}
+
+run_installer() {
   script=$(mktemp "$state/$session.install.XXXXXX")
   log "installing $cli with $installer"
   curl -fsSL --retry 2 --connect-timeout 20 --max-time 300 -o "$script" "$installer" >>"$state/$session.log" 2>&1 &&
-    timeout 900 "$shell" "$script" </dev/null >>"$state/$session.log" 2>&1
+    timeout 900 "$shell" "$script" </dev/null >>"$state/$session.log" 2>&1 8>&- 9>&-
   rm -f "$script"
-  hash -r
-  command -v "$cli" >/dev/null
 }
 
 ensure_cli() {
@@ -115,11 +138,11 @@ answer_claude() {
   config=$HOME/.claude.json
   [ -s "$config" ] || echo '{}' >"$config"
   jq -e --arg dir "$work" '.remoteDialogSeen == true and .projects[$dir].hasTrustDialogAccepted == true' "$config" >/dev/null 2>&1 && return
-  if (umask 077 && jq --arg dir "$work" '.remoteDialogSeen = true | .projects[$dir].hasTrustDialogAccepted = true' "$config" >"$config.hatch.tmp"); then
-    mv -f "$config.hatch.tmp" "$config"
+  if (umask 077 && jq --arg dir "$work" '.remoteDialogSeen = true | .projects[$dir].hasTrustDialogAccepted = true' "$config" >"$config.hatch.$$"); then
+    mv -f "$config.hatch.$$" "$config"
     log "answered claude's first-run questions for $work"
   else
-    rm -f "$config.hatch.tmp"
+    rm -f "$config.hatch.$$"
     log "could not update $config; claude may wait for an answer in tmux session $session"
   fi
 }
@@ -149,8 +172,31 @@ found() {
   esac
 }
 
+launch() {
+  finish='exec "$@"'
+  if [ -n "$moved" ]; then
+    finish="\"\$@\" && : >'$move/ended'"
+    [ -f "$move/prompt" ] && set -- "$@" "$(of_move prompt)"
+  fi
+  tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" \
+    sh -c ". /etc/profile.d/hatch.sh && $prepare && $finish" "$session" "$path" "$@" 8>&-
+}
+
+screen() {
+  text=$(tmux capture-pane -p -J -t "=$session:" 2>/dev/null || true)
+  if [ -n "$moved" ]; then
+    echo "$text" | grep -Eo "$ready[A-Za-z0-9_-]+" | grep -vxFf "$move/links" | tail -n 1
+  else
+    echo "$text"
+  fi
+}
+
 waiting="" exits=0 seen=no started_with=""
 write pids "$$"
+if [ -n "$moved" ]; then
+  write state starting
+  write url ""
+fi
 while :; do
   ensure_cli
   path=$(command -v "$cli")
@@ -175,6 +221,14 @@ while :; do
     seen=no
   fi
   if ! tmux has-session -t "=$session" 2>/dev/null; then
+    if [ "$seen" = connected ] && [ -n "$moved" ] && [ -e "$move/ended" ]; then
+      log "$harness was quit in tmux session $session"
+      write state ended
+      write url ""
+      write pids ""
+      exit 0
+    fi
+    [ -n "$moved" ] && rm -f "$move/ended"
     if [ "$seen" = started ]; then
       exits=$((exits + 1))
       log "tmux session $session ended before $harness connected ($exits in a row)"
@@ -182,8 +236,7 @@ while :; do
     [ "$harness" = claude ] && answer_claude
     [ "$harness" = opencode ] && answer_opencode
     [ "$harness" = opencode ] && started_with=$(model_servers)
-    if tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" \
-      sh -c ". /etc/profile.d/hatch.sh && $prepare && exec \"\$@\"" "$session" "$path" "$@"; then
+    if launch "$@"; then
       log "started $path $* in tmux session $session"
       seen=started
     else
@@ -191,10 +244,13 @@ while :; do
     fi
   fi
   write pids "$$ $(tmux display-message -p -t "=$session:" '#{pane_pid}' 2>/dev/null || true)"
-  pane=$(tmux capture-pane -p -J -t "=$session:" 2>/dev/null || true)
-  if echo "$pane" | grep -Eq "$ready"; then
-    write state connected
+  pane=$(screen)
+  if [ -n "$moved" ] && [ "$seen" = connected ]; then
+    :
+  elif echo "$pane" | grep -Eq "$ready"; then
     found "$pane"
+    write state connected
+    [ -n "$moved" ] && rm -f "$move/prompt"
     seen=connected exits=0
   elif [ "$seen" = connected ]; then
     write state connected
@@ -203,5 +259,5 @@ while :; do
   else
     write state starting
   fi
-  sleep 10
+  if [ -n "$moved" ] && [ "$seen" = started ] && [ "$exits" -lt 3 ]; then sleep 1; else sleep 10; fi
 done
