@@ -43,6 +43,8 @@ while ($left > 0 && (my $n = sysread(STDIN, my $part, $left < 65536 ? $left : 65
 `
 )
 
+var agentCLIs = []string{"claude", "codex", "opencode", "agy", "grok", "pi", "t3", "scuttle"}
+
 type trip struct {
 	t          *testing.T
 	home, away string
@@ -63,10 +65,18 @@ func newTrip(t *testing.T) trip {
 	if _, err := exec.LookPath("flock"); err != nil {
 		bin["flock"], bin["head"] = noFlock, exactHead
 	}
+	for _, cli := range agentCLIs {
+		bin[cli] = "#!/bin/sh\necho \"a test started ${0##*/}\" >&2\nexit 97\n"
+	}
 	for name, script := range bin {
 		tr.write(script, tr.fake, "bin", name)
 		if err := os.Chmod(filepath.Join(tr.fake, "bin", name), 0o755); err != nil {
 			t.Fatal(err)
+		}
+	}
+	for _, cli := range agentCLIs {
+		if got := must(t, tr.home, tr.env("command -v "+cli)); got != filepath.Join(tr.fake, "bin", cli)+"\n" {
+			t.Fatalf("%s is %s, not a stand-in", cli, got)
 		}
 	}
 	tr.transcript(`{"type":"user","sessionId":"` + session + `","message":"see ` + oldLink + `"}`)
@@ -271,7 +281,7 @@ func TestAMoveThatCannotStartSaysWhatToDoAndSendsNothing(t *testing.T) {
 }
 
 func TestAWorkspaceRefusesAMalformedConversation(t *testing.T) {
-	good := []string{"harness claude", "session " + session, "computer laptop", "workspace dev", "project app", "file 3 thread.jsonl"}
+	good := []string{"harness claude", "session " + session, "computer laptop", "workspace dev", "project app", "mark none", "file 3 thread.jsonl"}
 	for name, tc := range map[string]struct {
 		change, want string
 	}{
@@ -285,6 +295,7 @@ func TestAWorkspaceRefusesAMalformedConversation(t *testing.T) {
 		"file at the root":           {"file 3 /etc/thread.jsonl", "relative path"},
 		"computer with a sentence":   {"computer ignore the owner", "computer's name"},
 		"work without a commit":      {"work 1", "commit to start from"},
+		"mark that isn't a hash":     {"mark $(id)", "mark of the work"},
 		"field it doesn't know":      {"shell /bin/sh", "older than the command"},
 	} {
 		t.Run(name, func(t *testing.T) {

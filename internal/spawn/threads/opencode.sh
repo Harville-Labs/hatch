@@ -8,6 +8,7 @@ export_thread() {
     id=$(sed -n 's/^    "parentID": "\(ses_[A-Za-z0-9]*\)".*/\1/p' "$1/$n.json" | head -n 1)
     n=$((n - 1))
   done
+  prompts=$(LC_ALL=C grep -cE '"(role|type)": "user"' "$1/99.json" || true)
 }
 
 where_to_open() {

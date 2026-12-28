@@ -23,7 +23,8 @@ type Mover interface {
 
 // A Thread is a harness whose conversation hatch carries. Its export script
 // runs on the computer the session is on: export_thread sets session to the
-// running session's id and saves its conversation in the directory it is given,
+// running session's id and prompts to how many messages its owner wrote, or 0 when
+// it can't tell, and saves its conversation in the directory it is given,
 // and where_to_open says where the moved session is. link starts every link it
 // may answer, or is "" when the harness has none. The workspace image's threads
 // directory imports and resumes it.
@@ -74,9 +75,9 @@ var (
 )
 
 const (
-	threadNext = "make this your last step: run command in your shell with a timeout of 10 minutes, exactly as it is, and give the owner what it prints about where to open the session. " +
+	threadNext = "make this your last step: run command in your shell with a timeout of 10 minutes, exactly as it is, and give the owner what it prints about where to open the session and about anything that wasn't moved or sent. " +
 		"Then stop working on this thread here: from that moment both copies would go their own way. " +
-		"If command fails, do what it says and run the same command again; it never starts a second copy, and another move_session call without workspace would make another workspace"
+		"If command fails, do what it says and run the same command again; it never starts a second copy. Call move_session without workspace again only when the command says so, because that makes another workspace"
 
 	scuttleNext = "Scuttle moves this thread itself, and hatch sends the repository. " +
 		"1. Run command in your shell with a timeout of 10 minutes, exactly as it is. It prints the directory the repository is in there. If it fails, do what it says and run it again. " +

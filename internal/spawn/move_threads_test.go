@@ -249,10 +249,10 @@ func TestScuttleGetsTheRepositoryAloneAndOnlyOnce(t *testing.T) {
 	tr := newTrip(t)
 	must(t, tr.home, "git init -q app && echo a >app/a && mkdir plain")
 	command := tr.env("export SCUTTLE_API_URL=x\n" + tr.command("scuttle", filepath.Join(tr.home, "app")))
-	for range 2 {
-		out := must(t, tr.home, command)
-		if !strings.Contains(out, "Sent: the repository is now in workspace dev, in "+filepath.Join(tr.away, "work", "app")+".") {
-			t.Errorf("out = %s", out)
+	dir := filepath.Join(tr.away, "work", "app")
+	for _, want := range []string{"Sent: the repository is now in workspace dev, in " + dir + ".", "The repository went to workspace dev earlier and is in " + dir + ". Nothing was sent now"} {
+		if out := must(t, tr.home, command); !strings.Contains(out, want) {
+			t.Errorf("no %q in: %s", want, out)
 		}
 	}
 	if got := must(t, tr.away, "ls work; ls supervisors 2>/dev/null || true"); got != "app\n" {

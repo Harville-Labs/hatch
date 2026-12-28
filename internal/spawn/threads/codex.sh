@@ -8,6 +8,7 @@ export_thread() {
     part=$1/${file#"$home/sessions/"}
     mkdir -p "$(dirname "$part")"
     cp "$file" "$part"
+    if [ "$id" = "$session" ]; then prompts=$(LC_ALL=C grep -c '"type":"user_message"' "$file" || true); fi
     id=$(head -n 1 "$file" | sed -n 's/.*"history_base":{[^}]*"thread_id":"\([0-9a-f-]\{36\}\)".*/\1/p')
     [ -n "$id" ] || break
   done

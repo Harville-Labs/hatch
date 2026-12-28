@@ -1,5 +1,5 @@
 harness=$1 workspace=$2 host=$3 port=$4 host_key=$5 dir=$6 link_start=$7
-start="" origin="" branch="" head="" tree="" left="" identity=""
+start="" origin="" branch="" head="" tree="" left="" identity="" mark=none prompts=0 sent=""
 again="then run this command again"
 
 fail() {
@@ -39,6 +39,7 @@ pack_repository() {
   git bundle create -q "$scratch/work" "refs/hatch/$workspace"
   git update-ref -d "refs/hatch/$workspace"
   branch=$(git symbolic-ref -q --short HEAD || true)
+  mark=$(printf '%s\n' "$head" "$tree" "$branch" | git hash-object --stdin)
   left=$(left_behind)
 }
 
@@ -98,7 +99,7 @@ header() {
   printf '%s\n' "harness $harness" "session $session" "workspace $workspace" \
     "computer $(hostname | cut -d. -f1 | LC_ALL=C tr -c 'A-Za-z0-9\n' - | cut -c1-64)" \
     "project $(basename "${top:-$dir}" | tr -d '\n')" "branch $branch" "head $head" "start $start" "origin $origin" \
-    "work $(($(wc -c <"$scratch/work")))"
+    "mark $mark" "prompts $prompts" "work $(($(wc -c <"$scratch/work")))"
   while IFS= read -r file; do
     echo "file $(($(wc -c <"$scratch/thread/$file"))) $file"
   done <"$scratch/files"
@@ -124,6 +125,7 @@ send() {
   fi
   { header && contents; } | there receive >"$scratch/answer" || status=${PIPESTATUS[1]}
   [ "$status" -eq 0 ] || explain "$status"
+  sent=yes
 }
 
 answered() {
@@ -150,15 +152,50 @@ open_terminal() {
   in_terminal
 }
 
-report() {
+newer_work() {
+  local there
+  there=$(answered prompts)
+  if [ "$(answered mark)" != "$mark" ]; then echo "changes in the repository"; fi
+  case $there in
+  "" | 0 | *[!0-9]*) return 0 ;;
+  esac
+  if [ "$prompts" -ne 0 ] && { [ "$prompts" -lt "$there" ] || [ "$prompts" -gt $((there + 1)) ]; }; then
+    echo "later messages in this conversation"
+  fi
+}
+
+refuse_newer_work() {
+  local newer
+  newer=$(newer_work | paste -sd, - | sed 's/,/, and /')
+  [ -n "$newer" ] || return 0
+  echo "Not moved: workspace $workspace already has this conversation from an earlier move, and this computer has newer work: $newer. None of it was sent, because the copy there may have gone on."
+  echo "To move everything as it is now, call move_session without workspace, which makes a new one. The earlier copy, without the newer work, is still in workspace $workspace, in $(answered dir)."
+  if [ "$(answered state)" = connected ]; then where_to_open; fi
+  exit 1
+}
+
+say_moved() {
   if [ "$(answered state)" = arrived ]; then
-    echo "Sent: the repository is now in workspace $workspace, in $(answered dir)."
-  else
+    if [ -n "$sent" ]; then
+      echo "Sent: the repository is now in workspace $workspace, in $(answered dir)."
+    else
+      echo "The repository went to workspace $workspace earlier and is in $(answered dir). Nothing was sent now, because nothing changed here since."
+    fi
+  elif [ -n "$sent" ]; then
     echo "Moved: this conversation is now in workspace $workspace, in $(answered dir)."
+  else
+    echo "This conversation moved to workspace $workspace earlier and is in $(answered dir). Nothing was sent now. What was said here since then isn't there."
+    if [ "$prompts" -eq 0 ]; then
+      echo "hatch can't tell for $harness whether this conversation went on here since then. If it did, call move_session without workspace to move it as it is now."
+    fi
   fi
   if [ -n "$left" ]; then
     echo "Not moved, because git ignores them: $(echo "$left" | paste -sd, - | sed 's/,/, /g')"
   fi
+}
+
+report() {
+  say_moved
   case $(answered state) in
   arrived) ;;
   connected) where_to_open ;;
@@ -186,4 +223,5 @@ export_thread "$scratch/thread"
 connect_with
 await_workspace
 if [ "$(answered state)" = new ]; then send; fi
+refuse_newer_work
 report

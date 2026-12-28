@@ -48,6 +48,8 @@ here() {
 
 answer() {
   local current="" link name=""
+  echo "mark $(cat "$moves/$key/mark")"
+  echo "prompts $(cat "$moves/$key/prompts")"
   if ! [ -e "$moves/$key/harness" ]; then
     echo "state arrived"
     echo "dir $(cat "$moves/$key/dir")"
@@ -77,10 +79,10 @@ number() {
 }
 
 read_header() {
-  harness="" session="" computer="" workspace="" project="" branch="" head="" start="" origin="" work_size=0 thread_size=0
+  harness="" session="" computer="" workspace="" project="" branch="" head="" start="" origin="" mark="" prompts=0 work_size=0 thread_size=0
   sizes=() names=()
   local line value
-  for _ in $(seq $((max_files + 16))); do
+  for _ in $(seq $((max_files + 32))); do
     IFS= read -r -t 120 -n 4096 line || fail "the connection ended before everything arrived; run the command again"
     [ -n "$line" ] || return 0
     value=${line#* }
@@ -94,6 +96,8 @@ read_header() {
     head) head=$value ;;
     start) start=$value ;;
     origin) origin=$value ;;
+    mark) mark=$value ;;
+    prompts) prompts=$value ;;
     file) sizes+=("${value%% *}") names+=("${value#* }") ;;
     work) work_size=$value ;;
     *) fail "this workspace's image is older than the command; sleep_workspace, then wake_workspace, moves it to hatch's latest image" ;;
@@ -115,6 +119,8 @@ check_header() {
   number "repository's history" "$work_size" "$max_work"
   [[ $computer =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "the computer's name isn't valid"
   [[ $workspace =~ ^[a-z0-9-]{1,63}$ ]] || fail "the workspace's name isn't valid"
+  [[ $mark =~ ^(none|[0-9a-f]{40}|[0-9a-f]{64})$ ]] || fail "the mark of the work isn't valid"
+  [[ $prompts =~ ^[0-9]{1,9}$ ]] || fail "the number of messages isn't valid"
   project=$(printf %s "$project" | tr -c 'A-Za-z0-9._-' - | sed 's/^[.-]*//' | cut -c1-64)
   project=${project:-project}
   [ "$work_size" -gt 0 ] || return 0
@@ -201,6 +207,8 @@ import() {
   [ -z "$thread" ] || echo "$harness" >"$partial/harness"
   echo "$thread" >"$partial/thread"
   echo "$dir" >"$partial/dir"
+  echo "$mark" >"$partial/mark"
+  echo "$prompts" >"$partial/prompts"
   printf %s "$name" | tr '\000-\037\177' ' ' | cut -c1-120 >"$partial/name"
   prompt | tr '\000-\011\013-\037\177' ' ' >"$partial/prompt"
   rm -rf "${moves:?}/$key" "$state/moved-$key".*
