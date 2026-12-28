@@ -40,10 +40,13 @@ var (
 	claudeThread string
 	//go:embed threads/codex.sh
 	codexThread string
+	//go:embed threads/opencode.sh
+	openCodeThread string
 
 	movers = []Mover{
 		Thread{harness: "claude", export: claudeThread, link: "https://claude.ai/code/"},
 		Thread{harness: "codex", export: codexThread},
+		Thread{harness: "opencode", export: openCodeThread},
 	}
 
 	ErrNoMover = errors.New("hatch can't move a conversation of that harness")

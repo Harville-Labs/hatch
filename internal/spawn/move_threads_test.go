@@ -63,6 +63,22 @@ var conversations = map[string]carried{
 			}
 		},
 	},
+	"opencode": {
+		env: "OPENCODE_SESSION_ID=" + oc,
+		setup: func(tr trip) {
+			tr.write("{\n  \"info\": {\n    \"id\": \""+oc+"\",\n    \"parentID\": \"ses_parent\",\n    \"title\": \"Fix the parser\"\n  }\n}\n", tr.fake, "exports", oc+".json")
+			tr.write("{\n  \"info\": {\n    \"id\": \"ses_parent\"\n  }\n}\n", tr.fake, "exports", "ses_parent.json")
+		},
+		resume: "opencode -s " + oc + " --prompt PROMPT",
+		arrived: func(t *testing.T, tr trip, _ string) {
+			if got := read(t, tr.away, "imported-98.json"); !strings.Contains(got, `"ses_parent"`) {
+				t.Errorf("the parent session wasn't imported before its child: %s", got)
+			}
+			if got := read(t, tr.away, "imported-99.json"); !strings.Contains(got, oc) {
+				t.Errorf("imported = %s", got)
+			}
+		},
+	},
 }
 
 func (tr trip) carry(harness, dir string) (string, error) {
