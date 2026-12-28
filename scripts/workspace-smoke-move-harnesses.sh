@@ -93,7 +93,7 @@ prove_moved_harnesses() {
   harness_stand_ins
   docker rm -f "$move_container" >/dev/null
   start_moved
-  attach="ssh -t -p $move_port hatch@127.0.0.1 tmux attach -t =moved"
+  attach="ssh -t -i $work/upstream_key -p $move_port hatch@127.0.0.1 tmux attach -t moved"
 
   expect_move "a Codex session moves and says which machine and conversation to choose" \
     'choose the machine smoke-box, then the conversation "Named there"' codex "" "CODEX_THREAD_ID=$moved_uuid"

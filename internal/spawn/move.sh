@@ -1,5 +1,5 @@
 harness=$1 workspace=$2 host=$3 port=$4 host_key=$5 dir=$6 link_start=$7
-start="" origin="" branch="" head="" tree="" left=""
+start="" origin="" branch="" head="" tree="" left="" identity=""
 again="then run this command again"
 
 fail() {
@@ -50,6 +50,7 @@ connect_with() {
     -o "UserKnownHostsFile=$scratch/known_hosts" -o GlobalKnownHostsFile=/dev/null)
   while IFS= read -r key; do
     options+=(-o IdentitiesOnly=yes -i "$key")
+    identity=${identity:-$key}
   done < <(awk -v host="$host" '
     tolower($1) ~ /^(host|match)$/ { ours = 0 }
     tolower($1) == "hostname" { ours = $2 == host }
@@ -141,7 +142,7 @@ open_link() {
 }
 
 in_terminal() {
-  echo "To see it in a terminal, run: ssh -t -p $port $workspace@$host tmux attach -t =moved-$harness-$session"
+  echo "To see it in a terminal, run: ssh -t${identity:+ -i $identity} -p $port $workspace@$host tmux attach -t moved-$harness-$session"
 }
 
 open_terminal() {

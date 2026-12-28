@@ -183,6 +183,10 @@ func TestEachHarnessesConversationArrivesAndResumesInItsNewDirectory(t *testing.
 			if refused := strings.Contains(out, "it gave no link"); refused != (harness == "antigravity") || (err != nil) != refused {
 				t.Fatalf("%v: %s; want only Antigravity's to refuse a link to another site", err, out)
 			}
+			terminal := "ssh -t -p 2200 dev@hatch.example.com tmux attach -t moved-" + harness + "-"
+			if shown := strings.Contains(out, terminal); shown != (harness == "pi" || harness == "grok" || harness == "antigravity") {
+				t.Errorf("names its terminal: %t: %s", shown, out)
+			}
 			dir := filepath.Join(tr.away, "work", "app")
 			if read(t, dir, "a") != "a\n" {
 				t.Error("the repository didn't arrive")
