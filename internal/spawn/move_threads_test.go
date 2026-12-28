@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Harville-Labs/hatch/internal/spawn"
 )
 
 const recordingCLI = `#!/bin/bash
@@ -254,5 +256,21 @@ func TestScuttleGetsTheRepositoryAloneAndOnlyOnce(t *testing.T) {
 	}
 	if out, err := run(t, tr.home, tr.env(tr.command("scuttle", filepath.Join(tr.home, "plain")))); err == nil || !strings.Contains(out, "no files to send") {
 		t.Errorf("%v: %s", err, out)
+	}
+}
+
+func TestAnAppThatCarriesItsWorkNeedsNoCommand(t *testing.T) {
+	m, err := spawn.MoverNamed("t3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := m.Command(spawn.Move{Workspace: "dev"}); c != "" {
+		t.Errorf("command = %s", c)
+	}
+	next := m.Next("dev")
+	for _, want := range []string{"find workspace dev", "ask the owner before you link", "Never accept it for them"} {
+		if !strings.Contains(next, want) {
+			t.Errorf("next lacks %q: %s", want, next)
+		}
 	}
 }

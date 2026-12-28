@@ -67,6 +67,7 @@ var (
 		Thread{harness: "grok", export: grokThread},
 		Thread{harness: "pi", export: piThread},
 		App{harness: "scuttle", files: scuttleFiles, next: scuttleNext},
+		App{harness: "t3", next: t3Next},
 	}
 
 	ErrNoMover = errors.New("hatch can't move a conversation of that harness")
@@ -83,6 +84,13 @@ const (
 		"3. Call scuttle_thread_handoff without threadId, with that environment as targetEnvironmentId, the directory as targetCwd, and what is left to do as message. " +
 		"4. Give the owner the link it answers and end your turn: the thread moves when your turn ends. " +
 		"If scuttle_thread_handoff refuses to move your own thread, this computer's Scuttle is too old for that: tell the owner to move the thread to %[1]s from the thread's menu, into that directory, before the computer sleeps"
+
+	t3Next = "T3 Code moves this thread itself, with its unpushed and uncommitted work, so there is no command to run. " +
+		"1. Call T3's t3_environment_links and find workspace %[1]s. " +
+		"2. If it isn't linked, ask the owner before you link it: a link lets this computer control the workspace's T3 for 30 days. " +
+		"If they agree, run on the workspace, in a clone of this repository, `t3 project add .` and `t3 auth pairing create --json`, then on this computer `t3 environment link <url> --pairing-code <code> --access full-access`. This computer must reach that url; an SSH tunnel to the workspace's T3 port may do, which hatch hasn't tested. Never show the code to anyone. " +
+		"3. Call t3_thread_handoff with its environmentId, and what is left to do as continuationPrompt. " +
+		"4. Tell the owner to accept the card T3 shows in this thread, before this computer sleeps: the thread moves only then. Never accept it for them. End your turn"
 )
 
 // MoverNamed finds the Mover of a harness.

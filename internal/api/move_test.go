@@ -47,6 +47,32 @@ func TestMoveSessionMakesAWorkspaceThatStays(t *testing.T) {
 	}
 }
 
+func TestMoveSessionFitsTheNewWorkspaceAndTheStepsToTheHarness(t *testing.T) {
+	h := newHarness(t)
+	ada := h.connect(t, "ada")
+	for harness, tc := range map[string]struct {
+		remote  string
+		command bool
+		next    string
+	}{
+		"grok":    {"", true, "last step"},
+		"scuttle": {"scuttle", true, "scuttle_thread_handoff"},
+		"t3":      {"t3", false, "t3_thread_handoff"},
+	} {
+		got := mustCall(t, ada, "move_session", map[string]any{"harness": harness, "directory": "/src/app", "name": "to-" + harness, "size": "small"})
+		if remote := h.sandboxNamed(t, "to-"+harness).Annotations[workspace.RemoteControlAnnotation]; remote != tc.remote {
+			t.Errorf("%s: the new workspace runs Remote Control %q, want %q", harness, remote, tc.remote)
+		}
+		if _, command := got["command"]; command != tc.command {
+			t.Errorf("%s: has a command: %t, want %t", harness, command, tc.command)
+		}
+		if next, _ := got["next"].(string); !strings.Contains(next, tc.next) {
+			t.Errorf("%s: next = %q", harness, next)
+		}
+		mustCall(t, ada, "delete_workspace", map[string]any{"name": "to-" + harness, "confirm": "to-" + harness})
+	}
+}
+
 func TestMoveSessionWakesTheWorkspaceItIsGiven(t *testing.T) {
 	h := newHarness(t)
 	ada := h.connect(t, "ada")
