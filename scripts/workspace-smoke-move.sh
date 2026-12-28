@@ -21,7 +21,7 @@ move_here() {
     echo '{'
     cat internal/spawn/common.sh internal/spawn/work.sh internal/spawn/stays.sh "internal/spawn/threads/$from.sh" internal/spawn/move.sh
     printf 'exit 0\n} </dev/null\n'
-  } | env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME -u ANTIGRAVITY_APP_DATA_DIR -u T3CODE_THREAD_ID -u SCUTTLE_API_URL HOME="$work/move/laptop" "$@" \
+  } | env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME -u ANTIGRAVITY_APP_DATA_DIR -u T3CODE_THREAD_ID -u SCUTTLE_API_URL HOME="$work/move/laptop" PATH="$work/move/laptop/bin:$PATH" "$@" \
     /bin/bash -s -- "$from" hatch 127.0.0.1 "$move_port" \
     "$(docker exec "$move_container" cat "$host_key.pub" | cut -d' ' -f1,2)" "$work/move/laptop/app" "$link"
 }
@@ -57,7 +57,7 @@ moved_report() {
 
 prove_move() {
   laptop=$work/move/laptop
-  mkdir -p "$work/move/home/.local/bin" "$work/move/home/.claude" "$laptop/.ssh" "$laptop/.claude/projects/-app"
+  mkdir -p "$work/move/home/.local/bin" "$work/move/home/.claude" "$laptop/bin" "$laptop/.ssh" "$laptop/.claude/projects/-app"
   cat >"$work/move/home/.local/bin/claude" <<'CLAUDE'
 #!/bin/sh
 if [ "$1" = remote-control ]; then
@@ -69,12 +69,17 @@ thread=$HOME/.claude/projects/$(pwd | tr -c 'A-Za-z0-9\n' -)/$2.jsonl
 [ -s "$thread" ] || exit 1
 printf '%s|%s|%s\n' "$PWD" "$2" "$*" >>~/moved-runs
 echo "earlier: https://claude.ai/code/session_laptop"
-echo "/remote-control is active. Continue here, on your phone, or at https://claude.ai/code/session_moved"
+[ -e ~/no-link ] || echo "/remote-control is active. Continue here, on your phone, or at https://claude.ai/code/session_moved"
+seq 200
 while ! [ -e ~/quit ]; do
   if [ -e ~/drive ]; then timeout 1 sh -c 'while :; do :; done'; else sleep 1; fi
 done
 CLAUDE
   chmod +x "$work/move/home/.local/bin/claude"
+  for cli in claude codex opencode agy grok pi t3 scuttle; do
+    printf '#!/bin/sh\necho "the smoke test started %s on this computer" >&2\nexit 97\n' "$cli" >"$laptop/bin/$cli"
+    chmod +x "$laptop/bin/$cli"
+  done
   printf 'Host hatch\n  HostName 127.0.0.1\n  IdentityFile %s\n' "$work/upstream_key" >"$laptop/.ssh/config"
   printf '%s\n' "{\"type\":\"user\",\"sessionId\":\"$moved_session\",\"message\":\"see https://claude.ai/code/session_laptop\"}" \
     >"$laptop/.claude/projects/-app/$moved_session.jsonl"
@@ -96,7 +101,7 @@ CLAUDE
   if move_claude >"$work/move/out" 2>&1; then pass "a session moves to a workspace whose claude isn't signed in yet"; else fail "a session moves to a workspace whose claude isn't signed in yet: $(cat "$work/move/out")"; fi
   expect_ok "it says so, and that the session starts by itself" grep -q "isn't signed in there yet. Once the owner signs in" "$work/move/out"
   in_moved 'echo {} >~/.claude/.credentials.json'
-  moved_eventually "the moved session starts once claude is signed in" "grep -qx connected $moved_state.state"
+  moved_eventually "the moved session is connected once claude is signed in, though its link scrolled away" "grep -qx connected $moved_state.state"
   if move_claude >"$work/move/out" 2>&1 && grep -qx "Open it here: https://claude.ai/code/session_moved" "$work/move/out"; then
     pass "running the command again prints the moved session's link, not the one from before the move"
   else
@@ -124,6 +129,12 @@ CLAUDE
     'test "$(cut -d"|" -f1,2 ~/moved-runs | sort -u | wc -l)" = 1 && tail -n 1 ~/moved-runs | grep -q -- "--remote-control hatch-app$"'
   in_moved 'touch ~/quit'
   moved_eventually "a moved session that was quit stays quit" "grep -qx ended $moved_state.state && ! tmux ls | grep -q ^moved-"
+  in_moved "rm ~/quit ~/.local/state/hatch/moves/claude-$moved_session/ended && touch ~/no-link"
+  docker exec -d "$move_container" hatch-remote-control claude "claude-$moved_session"
+  moved_eventually "it runs again" 'test "$(wc -l <~/moved-runs)" = 3'
+  sleep 15
+  in_moved 'touch ~/quit'
+  moved_eventually "a moved session whose link never showed stays quit too" "grep -qx ended $moved_state.state && test \"\$(wc -l <~/moved-runs)\" = 3"
   prove_moved_harnesses
   docker rm -f "$move_container" >/dev/null
 }

@@ -215,17 +215,26 @@ launch() {
 }
 
 screen() {
-  tmux capture-pane -p -J -t "=$session:" 2>/dev/null
+  tmux capture-pane -p -J "$@" -t "=$session:" 2>/dev/null
+}
+
+link_in() {
+  grep -Eo "$ready[A-Za-z0-9_?=%&-]+" | grep -vxF "$(of_move links)" | tail -n 1
+}
+
+lived() {
+  [ $(($(date +%s) - $(tmux display-message -p -t "=$session:" '#{session_created}' 2>/dev/null || date +%s))) -ge "${HATCH_SETTLE:-10}" ]
 }
 
 settled() {
   if [ -n "$link" ]; then
-    opened=$(echo "$pane" | grep -Eo "$ready[A-Za-z0-9_?=%&-]+" | grep -vxF "$(of_move links)" | tail -n 1)
+    opened=$(echo "$pane" | link_in)
+    [ -n "$opened" ] || opened=$(screen -S - | link_in)
     [ -n "$opened" ]
   elif [ -n "$ready" ]; then
     echo "$pane" | grep -Eq "$ready"
   else
-    [ $(($(date +%s) - $(tmux display-message -p -t "=$session:" '#{session_created}' 2>/dev/null || date +%s))) -ge "${HATCH_SETTLE:-10}" ]
+    lived
   fi
 }
 
@@ -268,7 +277,7 @@ while :; do
     fi
   fi
   if ! tmux has-session -t "=$session" 2>/dev/null; then
-    if [ "$seen" = connected ] && [ -n "$moved" ] && [ -e "$move/ended" ]; then
+    if { [ "$seen" = connected ] || [ "$seen" = running ]; } && [ -n "$moved" ] && [ -e "$move/ended" ]; then
       log "$harness was quit in tmux session $session"
       write state ended
       write url ""
@@ -276,7 +285,7 @@ while :; do
       exit 0
     fi
     [ -n "$moved" ] && rm -f "$move/ended"
-    if [ "$seen" = started ]; then
+    if [ "$seen" = started ] || [ "$seen" = running ]; then
       exits=$((exits + 1))
       log "tmux session $session ended before $harness connected ($exits in a row)"
     fi
@@ -307,7 +316,8 @@ while :; do
     write state waiting-owner
   else
     write state starting
+    if [ -n "$moved" ] && lived && hatch-move delivered "$harness" "${moved#"$harness"-}"; then seen=running; fi
   fi
   polls=$((polls + 1))
-  if [ -n "$moved" ] && [ "$seen" = started ] && [ "$polls" -lt 180 ]; then sleep 1; else sleep 10; fi
+  if [ -n "$moved" ] && [ "$seen" != connected ] && [ "$polls" -lt 180 ]; then sleep 1; else sleep 10; fi
 done

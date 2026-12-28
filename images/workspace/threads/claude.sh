@@ -15,3 +15,7 @@ import_thread() {
 resume_thread() {
   exec claude --resume "$thread" --no-chrome --remote-control "$name" "$@"
 }
+
+thread_logs() {
+  printf '%s\n' "$HOME"/.claude/projects/*/"$thread.jsonl"
+}

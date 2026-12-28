@@ -316,3 +316,27 @@ func TestAWorkspaceRefusesAMalformedConversation(t *testing.T) {
 		})
 	}
 }
+
+func TestTheFirstPromptIsDeliveredOnce(t *testing.T) {
+	tr, app := newRepository(t)
+	tr.write(`#!/bin/bash
+echo "$*" >>"$HOME/resumed"
+[ -e "$HOME/broken" ] && exit 1
+thread=$(ls "$HOME"/.claude/projects/*/"$2.jsonl")
+[ -z "${6:-}" ] || printf '{"type":"user","message":{"role":"user","content":%s}}\n' "$(jq -Rn --arg p "$6" '$p')" >>"$thread"
+`, tr.fake, "bin", "claude")
+	must(t, tr.fake, "chmod +x bin/claude")
+	tr.mustMove(app)
+	resume := tr.env("ssh dev@h hatch-move resume claude " + session)
+	tr.write("", tr.away, "broken")
+	if out, err := run(t, tr.home, resume); err == nil {
+		t.Fatalf("the stand-in didn't fail: %s", out)
+	}
+	must(t, tr.away, "rm broken")
+	must(t, tr.home, resume)
+	must(t, tr.home, resume)
+	runs := strings.Split(strings.TrimSpace(read(t, tr.away, "resumed")), "\n")
+	if len(runs) != 3 || !strings.Contains(runs[0], "was moved from") || !strings.Contains(runs[1], "was moved from") || strings.Contains(runs[2], "was moved from") {
+		t.Errorf("runs = %q; want the prompt until the conversation holds it", runs)
+	}
+}

@@ -14,3 +14,7 @@ import_thread() {
 resume_thread() {
   exec agy --remote-control -r "$thread" ${1:+-i "$1"}
 }
+
+thread_logs() {
+  printf '%s\n' "$HOME/.gemini/antigravity-cli/conversations/$thread.db"{-wal,}
+}

@@ -42,6 +42,18 @@ unclaimed() {
   written+=("$1")
 }
 
+delivered() {
+  local log
+  [ -s "$1/prompt" ] || return 0
+  while IFS= read -r log; do
+    if [ -f "$log" ] && LC_ALL=C grep -qaF "you are now running there. Your working directory is now $dir." "$log"; then
+      rm -f "$1/prompt"
+      return 0
+    fi
+  done < <(if declare -F thread_logs >/dev/null; then thread_logs; fi)
+  return 1
+}
+
 here() {
   [ -e "$moves/$key/dir" ] && ! [ -e "$moves/$key/ended" ]
 }
@@ -247,12 +259,18 @@ find)
   if here; then answer; else echo "state new"; fi
   ;;
 receive) receive ;;
+delivered)
+  harness=${2:-} session=${3:-}
+  known
+  thread=$(cat "$moves/$key/thread") dir=$(cat "$moves/$key/dir")
+  delivered "$moves/$key"
+  ;;
 resume)
   harness=${2:-} session=${3:-}
   known
   move=$moves/$key
   thread=$(cat "$move/thread") name=$(cat "$move/name") dir=$(cat "$move/dir")
-  if [ -s "$move/prompt" ]; then resume_thread "$(cat "$move/prompt")"; else resume_thread; fi
+  if ! delivered "$move"; then resume_thread "$(cat "$move/prompt")"; else resume_thread; fi
   ;;
 *) fail "usage: hatch-move find <harness> <session>, or hatch-move receive with a moved conversation on stdin" ;;
 esac
