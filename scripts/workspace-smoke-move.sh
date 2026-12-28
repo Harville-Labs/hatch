@@ -124,5 +124,6 @@ CLAUDE
     'test "$(cut -d"|" -f1,2 ~/moved-runs | sort -u | wc -l)" = 1 && tail -n 1 ~/moved-runs | grep -q -- "--remote-control hatch-app$"'
   in_moved 'touch ~/quit'
   moved_eventually "a moved session that was quit stays quit" "grep -qx ended $moved_state.state && ! tmux ls | grep -q ^moved-"
+  prove_moved_harnesses
   docker rm -f "$move_container" >/dev/null
 }

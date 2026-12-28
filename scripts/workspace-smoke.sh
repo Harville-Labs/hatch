@@ -25,6 +25,7 @@ trap cleanup EXIT
 . scripts/workspace-smoke-models.sh
 . scripts/workspace-smoke-tools.sh
 . scripts/workspace-smoke-move.sh
+. scripts/workspace-smoke-move-harnesses.sh
 
 [ "${HATCH_SMOKE_SKIP_BUILD:-}" = 1 ] || REGISTRY=hatch TAGS=$tag docker buildx bake --load --progress=quiet workspace
 

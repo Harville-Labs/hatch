@@ -10,7 +10,7 @@ import (
 )
 
 // A Mover is how the running session of one harness gets to a workspace. It is
-// a Thread, which hatch carries there.
+// a Thread, which hatch carries there, or an App, which moves its own threads.
 type Mover interface {
 	Harness() string
 	// Command is the shell command that carries out to on the computer the
@@ -33,6 +33,14 @@ type Thread struct {
 	link    string
 }
 
+// An App moves its own threads. files is the script that lets hatch send the
+// repository the app leaves behind, or "" when the app carries the work too.
+type App struct {
+	harness string
+	files   string
+	next    string
+}
+
 var (
 	//go:embed move.sh
 	move string
@@ -48,6 +56,8 @@ var (
 	grokThread string
 	//go:embed threads/pi.sh
 	piThread string
+	//go:embed threads/scuttle.sh
+	scuttleFiles string
 
 	movers = []Mover{
 		Thread{harness: "claude", export: claudeThread, link: "https://claude.ai/code/"},
@@ -56,6 +66,7 @@ var (
 		Thread{harness: "antigravity", export: antigravityThread, link: "https://antigravity.google.com/"},
 		Thread{harness: "grok", export: grokThread},
 		Thread{harness: "pi", export: piThread},
+		App{harness: "scuttle", files: scuttleFiles, next: scuttleNext},
 	}
 
 	ErrNoMover = errors.New("hatch can't move a conversation of that harness")
@@ -65,6 +76,13 @@ const (
 	threadNext = "make this your last step: run command in your shell with a timeout of 10 minutes, exactly as it is, and give the owner what it prints about where to open the session. " +
 		"Then stop working on this thread here: from that moment both copies would go their own way. " +
 		"If command fails, do what it says and run the same command again; it never starts a second copy, and another move_session call without workspace would make another workspace"
+
+	scuttleNext = "Scuttle moves this thread itself, and hatch sends the repository. " +
+		"1. Run command in your shell with a timeout of 10 minutes, exactly as it is. It prints the directory the repository is in there. If it fails, do what it says and run it again. " +
+		"2. Call Scuttle's scuttle_environment_links and find workspace %[1]s. If it isn't there, the owner signs Scuttle in on the workspace's page in hatch first. " +
+		"3. Call scuttle_thread_handoff without threadId, with that environment as targetEnvironmentId, the directory as targetCwd, and what is left to do as message. " +
+		"4. Give the owner the link it answers and end your turn: the thread moves when your turn ends. " +
+		"If scuttle_thread_handoff refuses to move your own thread, this computer's Scuttle is too old for that: tell the owner to move the thread to %[1]s from the thread's menu, into that directory, before the computer sleeps"
 )
 
 // MoverNamed finds the Mover of a harness.
@@ -99,6 +117,15 @@ type Move struct {
 func (t Thread) Harness() string        { return t.harness }
 func (t Thread) Command(to Move) string { return to.command(t.harness, t.export, t.link) }
 func (t Thread) Next(string) string     { return threadNext }
+
+func (a App) Harness() string              { return a.harness }
+func (a App) Next(workspace string) string { return fmt.Sprintf(a.next, workspace) }
+func (a App) Command(to Move) string {
+	if a.files == "" {
+		return ""
+	}
+	return to.command(a.harness, a.files, "")
+}
 
 const moveEnd = "HATCH_MOVE"
 
