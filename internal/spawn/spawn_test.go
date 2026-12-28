@@ -178,27 +178,31 @@ func TestWorkGoesToAnotherMachineAndComesBack(t *testing.T) {
 }
 
 func TestARepositoryWithoutAnOriginIsHandedOverWhole(t *testing.T) {
-	home, away := t.TempDir(), t.TempDir()
-	withClaude(t, away)
-	must(t, home, "git init -q it\\'s && echo a >it\\'s/a && git -C it\\'s remote add origin /srv/git/its.git")
-	must(t, home, spawn.Snapshot("~/it's", "out", "helper"))
-	info, err := spawn.ParseInfo(read(t, home, "out", "info"))
-	if err != nil || info.Origin != "" {
-		t.Fatalf("info = %+v, %v", info, err)
-	}
-	m, _ := machine(t, away, give(t, spawn.Order{Task: id, Harness: "claude", Prompt: "go", Dir: "project", Start: info.Start, Branch: "hatch/helper"}, []byte(read(t, home, "out", "work.bundle"))), nil, false)
-	start, err := m.Hold()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := start(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if read(t, away, "work", "project", "a") != "a\n" {
-		t.Error("the file didn't arrive")
-	}
-	if out, err := run(t, home, spawn.Snapshot("nowhere", "out", "helper")); err == nil || !strings.Contains(out, "nowhere isn't a git repository") {
-		t.Errorf("a missing directory: %v %s", err, out)
+	for _, format := range []string{"sha1", "sha256"} {
+		t.Run(format, func(t *testing.T) {
+			home, away := t.TempDir(), t.TempDir()
+			withClaude(t, away)
+			must(t, home, "git init -q --object-format="+format+" it\\'s && echo a >it\\'s/a && git -C it\\'s remote add origin /srv/git/its.git")
+			must(t, home, spawn.Snapshot("~/it's", "out", "helper"))
+			info, err := spawn.ParseInfo(read(t, home, "out", "info"))
+			if err != nil || info.Origin != "" {
+				t.Fatalf("info = %+v, %v", info, err)
+			}
+			m, _ := machine(t, away, give(t, spawn.Order{Task: id, Harness: "claude", Prompt: "go", Dir: "project", Start: info.Start, Branch: "hatch/helper"}, []byte(read(t, home, "out", "work.bundle"))), nil, false)
+			start, err := m.Hold()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := start(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if read(t, away, "work", "project", "a") != "a\n" {
+				t.Error("the file didn't arrive")
+			}
+			if out, err := run(t, home, spawn.Snapshot("nowhere", "out", "helper")); err == nil || !strings.Contains(out, "nowhere isn't a git repository") {
+				t.Errorf("a missing directory: %v %s", err, out)
+			}
+		})
 	}
 }
 

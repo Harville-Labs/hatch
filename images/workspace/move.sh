@@ -167,7 +167,7 @@ make_dir() {
 
 restore_work() (
   cd "$dir"
-  git init -q
+  if [ "${#start}" -eq 64 ]; then git init -q --object-format=sha256; else git init -q; fi
   git fetch -q --no-auto-maintenance --no-recurse-submodules "$1" '+refs/hatch/*:refs/hatch/*'
   git checkout -q -f --detach "$start"
   if [ -z "$head" ]; then

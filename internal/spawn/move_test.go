@@ -340,3 +340,12 @@ thread=$(ls "$HOME"/.claude/projects/*/"$2.jsonl")
 		t.Errorf("runs = %q; want the prompt until the conversation holds it", runs)
 	}
 }
+
+func TestASHA256RepositoryMoves(t *testing.T) {
+	tr := newTrip(t)
+	must(t, tr.home, "git init -q -b main --object-format=sha256 app && cd app && echo one >list && git add -A && git commit -qm first && echo two >list")
+	tr.mustMove(filepath.Join(tr.home, "app"))
+	if got := must(t, tr.away, "cd work/app && git rev-parse --show-object-format && git status --porcelain"); got != "sha256\n M list\n" {
+		t.Errorf("there: %s", got)
+	}
+}
