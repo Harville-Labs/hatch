@@ -98,13 +98,15 @@ func TestAnUnchangedRetrySaysItMovedEarlierAndSentNothing(t *testing.T) {
 }
 
 func TestLaterMessagesOfEachHarnessAreNotTakenForSent(t *testing.T) {
-	for harness, tc := range map[string]struct{ file, message string }{
-		"codex":    {".codex/sessions/2026/12/28/rollout-2026-12-28T10-00-00-" + uuid + ".jsonl", `{"type":"event_msg","payload":{"type":"user_message","message":"go on"}}`},
-		"pi":       {"pi.jsonl", `{"type":"message","message":{"role":"user","content":"go on"}}`},
-		"grok":     {".grok/sessions/%2FUsers%2Fada%2Fapp/" + uuid + "/chat_history.jsonl", `{"type":"user","content":"go on"}`},
-		"opencode": {"", `    "type": "user"`},
+	for name, tc := range map[string]struct{ file, message string }{
+		"codex":            {".codex/sessions/2026/12/28/rollout-2026-12-28T10-00-00-" + uuid + ".jsonl", `{"type":"event_msg","payload":{"type":"user_message","message":"go on"}}`},
+		"codex of 2026-12": {".codex/sessions/2026/12/28/rollout-2026-12-28T10-00-00-" + uuid + ".jsonl", `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"1","content":[]}}}`},
+		"pi":               {"pi.jsonl", `{"type":"message","message":{"role":"user","content":"go on"}}`},
+		"grok":             {".grok/sessions/%2FUsers%2Fada%2Fapp/" + uuid + "/chat_history.jsonl", `{"type":"user","content":"go on"}`},
+		"opencode":         {"", `    "type": "user"`},
 	} {
-		t.Run(harness, func(t *testing.T) {
+		harness, _, _ := strings.Cut(name, " ")
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			tr := newCarried(t, harness)
 			app, file := filepath.Join(tr.home, "app"), filepath.Join(tr.home, tc.file)
