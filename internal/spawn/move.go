@@ -46,6 +46,8 @@ var (
 	antigravityThread string
 	//go:embed threads/grok.sh
 	grokThread string
+	//go:embed threads/pi.sh
+	piThread string
 
 	movers = []Mover{
 		Thread{harness: "claude", export: claudeThread, link: "https://claude.ai/code/"},
@@ -53,6 +55,7 @@ var (
 		Thread{harness: "opencode", export: openCodeThread},
 		Thread{harness: "antigravity", export: antigravityThread, link: "https://antigravity.google.com/"},
 		Thread{harness: "grok", export: grokThread},
+		Thread{harness: "pi", export: piThread},
 	}
 
 	ErrNoMover = errors.New("hatch can't move a conversation of that harness")

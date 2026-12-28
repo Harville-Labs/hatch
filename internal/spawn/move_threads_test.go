@@ -79,6 +79,22 @@ var conversations = map[string]carried{
 			}
 		},
 	},
+	"pi": {
+		env: "PI_SESSION_ID=" + uuid + " PI_SESSION_FILE=\"$HOME/pi.jsonl\"",
+		setup: func(tr trip) {
+			tr.write(`{"type":"session","id":"`+uuid+`","cwd":"/Users/ada/app"}`+"\n"+`{"type":"model_change","provider":"openai"}`+"\n", tr.home, "pi.jsonl")
+		},
+		resume: "pi --approve --session FILE PROMPT",
+		arrived: func(t *testing.T, tr trip, dir string) {
+			slug := "--" + strings.ReplaceAll(strings.TrimPrefix(dir, "/"), "/", "-") + "--"
+			if got := must(t, tr.away, "cat .pi/agent/sessions/'"+slug+"'/*_"+uuid+".jsonl"); !strings.Contains(got, `"cwd":"`+dir+`"`) || !strings.Contains(got, "model_change") {
+				t.Errorf("thread = %s", got)
+			}
+			if got := read(t, tr.away, ".local", "state", "hatch", "moves", "pi-"+uuid, "provider"); got != "openai\n" {
+				t.Errorf("provider = %q", got)
+			}
+		},
+	},
 	"grok": {
 		env: "GROK_SESSION_ID=" + uuid,
 		setup: func(tr trip) {
