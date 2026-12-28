@@ -6,7 +6,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Added
 
-- `move_session` moves a running agent session from your computer to a workspace. Tell the agent "I'm about to leave, move this thread to another machine", and the conversation carries on there, with the repository's unpushed commits and uncommitted changes. It works for Claude Code, Codex, OpenCode, Antigravity, Grok Build and Pi. Scuttle and T3 Code move their own threads, and `move_session` tells the agent how. The agent gives you a link or says where to open the session. See [Move a running session](docs/use/move.md).
+- `move_session` moves a running agent session from your computer to a workspace. Tell the agent "I'm about to leave, move this thread to another machine", and the conversation carries on there, with the repository's unpushed commits and uncommitted changes. It works for Claude Code, Codex, OpenCode, Antigravity, Grok Build and Pi. Scuttle and T3 Code move their own threads, and `move_session` tells the agent how. The agent gives you a link or says where to open the session, and names what stayed behind, such as stashes and ignored settings. It refuses to move in the middle of a merge or rebase. See [Move a running session](docs/use/move.md).
 
 ### Fixed
 

@@ -314,11 +314,11 @@ Enforced by `TestAnAgentSpawnsAnotherOnItsOwnMachineAndCollectsItsWork` and `Tes
 
 `move_session` answers a shell script that runs on your computer, as you. It sends the running session's conversation and the repository's current branch over SSH to your workspace, through the gateway, whose host key the script pins. hatch's API sees neither, and no Kubernetes Secret holds them. They rest on the workspace's home volume, the conversation readable by the workspace's user only, until you delete them or the workspace. Whatever the conversation holds goes along, such as a key a command printed.
 
-The script never reads a harness's login or key file. It names ignored files that look like settings or keys, and doesn't send them. A password or token in `origin`'s URL is left out.
+The script never reads a harness's login or key file. It doesn't send ignored files. It sends the names of those that look like settings or keys, and of branches that stay, so that the moved agent knows what is missing. A password or token in `origin`'s URL is left out.
 
-The workspace treats what arrives as hostile: it bounds sizes, checks ids and file names, and never overwrites a directory. Permission settings a Codex thread carries are removed, so a session that ran with full access on your computer starts with the workspace's default. The harness trusts the new directory, as you did on your computer, so the repository's own agent settings apply there.
+The workspace treats what arrives as hostile: it bounds sizes, checks ids and names, and never overwrites a directory. Permission settings a Codex thread carries are removed, so a session that ran with full access on your computer starts with the workspace's default. The harness trusts the new directory, as you did on your computer, so the repository's own agent settings apply there.
 
-Enforced by `internal/spawn/move_test.go`, `internal/spawn/move_threads_test.go` and `scripts/workspace-smoke.sh`.
+Enforced by `internal/spawn/move_test.go`, `internal/spawn/move_stays_test.go`, `internal/spawn/move_threads_test.go` and `scripts/workspace-smoke.sh`.
 
 ### An agent task acts as you
 

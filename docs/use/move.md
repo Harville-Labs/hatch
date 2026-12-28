@@ -19,11 +19,19 @@ The agent needs [hatch's MCP server](mcp.md) and an SSH key for hatch. If it has
 Waiting for workspace move-k3v9q2.
 Sending the conversation and the repository.
 Moved: this conversation is now in workspace move-k3v9q2, in /home/hatch/work/app.
-Not moved, because git ignores them: .env
+Not moved: branches with commits that are on no remote: spike/cache
+Not moved, because git ignores them: .env, config/.env
 Open it here: https://claude.ai/code/session_01ABC
 ```
 
 The original on your laptop still exists. Don't continue in both, because each would go its own way.
+
+The command prints `Moved` only when it sent the conversation as it is now. Run it again after a dropped connection, or to see the link again:
+
+- If nothing changed on the laptop, it says that the conversation moved earlier, that nothing was sent now, and where to open it.
+- If the laptop has newer work, it fails and says that the newer work wasn't sent. It never overwrites the workspace's copy, which may have gone on. To move the newer work, the agent calls `move_session` without `workspace`, which makes a new workspace.
+
+Newer work is a different commit, branch or file in the repository, or more than one new message from you. One new message doesn't count, because it may be the one that asks for the link. The command says that what was said since isn't there.
 
 If the harness isn't signed in on the workspace, the command says so. The conversation continues there by itself once you sign in.
 
@@ -42,13 +50,24 @@ If the harness isn't signed in on the workspace, the command says so. The conver
 
 What stays:
 
-- Files git ignores, such as `.env`, installed packages and build output. The command names those that look like settings or keys.
-- Other branches, tags and stashes. Git LFS files arrive as pointers.
+- Files git ignores, such as `.env`, installed packages and build output. The command names those that look like settings or keys, and ignored git repositories. It doesn't name what is inside package folders such as `node_modules`.
+- Other branches, tags and stashes. The command names the stashes, and the branches with commits that are on no remote.
+- The content of Git LFS files, which arrive as pointers. `git lfs pull` fetches what was pushed, once you install `git-lfs` in the workspace.
+- The content of submodules, until `git submodule update --init --recursive` runs in the workspace.
 - Logins and API keys. The workspace uses its own.
 - Running servers and background processes, and what a harness stores outside the conversation, such as subagent transcripts.
 - The session's permission mode. The moved session starts with the workspace's default.
 
-Outside a git repository, the conversation moves alone.
+The moved agent gets the same list in its first message. Each list shows 20 names and how many more there are.
+
+Outside a git repository, or in a directory that its repository ignores, the conversation moves alone, and the command says that no files went along.
+
+The command refuses, before it sends anything, when the work can't move whole:
+
+- A merge, rebase, cherry-pick, revert, `git am` or bisect is in progress, or conflicts aren't resolved.
+- The repository contains another git repository that isn't a submodule.
+
+It then says what the agent has to do before it runs the command again.
 
 ## Harnesses
 
@@ -85,7 +104,7 @@ In a thread that T3 Code or Scuttle runs, use `t3` or `scuttle`, whichever provi
 
 | What | Status |
 |---|---|
-| The command on macOS and Linux: git work, conversation, second run, refused key, wrong host key | Tested by `internal/spawn/move_test.go` and `move_threads_test.go` with a stand-in `ssh` |
+| The command on macOS and Linux: git work, conversation, second run, newer work, unfinished git work, what stays, refused key, wrong host key | Tested by `internal/spawn/move_test.go`, `move_again_test.go`, `move_stays_test.go` and `move_threads_test.go` with a stand-in `ssh` |
 | Receiving, supervising, waiting for a sign-in, idling, sleeping and waking | Tested by `scripts/workspace-smoke.sh` with stand-in CLIs |
 | Claude Code resumes a copied conversation with its memory, and prints its link | Tried by hand with 2.1.356. Not tried through hatch |
 | Codex 0.180.0, OpenCode 2.6.7, Pi 1.12.0 and Grok Build 2.0.30 resume a moved conversation in its new directory and answer the first message | Tried by hand with hatch's scripts, the real CLIs and a stand-in model. A Codex thread that ran with full access started with the workspace's default |
@@ -100,5 +119,7 @@ In a thread that T3 Code or Scuttle runs, use `t3` or `scuttle`, whichever provi
 - A conversation can take up to 1 GiB, and the repository's history up to 2 GiB.
 - A shallow clone is refused. Run `git fetch --unshallow` first.
 - A submodule with changes that aren't pushed is refused.
-- A workspace that already has the conversation doesn't take it a second time: running the command again only says where to open it. Once you quit a moved session, only Claude Code can move into the same workspace again.
+- A workspace that already has the conversation doesn't take it a second time. Once you quit a moved session, only Claude Code can move into the same workspace again.
+- For Antigravity, the command can't tell whether the conversation went on after it moved. It says so when you run it again.
+- Every moved session that you didn't quit starts again each time its workspace wakes. Quit the ones you are done with.
 - `move_session` refuses a session that already runs in a workspace.
