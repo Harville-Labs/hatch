@@ -1,5 +1,5 @@
 harness=$1 workspace=$2 host=$3 port=$4 host_key=$5 dir=$6 link_start=$7
-start="" origin="" branch="" head="" tree="" stays="" identity="" mark=none prompts=0 sent="" no_files=""
+start="" origin="" branch="" head="" tree="" stays="" identity="" mark=none prompts=0 sent="" no_files="" advice=""
 notes=()
 again="then run this command again"
 
@@ -28,10 +28,15 @@ nothing_saved() {
 }
 
 find_repository() {
-  if ! git rev-parse --show-toplevel >/dev/null 2>&1; then
+  local whole user_home
+  user_home=$(cd ~ && pwd -P)
+  if [ "$(pwd -P)" != "$user_home" ]; then advice=" If the work needs them, run git init there, then call move_session without workspace."; fi
+  if ! whole=$(git rev-parse --show-toplevel 2>/dev/null); then
     no_files="it isn't a git repository"
   elif [ -n "$(git rev-parse --show-prefix)" ] && git check-ignore -q . && [ -z "$(git ls-files | sed -n 1p)" ]; then
-    no_files="the git repository in $(git rev-parse --show-toplevel) ignores it"
+    no_files="the git repository in $whole ignores it"
+  elif [[ $user_home/ == "${whole%/}"/* ]]; then
+    no_files="its git repository is the whole home folder"
   else
     pack_repository
   fi
@@ -200,7 +205,7 @@ say_moved() {
     fi
   fi
   if [ -n "$no_files" ]; then
-    echo "Not moved: the files in $dir, because $no_files. If the work needs them, run git init there, then call move_session without workspace."
+    echo "Not moved: the files in $dir, because $no_files.$advice"
   fi
   for note in ${notes[@]+"${notes[@]}"}; do
     echo "$note"

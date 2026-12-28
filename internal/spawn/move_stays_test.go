@@ -139,3 +139,40 @@ func TestADirectoryItsRepositoryIgnoresMovesWithoutFilesAndSaysSo(t *testing.T) 
 		t.Errorf("prompt = %s", prompt)
 	}
 }
+
+func TestARepositoryOfTheWholeHomeFolderIsNeverSent(t *testing.T) {
+	for name, dir := range map[string]string{"in a directory of it": "code/app", "in the home folder itself": "."} {
+		t.Run(name, func(t *testing.T) {
+			tr := newTrip(t)
+			must(t, tr.home, "git init -q . && mkdir -p .ssh code/app && echo hunter2 >.ssh/id_ed25519 && echo a >code/app/a && git add code && git commit -qm all")
+			app := filepath.Join(tr.home, dir)
+			out := tr.mustMove(app)
+			if want := "Not moved: the files in " + app + ", because its git repository is the whole home folder."; !strings.Contains(out, want) {
+				t.Errorf("no %q in: %s", want, out)
+			}
+			if strings.Contains(out, "run git init there") != (dir != ".") {
+				t.Errorf("wrong advice: %s", out)
+			}
+			if got := must(t, tr.away, "find work -type f | wc -l | tr -d ' '"); got != "0\n" {
+				t.Errorf("%s files arrived", got)
+			}
+		})
+	}
+}
+
+func TestChangesGitIsToldToSkipAreNamed(t *testing.T) {
+	tr, app := newRepository(t)
+	must(t, app, `echo 1 >"local conf" && echo 1 >skipped && echo 1 >same && echo 1 >sparse && git add -A && git commit -qm more &&
+		git update-index --assume-unchanged "local conf" && git update-index --skip-worktree skipped same sparse &&
+		echo hunter2 >"local conf" && echo hunter2 >skipped && rm sparse`)
+	out := tr.mustMove(app)
+	if want := "Not moved: changes in files that git is told to skip (skip-worktree or assume-unchanged): local conf, skipped\n"; !strings.Contains(out, want) {
+		t.Errorf("no %q in: %s", want, out)
+	}
+	if prompt := tr.firstPrompt(); !strings.Contains(prompt, "changes in files that git was told to skip: local-conf, skipped") {
+		t.Errorf("prompt = %s", prompt)
+	}
+	if status := must(t, app, "git ls-files -v | sort"); !strings.Contains(status, "h local conf") || !strings.Contains(status, "S skipped") {
+		t.Errorf("the flags changed: %s", status)
+	}
+}

@@ -134,9 +134,9 @@ check_header() {
   [[ $workspace =~ ^[a-z0-9-]{1,63}$ ]] || fail "the workspace's name isn't valid"
   [[ $mark =~ ^(none|[0-9a-f]{40}|[0-9a-f]{64})$ ]] || fail "the mark of the work isn't valid"
   [[ $prompts =~ ^[0-9]{1,9}$ ]] || fail "the number of messages isn't valid"
-  local kinds='^(stash|branch|lfs|ignored|submodule) [0-9]{1,9}( [A-Za-z0-9._/@+-]{1,120}){1,20}$'
+  local kinds='^(stash|branch|lfs|skipped|ignored|submodule) [0-9]{1,9}( [A-Za-z0-9._/@+-]{1,120}){1,20}$'
   for n in ${stays[@]+"${!stays[@]}"}; do
-    [[ $n -lt 5 && ${stays[n]} =~ $kinds ]] || fail "the list of what stayed behind isn't valid"
+    [[ $n -lt 6 && ${stays[n]} =~ $kinds ]] || fail "the list of what stayed behind isn't valid"
   done
   project=$(printf %s "$project" | tr -c 'A-Za-z0-9._-' - | sed 's/^[.-]*//' | cut -c1-64)
   project=${project:-project}
@@ -192,6 +192,7 @@ what_stayed() {
     stash) stayed="$stayed; stashes ($count)" ;;
     branch) stayed="$stayed; branches with commits on no remote: $listed" ;;
     lfs) stayed="$stayed; the content of Git LFS files, which are pointers here until you install git-lfs and run \"git lfs pull\", which fetches only what was pushed: $listed" ;;
+    skipped) stayed="$stayed; changes in files that git was told to skip: $listed" ;;
     ignored) stayed="$stayed; files that git ignores: $listed" ;;
     submodule) submodules=" Submodules are empty here until you run \"git submodule update --init --recursive\": $listed." ;;
     esac

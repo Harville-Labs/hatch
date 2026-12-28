@@ -76,6 +76,17 @@ lfs_files() {
   GIT_INDEX_FILE=$scratch/index git -c core.quotePath=false grep --cached -l -e '^version https://git-lfs' -- ':(attr:filter=lfs)' || true
 }
 
+skipped_changes() {
+  local index=$scratch/unskipped
+  git ls-files -v | LC_ALL=C sed -n 's/^[a-zS] //p' >"$scratch/skipped"
+  [ -s "$scratch/skipped" ] || return 0
+  cp -p "$(git rev-parse --git-path index)" "$index"
+  GIT_INDEX_FILE=$index git update-index --no-assume-unchanged --stdin <"$scratch/skipped"
+  GIT_INDEX_FILE=$index git update-index --no-skip-worktree --stdin <"$scratch/skipped"
+  GIT_INDEX_FILE=$index git update-index -q --refresh >/dev/null || true
+  GIT_INDEX_FILE=$index git -c core.quotePath=false diff-files --name-only --diff-filter=MT
+}
+
 stay() {
   local kind=$1 names=$2 note=$3 count
   [ -n "$names" ] || return 0
@@ -92,6 +103,8 @@ find_what_stays() {
   stay branch "$names" "Not moved: branches with commits that are on no remote: $(listed <<<"$names")"
   names=$(lfs_files)
   stay lfs "$names" "Not moved: the content of Git LFS files, which are pointers there until \"git lfs pull\" fetches what was pushed: $(listed <<<"$names")"
+  names=$(skipped_changes)
+  stay skipped "$names" "Not moved: changes in files that git is told to skip (skip-worktree or assume-unchanged): $(listed <<<"$names")"
   names=$(ignored)
   stay ignored "$names" "Not moved, because git ignores them: $(listed <<<"$names")"
   names=$(submodules)

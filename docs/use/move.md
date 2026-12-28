@@ -52,6 +52,7 @@ What stays:
 
 - Files git ignores, such as `.env`, installed packages and build output. The command names those that look like settings or keys, and ignored git repositories. It doesn't name what is inside package folders such as `node_modules`.
 - Other branches, tags and stashes. The command names the stashes, and the branches with commits that are on no remote.
+- Changes in files you told git to skip, with `skip-worktree` or `assume-unchanged`. The command names them.
 - The content of Git LFS files, which arrive as pointers. `git lfs pull` fetches what was pushed, once you install `git-lfs` in the workspace.
 - The content of submodules, until `git submodule update --init --recursive` runs in the workspace.
 - Logins and API keys. The workspace uses its own.
@@ -60,7 +61,7 @@ What stays:
 
 The moved agent gets the same list in its first message. Each list shows 20 names and how many more there are.
 
-Outside a git repository, or in a directory that its repository ignores, the conversation moves alone, and the command says that no files went along.
+Outside a git repository, in a directory that its repository ignores, or when the repository is your whole home folder, the conversation moves alone, and the command says that no files went along.
 
 The command refuses, before it sends anything, when the work can't move whole:
 
