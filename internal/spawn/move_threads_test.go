@@ -1,0 +1,142 @@
+package spawn_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const recordingCLI = `#!/bin/bash
+case "$1 $2" in
+"service status") echo http://127.0.0.1:1 ;;
+"session export") cat "$FAKE/exports/$3.json" ;;
+"session import") cp "$3" "$HOME/imported-$(basename "$3")" ;;
+*) echo "$PWD|${0##*/} $*" >>"$HOME/resumed" ;;
+esac
+`
+
+const (
+	uuid = "01a2be9c-15cf-7952-9e61-d88a39fd8aa7"
+	base = "01a2be9c-0000-7952-9e61-d88a39fd8aa7"
+	oc   = "ses_d415f99cdffe5WNS27FDhJ8RIT"
+)
+
+type carried struct {
+	env     string
+	setup   func(trip)
+	resume  string
+	arrived func(t *testing.T, tr trip, dir string)
+}
+
+var conversations = map[string]carried{
+	"codex": {
+		env: "CODEX_THREAD_ID=" + uuid,
+		setup: func(tr trip) {
+			sessions := filepath.Join(tr.home, ".codex", "sessions", "2026", "12", "28")
+			tr.write(`{"ordinal":0,"type":"session_meta","payload":{"id":"`+base+`","cwd":"/Users/ada/a-long-path-that-shrinks/app"}}`+"\n"+
+				`{"ordinal":1,"type":"response_item","payload":{"text":"first"}}`+"\n"+
+				`{"ordinal":2,"type":"response_item","payload":{"text":"after the fork"}}`+"\n", sessions, "rollout-2026-12-28T09-00-00-"+base+".jsonl")
+			tr.write(`{"ordinal":2,"type":"session_meta","payload":{"id":"`+uuid+`","source":"exec","cwd":"/Users/ada/app","runtime_workspace_roots":["/Users/ada/app"],"history_base":{"thread_id":"`+base+`","end_ordinal_exclusive":2,"end_byte_offset":9999}}}`+"\n"+
+				`{"ordinal":3,"type":"turn_context","payload":{"cwd":"/Users/ada/app","model":"m","approval_policy":"never","sandbox_policy":{"type":"danger-full-access"},"permission_profile":{"type":"disabled"}}}`+"\n"+
+				`{"ordinal":4,"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"cwd":"/Users/ada/app","approval_policy":"never","approvals_reviewer":"user","permission_profile":{"type":"disabled"}}}}`+"\n"+
+				`{"ordinal":5,"type":"resp`, sessions, "rollout-2026-12-28T10-00-00-"+uuid+".jsonl")
+			tr.write(`{"id":"`+uuid+`","thread_name":"Fix the parser","updated_at":"x"}`+"\n", tr.home, ".codex", "session_index.jsonl")
+			tr.write(`{"token":"hunter2"}`, tr.home, ".codex", "auth.json")
+		},
+		resume: "codex resume " + uuid + " --remote unix:///run/rc.sock -C DIR PROMPT",
+		arrived: func(t *testing.T, tr trip, dir string) {
+			sessions := filepath.Join(tr.away, ".codex", "sessions", "2026", "12", "28")
+			parent := read(t, sessions, "rollout-2026-12-28T09-00-00-"+base+".jsonl")
+			thread := read(t, sessions, "rollout-2026-12-28T10-00-00-"+uuid+".jsonl")
+			for _, gone := range []string{"/Users/ada", "never", "danger-full-access", "disabled"} {
+				if strings.Contains(parent+thread, gone) {
+					t.Errorf("the thread still holds %q: %s", gone, thread)
+				}
+			}
+			offset := must(t, sessions, "head -n 2 *"+base+".jsonl | wc -c | tr -d ' \n'")
+			if !strings.Contains(thread, `"end_byte_offset":`+offset+`}`) || strings.Count(thread, dir) != 4 {
+				t.Errorf("thread = %s; want its fork point at byte %s", thread, offset)
+			}
+			if got := read(t, tr.away, ".codex", "config.toml"); !strings.Contains(got, "[projects.\""+dir+"\"]\ntrust_level = \"trusted\"\n") {
+				t.Errorf("config.toml = %s", got)
+			}
+		},
+	},
+}
+
+func (tr trip) carry(harness, dir string) (string, error) {
+	tr.t.Helper()
+	return run(tr.t, tr.home, tr.env("export "+conversations[harness].env+"\n"+tr.command(harness, dir)))
+}
+
+func newCarried(t *testing.T, harness string) trip {
+	t.Helper()
+	tr := newTrip(t)
+	must(t, tr.home, "git init -q app && echo a >app/a")
+	conversations[harness].setup(tr)
+	for _, cli := range []string{"codex", "opencode", "pi", "grok", "agy"} {
+		tr.write(recordingCLI, tr.fake, "bin", cli)
+		if err := os.Chmod(filepath.Join(tr.fake, "bin", cli), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return tr
+}
+
+func TestEachHarnessesConversationArrivesAndResumesInItsNewDirectory(t *testing.T) {
+	for harness, c := range conversations {
+		t.Run(harness, func(t *testing.T) {
+			t.Parallel()
+			tr := newCarried(t, harness)
+			out, err := tr.carry(harness, filepath.Join(tr.home, "app"))
+			if refused := strings.Contains(out, "it gave no link"); refused != (harness == "antigravity") || (err != nil) != refused {
+				t.Fatalf("%v: %s; want only Antigravity's to refuse a link to another site", err, out)
+			}
+			dir := filepath.Join(tr.away, "work", "app")
+			if read(t, dir, "a") != "a\n" {
+				t.Error("the repository didn't arrive")
+			}
+			id := strings.TrimSpace(must(t, tr.away, "ls .local/state/hatch/moves | sed 's/^"+harness+"-//'"))
+			tr.write("/run/rc.sock", tr.away, ".local", "state", "hatch", "moves", harness+"-"+id, "socket")
+			must(t, tr.home, tr.env("cd '"+dir+"' && ssh dev@h hatch-move resume "+harness+" "+id))
+			c.arrived(t, tr, dir)
+			resumed := read(t, tr.away, "resumed")
+			prompt := "This conversation, \"Fix the parser\", was moved from the computer "
+			if harness == "pi" || harness == "antigravity" {
+				prompt = "This conversation was moved from the computer "
+			}
+			want := strings.NewReplacer("DIR", dir, "PROMPT", prompt).Replace(c.resume)
+			before, after, _ := strings.Cut(want, "FILE")
+			if !strings.HasPrefix(resumed, dir+"|"+before) || !strings.Contains(resumed, after) {
+				t.Errorf("resumed with %s; want %s", resumed, want)
+			}
+			if got := must(t, tr.away, "grep -rl hunter2 . || true"); got != "" {
+				t.Errorf("a login was sent: %s", got)
+			}
+			if got := must(t, tr.away, "find .codex/sessions .pi .grok .gemini .local -type f \\( -name '*.jsonl' -o -name '*.db' -o -name summary.json \\) -perm +077 2>/dev/null || true"); got != "" {
+				t.Errorf("others can read the conversation: %s", got)
+			}
+		})
+	}
+}
+
+func TestAConversationThatWasQuitThereIsNotOverwritten(t *testing.T) {
+	for harness := range conversations {
+		t.Run(harness, func(t *testing.T) {
+			t.Parallel()
+			tr := newCarried(t, harness)
+			app := filepath.Join(tr.home, "app")
+			if out, err := tr.carry(harness, app); err != nil && harness != "antigravity" {
+				t.Fatalf("%v: %s", err, out)
+			}
+			must(t, tr.away, "for m in .local/state/hatch/moves/*/; do touch \"${m}ended\"; done")
+			if out, err := tr.carry(harness, app); err == nil || !strings.Contains(out, "was quit here") {
+				t.Errorf("%v: %s", err, out)
+			}
+			if got := must(t, tr.away, "ls work"); got != "app\n" {
+				t.Errorf("work = %s", got)
+			}
+		})
+	}
+}
