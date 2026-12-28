@@ -80,7 +80,7 @@ number() {
 
 read_header() {
   harness="" session="" computer="" workspace="" project="" branch="" head="" start="" origin="" mark="" prompts=0 work_size=0 thread_size=0
-  sizes=() names=()
+  sizes=() names=() stays=()
   local line value
   for _ in $(seq $((max_files + 32))); do
     IFS= read -r -t 120 -n 4096 line || fail "the connection ended before everything arrived; run the command again"
@@ -98,6 +98,7 @@ read_header() {
     origin) origin=$value ;;
     mark) mark=$value ;;
     prompts) prompts=$value ;;
+    left) stays+=("$value") ;;
     file) sizes+=("${value%% *}") names+=("${value#* }") ;;
     work) work_size=$value ;;
     *) fail "this workspace's image is older than the command; sleep_workspace, then wake_workspace, moves it to hatch's latest image" ;;
@@ -121,6 +122,10 @@ check_header() {
   [[ $workspace =~ ^[a-z0-9-]{1,63}$ ]] || fail "the workspace's name isn't valid"
   [[ $mark =~ ^(none|[0-9a-f]{40}|[0-9a-f]{64})$ ]] || fail "the mark of the work isn't valid"
   [[ $prompts =~ ^[0-9]{1,9}$ ]] || fail "the number of messages isn't valid"
+  local kinds='^(stash|branch|lfs|ignored|submodule) [0-9]{1,9}( [A-Za-z0-9._/@+-]{1,120}){1,20}$'
+  for n in ${stays[@]+"${!stays[@]}"}; do
+    [[ $n -lt 5 && ${stays[n]} =~ $kinds ]] || fail "the list of what stayed behind isn't valid"
+  done
   project=$(printf %s "$project" | tr -c 'A-Za-z0-9._-' - | sed 's/^[.-]*//' | cut -c1-64)
   project=${project:-project}
   [ "$work_size" -gt 0 ] || return 0
@@ -164,10 +169,29 @@ restore_work() (
   [ -z "$origin" ] || git remote add origin "$origin"
 )
 
+what_stayed() {
+  local stay kind count listed stayed="" submodules=""
+  for stay in ${stays[@]+"${stays[@]}"}; do
+    read -r kind count listed <<<"$stay"
+    set -- $listed
+    listed=${listed// /, }
+    if [ "$count" -gt $# ]; then listed="$listed and $((count - $#)) more"; fi
+    case $kind in
+    stash) stayed="$stayed; stashes ($count)" ;;
+    branch) stayed="$stayed; branches with commits on no remote: $listed" ;;
+    lfs) stayed="$stayed; the content of Git LFS files, which are pointers here until you install git-lfs and run \"git lfs pull\", which fetches only what was pushed: $listed" ;;
+    ignored) stayed="$stayed; files that git ignores: $listed" ;;
+    submodule) submodules=" Submodules are empty here until you run \"git submodule update --init --recursive\": $listed." ;;
+    esac
+  done
+  [ -z "$stayed" ] || printf ' %s' "These stayed on $computer: ${stayed#; }. If the work needs one of them, tell the owner."
+  printf %s "$submodules"
+}
+
 prompt() {
-  local titled="" arrived="No files came with it, because the directory wasn't a git repository."
+  local titled="" arrived="No files came with it, because git doesn't track that directory."
   if [ "$work_size" -gt 0 ]; then
-    arrived="The git repository is there with its unpushed commits and uncommitted changes. Files git ignores, such as .env files, installed packages and build output, didn't come with it."
+    arrived="The git repository is there with its unpushed commits and uncommitted changes. Files git ignores, such as .env files, installed packages and build output, didn't come with it.$(what_stayed)"
   fi
   if [ "$name" != "$workspace-${dir##*/}" ]; then titled=", \"$name\","; fi
   cat <<EOF

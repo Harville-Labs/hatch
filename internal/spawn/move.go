@@ -45,6 +45,8 @@ type App struct {
 var (
 	//go:embed move.sh
 	move string
+	//go:embed stays.sh
+	stays string
 	//go:embed threads/claude.sh
 	claudeThread string
 	//go:embed threads/codex.sh
@@ -140,6 +142,6 @@ const moveEnd = "HATCH_MOVE"
 
 func (to Move) command(harness, export, link string) string {
 	args := quote([]string{harness, to.Workspace, to.Host, strconv.Itoa(to.Port), to.HostKey, to.Directory, link})
-	script := strings.TrimPrefix(common, "#!/bin/bash\n") + work + export + move
+	script := strings.TrimPrefix(common, "#!/bin/bash\n") + work + stays + export + move
 	return "bash -s -- " + args + " <<'" + moveEnd + "'\n{\n" + script + "exit 0\n} </dev/null\n" + moveEnd + "\n"
 }

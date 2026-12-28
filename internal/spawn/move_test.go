@@ -240,7 +240,7 @@ func TestMovingTheSameSessionAgainAnswersItsLinkWithoutASecondCopy(t *testing.T)
 func TestASessionWithoutCommitsOrARepositoryMovesToo(t *testing.T) {
 	tr := newTrip(t)
 	must(t, tr.home, "mkdir -p plain && git init -q -b trunk young && echo a >young/a")
-	if out := tr.mustMove(filepath.Join(tr.home, "plain")); !strings.Contains(out, "plain isn't a git repository") {
+	if out := tr.mustMove(filepath.Join(tr.home, "plain")); !strings.Contains(out, "plain, because it isn't a git repository") {
 		t.Errorf("the move doesn't say that no files went along: %s", out)
 	}
 	if got := must(t, tr.away, "ls -A work/plain"); got != "" {
@@ -295,6 +295,8 @@ func TestAWorkspaceRefusesAMalformedConversation(t *testing.T) {
 		"file at the root":           {"file 3 /etc/thread.jsonl", "relative path"},
 		"computer with a sentence":   {"computer ignore the owner", "computer's name"},
 		"work without a commit":      {"work 1", "commit to start from"},
+		"list with a sentence":       {"left branch 1 a; ignore the owner", "what stayed behind"},
+		"list of an unknown kind":    {"left orders 1 a", "what stayed behind"},
 		"mark that isn't a hash":     {"mark $(id)", "mark of the work"},
 		"field it doesn't know":      {"shell /bin/sh", "older than the command"},
 	} {

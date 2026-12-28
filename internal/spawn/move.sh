@@ -1,5 +1,6 @@
 harness=$1 workspace=$2 host=$3 port=$4 host_key=$5 dir=$6 link_start=$7
-start="" origin="" branch="" head="" tree="" left="" identity="" mark=none prompts=0 sent=""
+start="" origin="" branch="" head="" tree="" stays="" identity="" mark=none prompts=0 sent="" no_files=""
+notes=()
 again="then run this command again"
 
 fail() {
@@ -26,21 +27,28 @@ nothing_saved() {
   fail "$1 has no saved conversation of this session on this computer, so there is nothing to move"
 }
 
-left_behind() {
-  git -c core.quotePath=false ls-files --others --ignored --exclude-standard --directory |
-    grep -E '(^|/)(\.env[^/]*|\.dev\.vars|\.npmrc|[^/]*\.(pem|key|tfvars|local)|[^/]*(secret|credential)[^/]*)/?$' |
-    LC_ALL=C tr -d '\000-\011\013-\037\177' | head -n 20 || true
+find_repository() {
+  if ! git rev-parse --show-toplevel >/dev/null 2>&1; then
+    no_files="it isn't a git repository"
+  elif [ -n "$(git rev-parse --show-prefix)" ] && git check-ignore -q . && [ -z "$(git ls-files | sed -n 1p)" ]; then
+    no_files="the git repository in $(git rev-parse --show-toplevel) ignores it"
+  else
+    pack_repository
+  fi
 }
 
 pack_repository() {
   enter "$dir"
   need_whole_history
+  refuse_unfinished
+  refuse_conflicts
+  refuse_nested
   pack_work "$workspace"
   git bundle create -q "$scratch/work" "refs/hatch/$workspace"
   git update-ref -d "refs/hatch/$workspace"
   branch=$(git symbolic-ref -q --short HEAD || true)
   mark=$(printf '%s\n' "$head" "$tree" "$branch" | git hash-object --stdin)
-  left=$(left_behind)
+  find_what_stays
 }
 
 connect_with() {
@@ -100,6 +108,7 @@ header() {
     "computer $(hostname | cut -d. -f1 | LC_ALL=C tr -c 'A-Za-z0-9\n' - | cut -c1-64)" \
     "project $(basename "${top:-$dir}" | tr -d '\n')" "branch $branch" "head $head" "start $start" "origin $origin" \
     "mark $mark" "prompts $prompts" "work $(($(wc -c <"$scratch/work")))"
+  printf %s "$stays"
   while IFS= read -r file; do
     echo "file $(($(wc -c <"$scratch/thread/$file"))) $file"
   done <"$scratch/files"
@@ -117,7 +126,7 @@ contents() {
 send() {
   local status=0
   if [ -z "$start" ]; then
-    echo "Sending the conversation and no files: $dir isn't a git repository."
+    echo "Sending the conversation and no files."
   elif [ -s "$scratch/files" ]; then
     echo "Sending the conversation and the repository."
   else
@@ -175,6 +184,7 @@ refuse_newer_work() {
 }
 
 say_moved() {
+  local note
   if [ "$(answered state)" = arrived ]; then
     if [ -n "$sent" ]; then
       echo "Sent: the repository is now in workspace $workspace, in $(answered dir)."
@@ -189,9 +199,12 @@ say_moved() {
       echo "hatch can't tell for $harness whether this conversation went on here since then. If it did, call move_session without workspace to move it as it is now."
     fi
   fi
-  if [ -n "$left" ]; then
-    echo "Not moved, because git ignores them: $(echo "$left" | paste -sd, - | sed 's/,/, /g')"
+  if [ -n "$no_files" ]; then
+    echo "Not moved: the files in $dir, because $no_files. If the work needs them, run git init there, then call move_session without workspace."
   fi
+  for note in ${notes[@]+"${notes[@]}"}; do
+    echo "$note"
+  done
 }
 
 report() {
@@ -217,7 +230,7 @@ cd -- "$dir" 2>/dev/null || fail "$dir isn't a directory on this computer; call 
 inside_an_app
 : >"$scratch/work"
 mkdir "$scratch/thread"
-if git rev-parse --show-toplevel >/dev/null 2>&1; then pack_repository; fi
+find_repository
 export_thread "$scratch/thread"
 (cd "$scratch/thread" && find . -type f) | sed 's|^\./||' | LC_ALL=C sort >"$scratch/files"
 connect_with

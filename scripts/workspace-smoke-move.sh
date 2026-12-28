@@ -19,7 +19,7 @@ move_here() {
   shift 2
   {
     echo '{'
-    cat internal/spawn/common.sh internal/spawn/work.sh "internal/spawn/threads/$from.sh" internal/spawn/move.sh
+    cat internal/spawn/common.sh internal/spawn/work.sh internal/spawn/stays.sh "internal/spawn/threads/$from.sh" internal/spawn/move.sh
     printf 'exit 0\n} </dev/null\n'
   } | env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME -u ANTIGRAVITY_APP_DATA_DIR -u T3CODE_THREAD_ID -u SCUTTLE_API_URL HOME="$work/move/laptop" "$@" \
     /bin/bash -s -- "$from" hatch 127.0.0.1 "$move_port" \
