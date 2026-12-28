@@ -50,7 +50,7 @@ func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *
 			"To run on a CPU architecture, set create_workspace's arch to amd64 or arm64, one of those get_quota lists as having nodes; it can't change later. " +
 			"To work in a workspace from here, use run_command, read_file and write_file; no SSH key is needed. " +
 			"When a job needs more CPU, memory or a GPU than your machine has, or parts of it can run in parallel, call spawn_agent: one call starts another agent on its own machine from a copy of your repository, uncommitted changes included; get_task follows it and collect_agent merges its changes back. get_quota lists the sizes and how much you have left. " +
-			"When the owner says they are about to leave, or asks to move this thread or session to another machine, call move_session and run the command it answers: this conversation and its uncommitted work carry on in a workspace, and the owner gets a link to open. " +
+			"When the owner says they are about to leave, or asks to move this thread or session to another machine, call move_session and do what its next says: this conversation and its uncommitted work carry on in a workspace, and the owner learns where to open it. " +
 			"To hand coding work to an agent on the owner's subscriptions: start_task with a workspace, or a group to have hatch spread tasks over several machines, a harness (claude, codex or opencode) and prompt, then get_task with wait until it finishes. " + tools.Instructions,
 	})
 	known := map[string]bool{}
