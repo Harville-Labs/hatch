@@ -170,7 +170,6 @@ func (s *Service) WriteFile(ctx context.Context, caller workspace.Name, in Write
 	})
 }
 
-// onCommand never wakes a workspace.
 func onCommand(ctx context.Context, s *Service, caller workspace.Name, commandID string, op func(*command.Client, string) (command.View, error)) (command.View, error) {
 	ws, id, ok := strings.Cut(commandID, ".")
 	name, err := workspace.ParseName(ws)

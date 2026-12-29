@@ -18,8 +18,6 @@ const (
 	processesEnded
 )
 
-// transitions says how a command moves on. A command that ended may leave
-// processes behind: it lingers until they end, and clears once told to stop.
 var transitions = map[phase]map[event]phase{
 	running:   {stopAsked: stopping, commandEnded: lingering},
 	stopping:  {commandEnded: clearing},

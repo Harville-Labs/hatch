@@ -8,8 +8,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/workspace"
 )
 
-// alwaysLoad keeps a tool in a client's context from the start. Claude Code
-// finds the others by searching for them when it needs one.
 var alwaysLoad = mcp.Meta{"anthropic/alwaysLoad": true}
 
 func (s *Service) addCommandTools(server *mcp.Server, known map[string]bool, user workspace.Name) {

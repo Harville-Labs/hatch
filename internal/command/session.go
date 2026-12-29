@@ -7,8 +7,6 @@ import (
 	"github.com/Harville-Labs/hatch/internal/activity"
 )
 
-// session is every process of the session leader started, whatever process
-// groups they made.
 type session struct{ leader int }
 
 func (s session) others() ([]int, error) {

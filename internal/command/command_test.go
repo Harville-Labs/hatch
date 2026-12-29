@@ -26,7 +26,6 @@ func newClient(t *testing.T) (*command.Client, string) {
 	return serve(t, home), home
 }
 
-// serve starts a new command server on home, as a restarted workspace does.
 func serve(t *testing.T, home string) *command.Client {
 	t.Helper()
 	srv := httptest.NewServer(command.Handler(&command.Runner{

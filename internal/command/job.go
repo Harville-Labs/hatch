@@ -16,8 +16,6 @@ const (
 	quietFor    = 400 * time.Millisecond
 )
 
-// job is a command and its record. supervise alone moves it on. It asks again
-// once a stopped command ended, for a process that started as it was asked.
 type job struct {
 	store   store
 	process *process
@@ -157,7 +155,6 @@ func (j *job) outputSize() (int64, error) {
 	return info.Size(), nil
 }
 
-// await returns once the command ended, seconds passed, or arrived is true.
 func (j *job) await(ctx context.Context, seconds int, arrived func(ended bool) (bool, error)) error {
 	timer := time.NewTimer(time.Duration(min(max(seconds, 0), MaxWait)) * time.Second)
 	defer timer.Stop()

@@ -131,7 +131,6 @@ func (r *Runner) Write(in WriteInput) (Written, error) {
 	return Written{Path: path, Size: info.Size()}, nil
 }
 
-// target follows links, so a write changes the file they name and keeps them.
 func (r *Runner) target(path string) string {
 	path = r.resolve(path)
 	if target, err := filepath.EvalSymlinks(path); err == nil {

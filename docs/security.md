@@ -216,11 +216,13 @@ Enforced by `TestACheckpointStartsNewWorkspacesForItsOwnerOnly`, and `prove_isol
 
 The command tools share the task server's port and token:
 
-- `run_command`, `get_command`, `read_file` and `write_file` check that the caller owns the workspace, then reach its port 8224 with the workspace's sign-in token.
+- `run_command`, `get_command`, `send_input`, `list_commands`, `read_file`, `edit_file` and `write_file` check that the caller owns the workspace, then reach its port 8224 with the workspace's sign-in token.
 - Any path the workspace's user can reach is allowed, since the same caller can run any command there.
-- Output is untrusted. The API answers at most 40 KiB of it, without terminal escapes and control characters, and 512 KiB of a file. Commands, output and file contents are never logged.
+- Output is untrusted. The API answers at most about 40 KB of it, without terminal escapes and control characters, and 512 KiB of a file. Commands, input, output and file contents are never logged.
+- The workspace keeps the text, directory, exit code and output of its latest 50 commands in `~/.local/state/hatch/commands`, on its home volume, so they outlive a restart. Only the workspace's user can read them. What `stdin` or `send_input` sent is not recorded, but a terminal shows what is typed, so a password typed at a prompt that echoes it lands in the output. A secret written into a command lands in its record: put it in a [credential](use/web.md#your-provider-credentials) instead. Delete the folder's files over SSH or with `run_command` to forget them sooner.
+- A terminal belongs to the command that started it. Stopping the command, or its timeout, ends every process of that terminal's session, whatever process group it is in. A process that makes a session of its own, as `setsid` does, stays.
 
-Enforced by `TestCommandsAndFilesReachOnlyTheCallersWorkspace`.
+Enforced by `TestCommandsAndFilesReachOnlyTheCallersWorkspace`, `TestRecordsArePrivateAndNeverHoldInput` and `TestStoppingATerminalLeavesNoProcessOfAnyGroup`.
 
 A User makes API tokens on the web app's Account page so an orchestrator can call the HTTPS endpoint without signing in. See [Hand work to agents from an orchestrator](use/orchestrators.md).
 
@@ -300,7 +302,7 @@ An agent with the MCP server can do anything you can: create workspaces up to yo
 
 ### Commands an agent runs over MCP
 
-`run_command` and `write_file` run code in any workspace of yours, as its user. So does `start_task`. An agent inside one workspace can therefore run code in your others through its [MCP key](#a-workspaces-mcp-key): one User's workspaces aren't isolated from each other over MCP. Revoke the key, or give untrusted work its own User, when that matters.
+`run_command`, `send_input`, `edit_file` and `write_file` run code in any workspace of yours, as its user. So does `start_task`. An agent inside one workspace can therefore run code in your others through its [MCP key](#a-workspaces-mcp-key): one User's workspaces aren't isolated from each other over MCP. Revoke the key, or give untrusted work its own User, when that matters.
 
 ### Agents that spawn agents
 
@@ -376,7 +378,7 @@ Every protection on this page assumes the [prerequisites](operate/prerequisites.
 
 ### Things hatch doesn't do
 
-- It doesn't record sessions or commands.
+- It doesn't record SSH sessions. It keeps the [latest commands run over MCP](#agent-tasks-and-api-tokens) in the workspace itself, for the agent that ran them, not as an audit log.
 - It doesn't issue SSH certificates. A computer's key is a plain key with an expiry hatch enforces at the gateway.
 - It doesn't rotate the gateway, upstream, or API keys. To rotate them, delete the three Secrets and rerun `scripts/create-keys.sh`. Clients must then pin the new gateway host key.
 - It has no audit log of MCP calls or of a User's own web actions beyond the Kubernetes API server's own audit log of the changes they make.

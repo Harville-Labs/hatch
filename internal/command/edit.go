@@ -51,11 +51,8 @@ func (r *Runner) Edit(in EditInput) (Edited, error) {
 	return Edited{Path: path, Size: int64(len(text)), Replacements: replacements, Excerpt: excerpt(text, changed)}, nil
 }
 
-// span is a changed part of a text, from start up to end.
 type span struct{ start, end int }
 
-// applyEdits makes edits in order and answers the new text and what changed in
-// it.
 func applyEdits(text string, edits []Edit) (string, []span, int, error) {
 	if len(edits) == 0 || len(edits) > maxEdits {
 		return "", nil, 0, fmt.Errorf("%w: edits holds 1 to %d edits", ErrInvalid, maxEdits)
@@ -123,8 +120,6 @@ func lineNames(text string, at []int) string {
 	return named
 }
 
-// splice replaces width bytes at each of at, and moves the spans changed
-// earlier along with the text.
 func splice(text string, at []int, width int, by string, changed []span) (string, []span) {
 	var b strings.Builder
 	var now []span
@@ -155,8 +150,6 @@ func splice(text string, at []int, width int, by string, changed []span) (string
 	return b.String(), now
 }
 
-// excerpt shows the changed lines of text with their numbers, in at most
-// excerptMost lines of at most excerptWidth bytes.
 func excerpt(text string, changed []span) string {
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	show := map[int]bool{}

@@ -18,7 +18,6 @@ const (
 	searchCarry = 16 << 10
 )
 
-// logPart reads up to most bytes of file from offset, and its size.
 func logPart(file string, offset, most int64) ([]byte, int64, error) {
 	f, err := os.Open(file)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -101,8 +100,6 @@ func compile(pattern string) (*regexp.Regexp, error) {
 	return re, nil
 }
 
-// search looks for re in output as it grows. It keeps the last lines it
-// looked at, so a match may span reads without a second look at the rest.
 type search struct {
 	re    *regexp.Regexp
 	seen  []byte

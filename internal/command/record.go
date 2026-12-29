@@ -26,8 +26,6 @@ var (
 	ownFile   = regexp.MustCompile(`^(c[a-z2-7]{12})(\.json|\.log|\.stderr\.log)$`)
 )
 
-// record is what outlives the process that ran a command. It never holds what
-// was typed or fed to the command.
 type record struct {
 	ID             string    `json:"id"`
 	Command        string    `json:"command"`
@@ -59,8 +57,6 @@ func (rec record) seconds(now time.Time) int {
 	return max(int(now.Sub(rec.Started).Seconds()), 0)
 }
 
-// store keeps each command's record and output in dir, which holds nothing
-// else.
 type store struct{ dir string }
 
 func (s store) path(id, suffix string) string { return filepath.Join(s.dir, id+suffix) }
@@ -96,8 +92,6 @@ func (s store) read(id string) (record, error) {
 	return parseRecord(id, data)
 }
 
-// load answers the commands an earlier process recorded, oldest first. One
-// that still ran then was cut off. It removes output that has no record.
 func (s store) load() ([]record, error) {
 	entries, err := os.ReadDir(s.dir)
 	if errors.Is(err, fs.ErrNotExist) {

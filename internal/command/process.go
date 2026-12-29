@@ -16,16 +16,13 @@ import (
 const (
 	terminalColumns = 120
 	terminalRows    = 40
-	// terminalType makes programs print plain lines instead of redrawing a
-	// screen that nobody sees.
-	terminalType = "TERM=dumb"
-	lastOutput   = 500 * time.Millisecond
-	typingWait   = 5 * time.Second
+	plainTerminal   = "TERM=dumb"
+	lastOutput      = 500 * time.Millisecond
+	typingWait      = 5 * time.Second
 )
 
 var errNotReading = fmt.Errorf("%w: the command isn't reading its input; press key ctrl-c, or stop it with get_command", ErrInvalid)
 
-// process is a command's shell, in a session of its own.
 type process struct {
 	cmd      *exec.Cmd
 	terminal *os.File
@@ -36,7 +33,7 @@ type process struct {
 func launch(cmd *exec.Cmd, in RunInput, output, stderr *os.File) (*process, error) {
 	p := &process{cmd: cmd}
 	if in.Terminal {
-		cmd.Env = append(cmd.Environ(), terminalType)
+		cmd.Env = append(cmd.Environ(), plainTerminal)
 		terminal, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: terminalColumns, Rows: terminalRows})
 		if err != nil {
 			return nil, errors.Join(err, output.Close())
@@ -97,8 +94,6 @@ func (p *process) wait() (code int) {
 	return 0
 }
 
-// terminate asks every process to end. An interactive shell ignores SIGTERM,
-// and ends when its terminal hangs up.
 func (p *process) terminate() {
 	if p.terminal != nil {
 		p.session().signal(syscall.SIGTERM, syscall.SIGHUP)

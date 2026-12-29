@@ -15,8 +15,6 @@ import (
 const (
 	maxBody = 4 << 20
 
-	// extendedRun takes the fields a server from before they existed would
-	// ignore: it doesn't know this path, so it refuses instead.
 	extendedRun = "/commands/run"
 )
 

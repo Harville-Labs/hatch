@@ -32,8 +32,6 @@ var (
 	watching    = &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: hint(false)}
 )
 
-// instructions stay under 2048 bytes, most needed first, because clients cut
-// them. What only one tool's user needs goes in that tool's description.
 const instructions = "hatch gives you workspaces: persistent Linux machines of your own. Every tool sees only those of the User you connected as.\n\n" +
 	"Work in a workspace with tools, not SSH. run_command runs a shell command, waking the workspace if it sleeps; set waitFor to start a server, and terminal for a REPL or a prompt, which send_input types into. " +
 	"get_command follows or stops one, and list_commands finds those you lost track of. Use read_file, edit_file and write_file for files. create_workspace makes a machine.\n\n" +

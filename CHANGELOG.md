@@ -2,6 +2,26 @@
 
 All notable changes to hatch are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, a minor version may break compatibility. Every such change is marked **Breaking**.
 
+## [Unreleased]
+
+### Added
+
+- An agent connected only over MCP can now do in a workspace what it needed SSH for. See [Run commands over MCP](docs/use/commands.md). A workspace needs this release's image for the new tools and fields: sleep and wake one that runs an older one, which refuses them and says so.
+  - `edit_file` replaces exact text in a file, all edits or none, and answers the changed lines.
+  - `run_command` with `terminal` runs a REPL, a prompt or a debugger on a terminal, and `send_input` types into it, keys such as `ctrl-c` included.
+  - `run_command` takes `stdin`, `separateStderr`, and `waitFor`, which answers as soon as the output matches a regular expression, such as when a server listens.
+  - `get_command` takes `since`, to answer only new output as soon as there is some, and `waitFor`.
+  - `list_commands` lists a workspace's latest commands, so an agent that lost their ids finds them.
+  - `read_file` reads by `line` and `lines`.
+- hatch's MCP server asks Claude Code to load `run_command`, `get_command`, `edit_file`, `read_file` and `get_setup` from the start. The other tools load when they are needed.
+
+### Changed
+
+- The output and exit codes of a workspace's latest 50 commands outlive a sleep or a restart. A command that was cut off reads `interrupted`. The workspace's home volume holds them, with each command's text.
+- `read_file` without `limit` answers about 40 KB at a time instead of 64 KiB, and a command's output is bounded as JSON, so an answer stays under the 50,000 characters Claude Code shows.
+- The MCP server's instructions are half as long and start with working over MCP. Claude Code before 2.1.296 cut the end off the old ones.
+- Stopping a command, or its timeout, also ends jobs its shell put in process groups of their own.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added

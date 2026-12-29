@@ -11,9 +11,6 @@ import (
 )
 
 const (
-	// answerBudget is the most JSON bytes the text of one answer takes. Clients
-	// such as Claude Code move an answer over 50,000 characters out of the
-	// agent's sight.
 	answerBudget = 40_000
 	stderrBudget = 12_000
 	markerRoom   = 64
@@ -76,8 +73,6 @@ func shorten(s string, budget int) string {
 	return leftOut(data[:head], data[tail:], int64(tail-head))
 }
 
-// whole is how much of data ends between runes and terminal escapes, so that
-// the rest can be read later without breaking either.
 func whole(data []byte) int {
 	data = data[:runeEnd(data)]
 	for i := 0; i < len(data); {

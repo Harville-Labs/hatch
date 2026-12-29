@@ -101,8 +101,6 @@ func TestASleepingWorkspacesCommandsSayHowToReadThem(t *testing.T) {
 	}
 }
 
-// oldServer answers as the command server of hatch 0.3.0 did: it has only
-// these routes, and drops the fields it doesn't know.
 func oldServer(t *testing.T) (*httptest.Server, *[]string) {
 	t.Helper()
 	var ran []string

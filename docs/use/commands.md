@@ -1,15 +1,18 @@
 # Run commands over MCP
 
-An agent connected to hatch's [MCP server](mcp.md) can work in a workspace without SSH or a key of its own. That suits an orchestrator, a chat app or a CI job that only speaks MCP.
+An agent connected to hatch's [MCP server](mcp.md) can do its whole job in a workspace without SSH or a key of its own: run commands, answer prompts, edit files, and follow a server's output. That suits an orchestrator, a chat app or a CI job that only speaks MCP. SSH stays the way in for people, editors, git and port forwarding.
 
 | Tool | Does |
 |---|---|
 | `run_command` | Runs a shell command and answers its output and exit code. |
-| `get_command` | Shows a command that still runs, waits for it, or stops it. |
-| `read_file` | Reads a file, in parts when it is long. |
+| `get_command` | Shows a command, waits for it, follows its new output, or stops it. |
+| `send_input` | Types into a command that runs on a terminal. |
+| `list_commands` | Lists the latest commands, to find one whose id you lost. |
+| `read_file` | Reads a file by line or by byte, in parts when it is long. |
+| `edit_file` | Replaces exact text in a file. |
 | `write_file` | Writes a file, or appends to it. |
 
-Each names its `workspace`. One that is asleep wakes first, if your [quota](limits.md#a-sleeping-workspace-may-not-wake-while-others-run) has room.
+`run_command` and the file tools name their `workspace`. One that is asleep wakes first, if your [quota](limits.md#a-sleeping-workspace-may-not-wake-while-others-run) has room. `get_command`, `send_input` and `list_commands` never wake one.
 
 ## Run a command
 
@@ -17,28 +20,76 @@ Each names its `workspace`. One that is asleep wakes first, if your [quota](limi
 {"workspace": "dev", "command": "npm ci && npm test", "directory": "work/app"}
 ```
 
-`bash` runs it as the workspace's user, with the same `PATH` and credentials as an SSH session. It gets no terminal and no input. `directory` is absolute or under the home directory.
+`bash` runs it as the workspace's user, with the same `PATH` and credentials as an SSH session. `directory` is absolute or under the home directory. Each command gets a new shell, so a `cd` in one doesn't reach the next.
 
-The answer holds `state`, `exitCode`, `output` (stdout and stderr together) and an `id`. A long output keeps its first 8 KiB and last 24 KiB; `outputFile` names the file that holds all of it, for `read_file`. Terminal colors and control characters are removed from `output`.
+| Input | Does |
+|---|---|
+| `stdin` | Text to feed the command, up to 512 KiB, followed by end of input. Without it the command gets no input. |
+| `separateStderr` | Answers stderr in a field of its own. By default it is mixed into `output` in the order the command wrote it. |
+| `waitFor` | Answers as soon as the output matches a regular expression. See [Start a server](#start-a-server). |
+| `terminal` | Runs it on a terminal. See [Answer prompts](#answer-prompts). |
+
+The answer holds `state`, `exitCode`, `output` and an `id`. A long output keeps its start and end, about 40 KB together, and `omittedBytes` counts what is left out. `outputFile` names the file that holds all of it, for `read_file`. Terminal colors and control characters are removed from `output`.
 
 ## Run one in the background
 
-`run_command` waits 45 seconds, or as many as `wait` says, up to 60. A command that needs longer answers `"state": "running"` and keeps running. Then:
+`run_command` answers when the command finishes, or after `wait` seconds: 45 unless you set it, and 60 at most. A command that still runs then keeps running, with `state` `running`:
 
 - `get_command` with `{"id": "dev.c…", "wait": 60}` answers when it finishes, or after 60 seconds.
+- `get_command` with `{"id": "dev.c…", "since": 4096, "wait": 60}` answers only the output after that byte, as soon as there is some. Every answer has a `nextOffset` to pass as the next `since`. `remainingBytes` means more is ready to read now.
 - `get_command` with `{"id": "dev.c…", "stop": true}` stops it and the processes it started, those still running after it ended included.
 
-Set `wait` to `0` to start a server and move on. hatch kills a command and the processes it started after 10 minutes unless `timeout` says otherwise, up to `24h`. A server you start with `&` counts, so give it a longer `timeout`, or start it with `setsid` to have hatch leave it alone.
+hatch kills a command and the processes it started after 10 minutes unless `timeout` says otherwise, up to `24h`. A server you start with `&` counts, so give it a longer `timeout`, or start it with `setsid` to have hatch leave it alone.
 
-A running command keeps its workspace awake. It ends when the workspace restarts or someone puts it to sleep, and hatch then forgets it and its output. A workspace remembers its latest 50 commands and runs at most 32 at once.
+## Start a server
 
-## Read and write files
+```json
+{"workspace": "dev", "command": "npm run dev", "directory": "work/app", "waitFor": "localhost:\\d+", "timeout": "8h"}
+```
 
-`read_file` answers 64 KiB at a time, or up to 512 KiB with `limit`. When there is more, pass `nextOffset` back as `offset`. A file that isn't text comes as base64, and `encoding` says so.
+The call answers as soon as the output matches `waitFor`, the command ends, or `wait` passes, and `matched` says whether it did. `get_command` and `send_input` take `waitFor` too.
+
+`waitFor` is a [Go regular expression](https://pkg.go.dev/regexp/syntax), matched against the output without its colors. `^` and `$` match at the start and end of each line, and `$` also matches where the output ends for now, so `>>> $` waits for a prompt. A match can span at most 16 KiB. With `separateStderr`, `waitFor` and `since` see stdout only.
+
+## Answer prompts
+
+Set `terminal` for a program that asks questions or reads keys: a REPL, a debugger, an installer. Then type into it with `send_input`:
+
+```json
+{"workspace": "dev", "command": "python3 -q", "terminal": true, "waitFor": ">>> $", "timeout": "1h"}
+```
+
+```json
+{"id": "dev.c…", "input": "sum(range(10))", "enter": true, "waitFor": ">>> $"}
+```
+
+`send_input` presses `input`, then `key`, then Enter if `enter` is set. `key` is one of `enter`, `tab`, `escape`, `backspace`, `up`, `down`, `right`, `left`, `ctrl-c`, `ctrl-d` and `ctrl-z`. It answers what the program printed since, once the output pauses, or matches `waitFor`, or after `wait` seconds: 5 unless you set it, or 45 with `waitFor`. The terminal shows what you type, so `output` starts with it.
+
+The terminal has 120 columns and 40 rows. `TERM` is `dumb`, so programs print plain lines. A full-screen program such as `vim` needs SSH. A command on a terminal takes no `stdin` and has no separate stderr.
+
+## Find a command again
+
+`list_commands` with `{"workspace": "dev"}` lists the latest commands, newest first, each with its id, state and exit code.
+
+A running command keeps its workspace awake. It is cut off when the workspace restarts or someone puts it to sleep, and then reads `interrupted`. Its output so far, and the output and exit codes of finished commands, stay on the home volume: wake the workspace and `get_command` answers them. A workspace keeps its latest 50 commands and runs at most 32 at once.
+
+## Read and change files
+
+`read_file` answers as much as fits in one answer, about 40 KB. With `line` and `lines` it reads whole lines, and `nextLine` is the `line` that reads on. Without them it reads bytes, and `nextOffset` is the `offset` that reads on. `limit` asks for up to 512 KiB at once, which some clients cut or set aside: Claude Code does with an answer over 50,000 characters. A file that isn't text comes as base64, and `encoding` says so.
+
+`edit_file` replaces text in a file of up to 4 MiB:
+
+```json
+{"workspace": "dev", "path": "work/app/main.go", "edits": [{"oldText": "port := 80\n", "newText": "port := 8080\n"}]}
+```
+
+Each `oldText` must occur exactly once, unless the edit sets `replaceAll`. Edits apply in order, and all are made or none is. The file keeps its mode, and a link keeps pointing to it. The answer shows the changed lines with their numbers.
 
 `write_file` replaces the whole file, makes missing directories, and keeps an existing file's mode. It takes up to 512 KiB a call; send more with `append`.
 
 ## When it refuses
 
 - **"its image is older than hatch's command tools"**: put the workspace to sleep and wake it, so it starts hatch's current image. A pinned image needs `update_workspace` with `image` set to `default`, or a rebuild from the current base image.
+- **"it is asleep, so its tasks and commands can't be read"**: wake it with `wake_workspace`, then ask again.
+- **"oldText occurs 3 times"** or **"oldText isn't in the file"**: add lines around the text until it occurs once, or read the file again. No edit was made.
 - **"it has no task server"**: the workspace was applied by hand or comes from a warm pool, so hatch has no way in. Use SSH.

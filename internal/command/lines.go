@@ -47,8 +47,6 @@ func (r *Runner) ReadLines(ctx context.Context, in LinesInput) (File, error) {
 	return out, nil
 }
 
-// takeLines answers up to most lines of data that fit one answer, how many,
-// and whether it had to cut the first one.
 func takeLines(data []byte, most int64) (taken []byte, lines int64, cut bool) {
 	fits := fitStart(data, answerBudget)
 	end := 0
@@ -72,7 +70,6 @@ func takeLines(data []byte, most int64) (taken []byte, lines int64, cut bool) {
 	return wholeRunes(data[:fits]), 1, true
 }
 
-// skipLines answers the offset where line starts in f.
 func skipLines(ctx context.Context, f io.Reader, line int64) (int64, error) {
 	in := bufio.NewReaderSize(f, searchPart)
 	offset := int64(0)
