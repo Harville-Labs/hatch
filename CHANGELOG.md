@@ -2,7 +2,7 @@
 
 All notable changes to hatch are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, a minor version may break compatibility. Every such change is marked **Breaking**.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-28
 
 ### Added
 
@@ -282,7 +282,8 @@ The first release candidate. Breaking changes are relative to earlier builds of 
 - Dependencies are kept current by Renovate, and `scripts/check.sh` runs govulncheck. Building from source needs Go 1.27.5, which fixes standard library vulnerabilities reachable from hatch. ([#54](https://github.com/Harville-Labs/hatch/pull/54))
 - Published images are signed keylessly with cosign and carry an SBOM and SLSA provenance. [Verify images](https://harville-labs.github.io/hatch/operate/verify/) gives the `cosign verify` command. ([#60](https://github.com/Harville-Labs/hatch/pull/60))
 
-[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Harville-Labs/hatch/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Harville-Labs/hatch/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Harville-Labs/hatch/compare/v0.1.8...v0.2.0
 [0.1.8]: https://github.com/Harville-Labs/hatch/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/Harville-Labs/hatch/compare/v0.1.6...v0.1.7
