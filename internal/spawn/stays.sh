@@ -21,29 +21,36 @@ refuse_conflicts() {
   [ -z "$files" ] || fail "$top has conflicts that aren't resolved: $files. Nothing was sent. Resolve them, mark each file with git add, then run this command again."
 }
 
+by_line() {
+  tr '\n\0' '\001\n'
+}
+
 submodules() {
-  git config -f .gitmodules --get-regexp '\.path$' 2>/dev/null | cut -d' ' -f2- || true
+  git config -z -f .gitmodules --get-regexp '\.path$' 2>/dev/null | by_line | sed $'s/^[^\001]*\001//' || true
 }
 
 links() {
-  git -c core.quotePath=false ls-files -s | grep '^160000 ' | cut -f2- || true
+  git ls-files -s -z | by_line | sed -n $'s/^160000 [^\t]*\t//p'
 }
 
 refuse_nested() {
   local untracked linked path ignore="" fix=""
-  untracked=$(git -c core.quotePath=false ls-files --others --exclude-standard | sed -n 's|/$||p')
+  untracked=$(git ls-files -z --others --exclude-standard | by_line | sed -n 's|/$||p')
   submodules >"$scratch/submodules"
   linked=$(links | { grep -vxF -f "$scratch/submodules" || true; } | while IFS= read -r path; do
-    if [ -e "$path/.git" ]; then echo "$path"; fi
+    if [ -e "${path//$'\001'/$'\n'}/.git" ]; then echo "$path"; fi
   done)
   [ -n "$untracked$linked" ] || return 0
+  echo "$top contains git repositories that aren't submodules, and their files wouldn't go along: $(printf '%s\n' "$untracked" "$linked" | sed -n 's|.$|&/|p' | listed). Nothing was sent."
+  if printf '%s\n' "$untracked" "$linked" | LC_ALL=C grep -q $'[\001-\037\177]'; then
+    fail "Rename those with a tab, a line break or another control character in their path. Then run this command again."
+  fi
   while IFS= read -r path; do
-    if [ -n "$path" ]; then fix="${fix}git rm --cached -- $(quoted "$path") && "; fi
+    if [ -n "$path" ]; then fix="${fix}git rm --cached -- $(quoted ":(literal)$path") && "; fi
   done <<<"$linked"
   while IFS= read -r path; do
-    if [ -n "$path" ]; then ignore="$ignore $(quoted "/$path/")"; fi
+    if [ -n "$path" ]; then ignore="$ignore $(quoted "/$(printf %s "$path" | sed 's/[][*?\\]/\\&/g')/")"; fi
   done <<<"$untracked"$'\n'"$linked"
-  echo "$top contains git repositories that aren't submodules, and their files wouldn't go along: $(printf '%s\n' "$untracked" "$linked" | sed -n 's|.$|&/|p' | listed). Nothing was sent."
   echo "If the work needs one, commit and push it from there, and clone it in the workspace after the move. To move without them, which deletes nothing, run: ${fix}printf '%s\\n'$ignore >>$(quoted "$(cd "$(git rev-parse --git-common-dir)" && pwd)/info/exclude")"
   fail "Then run this command again."
 }
@@ -59,6 +66,7 @@ listed() {
 }
 
 ignored() {
+  if [ -n "$ignored_dir" ]; then echo "$ignored_dir"; fi
   git ls-files -z --others --ignored --exclude-standard | tr '\n\0' ' \n' |
     LC_ALL=C grep -vE '(^|/)(node_modules|\.pnpm-store|\.venv|venv|site-packages|\.tox|Pods|\.gradle|\.terraform)/' |
     LC_ALL=C sed -E 's#^((.*/)?[^/]*(secret|credential)[^/]*/).*#\1#' |
@@ -78,27 +86,34 @@ lfs_files() {
 
 skipped_changes() {
   local index=$scratch/unskipped
-  git ls-files -v | LC_ALL=C sed -n 's/^[a-zS] //p' >"$scratch/skipped"
+  git -c core.quotePath=false ls-files -v | LC_ALL=C sed -n 's/^[a-zS] //p' >"$scratch/skipped"
   [ -s "$scratch/skipped" ] || return 0
   cp -p "$(git rev-parse --git-path index)" "$index"
   GIT_INDEX_FILE=$index git update-index --no-assume-unchanged --stdin <"$scratch/skipped"
   GIT_INDEX_FILE=$index git update-index --no-skip-worktree --stdin <"$scratch/skipped"
   GIT_INDEX_FILE=$index git update-index -q --refresh >/dev/null || true
-  GIT_INDEX_FILE=$index git -c core.quotePath=false diff-files --name-only --diff-filter=MT
+  GIT_INDEX_FILE=$index git -c core.quotePath=false diff-files --name-only --diff-filter=MT |
+    { grep -xF -f "$scratch/skipped" || true; }
+}
+
+submodule_work() {
+  [ -f .gitmodules ] || return 0
+  git submodule --quiet foreach --recursive \
+    'if [ -n "$(git stash list)$(git rev-list -n 1 --branches --not --remotes HEAD)" ]; then echo "$displaypath"; fi' 2>/dev/null || true
 }
 
 stay() {
   local kind=$1 names=$2 note=$3 count
   [ -n "$names" ] || return 0
   count=$(printf '%s\n' "$names" | wc -l | tr -d ' ')
-  notes+=("${note//COUNT/$count}")
+  notes+=("$note")
   stays="${stays}left $kind $count $(printf '%s\n' "$names" | sed -n 1,20p | LC_ALL=C tr -c 'A-Za-z0-9._/@+\n-' - | cut -c1-120 | paste -sd' ' -)"$'\n'
 }
 
 find_what_stays() {
   local names
   names=$(git stash list --format=%gd)
-  stay stash "$names" "Not moved: stashes (COUNT). \"git stash list\" shows them."
+  stay stash "$names" "Not moved: stashes ($(grep -c . <<<"$names" || true)). \"git stash list\" shows them."
   names=$(unpushed_branches)
   stay branch "$names" "Not moved: branches with commits that are on no remote: $(listed <<<"$names")"
   names=$(lfs_files)
@@ -107,6 +122,8 @@ find_what_stays() {
   stay skipped "$names" "Not moved: changes in files that git is told to skip (skip-worktree or assume-unchanged): $(listed <<<"$names")"
   names=$(ignored)
   stay ignored "$names" "Not moved, because git ignores them: $(listed <<<"$names")"
+  names=$(submodule_work)
+  stay submodule-work "$names" "Not moved: stashes, or branches with commits that are on no remote, in submodules: $(listed <<<"$names")"
   names=$(submodules)
   stay submodule "$names" "Submodules are empty there until \"git submodule update --init --recursive\" runs: $(listed <<<"$names")"
 }

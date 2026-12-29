@@ -1,5 +1,5 @@
 harness=$1 workspace=$2 host=$3 port=$4 host_key=$5 dir=$6 link_start=$7
-start="" origin="" branch="" head="" tree="" stays="" identity="" mark=none prompts=0 sent="" no_files="" advice=""
+start="" origin="" branch="" head="" tree="" stays="" identity="" mark=none prompts=0 sent="" no_files="" advice="" ignored_dir=""
 notes=()
 again="then run this command again"
 
@@ -38,6 +38,7 @@ find_repository() {
   elif [[ $user_home/ == "${whole%/}"/* ]]; then
     no_files="its git repository is the whole home folder"
   else
+    if git check-ignore -q --no-index .; then ignored_dir=$(git rev-parse --show-prefix); fi
     pack_repository
   fi
 }

@@ -17,7 +17,11 @@ from_home() {
 worktree() {
   local index=$scratch/index
   cp -p "$(git rev-parse --git-path index)" "$index" 2>/dev/null || true
-  GIT_INDEX_FILE=$index git add -A || return 1
+  if [ "$(git config --type=bool core.sparseCheckout)" = true ]; then
+    GIT_INDEX_FILE=$index git add -A --sparse || return 1
+  else
+    GIT_INDEX_FILE=$index git add -A || return 1
+  fi
   GIT_INDEX_FILE=$index git write-tree
 }
 

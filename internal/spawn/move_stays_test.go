@@ -74,6 +74,11 @@ func TestANestedRepositoryMovesAsideWithTheCommandItNames(t *testing.T) {
 	}
 }
 
+func (tr trip) lfsInstalledThere() {
+	must(tr.t, tr.away, `git config -f .gitconfig filter.lfs.required true && git config -f .gitconfig filter.lfs.clean cat &&
+		git config -f .gitconfig filter.lfs.smudge '[ "$GIT_LFS_SKIP_SMUDGE" = 1 ] && cat'`)
+}
+
 func TestWhatStaysIsNamedHereAndInTheFirstPrompt(t *testing.T) {
 	tr, app := newRepository(t)
 	must(t, tr.home, "git init -q -b main lib && git -C lib commit -q --allow-empty -m a && git init -q --bare up.git")
@@ -87,6 +92,7 @@ func TestWhatStaysIsNamedHereAndInTheFirstPrompt(t *testing.T) {
 		printf '%s\n' /config/ /secrets/ node_modules/ .env >.gitignore &&
 		mkdir -p config/deep secrets node_modules/x && echo hunter2 >config/deep/.env && echo hunter2 >secrets/db.txt && echo hunter2 >node_modules/x/test.pem`)
 
+	tr.lfsInstalledThere()
 	out := tr.mustMove(app)
 	for _, want := range []string{
 		"Not moved: stashes (2). \"git stash list\" shows them.\n",
@@ -174,5 +180,93 @@ func TestChangesGitIsToldToSkipAreNamed(t *testing.T) {
 	}
 	if status := must(t, app, "git ls-files -v | sort"); !strings.Contains(status, "h local conf") || !strings.Contains(status, "S skipped") {
 		t.Errorf("the flags changed: %s", status)
+	}
+}
+
+func TestOnlySkippedFilesAreNamedAsSkipped(t *testing.T) {
+	tr, app := newRepository(t)
+	must(t, app, `echo 1 >same && echo 1 >skipped && git add -A && git commit -qm more && git update-index --skip-worktree same skipped && echo 2 >skipped && echo two >list`)
+	out := tr.mustMove(app)
+	if !strings.Contains(out, "assume-unchanged): skipped\n") {
+		t.Errorf("out = %s", out)
+	}
+	if got := must(t, tr.away, "cat work/app/list"); got != "two\n" {
+		t.Errorf("list = %s", got)
+	}
+}
+
+func TestASubmoduleWithASpaceInItsPathMoves(t *testing.T) {
+	tr, app := newRepository(t)
+	must(t, tr.home, "git init -q -b main lib && git -C lib commit -q --allow-empty -m a")
+	must(t, app, `export GIT_ALLOW_PROTOCOL=file; git submodule --quiet add ../lib "my lib" && git -C "my lib" fetch -q`)
+	if out := tr.mustMove(app); !strings.Contains(out, "--recursive\" runs: my lib\n") {
+		t.Errorf("out = %s", out)
+	}
+}
+
+func TestSubmoduleWorkThatIsNotCheckedOutIsNamed(t *testing.T) {
+	tr, app := newRepository(t)
+	must(t, tr.home, "git init -q -b main lib && git -C lib commit -q --allow-empty -m a")
+	must(t, app, `export GIT_ALLOW_PROTOCOL=file; git submodule --quiet add ../lib lib && cd lib && git fetch -q && git checkout -q -b idea && git commit -q --allow-empty -m idea && git checkout -q main`)
+	want := "stashes, or branches with commits that are on no remote, in submodules: lib"
+	if out := tr.mustMove(app); !strings.Contains(out, "Not moved: "+want+"\n") {
+		t.Errorf("out = %s", out)
+	}
+	if prompt := tr.firstPrompt(); !strings.Contains(prompt, want) {
+		t.Errorf("prompt = %s", prompt)
+	}
+}
+
+func TestNestedRepositoriesWithOddNamesAreRefusedAndTheAdviceWorks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		dir    string
+		advice bool
+	}{"quote": {`we"ird`, true}, "backslash": {`a\b`, true}, "glob": {"[slug]", true}, "tab": {"a\tb", false}, "newline": {"a\nb", false}} {
+		t.Run(name, func(t *testing.T) {
+			tr, app := newRepository(t)
+			must(t, app, "git init -q '"+tc.dir+"' && git -C '"+tc.dir+"' commit -q --allow-empty -m a")
+			out, err := tr.move(app)
+			if err == nil || !strings.Contains(out, "aren't submodules") || strings.Contains(out, "Moved: ") {
+				t.Fatalf("%v: %s", err, out)
+			}
+			_, fix, found := strings.Cut(out, "which deletes nothing, run: ")
+			if found != tc.advice {
+				t.Fatalf("advice = %v: %s", found, out)
+			}
+			if !found {
+				if !strings.Contains(out, "Rename") {
+					t.Errorf("no way out in: %s", out)
+				}
+				return
+			}
+			fix, _, _ = strings.Cut(fix, "\n")
+			must(t, app, fix)
+			tr.mustMove(app)
+		})
+	}
+}
+
+func TestASparseCheckoutMovesWithFilesOutsideItsCone(t *testing.T) {
+	tr, app := newRepository(t)
+	must(t, app, `mkdir in out && echo 1 >in/a && echo 1 >out/a && git add -A && git commit -qm dirs && git sparse-checkout set --cone in && mkdir -p out && echo new >out/b && echo 2 >in/a`)
+	tr.mustMove(app)
+	if got := must(t, tr.away, "cd work/app && cat in/a out/a out/b"); got != "2\n1\nnew\n" {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestAnIgnoredDirectoryWithATrackedFileIsNamed(t *testing.T) {
+	tr, app := newRepository(t)
+	must(t, app, `echo /sub/ >.gitignore && mkdir sub && echo 1 >sub/kept && echo 1 >sub/main.go && git add -f sub/kept .gitignore && git commit -qm sub`)
+	if out := tr.mustMove(filepath.Join(app, "sub")); !strings.Contains(out, "because git ignores them: sub/\n") {
+		t.Errorf("out = %s", out)
+	}
+}
+
+func TestABranchNameIsPrintedAsItIs(t *testing.T) {
+	tr, app := newRepository(t)
+	must(t, app, `git init -q --bare ../up.git && git remote add origin ../up.git && git push -q origin main && git checkout -q -b DISCOUNT-fix && git commit -q --allow-empty -m one && git checkout -q main`)
+	if out := tr.mustMove(app); !strings.Contains(out, "on no remote: DISCOUNT-fix\n") {
+		t.Errorf("out = %s", out)
 	}
 }

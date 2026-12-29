@@ -54,6 +54,7 @@ What stays:
 - Other branches, tags and stashes. The command names the stashes, and the branches with commits that are on no remote.
 - Changes in files you told git to skip, with `skip-worktree` or `assume-unchanged`. The command names them.
 - The content of Git LFS files, which arrive as pointers. `git lfs pull` fetches what was pushed, once you install `git-lfs` in the workspace.
+- Stashes, and branches with commits that are on no remote, in submodules. The command names those submodules.
 - The content of submodules, until `git submodule update --init --recursive` runs in the workspace.
 - Logins and API keys. The workspace uses its own.
 - Running servers and background processes, and what a harness stores outside the conversation, such as subagent transcripts.
