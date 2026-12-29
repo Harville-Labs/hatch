@@ -18,6 +18,7 @@ const (
 	listedID        = 64
 	listedCommand   = 200
 	listedDirectory = 1 << 10
+	longestWarning  = 1 << 10
 
 	longestEscape = 1 << 10
 	escape        = 0x1b
@@ -150,6 +151,7 @@ func (v View) Clean(since bool) View {
 		clean = task.Strip
 	}
 	v.Output = shorten(clean(v.Output), budget+markerRoom)
+	v.Warning = task.Clean(v.Warning, longestWarning)
 	return v
 }
 

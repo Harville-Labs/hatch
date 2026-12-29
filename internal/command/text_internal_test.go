@@ -56,6 +56,32 @@ func TestAnUnfinishedRuneOrEscapeWaitsForItsEnd(t *testing.T) {
 	}
 }
 
+func TestTypingStartsItsAnswerAtAWholeRuneAndEscape(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "log")
+	long := strings.Repeat("é\x1b[1mx", 5000)
+	for _, tt := range []struct {
+		printed string
+		shown   int64
+		tail    string
+	}{
+		{"one\ntwo", 4, ""},
+		{"one\nr\xc3", 4, "\xc3"},
+		{"one\nr\x1b[3", 4, "\x1b[3"},
+		{"one\n\x1b]0;ti", 4, "\x1b]0;ti"},
+		{long + "\x1b[3", 0, "\x1b[3"},
+		{long, int64(len(long)), ""},
+		{"cut", 100, ""},
+	} {
+		if err := os.WriteFile(file, []byte(tt.printed), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		size := int64(len(tt.printed))
+		if got, err := boundary(file, tt.shown, size); err != nil || tt.printed[got:] != tt.tail {
+			t.Errorf("boundary of %.20q... = %d of %d, %v; want it to leave %q", tt.printed, got, size, err, tt.tail)
+		}
+	}
+}
+
 func TestSearchFindsAMatchAcrossReadsAndKeepsOnlyTheLastLines(t *testing.T) {
 	for _, tt := range []struct {
 		pattern string

@@ -51,6 +51,9 @@ func TestAnAgentWorksInAWorkspaceOverMCPAlone(t *testing.T) {
 	if typed["output"] != "ada\n  hi ada\nmore? " || typed["matched"] != true || typed["id"] != repl["id"] {
 		t.Errorf("send_input = %v; want the new output with its space kept", typed)
 	}
+	if again := mustCall(t, cs, "send_input", map[string]any{"id": repl["id"], "input": "x", "since": repl["nextOffset"], "waitFor": "x"}); again["output"] != "ada\n  hi ada\nmore? x" {
+		t.Errorf("send_input with since = %v; want all output after it", again)
+	}
 	ended := mustCall(t, cs, "send_input", map[string]any{"id": repl["id"], "key": "ctrl-c"})
 	if rest := mustCall(t, cs, "get_command", map[string]any{"id": repl["id"], "since": ended["nextOffset"], "wait": 5}); rest["output"] != "" {
 		t.Errorf("get_command since the end = %v", rest)

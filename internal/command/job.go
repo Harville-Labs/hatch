@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"sync"
 	"time"
 )
@@ -16,6 +17,8 @@ const (
 	quietFor    = 400 * time.Millisecond
 )
 
+const warnUnsearched = "waitFor got through only part of the output in this time, and %d bytes are left; call get_command with waitFor and since %d to search on"
+
 type job struct {
 	store   store
 	process *process
@@ -26,6 +29,7 @@ type job struct {
 	mu     sync.Mutex
 	phase  phase
 	record record
+	shown  int64
 }
 
 func finished(s store, rec record) *job {
@@ -126,6 +130,14 @@ func isClosed(c <-chan struct{}) bool {
 	}
 }
 
+func (j *job) show(to int64) (before int64) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	before = j.shown
+	j.shown = max(before, to)
+	return before
+}
+
 func (j *job) stop(ctx context.Context) error {
 	select {
 	case j.stops <- Stopped:
@@ -144,6 +156,14 @@ func (j *job) stop(ctx context.Context) error {
 
 func (j *job) output() string { return j.store.path(j.record.ID, outputSuffix) }
 
+func (j *job) checkSince(since int64) error {
+	if since < 0 {
+		return fmt.Errorf("%w: since can't be negative", ErrInvalid)
+	}
+	_, err := after(j.output(), since, 0, false)
+	return err
+}
+
 func (j *job) outputSize() (int64, error) {
 	info, err := os.Stat(j.output())
 	if err != nil {
@@ -152,8 +172,12 @@ func (j *job) outputSize() (int64, error) {
 	return info.Size(), nil
 }
 
+func waitTime(seconds int) time.Duration {
+	return time.Duration(min(max(seconds, 0), MaxWait)) * time.Second
+}
+
 func (j *job) await(ctx context.Context, seconds int, arrived func(ended bool) (bool, error)) error {
-	timer := time.NewTimer(time.Duration(min(max(seconds, 0), MaxWait)) * time.Second)
+	timer := time.NewTimer(waitTime(seconds))
 	defer timer.Stop()
 	var look <-chan time.Time
 	if arrived != nil {
@@ -182,14 +206,10 @@ func (j *job) await(ctx context.Context, seconds int, arrived func(ended bool) (
 	}
 }
 
-func (j *job) awaitMatch(ctx context.Context, seconds int, pattern string, from int64) (*bool, error) {
-	re, err := compile(pattern)
-	if err != nil {
-		return nil, err
-	}
-	s := &search{re: re, next: from}
-	err = j.await(ctx, seconds, func(ended bool) (bool, error) { return s.read(ctx, j.output(), ended) })
-	return &s.found, err
+func (j *job) awaitMatch(ctx context.Context, seconds int, re *regexp.Regexp, from int64) (*search, error) {
+	s := &search{re: re, next: from, until: time.Now().Add(max(waitTime(seconds), searchLeast))}
+	err := j.await(ctx, seconds, func(ended bool) (bool, error) { return s.read(ctx, j.output(), ended) })
+	return s, err
 }
 
 func (j *job) awaitOutput(ctx context.Context, seconds int, from int64) error {
@@ -210,10 +230,16 @@ func (j *job) awaitQuiet(ctx context.Context, seconds int, from int64) error {
 	})
 }
 
-func (j *job) view(since *int64, matched *bool) (View, error) {
+func (j *job) view(since *int64, s *search) (View, error) {
 	ended := isClosed(j.ended)
 	rec := j.snapshot()
-	v := View{ID: rec.ID, State: rec.State, ExitCode: rec.ExitCode, Matched: matched, OutputFile: j.output(), Seconds: rec.seconds(time.Now())}
+	v := View{ID: rec.ID, State: rec.State, ExitCode: rec.ExitCode, OutputFile: j.output(), Seconds: rec.seconds(time.Now())}
+	if s != nil {
+		v.Matched = &s.found
+		if !s.found && s.unread > 0 {
+			v.Warning = fmt.Sprintf(warnUnsearched, s.unread, s.next)
+		}
+	}
 	budget := answerBudget
 	if rec.SeparateStderr {
 		budget -= stderrBudget
@@ -232,5 +258,6 @@ func (j *job) view(since *int64, matched *bool) (View, error) {
 		out, err = startAndEnd(v.OutputFile, budget, ended)
 	}
 	v.Output, v.Omitted, v.NextOffset, v.Remaining = out.text, out.omitted, &out.next, out.remaining
+	j.show(out.next)
 	return v.valid(), err
 }

@@ -58,7 +58,8 @@ type SendInputInput struct {
 	Key     string `json:"key,omitempty" jsonschema:"key to press after input"`
 	Enter   bool   `json:"enter,omitempty" jsonschema:"press Enter last, as a line of input needs"`
 	Wait    *int   `json:"wait,omitempty" jsonschema:"most seconds to wait for output, 0 to 60; empty means 5, or 45 with waitFor"`
-	WaitFor string `json:"waitFor,omitempty" jsonschema:"regular expression as run_command takes: answer as soon as the new output matches it, such as the next prompt. The terminal shows what you type too, so pick one your input doesn't match"`
+	Since   *int64 `json:"since,omitempty" jsonschema:"nextOffset of an earlier answer: output then holds all that came after it, not only what came after you typed"`
+	WaitFor string `json:"waitFor,omitempty" jsonschema:"regular expression as run_command takes: answer as soon as what is printed after you type matches it, such as the next prompt. The terminal shows what you type too, so pick one your input doesn't match"`
 }
 
 type ListCommandsInput struct {
@@ -120,7 +121,7 @@ func (s *Service) GetCommand(ctx context.Context, caller workspace.Name, in GetC
 
 func (s *Service) SendInput(ctx context.Context, caller workspace.Name, in SendInputInput) (command.View, error) {
 	v, err := onCommand(ctx, s, caller, in.ID, func(c *command.Client, id string) (command.View, error) {
-		return c.Type(ctx, id, command.TypeInput{Input: in.Input, Key: in.Key, Enter: in.Enter, Wait: in.Wait, WaitFor: in.WaitFor})
+		return c.Type(ctx, id, command.TypeInput{Input: in.Input, Key: in.Key, Enter: in.Enter, Since: in.Since, Wait: in.Wait, WaitFor: in.WaitFor})
 	})
 	return v.Clean(true), err
 }

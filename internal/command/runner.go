@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -33,7 +34,7 @@ type Runner struct {
 }
 
 func (r *Runner) Run(ctx context.Context, in RunInput) (View, error) {
-	timeout, err := in.check()
+	timeout, re, err := in.check()
 	if err != nil {
 		return View{}, err
 	}
@@ -49,40 +50,40 @@ func (r *Runner) Run(ctx context.Context, in RunInput) (View, error) {
 	if in.Wait != nil {
 		wait = *in.Wait
 	}
-	if in.WaitFor == "" {
+	if re == nil {
 		if err := j.await(ctx, wait, nil); err != nil {
 			return View{}, err
 		}
 		return j.view(nil, nil)
 	}
-	matched, err := j.awaitMatch(ctx, wait, in.WaitFor, 0)
+	s, err := j.awaitMatch(ctx, wait, re, 0)
 	if err != nil {
 		return View{}, err
 	}
-	return j.view(nil, matched)
+	return j.view(nil, s)
 }
 
-func (in RunInput) check() (time.Duration, error) {
+func (in RunInput) check() (time.Duration, *regexp.Regexp, error) {
 	timeout := DefaultTimeout
 	if in.Timeout != "" {
 		d, err := time.ParseDuration(in.Timeout)
 		if err != nil || d <= 0 || d > MaxTimeout {
-			return 0, fmt.Errorf("%w: timeout must be a Go duration up to %s, such as 10m", ErrInvalid, MaxTimeout)
+			return 0, nil, fmt.Errorf("%w: timeout must be a Go duration up to %s, such as 10m", ErrInvalid, MaxTimeout)
 		}
 		timeout = d
 	}
 	switch {
 	case strings.TrimSpace(in.Command) == "" || len(in.Command) > MaxCommand || strings.ContainsRune(in.Command, 0):
-		return 0, fmt.Errorf("%w: command must hold a shell command of at most %d KiB", ErrInvalid, MaxCommand>>10)
+		return 0, nil, fmt.Errorf("%w: command must hold a shell command of at most %d KiB", ErrInvalid, MaxCommand>>10)
 	case len(in.Stdin) > MaxContent:
-		return 0, fmt.Errorf("%w: stdin holds at most %d KiB; put more in a file with write_file and read it with <", ErrInvalid, MaxContent>>10)
+		return 0, nil, fmt.Errorf("%w: stdin holds at most %d KiB; put more in a file with write_file and read it with <", ErrInvalid, MaxContent>>10)
 	case in.Terminal && in.Stdin != "":
-		return 0, fmt.Errorf("%w: a command with a terminal takes no stdin; type into it with send_input", ErrInvalid)
+		return 0, nil, fmt.Errorf("%w: a command with a terminal takes no stdin; type into it with send_input", ErrInvalid)
 	case in.Terminal && in.SeparateStderr:
-		return 0, fmt.Errorf("%w: a terminal shows stdout and stderr together; leave out terminal or separateStderr", ErrInvalid)
+		return 0, nil, fmt.Errorf("%w: a terminal shows stdout and stderr together; leave out terminal or separateStderr", ErrInvalid)
 	}
-	_, err := compile(in.WaitFor)
-	return timeout, err
+	re, err := compile(in.WaitFor)
+	return timeout, re, err
 }
 
 func (r *Runner) Get(ctx context.Context, id string, wait int) (View, error) {
@@ -94,16 +95,18 @@ func (r *Runner) Stop(ctx context.Context, id string) (View, error) {
 }
 
 func (r *Runner) Follow(ctx context.Context, id string, in Follow) (View, error) {
+	re, err := compile(in.WaitFor)
+	if err != nil {
+		return View{}, err
+	}
 	j, err := r.find(id)
 	if err != nil {
 		return View{}, err
 	}
 	from := int64(0)
 	if in.Since != nil {
-		if from = *in.Since; from < 0 {
-			return View{}, fmt.Errorf("%w: since can't be negative", ErrInvalid)
-		}
-		if _, err := after(j.output(), from, 0, false); err != nil {
+		from = *in.Since
+		if err := j.checkSince(from); err != nil {
 			return View{}, err
 		}
 	}
@@ -112,10 +115,10 @@ func (r *Runner) Follow(ctx context.Context, id string, in Follow) (View, error)
 			return View{}, err
 		}
 	}
-	var matched *bool
+	var s *search
 	switch {
-	case in.WaitFor != "":
-		matched, err = j.awaitMatch(ctx, in.Wait, in.WaitFor, from)
+	case re != nil:
+		s, err = j.awaitMatch(ctx, in.Wait, re, from)
 	case in.Since != nil:
 		err = j.awaitOutput(ctx, in.Wait, from)
 	default:
@@ -124,16 +127,18 @@ func (r *Runner) Follow(ctx context.Context, id string, in Follow) (View, error)
 	if err != nil {
 		return View{}, err
 	}
-	return j.view(in.Since, matched)
+	return j.view(in.Since, s)
 }
 
-// Type types into a command's terminal and answers what it printed since.
+// Type types into a command's terminal and answers what it printed since, or
+// what came after in.Since. It waits only for output that follows the typing.
 func (r *Runner) Type(ctx context.Context, id string, in TypeInput) (View, error) {
 	typed, err := keystrokes(in)
 	if err != nil {
 		return View{}, err
 	}
-	if _, err := compile(in.WaitFor); err != nil {
+	re, err := compile(in.WaitFor)
+	if err != nil {
 		return View{}, err
 	}
 	j, err := r.find(id)
@@ -147,7 +152,17 @@ func (r *Runner) Type(ctx context.Context, id string, in TypeInput) (View, error
 	if !j.now().commandRuns() {
 		return View{}, fmt.Errorf("%w: this command is over (%s); get_command shows its output, and run_command with terminal starts it again", ErrInvalid, rec.State)
 	}
-	from, err := j.outputSize()
+	if in.Since != nil {
+		if err := j.checkSince(*in.Since); err != nil {
+			return View{}, err
+		}
+	}
+	size, err := j.outputSize()
+	if err != nil {
+		return View{}, err
+	}
+	shown := j.show(0)
+	from, err := boundary(j.output(), shown, size)
 	if err != nil {
 		return View{}, err
 	}
@@ -155,22 +170,29 @@ func (r *Runner) Type(ctx context.Context, id string, in TypeInput) (View, error
 		return View{}, err
 	}
 	wait := DefaultTyping
-	if in.WaitFor != "" {
+	if re != nil {
 		wait = DefaultWait
 	}
 	if in.Wait != nil {
 		wait = *in.Wait
 	}
-	var matched *bool
-	if in.WaitFor != "" {
-		matched, err = j.awaitMatch(ctx, wait, in.WaitFor, from)
+	var s *search
+	if re != nil {
+		s, err = j.awaitMatch(ctx, wait, re, from)
 	} else {
-		err = j.awaitQuiet(ctx, wait, from)
+		err = j.awaitQuiet(ctx, wait, size)
 	}
 	if err != nil {
 		return View{}, err
 	}
-	return j.view(&from, matched)
+	if in.Since != nil {
+		return j.view(in.Since, s)
+	}
+	v, err := j.view(&from, s)
+	if from > shown {
+		v.Earlier, v.EarlierOffset = from-shown, &shown
+	}
+	return v, err
 }
 
 // List answers the commands hatch still keeps, newest first.

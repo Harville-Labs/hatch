@@ -64,11 +64,13 @@ type Follow struct {
 }
 
 // TypeInput is what to type into a command's terminal: Input, then Key, then
-// Enter. Wait counts seconds; nil means DefaultTyping.
+// Enter. Wait counts seconds; nil means DefaultTyping. Since is a byte offset
+// into its output to answer from; nil answers from where the typing began.
 type TypeInput struct {
 	Input   string `json:"input,omitempty"`
 	Key     string `json:"key,omitempty"`
 	Enter   bool   `json:"enter,omitempty"`
+	Since   *int64 `json:"since,omitempty"`
 	Wait    *int   `json:"wait,omitempty"`
 	WaitFor string `json:"waitFor,omitempty"`
 }
@@ -82,11 +84,14 @@ type View struct {
 	Omitted       int64  `json:"omittedBytes,omitempty" jsonschema:"bytes left out of the middle of output; get_command with since, or read_file on outputFile, reads them"`
 	NextOffset    *int64 `json:"nextOffset,omitempty" jsonschema:"pass it to get_command as since to read on from here"`
 	Remaining     int64  `json:"remainingBytes,omitempty" jsonschema:"bytes already written after nextOffset that didn't fit; call again with since to read them"`
+	Earlier       int64  `json:"earlierBytes,omitempty" jsonschema:"bytes printed after your last answer and before you typed, which output doesn't show; get_command with since earlierOffset reads them"`
+	EarlierOffset *int64 `json:"earlierOffset,omitempty" jsonschema:"where those bytes start"`
 	OutputFile    string `json:"outputFile" jsonschema:"the whole output, in the workspace"`
 	Stderr        string `json:"stderr,omitempty" jsonschema:"stderr, with separateStderr; a long one keeps its start and end"`
 	StderrOmitted int64  `json:"stderrOmittedBytes,omitempty" jsonschema:"bytes left out of the middle of stderr"`
 	StderrFile    string `json:"stderrFile,omitempty" jsonschema:"the whole stderr, in the workspace"`
 	Seconds       int    `json:"seconds" jsonschema:"how long it has run, or ran"`
+	Warning       string `json:"warning,omitempty" jsonschema:"what this answer may lack, and what to do about it"`
 }
 
 type Summary struct {

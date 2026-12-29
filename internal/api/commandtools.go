@@ -28,9 +28,10 @@ func (s *Service) addCommandTools(server *mcp.Server, known map[string]bool, use
 	}, tool(user, s.GetCommand))
 	addTool(server, known, &mcp.Tool{
 		Name: "send_input", Annotations: destructive, InputSchema: sendInputSchema(),
-		Description: "Type into a running command that run_command started with terminal, and get what it printed since: a line for a REPL, an answer to a prompt, or a key such as ctrl-c. " +
+		Description: "Type into a running command that run_command started with terminal, and get what it prints then: a line for a REPL, an answer to a prompt, or a key such as ctrl-c. " +
 			"Give input, key, enter, or several; they are pressed in that order. " +
-			"It answers once the output pauses, or matches waitFor. If the program is still working then, get_command with since nextOffset reads on.",
+			"It answers once the output pauses, or matches waitFor. If the program is still working then, get_command with since nextOffset reads on. " +
+			"Output printed after your last answer but before you typed is counted in earlierBytes, or shown too when you pass since.",
 	}, tool(user, s.SendInput))
 	addTool(server, known, &mcp.Tool{
 		Name: "list_commands", Annotations: readOnly,

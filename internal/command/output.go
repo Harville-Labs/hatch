@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"time"
 
 	"github.com/Harville-Labs/hatch/crew/task"
 )
@@ -16,6 +17,9 @@ import (
 const (
 	searchPart  = 64 << 10
 	searchCarry = 16 << 10
+	searchLeast = 500 * time.Millisecond
+
+	boundaryPart = 4 * longestEscape
 )
 
 func logPart(file string, offset, most int64) ([]byte, int64, error) {
@@ -89,7 +93,16 @@ func after(file string, since int64, budget int, ended bool) (part, error) {
 	return out, nil
 }
 
+func boundary(file string, from, end int64) (int64, error) {
+	from = max(min(from, end), end-boundaryPart)
+	data, _, err := logPart(file, from, end-from)
+	return from + int64(whole(data)), err
+}
+
 func compile(pattern string) (*regexp.Regexp, error) {
+	if pattern == "" {
+		return nil, nil
+	}
 	if len(pattern) > MaxPattern {
 		return nil, fmt.Errorf("%w: waitFor holds at most %d bytes", ErrInvalid, MaxPattern)
 	}
@@ -101,10 +114,12 @@ func compile(pattern string) (*regexp.Regexp, error) {
 }
 
 type search struct {
-	re    *regexp.Regexp
-	seen  []byte
-	next  int64
-	found bool
+	re     *regexp.Regexp
+	until  time.Time
+	seen   []byte
+	next   int64
+	unread int64
+	found  bool
 }
 
 func (s *search) add(text string) bool {
@@ -143,10 +158,13 @@ func (s *search) read(ctx context.Context, file string, ended bool) (bool, error
 			return false, nil
 		}
 		s.next += int64(len(data))
+		if s.unread = 0; !last {
+			s.unread = size - s.next
+		}
 		if s.add(task.Strip(string(data))) {
 			return true, nil
 		}
-		if last {
+		if last || !time.Now().Before(s.until) {
 			return false, nil
 		}
 	}

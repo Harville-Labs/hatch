@@ -94,6 +94,89 @@ func TestSinceAnswersOnlyNewOutput(t *testing.T) {
 	}
 }
 
+func TestWaitForAnswersInTimeWhateverTheOutputHolds(t *testing.T) {
+	c, _ := newClient(t)
+	ctx := context.Background()
+	v, err := c.Run(ctx, command.RunInput{Command: "sleep 60", Wait: seconds(0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = c.Stop(ctx, v.ID) })
+	if err := os.Truncate(v.OutputFile, 64<<30); err != nil {
+		t.Fatal(err)
+	}
+	within, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	v, err = c.Follow(within, v.ID, command.Follow{Wait: 1, WaitFor: "never"})
+	if err != nil || v.Matched == nil || *v.Matched || !strings.Contains(v.Warning, "to search on") {
+		t.Fatalf("Follow = matched %v, warning %q, %v; want matched false after a second, and where to go on", v.Matched, v.Warning, err)
+	}
+}
+
+func TestStopWithAnInvalidInputStopsNothing(t *testing.T) {
+	c, _ := newClient(t)
+	ctx := context.Background()
+	v, err := c.Run(ctx, command.RunInput{Command: "sleep 60", Wait: seconds(0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = c.Stop(ctx, v.ID) })
+	past := int64(1000)
+	for words, in := range map[string]command.Follow{"regular expression": {Stop: true, WaitFor: "("}, "past the end": {Stop: true, Since: &past}} {
+		if _, err := c.Follow(ctx, v.ID, in); !refusedWith(err, 400, words) {
+			t.Errorf("Follow = %v, want a refusal with %q", err, words)
+		}
+		if v, err = c.Get(ctx, v.ID, 0); err != nil || v.State != command.Running {
+			t.Fatalf("after a refused stop = %+v, %v; want it running", v, err)
+		}
+	}
+}
+
+func TestTypingNeverHidesWhatWasPrintedBefore(t *testing.T) {
+	c, home := newClient(t)
+	ctx := context.Background()
+	const unseen = "got ready\r\n"
+	start := func() command.View {
+		t.Helper()
+		v, err := c.Run(ctx, command.RunInput{Command: "rm -f go; stty -echo; echo one; until [ -e go ]; do sleep 0.01; done; echo got ready; read x; sleep 0.3; echo got $x; sleep 60", Terminal: true, WaitFor: "one"})
+		if err != nil || v.Output != "one\r\n" {
+			t.Fatalf("Run = %+v, %v", v, err)
+		}
+		t.Cleanup(func() { _, _ = c.Stop(ctx, v.ID) })
+		put(t, filepath.Join(home, "go"), "", 0o644)
+		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			if data, _ := os.ReadFile(v.OutputFile); strings.HasSuffix(string(data), unseen) {
+				return v
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("it never printed the rest")
+			}
+		}
+	}
+
+	before := start()
+	v, err := c.Type(ctx, before.ID, command.TypeInput{Input: "x", Enter: true, WaitFor: "got"})
+	if err != nil || v.Output != "got x\r\n" || v.Earlier != int64(len(unseen)) || v.EarlierOffset == nil || *v.EarlierOffset != *before.NextOffset {
+		t.Fatalf("Type = %+v, %v; want how much came before the typing, and where", v, err)
+	}
+	if v, err = c.Follow(ctx, v.ID, command.Follow{Since: v.EarlierOffset}); err != nil || v.Output != unseen+"got x\r\n" {
+		t.Errorf("Follow from there = %+v, %v", v, err)
+	}
+	if v, err = c.Type(ctx, v.ID, command.TypeInput{Input: "y", Wait: seconds(0)}); err != nil || v.Earlier != 0 || v.EarlierOffset != nil {
+		t.Errorf("Type after everything was shown = %+v, %v", v, err)
+	}
+
+	before = start()
+	v, err = c.Type(ctx, before.ID, command.TypeInput{Input: "x", Enter: true, WaitFor: "got", Since: before.NextOffset})
+	if err != nil || v.Output != unseen+"got x\r\n" || v.Earlier != 0 {
+		t.Errorf("Type with since = %+v, %v; want all output after it, once the new output matches", v, err)
+	}
+	past := int64(1000)
+	if _, err = c.Type(ctx, before.ID, command.TypeInput{Input: "x", Since: &past}); !refusedWith(err, 400, "past the end") {
+		t.Errorf("Type with since past the end = %v", err)
+	}
+}
+
 func TestATerminalTakesInputAndKeys(t *testing.T) {
 	c, _ := newClient(t)
 	ctx := context.Background()

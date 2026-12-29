@@ -49,7 +49,7 @@ hatch kills a command and the processes it started after 10 minutes unless `time
 
 The call answers as soon as the output matches `waitFor`, the command ends, or `wait` passes, and `matched` says whether it did. `get_command` and `send_input` take `waitFor` too.
 
-`waitFor` is a [Go regular expression](https://pkg.go.dev/regexp/syntax), matched against the output without its colors. `^` and `$` match at the start and end of each line, and `$` also matches where the output ends for now, so `>>> $` waits for a prompt. A match can span at most 16 KiB. With `separateStderr`, `waitFor` and `since` see stdout only.
+`waitFor` is a [Go regular expression](https://pkg.go.dev/regexp/syntax), matched against the output without its colors. `^` and `$` match at the start and end of each line, and `$` also matches where the output ends for now, so `>>> $` waits for a prompt. A match can span at most 16 KiB. When there is too much output to search before `wait` passes, the answer comes on time with `matched` false, and `warning` says from which `since` to search on. With `separateStderr`, `waitFor` and `since` see stdout only.
 
 ## Answer prompts
 
@@ -63,7 +63,9 @@ Set `terminal` for a program that asks questions or reads keys: a REPL, a debugg
 {"id": "dev.c…", "input": "sum(range(10))", "enter": true, "waitFor": ">>> $"}
 ```
 
-`send_input` presses `input`, then `key`, then Enter if `enter` is set. `key` is one of `enter`, `tab`, `escape`, `backspace`, `up`, `down`, `right`, `left`, `ctrl-c`, `ctrl-d` and `ctrl-z`. It answers what the program printed since, once the output pauses, or matches `waitFor`, or after `wait` seconds: 5 unless you set it, or 45 with `waitFor`. The terminal shows what you type, so `output` starts with it.
+`send_input` presses `input`, then `key`, then Enter if `enter` is set. `key` is one of `enter`, `tab`, `escape`, `backspace`, `up`, `down`, `right`, `left`, `ctrl-c`, `ctrl-d` and `ctrl-z`. It answers what the program printed after that, once the output pauses, or matches `waitFor`, or after `wait` seconds: 5 unless you set it, or 45 with `waitFor`. The terminal shows what you type, so `output` starts with it.
+
+A program may print more between your last answer and your typing. Then `earlierBytes` counts what `output` doesn't show, and `get_command` with `earlierOffset` as `since` reads it. To get it in the same answer, pass `since` to `send_input`, with the `nextOffset` of your last answer. `waitFor` still looks only at what is printed after you type.
 
 The terminal has 120 columns and 40 rows. `TERM` is `dumb`, so programs print plain lines. A full-screen program such as `vim` needs SSH. A command on a terminal takes no `stdin` and has no separate stderr.
 
