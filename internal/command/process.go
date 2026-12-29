@@ -25,6 +25,7 @@ var errNotReading = fmt.Errorf("%w: the command isn't reading its input; press k
 
 type process struct {
 	cmd      *exec.Cmd
+	session  *session
 	terminal *os.File
 	copied   chan struct{}
 	typing   sync.Mutex
@@ -38,6 +39,7 @@ func launch(cmd *exec.Cmd, in RunInput, output, stderr *os.File) (*process, erro
 		if err != nil {
 			return nil, errors.Join(err, output.Close())
 		}
+		p.session = newSession(cmd.Process.Pid)
 		p.terminal, p.copied = terminal, make(chan struct{})
 		go func() {
 			defer close(p.copied)
@@ -54,24 +56,25 @@ func launch(cmd *exec.Cmd, in RunInput, output, stderr *os.File) (*process, erro
 		cmd.Stderr = stderr
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if in.Stdin == "" {
-		return p, cmd.Start()
-	}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
+	var stdin io.WriteCloser
+	if in.Stdin != "" {
+		var err error
+		if stdin, err = cmd.StdinPipe(); err != nil {
+			return nil, err
+		}
 	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	go func() {
-		defer stdin.Close()
-		_, _ = io.WriteString(stdin, in.Stdin)
-	}()
+	p.session = newSession(cmd.Process.Pid)
+	if stdin != nil {
+		go func() {
+			defer stdin.Close()
+			_, _ = io.WriteString(stdin, in.Stdin)
+		}()
+	}
 	return p, nil
 }
-
-func (p *process) session() session { return session{leader: p.cmd.Process.Pid} }
 
 func (p *process) wait() (code int) {
 	err := p.cmd.Wait()
@@ -96,13 +99,13 @@ func (p *process) wait() (code int) {
 
 func (p *process) terminate() {
 	if p.terminal != nil {
-		p.session().signal(syscall.SIGTERM, syscall.SIGHUP)
+		p.session.signal(syscall.SIGTERM, syscall.SIGHUP)
 		return
 	}
-	p.session().signal(syscall.SIGTERM)
+	p.session.signal(syscall.SIGTERM)
 }
 
-func (p *process) kill() { p.session().signal(syscall.SIGKILL) }
+func (p *process) kill() { p.session.signal(syscall.SIGKILL) }
 
 func (p *process) close() {
 	if p.terminal != nil {

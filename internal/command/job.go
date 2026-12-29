@@ -53,16 +53,12 @@ func (j *job) supervise(timeout time.Duration) {
 	stop := func(why State) {
 		if _, ok := j.advance(stopAsked); ok {
 			outcome, killAt = why, time.Now().Add(stopGrace)
-			j.process.terminate()
 		}
 	}
 	for {
 		select {
 		case code := <-exited:
 			j.finish(outcome, code)
-			if outcome != Exited {
-				j.process.terminate()
-			}
 		case <-expiry.C:
 			stop(TimedOut)
 		case why := <-j.stops:
@@ -71,12 +67,13 @@ func (j *job) supervise(timeout time.Duration) {
 		}
 		late := time.Duration(0)
 		if !killAt.IsZero() {
-			late = time.Since(killAt)
+			if late = time.Since(killAt); late > 0 {
+				j.process.kill()
+			} else {
+				j.process.terminate()
+			}
 		}
-		if late > 0 {
-			j.process.kill()
-		}
-		if !j.now().commandRuns() && (late > killGrace || !j.process.session().alive()) {
+		if !j.now().commandRuns() && (late > killGrace || !j.process.session.alive()) {
 			j.advance(processesEnded)
 			j.process.close()
 			close(j.gone)

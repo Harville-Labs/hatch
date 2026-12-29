@@ -190,3 +190,27 @@ func TestStoppingATerminalLeavesNoProcessOfAnyGroup(t *testing.T) {
 		})
 	}
 }
+
+func TestAStopSignalsEachProcessOnce(t *testing.T) {
+	if _, err := os.Stat("/proc/self/stat"); err != nil {
+		t.Skip("telling processes apart needs Linux's /proc")
+	}
+	t.Parallel()
+	c, home := newClient(t)
+	ctx := context.Background()
+	const counting = `(trap "echo got >>child" TERM; touch up; for i in {1..100}; do sleep 0.02; done) &
+trap "echo got >>leader; sleep 0.5; exit 0" TERM
+while [ ! -e up ]; do sleep 0.01; done; echo ready; while :; do sleep 0.05; done`
+	v, err := c.Run(ctx, command.RunInput{Command: counting, WaitFor: "ready"})
+	if err != nil || !*v.Matched {
+		t.Fatalf("Run = %+v, %v", v, err)
+	}
+	if v, err = c.Stop(ctx, v.ID); err != nil || v.State != command.Stopped {
+		t.Fatalf("Stop = %+v, %v", v, err)
+	}
+	for _, name := range []string{"leader", "child"} {
+		if data, err := os.ReadFile(filepath.Join(home, name)); err != nil || string(data) != "got\n" {
+			t.Errorf("the %s got SIGTERM %d times, %v; want once", name, strings.Count(string(data), "got"), err)
+		}
+	}
+}
