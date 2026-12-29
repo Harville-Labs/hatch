@@ -90,7 +90,7 @@ func (s *Service) flush(ctx context.Context, caller, name workspace.Name) bool {
 		return false
 	}
 	wait := flushSeconds
-	v, err := s.CommandClient(p.addr, p.token).Run(ctx, command.RunInput{Command: "sync -f .", Wait: &wait})
+	v, err := s.CommandClient(p.addr, p.token).Run(ctx, command.RunInput{Command: "sync -f .", Wait: &wait, Internal: true})
 	return err == nil && v.ExitCode != nil && *v.ExitCode == 0
 }
 

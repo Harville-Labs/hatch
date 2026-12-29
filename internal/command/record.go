@@ -19,6 +19,7 @@ const (
 	stderrSuffix = ".stderr.log"
 	tempPrefix   = ".hatch-write-"
 	maxRecord    = 1 << 20
+	lostCommand  = "(unknown: hatch lost this command's record when the workspace stopped)"
 )
 
 var (
@@ -32,6 +33,9 @@ type record struct {
 	Directory      string    `json:"directory"`
 	Terminal       bool      `json:"terminal,omitempty"`
 	SeparateStderr bool      `json:"separateStderr,omitempty"`
+	Internal       bool      `json:"internal,omitempty"`
+	NoOutput       bool      `json:"noOutput,omitempty"`
+	EndUnsure      bool      `json:"endUnsure,omitempty"`
 	State          State     `json:"state"`
 	ExitCode       *int      `json:"exitCode,omitempty"`
 	Started        time.Time `json:"startedAt"`
@@ -57,7 +61,16 @@ func (rec record) seconds(now time.Time) int {
 	return max(int(now.Sub(rec.Started).Seconds()), 0)
 }
 
-type store struct{ dir string }
+type store struct {
+	dir   string
+	spare bool
+	disk  *disk
+}
+
+type loaded struct {
+	record  record
+	changed bool
+}
 
 func (s store) path(id, suffix string) string { return filepath.Join(s.dir, id+suffix) }
 
@@ -66,7 +79,7 @@ func (s store) save(rec record) error {
 	if err != nil {
 		return err
 	}
-	return replace(s.path(rec.ID, recordSuffix), data, 0o600, nil)
+	return s.disk.save(s.path(rec.ID, recordSuffix), data)
 }
 
 func (s store) remove(id string) error {
@@ -92,7 +105,7 @@ func (s store) read(id string) (record, error) {
 	return parseRecord(id, data)
 }
 
-func (s store) load() ([]record, error) {
+func (s store) load() ([]loaded, error) {
 	entries, err := os.ReadDir(s.dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -108,22 +121,26 @@ func (s store) load() ([]record, error) {
 			_ = os.Remove(filepath.Join(s.dir, e.Name()))
 		}
 	}
-	var records []record
+	var all []loaded
 	for id, recorded := range ids {
 		err := errRecord
 		var rec record
 		if recorded {
 			rec, err = s.read(id)
 		}
-		switch {
-		case errors.Is(err, errRecord):
-			_ = s.remove(id)
-		case err == nil:
-			records = append(records, s.settle(rec))
+		if err == nil {
+			settled := s.settle(rec)
+			all = append(all, loaded{settled, settled.State != rec.State})
+		} else if errors.Is(err, errRecord) {
+			if rec, ok := s.salvage(id); ok {
+				all = append(all, loaded{rec, true})
+			} else {
+				_ = s.remove(id)
+			}
 		}
 	}
-	slices.SortFunc(records, func(a, b record) int { return a.Started.Compare(b.Started) })
-	return records, nil
+	slices.SortFunc(all, func(a, b loaded) int { return a.record.Started.Compare(b.record.Started) })
+	return all, nil
 }
 
 func (s store) settle(rec record) record {
@@ -134,6 +151,22 @@ func (s store) settle(rec record) record {
 	if info, err := os.Stat(s.path(rec.ID, outputSuffix)); err == nil && info.ModTime().After(rec.Started) {
 		rec.Ended = info.ModTime()
 	}
-	_ = s.save(rec)
 	return rec
+}
+
+func (s store) salvage(id string) (record, bool) {
+	rec := record{ID: id, Command: lostCommand, State: Interrupted}
+	size := int64(0)
+	for _, suffix := range []string{outputSuffix, stderrSuffix} {
+		info, err := os.Stat(s.path(id, suffix))
+		if err != nil {
+			continue
+		}
+		size += info.Size()
+		rec.SeparateStderr = suffix == stderrSuffix
+		if info.ModTime().After(rec.Started) {
+			rec.Started, rec.Ended = info.ModTime(), info.ModTime()
+		}
+	}
+	return rec, size > 0
 }

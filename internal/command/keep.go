@@ -1,0 +1,197 @@
+package command
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"syscall"
+)
+
+const (
+	maxRunning   = 32
+	keptInternal = 10
+
+	warnSpare  = "the home volume can't be written to, so it may be full. This output is in outputFile outside it instead, until the workspace restarts. Free space with run_command: df -h ~ shows how much is left, and du what uses it"
+	warnNone   = "hatch couldn't keep this command's output, so none is shown: the disk may be full. The command itself runs. To see its output, send it to a file where there is room and read that with read_file"
+	warnUnsure = "hatch couldn't write to the disk when this command ended, so it may have been full and the end of the output may be missing. Free space with run_command, then run it again if you need the rest"
+
+	warnUnsearched = "waitFor got through only part of the output in this time, and %d bytes are left: call get_command with waitFor and since %d to search on"
+)
+
+type disk struct {
+	save   func(path string, data []byte) error
+	create func(path string) (*os.File, error)
+}
+
+var realDisk = disk{save: saveDurably, create: createLog}
+
+func saveDurably(path string, data []byte) error {
+	if err := replace(path, data, 0o600, nil); err != nil {
+		return err
+	}
+	return syncDirectoryOf(path)
+}
+
+func syncDirectoryOf(path string) error {
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	if err := dir.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) {
+		return err
+	}
+	return nil
+}
+
+func createLog(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, 0o600)
+}
+
+type place struct {
+	store  store
+	output *os.File
+	stderr *os.File
+}
+
+func (r *Runner) place(rec *record) (place, error) {
+	home := r.store()
+	p, homeErr := home.open(*rec)
+	if homeErr == nil {
+		return p, nil
+	}
+	spare, spareErr := r.spareStore()
+	if spareErr == nil {
+		if p, spareErr = spare.open(*rec); spareErr == nil {
+			r.log().Warn("keep a command's output outside the home volume", "err", homeErr)
+			return p, nil
+		}
+	}
+	r.log().Warn("run a command without keeping its output", "err", errors.Join(homeErr, spareErr))
+	rec.NoOutput = true
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	return place{store: home, output: null}, err
+}
+
+func (s store) open(rec record) (place, error) {
+	p := place{store: s}
+	err := os.MkdirAll(s.dir, 0o700)
+	if err == nil {
+		err = s.save(rec)
+	}
+	if err == nil {
+		p.output, err = s.disk.create(s.path(rec.ID, outputSuffix))
+	}
+	if err == nil && rec.SeparateStderr {
+		if p.stderr, err = s.disk.create(s.path(rec.ID, stderrSuffix)); err != nil {
+			err = errors.Join(err, p.output.Close())
+		}
+	}
+	if err != nil {
+		return place{}, errors.Join(err, s.remove(rec.ID))
+	}
+	return p, nil
+}
+
+func (r *Runner) store() store {
+	if r.disk == nil {
+		r.disk = &realDisk
+	}
+	return store{dir: r.Dir, disk: r.disk}
+}
+
+func (r *Runner) spareStore() (store, error) {
+	if r.spare == "" {
+		dir, err := os.MkdirTemp("", "hatch-commands-")
+		if err != nil {
+			return store{}, err
+		}
+		r.spare = dir
+	}
+	s := r.store()
+	s.dir, s.spare = r.spare, true
+	return s, nil
+}
+
+func (r *Runner) log() *slog.Logger {
+	if r.Log == nil {
+		return slog.Default()
+	}
+	return r.Log
+}
+
+func (r *Runner) makeRoom(internal bool) error {
+	alive, same := 0, 0
+	for _, j := range r.jobs {
+		if !isClosed(j.gone) {
+			alive++
+		}
+		if j.record.Internal == internal {
+			same++
+		}
+	}
+	if alive >= maxRunning {
+		return fmt.Errorf("%w: %d commands already run here; stop one or wait for it", ErrInvalid, alive)
+	}
+	most := Kept
+	if internal {
+		most = keptInternal
+	}
+	for _, j := range slices.Clone(r.jobs) {
+		if same >= most && j.record.Internal == internal && isClosed(j.gone) {
+			r.forget(j)
+			same--
+		}
+	}
+	return nil
+}
+
+func (r *Runner) trim() {
+	most := r.maxOutput
+	if most == 0 {
+		most = KeptOutput
+	}
+	var over []*job
+	total := int64(0)
+	for _, j := range r.jobs {
+		if isClosed(j.gone) && !j.record.Internal {
+			over = append(over, j)
+			total += j.size()
+		}
+	}
+	slices.SortStableFunc(over, func(a, b *job) int { return a.snapshot().Ended.Compare(b.snapshot().Ended) })
+	for len(over) > 1 && total > most {
+		total -= over[0].size()
+		r.forget(over[0])
+		over = over[1:]
+	}
+}
+
+func (r *Runner) forget(j *job) {
+	if err := j.store.remove(j.record.ID); err != nil {
+		r.log().Warn("remove an old command's files", "err", err)
+	}
+	r.jobs = slices.DeleteFunc(r.jobs, func(other *job) bool { return other == j })
+}
+
+func (r *Runner) saveUnsaved() {
+	for _, j := range r.jobs {
+		if j.isUnsaved() {
+			_ = j.save()
+		}
+	}
+}
+
+func (r *Runner) tend(j *job) {
+	<-j.ended
+	r.mu.Lock()
+	r.saveUnsaved()
+	r.mu.Unlock()
+	<-j.gone
+	r.mu.Lock()
+	r.trim()
+	r.mu.Unlock()
+}

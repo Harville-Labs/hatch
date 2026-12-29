@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,8 +16,6 @@ import (
 	"time"
 )
 
-const maxRunning = 32
-
 // Runner runs commands and keeps the latest ones' output and records in Dir,
 // which holds nothing else. They outlive its process, but a command that still
 // ran then doesn't.
@@ -25,11 +24,18 @@ type Runner struct {
 	Dir  string
 	// Shell builds the process that runs args in the workspace's environment.
 	Shell func(args []string) *exec.Cmd
+	// Log takes what goes wrong with keeping records and output, never what
+	// they hold. Nil means slog's default.
+	Log *slog.Logger
+
+	disk      *disk
+	maxOutput int64
 
 	files sync.Mutex
 
 	mu     sync.Mutex
 	loaded bool
+	spare  string
 	jobs   []*job
 }
 
@@ -204,6 +210,9 @@ func (r *Runner) List() (Listing, error) {
 	out := Listing{Commands: []Summary{}}
 	for _, j := range slices.Backward(jobs) {
 		rec := j.snapshot()
+		if rec.Internal {
+			continue
+		}
 		out.Commands = append(out.Commands, Summary{ID: rec.ID, Command: rec.Command, Directory: rec.Directory, State: rec.State, ExitCode: rec.ExitCode,
 			Terminal: rec.Terminal, StartedAt: rec.Started.UTC().Truncate(time.Second), Seconds: rec.seconds(time.Now())})
 	}
@@ -238,6 +247,7 @@ func (r *Runner) all() ([]*job, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	err := r.load()
+	r.saveUnsaved()
 	return slices.Clone(r.jobs), err
 }
 
@@ -245,7 +255,7 @@ func (r *Runner) load() error {
 	if r.loaded {
 		return nil
 	}
-	s := store{dir: r.Dir}
+	s := r.store()
 	records, err := s.load()
 	if err != nil {
 		return fmt.Errorf("read the commands that ran before: %w", err)
@@ -253,6 +263,7 @@ func (r *Runner) load() error {
 	for _, rec := range records {
 		r.jobs = append(r.jobs, finished(s, rec))
 	}
+	r.trim()
 	r.loaded = true
 	return nil
 }
@@ -263,65 +274,23 @@ func (r *Runner) start(in RunInput, timeout time.Duration) (*job, error) {
 	if err := r.load(); err != nil {
 		return nil, err
 	}
-	if err := r.makeRoom(); err != nil {
+	r.saveUnsaved()
+	if err := r.makeRoom(in.Internal); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(r.Dir, 0o700); err != nil {
-		return nil, err
-	}
-	s := store{dir: r.Dir}
-	rec := record{ID: "c" + strings.ToLower(rand.Text()[:12]), Command: in.Command, Directory: in.Directory, Terminal: in.Terminal, SeparateStderr: in.SeparateStderr, State: Running, Started: time.Now()}
-	p, err := r.launch(s, rec, in)
-	if err != nil {
-		return nil, errors.Join(err, s.remove(rec.ID))
-	}
-	j := supervised(s, rec, p, timeout)
-	r.jobs = append(r.jobs, j)
-	return j, nil
-}
-
-func (r *Runner) launch(s store, rec record, in RunInput) (*process, error) {
-	if err := s.save(rec); err != nil {
-		return nil, err
-	}
-	output, err := createLog(s.path(rec.ID, outputSuffix))
+	rec := record{ID: "c" + strings.ToLower(rand.Text()[:12]), Command: in.Command, Directory: in.Directory, Terminal: in.Terminal, SeparateStderr: in.SeparateStderr, Internal: in.Internal, State: Running, Started: time.Now()}
+	at, err := r.place(&rec)
 	if err != nil {
 		return nil, err
-	}
-	var stderr *os.File
-	if in.SeparateStderr {
-		if stderr, err = createLog(s.path(rec.ID, stderrSuffix)); err != nil {
-			return nil, errors.Join(err, output.Close())
-		}
 	}
 	cmd := r.Shell([]string{"bash", "-c", in.Command})
 	cmd.Dir = in.Directory
-	return launch(cmd, in, output, stderr)
-}
-
-func createLog(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, 0o600)
-}
-
-func (r *Runner) makeRoom() error {
-	alive := 0
-	for _, j := range r.jobs {
-		if !isClosed(j.gone) {
-			alive++
-		}
+	p, err := launch(cmd, in, at.output, at.stderr)
+	if err != nil {
+		return nil, errors.Join(err, at.store.remove(rec.ID))
 	}
-	if alive >= maxRunning {
-		return fmt.Errorf("%w: %d commands already run here; stop one or wait for it", ErrInvalid, alive)
-	}
-	for i := 0; len(r.jobs) >= Kept && i < len(r.jobs); {
-		if !isClosed(r.jobs[i].gone) {
-			i++
-			continue
-		}
-		if err := (store{dir: r.Dir}).remove(r.jobs[i].record.ID); err != nil {
-			return err
-		}
-		r.jobs = append(r.jobs[:i:i], r.jobs[i+1:]...)
-	}
-	return nil
+	j := supervised(at.store, rec, p, timeout, r.log())
+	r.jobs = append(r.jobs, j)
+	go r.tend(j)
+	return j, nil
 }

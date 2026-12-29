@@ -169,6 +169,10 @@ func TestAnOldCommandServerRunsPlainCallsAndRefusesWhatItWouldIgnore(t *testing.
 	if v := mustCall(t, cs, "run_command", map[string]any{"workspace": "dev", "command": "plain", "directory": "d", "timeout": "1m", "wait": 1}); v["output"] != "ok" {
 		t.Errorf("a plain run_command = %v", v)
 	}
+	own, err := (&command.Client{HTTP: old.Client(), Base: old.URL}).Run(context.Background(), command.RunInput{Command: "own", Internal: true})
+	if err != nil || own.Output != "ok" || (*ran)[len(*ran)-1] != "own" {
+		t.Errorf("hatch's own command on an old server = %+v, %v; want it to run", own, err)
+	}
 	if v := mustCall(t, cs, "get_command", map[string]any{"id": "dev.cold", "wait": 1}); v["state"] != "exited" {
 		t.Errorf("a plain get_command = %v", v)
 	}

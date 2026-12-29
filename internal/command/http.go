@@ -107,7 +107,7 @@ type Client struct {
 
 func (c *Client) Run(ctx context.Context, in RunInput) (View, error) {
 	path := "/commands"
-	if in != (RunInput{Command: in.Command, Directory: in.Directory, Timeout: in.Timeout, Wait: in.Wait}) {
+	if in != (RunInput{Command: in.Command, Directory: in.Directory, Timeout: in.Timeout, Wait: in.Wait, Internal: in.Internal}) {
 		path = extendedRun
 	}
 	return call[View](ctx, c, http.MethodPost, path, in)

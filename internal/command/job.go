@@ -2,9 +2,13 @@ package command
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"os"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,30 +21,32 @@ const (
 	quietFor    = 400 * time.Millisecond
 )
 
-const warnUnsearched = "waitFor got through only part of the output in this time, and %d bytes are left; call get_command with waitFor and since %d to search on"
-
 type job struct {
 	store   store
 	process *process
+	log     *slog.Logger
 	stops   chan State
 	ended   chan struct{}
 	gone    chan struct{}
 
-	mu     sync.Mutex
-	phase  phase
-	record record
-	shown  int64
+	saving sync.Mutex
+
+	mu      sync.Mutex
+	phase   phase
+	record  record
+	unsaved bool
+	shown   int64
 }
 
-func finished(s store, rec record) *job {
-	j := &job{store: s, phase: gone, record: rec, ended: make(chan struct{}), gone: make(chan struct{})}
+func finished(s store, old loaded) *job {
+	j := &job{store: s, phase: gone, record: old.record, unsaved: old.changed, ended: make(chan struct{}), gone: make(chan struct{})}
 	close(j.ended)
 	close(j.gone)
 	return j
 }
 
-func supervised(s store, rec record, p *process, timeout time.Duration) *job {
-	j := &job{store: s, process: p, phase: running, record: rec, stops: make(chan State), ended: make(chan struct{}), gone: make(chan struct{})}
+func supervised(s store, rec record, p *process, timeout time.Duration, log *slog.Logger) *job {
+	j := &job{store: s, process: p, log: log, phase: running, record: rec, unsaved: rec.NoOutput, stops: make(chan State), ended: make(chan struct{}), gone: make(chan struct{})}
 	go j.supervise(timeout)
 	return j
 }
@@ -108,11 +114,31 @@ func (j *job) finish(outcome State, code int) {
 	if outcome == Exited {
 		j.record.ExitCode = &code
 	}
-	rec := j.record
 	j.mu.Unlock()
-	_ = j.store.save(rec)
+	if err := j.save(); err != nil {
+		j.mu.Lock()
+		j.record.EndUnsure = true
+		j.mu.Unlock()
+		j.log.Warn("save how a command ended, which hatch tries again later", "err", err)
+	}
 	j.advance(commandEnded)
 	close(j.ended)
+}
+
+func (j *job) save() error {
+	j.saving.Lock()
+	defer j.saving.Unlock()
+	err := j.store.save(j.snapshot())
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.unsaved = err != nil
+	return err
+}
+
+func (j *job) isUnsaved() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.unsaved
 }
 
 func (j *job) snapshot() record {
@@ -154,7 +180,14 @@ func (j *job) stop(ctx context.Context) error {
 	return nil
 }
 
-func (j *job) output() string { return j.store.path(j.record.ID, outputSuffix) }
+func (j *job) output() string { return j.file(outputSuffix) }
+
+func (j *job) file(suffix string) string {
+	if j.record.NoOutput {
+		return ""
+	}
+	return j.store.path(j.record.ID, suffix)
+}
 
 func (j *job) checkSince(since int64) error {
 	if since < 0 {
@@ -164,12 +197,39 @@ func (j *job) checkSince(since int64) error {
 	return err
 }
 
-func (j *job) outputSize() (int64, error) {
-	info, err := os.Stat(j.output())
+func (j *job) outputSize() (int64, error) { return fileSize(j.output()) }
+
+func (j *job) size() int64 {
+	output, _ := j.outputSize()
+	stderr, _ := fileSize(j.file(stderrSuffix))
+	return output + stderr
+}
+
+func fileSize(path string) (int64, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
 	if err != nil {
 		return 0, err
 	}
 	return info.Size(), nil
+}
+
+func (j *job) warnings(rec record, s *search) string {
+	var all []string
+	switch {
+	case rec.NoOutput:
+		all = append(all, warnNone)
+	case rec.EndUnsure:
+		all = append(all, warnUnsure)
+	case j.store.spare:
+		all = append(all, warnSpare)
+	}
+	if s != nil && !s.found && s.unread > 0 {
+		all = append(all, fmt.Sprintf(warnUnsearched, s.unread, s.next))
+	}
+	return strings.Join(all, ". ")
 }
 
 func waitTime(seconds int) time.Duration {
@@ -233,17 +293,14 @@ func (j *job) awaitQuiet(ctx context.Context, seconds int, from int64) error {
 func (j *job) view(since *int64, s *search) (View, error) {
 	ended := isClosed(j.ended)
 	rec := j.snapshot()
-	v := View{ID: rec.ID, State: rec.State, ExitCode: rec.ExitCode, OutputFile: j.output(), Seconds: rec.seconds(time.Now())}
+	v := View{ID: rec.ID, State: rec.State, ExitCode: rec.ExitCode, OutputFile: j.output(), Seconds: rec.seconds(time.Now()), Warning: j.warnings(rec, s)}
 	if s != nil {
 		v.Matched = &s.found
-		if !s.found && s.unread > 0 {
-			v.Warning = fmt.Sprintf(warnUnsearched, s.unread, s.next)
-		}
 	}
 	budget := answerBudget
 	if rec.SeparateStderr {
 		budget -= stderrBudget
-		v.StderrFile = j.store.path(rec.ID, stderrSuffix)
+		v.StderrFile = j.file(stderrSuffix)
 		stderr, err := startAndEnd(v.StderrFile, stderrBudget, ended)
 		if err != nil {
 			return View{}, fmt.Errorf("read stderr: %w", err)

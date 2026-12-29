@@ -23,10 +23,13 @@ const (
 
 	// Kept is how many commands a workspace keeps the records and output of.
 	Kept = 50
+	// KeptOutput is how many bytes of output it keeps of commands that are
+	// over. The one that ended last stays, however much it wrote.
+	KeptOutput = 256 << 20
 )
 
 var (
-	ErrNotFound = fmt.Errorf("no such command here: hatch keeps the latest %d, and list_commands shows them", Kept)
+	ErrNotFound = fmt.Errorf("no such command here: hatch keeps the latest %d, with up to %d MiB of output, and list_commands shows them", Kept, KeptOutput>>20)
 	ErrInvalid  = errors.New("invalid input")
 	ErrMissing  = errors.New("no such file")
 )
@@ -42,7 +45,9 @@ const (
 )
 
 // RunInput is a command to run. Timeout is a Go duration, and Wait counts
-// seconds; nil means DefaultWait.
+// seconds; nil means DefaultWait. Internal marks a command of hatch's own, which
+// List leaves out and which takes no room from the others. A workspace that
+// predates it ignores it.
 type RunInput struct {
 	Command        string `json:"command"`
 	Directory      string `json:"directory,omitempty"`
@@ -52,6 +57,7 @@ type RunInput struct {
 	Terminal       bool   `json:"terminal,omitempty"`
 	SeparateStderr bool   `json:"separateStderr,omitempty"`
 	WaitFor        string `json:"waitFor,omitempty"`
+	Internal       bool   `json:"internal,omitempty"`
 }
 
 // Follow says what of a command to answer, and when. Since is a byte offset
@@ -86,7 +92,7 @@ type View struct {
 	Remaining     int64  `json:"remainingBytes,omitempty" jsonschema:"bytes already written after nextOffset that didn't fit; call again with since to read them"`
 	Earlier       int64  `json:"earlierBytes,omitempty" jsonschema:"bytes printed after your last answer and before you typed, which output doesn't show; get_command with since earlierOffset reads them"`
 	EarlierOffset *int64 `json:"earlierOffset,omitempty" jsonschema:"where those bytes start"`
-	OutputFile    string `json:"outputFile" jsonschema:"the whole output, in the workspace"`
+	OutputFile    string `json:"outputFile" jsonschema:"the whole output, in the workspace; empty when hatch could keep none, as warning then says"`
 	Stderr        string `json:"stderr,omitempty" jsonschema:"stderr, with separateStderr; a long one keeps its start and end"`
 	StderrOmitted int64  `json:"stderrOmittedBytes,omitempty" jsonschema:"bytes left out of the middle of stderr"`
 	StderrFile    string `json:"stderrFile,omitempty" jsonschema:"the whole stderr, in the workspace"`

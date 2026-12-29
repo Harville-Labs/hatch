@@ -29,7 +29,7 @@ An agent connected to hatch's [MCP server](mcp.md) can do its whole job in a wor
 | `waitFor` | Answers as soon as the output matches a regular expression. See [Start a server](#start-a-server). |
 | `terminal` | Runs it on a terminal. See [Answer prompts](#answer-prompts). |
 
-The answer holds `state`, `exitCode`, `output` and an `id`. A long output keeps its start and end, about 40 KB together, and `omittedBytes` counts what is left out. `outputFile` names the file that holds all of it, for `read_file`. Terminal colors and control characters are removed from `output`.
+The answer holds `state`, `exitCode`, `output` and an `id`. A long output keeps its start and end, about 40 KB together, and `omittedBytes` counts what is left out. `outputFile` names the file that holds all of it, for `read_file`. `warning` says when an answer may lack something, and what to do. Terminal colors and control characters are removed from `output`.
 
 ## Run one in the background
 
@@ -73,7 +73,13 @@ The terminal has 120 columns and 40 rows. `TERM` is `dumb`, so programs print pl
 
 `list_commands` with `{"workspace": "dev"}` lists the latest commands, newest first, each with its id, state and exit code.
 
-A running command keeps its workspace awake. It is cut off when the workspace restarts or someone puts it to sleep, and then reads `interrupted`. Its output so far, and the output and exit codes of finished commands, stay on the home volume: wake the workspace and `get_command` answers them. A workspace keeps its latest 50 commands and runs at most 32 at once.
+A running command keeps its workspace awake. It is cut off when the workspace restarts or someone puts it to sleep, and then reads `interrupted`. Its output so far, and the output and exit codes of finished commands, stay on the home volume: wake the workspace and `get_command` answers them. A workspace keeps its latest 50 commands and runs at most 32 at once. Of commands that are over it keeps 256 MiB of output, and drops those that ended first when there is more. The command that ended last stays, however much it printed.
+
+If the workspace's node fails, the record of a command may be lost with it. Its output stays: `list_commands` shows it as `interrupted`, with an unknown command.
+
+## Free a full disk
+
+A command still runs when the home volume is full, so you can find and delete what fills it: `df -h ~`, then `du -xh ~ | sort -h | tail`. hatch then keeps its output in a folder under `/tmp`, which a restart empties, and `warning` says so. If it can't write there either, the command runs, and `warning` says its output is lost.
 
 ## Read and change files
 
@@ -85,7 +91,7 @@ A running command keeps its workspace awake. It is cut off when the workspace re
 {"workspace": "dev", "path": "work/app/main.go", "edits": [{"oldText": "port := 80\n", "newText": "port := 8080\n"}]}
 ```
 
-Each `oldText` must occur exactly once, unless the edit sets `replaceAll`. Edits apply in order, and all are made or none is. The file keeps its mode, and a link keeps pointing to it. The answer shows the changed lines with their numbers.
+Each `oldText` must occur exactly once, unless the edit sets `replaceAll`. Edits apply in order, and all are made or none is. Edits and appends that arrive together take turns, so none is lost. The file keeps its mode, and a link keeps pointing to it. The answer shows the changed lines with their numbers.
 
 `write_file` replaces the whole file, makes missing directories, and keeps an existing file's mode. It takes up to 512 KiB a call; send more with `append`.
 
@@ -94,4 +100,5 @@ Each `oldText` must occur exactly once, unless the edit sets `replaceAll`. Edits
 - **"its image is older than hatch's command tools"**: put the workspace to sleep and wake it, so it starts hatch's current image. A pinned image needs `update_workspace` with `image` set to `default`, or a rebuild from the current base image.
 - **"it is asleep, so its tasks and commands can't be read"**: wake it with `wake_workspace`, then ask again.
 - **"oldText occurs 3 times"** or **"oldText isn't in the file"**: add lines around the text until it occurs once, or read the file again. No edit was made.
+- **"another process changed ... during the edit"**: a program in the workspace wrote the file at the same moment. Read it again, then edit what it holds now.
 - **"it has no task server"**: the workspace was applied by hand or comes from a warm pool, so hatch has no way in. Use SSH.

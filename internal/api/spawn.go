@@ -315,7 +315,7 @@ func (s *Service) apply(ctx context.Context, caller workspace.Name, target, dir,
 
 func runScript(ctx context.Context, c *command.Client, script string) error {
 	wait := transferWait
-	v, err := c.Run(ctx, command.RunInput{Command: script, Wait: &wait, Timeout: "2m"})
+	v, err := c.Run(ctx, command.RunInput{Command: script, Wait: &wait, Timeout: "2m", Internal: true})
 	for err == nil && v.State == command.Running {
 		v, err = c.Get(ctx, v.ID, wait)
 	}
