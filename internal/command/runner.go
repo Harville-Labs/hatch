@@ -52,6 +52,7 @@ func (r *Runner) Run(ctx context.Context, in RunInput) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
+	defer r.release(j)
 	wait := DefaultWait
 	if in.Wait != nil {
 		wait = *in.Wait
@@ -109,6 +110,7 @@ func (r *Runner) Follow(ctx context.Context, id string, in Follow) (View, error)
 	if err != nil {
 		return View{}, err
 	}
+	defer r.release(j)
 	from := int64(0)
 	if in.Since != nil {
 		from = *in.Since
@@ -151,6 +153,7 @@ func (r *Runner) Type(ctx context.Context, id string, in TypeInput) (View, error
 	if err != nil {
 		return View{}, err
 	}
+	defer r.release(j)
 	rec := j.snapshot()
 	if !rec.Terminal {
 		return View{}, fmt.Errorf("%w: this command has no terminal to type into; run it again with terminal, or give its input as stdin", ErrInvalid)
@@ -231,12 +234,14 @@ func (r *Runner) resolve(path string) string {
 }
 
 func (r *Runner) find(id string) (*job, error) {
-	jobs, err := r.all()
-	if err != nil {
+	if _, err := r.all(); err != nil {
 		return nil, err
 	}
-	for _, j := range jobs {
-		if j.record.ID == id {
+	r.mu.Lock()
+	defer r.unlock()
+	for _, j := range r.jobs {
+		if j.record.ID == id && j.now() != starting {
+			j.calls++
 			return j, nil
 		}
 	}
@@ -283,6 +288,7 @@ func (r *Runner) start(in RunInput, timeout time.Duration) (*job, error) {
 	if err := r.launch(j, in); err != nil {
 		r.mu.Lock()
 		defer r.unlock()
+		j.calls = 0
 		r.forget(j)
 		return nil, err
 	}
@@ -302,6 +308,7 @@ func (r *Runner) reserve(in RunInput) (*job, error) {
 		return nil, err
 	}
 	j := reserved(r.store(), record{ID: "c" + strings.ToLower(rand.Text()[:12]), Command: in.Command, Directory: in.Directory, Terminal: in.Terminal, SeparateStderr: in.SeparateStderr, Internal: in.Internal, State: Running, Started: time.Now()}, r.log())
+	j.calls++
 	r.jobs = append(r.jobs, j)
 	return j, nil
 }

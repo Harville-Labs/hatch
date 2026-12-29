@@ -13,6 +13,7 @@ import (
 const (
 	maxRunning   = 32
 	keptInternal = 10
+	keptAnyway   = 5
 
 	warnSpare  = "the home volume can't be written to, so it may be full. This output is in outputFile outside it instead, until the workspace restarts. Free space with run_command: df -h ~ shows how much is left, and du what uses it"
 	warnNone   = "hatch couldn't keep this command's output, so none is shown: the disk may be full. The command itself runs. To see its output, send it to a file where there is room and read that with read_file"
@@ -165,14 +166,27 @@ func (r *Runner) trim() {
 		}
 	}
 	slices.SortStableFunc(over, func(a, b *job) int { return a.snapshot().Ended.Compare(b.snapshot().Ended) })
-	for len(over) > 1 && total > most {
-		total -= over[0].size()
-		r.forget(over[0])
-		over = over[1:]
+	for _, j := range over[:max(len(over)-keptAnyway, 0)] {
+		if total > most {
+			total -= j.size()
+			r.forget(j)
+		}
+	}
+}
+
+func (r *Runner) release(j *job) {
+	r.mu.Lock()
+	defer r.unlock()
+	j.calls--
+	if j.leaving {
+		r.forget(j)
 	}
 }
 
 func (r *Runner) forget(j *job) {
+	if j.leaving = j.calls > 0; j.leaving {
+		return
+	}
 	r.jobs = slices.DeleteFunc(r.jobs, func(other *job) bool { return other == j })
 	r.dropped = append(r.dropped, j)
 }

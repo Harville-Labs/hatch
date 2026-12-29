@@ -25,6 +25,8 @@ type job struct {
 	store   store
 	process *process
 	log     *slog.Logger
+	calls   int
+	leaving bool
 	stops   chan State
 	ended   chan struct{}
 	gone    chan struct{}

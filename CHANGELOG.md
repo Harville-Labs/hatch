@@ -17,7 +17,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
-- The output and exit codes of a workspace's latest 50 commands outlive a sleep or a restart. A command that was cut off reads `interrupted`. The workspace's home volume holds them, with each command's text and at most 256 MiB of output of those that are over.
+- The output and exit codes of a workspace's latest 50 commands outlive a sleep or a restart. A command that was cut off reads `interrupted`. The workspace's home volume holds them, with each command's text and at most 256 MiB of output of those that are over. The five that ended last stay whatever they printed.
 - `read_file` without `limit` answers about 40 KB at a time instead of 64 KiB, and a command's output is bounded as JSON, so an answer stays under the 50,000 characters Claude Code shows.
 - The MCP server's instructions are half as long and start with working over MCP. Claude Code before 2.1.296 cut the end off the old ones.
 - Stopping a command, or its timeout, also ends jobs its shell put in process groups of their own, and signals each process once.

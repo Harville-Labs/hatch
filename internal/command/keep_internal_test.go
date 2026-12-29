@@ -127,7 +127,7 @@ func TestAnEndThatCouldNotBeSavedIsSavedLater(t *testing.T) {
 	}
 }
 
-func TestKeptOutputIsBoundedButNeverARunningOrTheLastCommands(t *testing.T) {
+func TestKeptOutputIsBoundedButNeverARunningOrTheLatestCommands(t *testing.T) {
 	ctx := context.Background()
 	r := runnerOn(t, t.TempDir(), func(string) bool { return false })
 	r.maxOutput = 1000
@@ -144,9 +144,13 @@ func TestKeptOutputIsBoundedButNeverARunningOrTheLastCommands(t *testing.T) {
 	running := run("printf %05000d 0; sleep 60", 0)
 	t.Cleanup(func() { _, _ = r.Stop(ctx, running) })
 	first, second := run(print, 20), run(print, 20)
+	for range keptAnyway - 1 {
+		run(print, 20)
+	}
 	kept := func(id string) bool {
-		_, err := r.Get(ctx, id, 0)
+		var err error
 		eventually(t, "keeping the log exactly as long as the command", func() bool {
+			_, err = r.Get(ctx, id, 0)
 			_, statErr := os.Stat(filepath.Join(r.Dir, id+outputSuffix))
 			return (err == nil) == (statErr == nil)
 		})
@@ -154,7 +158,7 @@ func TestKeptOutputIsBoundedButNeverARunningOrTheLastCommands(t *testing.T) {
 	}
 	eventually(t, "dropping the oldest output", func() bool { return !kept(first) })
 	if !kept(second) || !kept(running) || !kept(slow) {
-		t.Error("the bound dropped output it had room for, or a running command's")
+		t.Error("the bound dropped one of the latest commands, or a running one")
 	}
 	if err := os.WriteFile(filepath.Join(r.Home, "go"), nil, 0o600); err != nil {
 		t.Fatal(err)

@@ -24,7 +24,7 @@ const (
 	// Kept is how many commands a workspace keeps the records and output of.
 	Kept = 50
 	// KeptOutput is how many bytes of output it keeps of commands that are
-	// over. The one that ended last stays, however much it wrote.
+	// over. The few that ended last stay, however much they wrote.
 	KeptOutput = 256 << 20
 )
 

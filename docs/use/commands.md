@@ -73,7 +73,7 @@ The terminal has 120 columns and 40 rows. `TERM` is `dumb`, so programs print pl
 
 `list_commands` with `{"workspace": "dev"}` lists the latest commands, newest first, each with its id, state and exit code.
 
-A running command keeps its workspace awake. It is cut off when the workspace restarts or someone puts it to sleep, and then reads `interrupted`. Its output so far, and the output and exit codes of finished commands, stay on the home volume: wake the workspace and `get_command` answers them. A workspace keeps its latest 50 commands and runs at most 32 at once. Of commands that are over it keeps 256 MiB of output, and drops those that ended first when there is more. The command that ended last stays, however much it printed.
+A running command keeps its workspace awake. It is cut off when the workspace restarts or someone puts it to sleep, and then reads `interrupted`. Its output so far, and the output and exit codes of finished commands, stay on the home volume: wake the workspace and `get_command` answers them. A workspace keeps its latest 50 commands and runs at most 32 at once. Of commands that are over it keeps 256 MiB of output, and drops those that ended first when there is more. The five that ended last stay, however much they printed, so you can search a huge output with a few more commands. Copy the file to keep it longer.
 
 If the workspace's node fails, the record of a command may be lost with it. Its output stays: `list_commands` shows it as `interrupted`, with an unknown command.
 
