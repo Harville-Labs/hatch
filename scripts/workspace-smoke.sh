@@ -14,8 +14,8 @@ container=hatch-workspace-smoke-$$
 login_container=hatch-login-smoke-$$
 install_container=hatch-install-smoke-$$
 cleanup() {
-  docker rm -f "$container" "$login_container" "$install_container" "$forge_container" "$tasks_container" "$model_container" "$tools_container" >/dev/null 2>&1 || true
-  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/fresh /w/upstream /w/env /w/login /w/forge /w/tasks /w/setup /w/tools >/dev/null 2>&1 || true
+  docker rm -f "$container" "$login_container" "$install_container" "$forge_container" "$tasks_container" "$model_container" "$tools_container" "$move_container" >/dev/null 2>&1 || true
+  docker run --rm -u 0 -v "$work:/w" --entrypoint rm "$image" -rf /w/sshd /w/home /w/fresh /w/upstream /w/env /w/login /w/forge /w/tasks /w/setup /w/tools /w/move >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -24,6 +24,8 @@ trap cleanup EXIT
 . scripts/workspace-smoke-setup.sh
 . scripts/workspace-smoke-models.sh
 . scripts/workspace-smoke-tools.sh
+. scripts/workspace-smoke-move.sh
+. scripts/workspace-smoke-move-harnesses.sh
 
 [ "${HATCH_SMOKE_SKIP_BUILD:-}" = 1 ] || REGISTRY=hatch TAGS=$tag docker buildx bake --load --progress=quiet workspace
 
@@ -419,6 +421,7 @@ prove_tasks
 prove_setup
 prove_model_probe
 prove_tools
+prove_move
 
 if [ "$failed" != 0 ]; then docker logs "$container" >&2; fi
 [ "$failed" = 0 ]

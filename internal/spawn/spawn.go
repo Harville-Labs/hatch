@@ -61,6 +61,8 @@ func (o Order) Files(bundle []byte) (map[string][]byte, error) {
 var (
 	//go:embed common.sh
 	common string
+	//go:embed work.sh
+	work string
 	//go:embed snapshot.sh
 	snapshot string
 	//go:embed prepare.sh
@@ -73,7 +75,7 @@ var (
 
 // Snapshot is the command that writes dir's work to out as info and, when
 // origin lacks some of it, work.bundle.
-func Snapshot(dir, out, name string) string { return command(snapshot, dir, out, name) }
+func Snapshot(dir, out, name string) string { return command(work+snapshot, dir, out, name) }
 
 // Result is the command that writes what the agent changed in dir to out as
 // stat, patch and result.bundle.
@@ -84,11 +86,15 @@ func Result(dir, out string) string { return command(result, dir, out) }
 func Apply(dir, bundle, name, out string) string { return command(apply, dir, bundle, name, out) }
 
 func command(script string, args ...string) string {
+	return "set -- " + quote(args) + "\n" + common + script
+}
+
+func quote(args []string) string {
 	quoted := make([]string, len(args))
 	for i, a := range args {
 		quoted[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
 	}
-	return "set -- " + strings.Join(quoted, " ") + "\n" + common + script
+	return strings.Join(quoted, " ")
 }
 
 // Info is what Snapshot found: the commit to start from, the repository's top

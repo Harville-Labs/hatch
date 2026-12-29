@@ -193,9 +193,10 @@ func TestRemoteControlProcessesReadsEachSupervisorsPIDs(t *testing.T) {
 		"remote-control-t3.pids":          {Data: []byte("13 x\n")},
 		"remote-control-opencode.pids":    {Data: []byte("1 2 3\n")},
 		"remote-control-antigravity.pids": {Data: []byte("-4\n")},
+		"moved-claude-0b7c1c52.pids":      {Data: []byte("31 32\n")},
 	}
 	got := activity.RemoteControlProcesses(dir, []string{"claude", "codex", "t3", "opencode", "antigravity", "missing"})
-	want := []idle.RemoteControlProcesses{{Supervisor: 11, Harness: 24}, {Supervisor: 12}}
+	want := []idle.RemoteControlProcesses{{Supervisor: 31, Harness: 32}, {Supervisor: 11, Harness: 24}, {Supervisor: 12}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("RemoteControlProcesses = %+v, want %+v", got, want)
 	}

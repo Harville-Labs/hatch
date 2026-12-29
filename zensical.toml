@@ -35,6 +35,7 @@ nav = [
     ] },
     "use/mcp.md",
     "use/spawn.md",
+    "use/move.md",
     "use/commands.md",
     "use/previews.md",
     "use/checkpoints.md",

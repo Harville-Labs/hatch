@@ -3,7 +3,9 @@ dir=$1 start=$2 bundle=$3 branch=$4 setup=$5
 mkdir -p "$dir"
 cd -- "$dir" || exit 1
 if [ -n "$start" ]; then
-  [ -e .git ] || git init -q
+  if ! [ -e .git ]; then
+    if [ "${#start}" -eq 64 ]; then git init -q --object-format=sha256; else git init -q; fi
+  fi
   if [ -f "$bundle" ]; then
     for needed in $(LC_ALL=C sed -n -e '/^$/q' -e 's/^-\([0-9a-f]*\).*/\1/p' "$bundle"); do
       git cat-file -e "$needed^{commit}" 2>/dev/null || git fetch -q --no-auto-maintenance --no-recurse-submodules origin "$needed"
