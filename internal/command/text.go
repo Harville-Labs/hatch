@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -16,6 +17,10 @@ const (
 	answerBudget = 40_000
 	stderrBudget = 12_000
 	markerRoom   = 64
+
+	listedID        = 64
+	listedCommand   = 200
+	listedDirectory = 1 << 10
 
 	longestEscape = 1 << 10
 	escape        = 0x1b
@@ -151,4 +156,25 @@ func (v View) Clean(since bool) View {
 	}
 	v.Output = shorten(clean(v.Output), budget+markerRoom)
 	return v
+}
+
+// Clean makes a listing safe to show and bounds it, as a view's Clean does.
+func (l Listing) Clean() Listing {
+	size := 0
+	l.Commands = append([]Summary{}, l.Commands...)
+	for i, s := range l.Commands {
+		s.ID = task.Clean(s.ID, listedID)
+		s.Command = task.Clean(s.Command, listedCommand)
+		s.Directory = task.Clean(s.Directory, listedDirectory)
+		if data, err := json.Marshal(s); err == nil {
+			size += len(data)
+		}
+		if size > answerBudget {
+			l.Omitted += len(l.Commands) - i
+			l.Commands = l.Commands[:i]
+			break
+		}
+		l.Commands[i] = s
+	}
+	return l
 }

@@ -3,7 +3,6 @@ package command
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -13,14 +12,9 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/Harville-Labs/hatch/crew/task"
 )
 
-const (
-	maxRunning    = 32
-	listedCommand = 200
-)
+const maxRunning = 32
 
 // Runner runs commands and keeps the latest ones' output and records in Dir,
 // which holds nothing else. They outlive its process, but a command that still
@@ -184,21 +178,12 @@ func (r *Runner) List() (Listing, error) {
 		return Listing{}, err
 	}
 	out := Listing{Commands: []Summary{}}
-	size := 0
-	for i, j := range slices.Backward(jobs) {
+	for _, j := range slices.Backward(jobs) {
 		rec := j.snapshot()
-		s := Summary{ID: rec.ID, Command: task.Clean(rec.Command, listedCommand), Directory: rec.Directory, State: rec.State, ExitCode: rec.ExitCode, Terminal: rec.Terminal, StartedAt: rec.Started.UTC().Truncate(time.Second), Seconds: rec.seconds(time.Now())}
-		data, err := json.Marshal(s)
-		if err != nil {
-			return Listing{}, err
-		}
-		if size += len(data); size > answerBudget {
-			out.Omitted = i + 1
-			break
-		}
-		out.Commands = append(out.Commands, s)
+		out.Commands = append(out.Commands, Summary{ID: rec.ID, Command: rec.Command, Directory: rec.Directory, State: rec.State, ExitCode: rec.ExitCode,
+			Terminal: rec.Terminal, StartedAt: rec.Started.UTC().Truncate(time.Second), Seconds: rec.seconds(time.Now())})
 	}
-	return out, nil
+	return out.Clean(), nil
 }
 
 func (r *Runner) resolve(path string) string {

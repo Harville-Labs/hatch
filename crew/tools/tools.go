@@ -71,7 +71,7 @@ func Add(server *mcp.Server, b Backend, workspaces bool) []string {
 			})
 	}
 	mcp.AddTool(server, &mcp.Tool{Name: "send_task_message", Annotations: additive, Description: "Send a follow-up to a finished task's agent, in the same session, as its next turn: " +
-		"to answer what it asked, ask for changes, or have it open a pull request. Poll get_task again for the result."}, handler(b.Send))
+		"to answer what it asked, ask for changes, or have it open a pull request. It is refused while a turn runs. Poll get_task again for the result."}, handler(b.Send))
 	mcp.AddTool(server, &mcp.Tool{Name: "cancel_task", Annotations: destructive, Description: "Stop a queued or running task. Changes the agent already made stay in the work directory."}, handler(b.Cancel))
 	return []string{"start_task", "get_task", "list_tasks", "send_task_message", "cancel_task"}
 }
