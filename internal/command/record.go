@@ -64,7 +64,7 @@ func (rec record) seconds(now time.Time) int {
 
 type store struct {
 	dir   string
-	spare bool
+	spare fs.FileInfo
 	disk  *disk
 }
 
@@ -75,7 +75,18 @@ type loaded struct {
 
 func (s store) path(id, suffix string) string { return filepath.Join(s.dir, id+suffix) }
 
+func (s store) isHere() bool {
+	if s.spare == nil {
+		return true
+	}
+	now, err := os.Lstat(s.dir)
+	return err == nil && now.IsDir() && now.Mode().Perm() == s.spare.Mode().Perm() && os.SameFile(now, s.spare)
+}
+
 func (s store) save(rec record) error {
+	if !s.isHere() {
+		return fmt.Errorf("%s was deleted or replaced", s.dir)
+	}
 	data, err := json.Marshal(rec)
 	if err != nil {
 		return err
@@ -84,6 +95,9 @@ func (s store) save(rec record) error {
 }
 
 func (s store) remove(id string) error {
+	if !s.isHere() {
+		return nil
+	}
 	var errs []error
 	for _, suffix := range []string{outputSuffix, stderrSuffix, recordSuffix} {
 		if err := os.Remove(s.path(id, suffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {

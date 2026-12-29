@@ -81,7 +81,10 @@ func (r *Runner) place(rec *record) (place, error) {
 
 func (s store) open(rec record) (place, error) {
 	p := place{store: s}
-	err := os.MkdirAll(s.dir, 0o700)
+	var err error
+	if s.spare == nil {
+		err = os.MkdirAll(s.dir, 0o700)
+	}
 	if err == nil {
 		err = s.save(rec)
 	}
@@ -109,15 +112,19 @@ func (r *Runner) store() store {
 func (r *Runner) spareStore() (store, error) {
 	r.mu.Lock()
 	defer r.unlock()
-	if r.spare == "" {
-		dir, err := os.MkdirTemp("", "hatch-commands-")
-		if err != nil {
-			return store{}, err
-		}
-		r.spare = dir
+	if r.spare != nil && r.spare.isHere() {
+		return *r.spare, nil
+	}
+	dir, err := os.MkdirTemp("", "hatch-commands-")
+	if err != nil {
+		return store{}, err
 	}
 	s := r.store()
-	s.dir, s.spare = r.spare, true
+	s.dir = dir
+	if s.spare, err = os.Lstat(dir); err != nil {
+		return store{}, err
+	}
+	r.spare = &s
 	return s, nil
 }
 

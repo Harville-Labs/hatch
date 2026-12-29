@@ -260,7 +260,7 @@ func (j *job) warnings(rec record, s *search) string {
 		all = append(all, warnLost)
 	case rec.EndUnsure:
 		all = append(all, warnUnsure)
-	case j.store.spare:
+	case j.store.spare != nil:
 		all = append(all, warnSpare)
 	}
 	if s != nil && !s.found && s.unread > 0 {

@@ -34,7 +34,7 @@ type Runner struct {
 
 	mu      sync.Mutex
 	loaded  bool
-	spare   string
+	spare   *store
 	jobs    []*job
 	dropped []*job
 }
