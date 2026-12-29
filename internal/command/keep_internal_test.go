@@ -35,6 +35,7 @@ func runnerOn(t *testing.T, home string, full func(path string) bool) *Runner {
 				}
 				return realDisk.create(path)
 			},
+			write: realDisk.write,
 		},
 	}
 }

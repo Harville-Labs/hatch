@@ -132,6 +132,15 @@ func (j *job) save() error {
 	return j.write()
 }
 
+func (j *job) keep(output *os.File, data []byte) {
+	if _, err := j.store.disk.write(output, data); err != nil {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		j.unsaved = j.unsaved || !j.record.OutputLost
+		j.record.OutputLost = true
+	}
+}
+
 func (j *job) saveAgain() {
 	if !j.isUnsaved() || !j.saving.TryLock() {
 		return
@@ -247,6 +256,8 @@ func (j *job) warnings(rec record, s *search) string {
 	switch {
 	case rec.NoOutput:
 		all = append(all, warnNone)
+	case rec.OutputLost:
+		all = append(all, warnLost)
 	case rec.EndUnsure:
 		all = append(all, warnUnsure)
 	case j.store.spare:
@@ -319,7 +330,7 @@ func (j *job) awaitQuiet(ctx context.Context, seconds int, from int64) error {
 func (j *job) view(since *int64, s *search) (View, error) {
 	ended := isClosed(j.ended)
 	rec := j.snapshot()
-	v := View{ID: rec.ID, State: rec.State, ExitCode: rec.ExitCode, OutputFile: j.output(), Seconds: rec.seconds(time.Now()), Warning: j.warnings(rec, s)}
+	v := View{ID: rec.ID, State: rec.State, ExitCode: rec.ExitCode, OutputFile: j.output(), Seconds: rec.seconds(time.Now())}
 	if s != nil {
 		v.Matched = &s.found
 	}
@@ -340,6 +351,7 @@ func (j *job) view(since *int64, s *search) (View, error) {
 	} else {
 		out, err = startAndEnd(v.OutputFile, budget, ended)
 	}
+	v.Warning = j.warnings(j.snapshot(), s)
 	v.Output, v.Omitted, v.NextOffset, v.Remaining = out.text, out.omitted, &out.next, out.remaining
 	j.show(out.next)
 	return v.valid(), err

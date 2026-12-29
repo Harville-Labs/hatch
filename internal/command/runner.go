@@ -321,6 +321,6 @@ func (r *Runner) launch(j *job, in RunInput) error {
 	j.store, j.unsaved = at.store, j.record.NoOutput
 	cmd := r.Shell([]string{"bash", "-c", in.Command})
 	cmd.Dir = in.Directory
-	j.process, err = launch(cmd, in, at.output, at.stderr)
+	j.process, err = launch(cmd, in, at.output, at.stderr, j.keep)
 	return err
 }

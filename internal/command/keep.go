@@ -17,6 +17,7 @@ const (
 
 	warnSpare  = "the home volume can't be written to, so it may be full. This output is in outputFile outside it instead, until the workspace restarts. Free space with run_command: df -h ~ shows how much is left, and du what uses it"
 	warnNone   = "hatch couldn't keep this command's output, so none is shown: the disk may be full. The command itself runs. To see its output, send it to a file where there is room and read that with read_file"
+	warnLost   = "some of this command's output is missing, because hatch couldn't write it to the disk, which may be full. hatch keeps what the command prints once there is room again. Free space with run_command, then run it again if you need what is missing"
 	warnUnsure = "hatch couldn't write to the disk when this command ended, so it may have been full and the end of the output may be missing. Free space with run_command, then run it again if you need the rest"
 
 	warnUnsearched = "waitFor got through only part of the output in this time, and %d bytes are left: call get_command with waitFor and since %d to search on"
@@ -25,9 +26,10 @@ const (
 type disk struct {
 	save   func(path string, data []byte) error
 	create func(path string) (*os.File, error)
+	write  func(f *os.File, data []byte) (int, error)
 }
 
-var realDisk = disk{save: saveDurably, create: createLog}
+var realDisk = disk{save: saveDurably, create: createLog, write: (*os.File).Write}
 
 func saveDurably(path string, data []byte) error {
 	if err := replace(path, data, 0o600, nil); err != nil {
@@ -206,6 +208,7 @@ func (r *Runner) tend(j *job) {
 	<-j.ended
 	_, _ = r.all()
 	<-j.gone
+	j.saveAgain()
 	r.mu.Lock()
 	r.trim()
 	r.unlock()

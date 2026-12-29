@@ -21,7 +21,7 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 - `read_file` without `limit` answers about 40 KB at a time instead of 64 KiB, and a command's output is bounded as JSON, so an answer stays under the 50,000 characters Claude Code shows.
 - The MCP server's instructions are half as long and start with working over MCP. Claude Code before 2.1.296 cut the end off the old ones.
 - Stopping a command, or its timeout, also ends jobs its shell put in process groups of their own, and signals each process once.
-- `run_command` works on a full home volume, so an agent can free space. The answer's `warning` says where the output is, or that it is lost.
+- `run_command` works on a full home volume, so an agent can free space. The answer's `warning` says where the output is, or that all or some of it is lost.
 - Edits and appends to one file that arrive together take turns, so none is lost.
 
 ## [0.3.0] - 2026-12-28

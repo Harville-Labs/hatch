@@ -35,6 +35,7 @@ type record struct {
 	SeparateStderr bool      `json:"separateStderr,omitempty"`
 	Internal       bool      `json:"internal,omitempty"`
 	NoOutput       bool      `json:"noOutput,omitempty"`
+	OutputLost     bool      `json:"outputLost,omitempty"`
 	EndUnsure      bool      `json:"endUnsure,omitempty"`
 	State          State     `json:"state"`
 	ExitCode       *int      `json:"exitCode,omitempty"`

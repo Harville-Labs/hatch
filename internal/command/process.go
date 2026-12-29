@@ -19,6 +19,7 @@ const (
 	plainTerminal   = "TERM=dumb"
 	lastOutput      = 500 * time.Millisecond
 	typingWait      = 5 * time.Second
+	terminalPart    = 32 << 10
 )
 
 var errNotReading = fmt.Errorf("%w: the command isn't reading its input; press key ctrl-c, or stop it with get_command", ErrInvalid)
@@ -31,7 +32,7 @@ type process struct {
 	typing   sync.Mutex
 }
 
-func launch(cmd *exec.Cmd, in RunInput, output, stderr *os.File) (*process, error) {
+func launch(cmd *exec.Cmd, in RunInput, output, stderr *os.File, keep func(*os.File, []byte)) (*process, error) {
 	p := &process{cmd: cmd}
 	if in.Terminal {
 		cmd.Env = append(cmd.Environ(), plainTerminal)
@@ -44,8 +45,14 @@ func launch(cmd *exec.Cmd, in RunInput, output, stderr *os.File) (*process, erro
 		go func() {
 			defer close(p.copied)
 			defer output.Close()
-			_, _ = io.Copy(output, terminal)
-			_, _ = io.Copy(io.Discard, terminal)
+			part := make([]byte, terminalPart)
+			for {
+				n, err := terminal.Read(part)
+				keep(output, part[:n])
+				if err != nil {
+					return
+				}
+			}
 		}()
 		return p, nil
 	}

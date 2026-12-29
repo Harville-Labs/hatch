@@ -79,7 +79,9 @@ If the workspace's node fails, the record of a command may be lost with it. Its 
 
 ## Free a full disk
 
-A command still runs when the home volume is full, so you can find and delete what fills it: `df -h ~`, then `du -xh ~ | sort -h | tail`. hatch then keeps its output in a folder under `/tmp`, which a restart empties, and `warning` says so. If it can't write there either, the command runs, and `warning` says its output is lost.
+A command still runs when the home volume is full, so you can find and delete what fills it: `df -h ~`, then `du -xh ~ | sort -h | tail`. hatch then keeps its output in a folder under `/tmp`, which a restart empties, and `warning` says so. That folder uses the node's disk, so a huge output there can get the workspace evicted. If hatch can't write there either, the command runs, and `warning` says its output is lost.
+
+When the disk fills up while a command runs on a terminal, the command goes on, but hatch can't keep what it prints. From then on `warning` says that output is missing. Once there is room again, new output is kept, and every offset you have still works.
 
 ## Read and change files
 
