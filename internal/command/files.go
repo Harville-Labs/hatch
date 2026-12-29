@@ -100,6 +100,8 @@ func (r *Runner) Write(in WriteInput) (Written, error) {
 	if in.Path == "" || len(data) > MaxContent {
 		return Written{}, fmt.Errorf("%w: path is required, and content holds at most %d KiB; write more with append", ErrInvalid, MaxContent>>10)
 	}
+	r.files.Lock()
+	defer r.files.Unlock()
 	path := r.target(in.Path)
 	mode := fs.FileMode(0o644)
 	info, err := os.Stat(path)
@@ -120,7 +122,7 @@ func (r *Runner) Write(in WriteInput) (Written, error) {
 	if in.Append {
 		err = appendTo(path, data, mode)
 	} else {
-		err = replace(path, data, mode)
+		err = replace(path, data, mode, nil)
 	}
 	if err != nil {
 		return Written{}, fileError(err)
@@ -148,13 +150,17 @@ func appendTo(path string, data []byte, mode fs.FileMode) error {
 	return errors.Join(err, f.Chmod(mode), f.Close())
 }
 
-func replace(path string, data []byte, mode fs.FileMode) error {
+func replace(path string, data []byte, mode fs.FileMode, unchanged func() error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), tempPrefix+"*")
 	if err != nil {
 		return err
 	}
 	_, err = tmp.Write(data)
-	if err = errors.Join(err, tmp.Chmod(mode), tmp.Close()); err == nil {
+	err = errors.Join(err, tmp.Chmod(mode), tmp.Sync(), tmp.Close())
+	if err == nil && unchanged != nil {
+		err = unchanged()
+	}
+	if err == nil {
 		err = os.Rename(tmp.Name(), path)
 	}
 	if err != nil {

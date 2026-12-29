@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,32 +25,63 @@ func (r *Runner) Edit(in EditInput) (Edited, error) {
 	if in.Path == "" {
 		return Edited{}, fmt.Errorf("%w: path is required", ErrInvalid)
 	}
-	path := r.target(in.Path)
-	f, info, err := openRegular(path)
+	r.files.Lock()
+	defer r.files.Unlock()
+	o, err := readOriginal(r.target(in.Path))
 	if err != nil {
 		if errors.Is(err, ErrMissing) {
 			err = fmt.Errorf("%w; write_file makes a new one", err)
 		}
 		return Edited{}, err
 	}
+	text, changed, replacements, err := applyEdits(o.text, in.Edits)
+	if err == nil {
+		err = o.replaceWith(text)
+	}
+	if err != nil {
+		return Edited{}, fmt.Errorf("%w; no edit was made", err)
+	}
+	return Edited{Path: o.path, Size: int64(len(text)), Replacements: replacements, Excerpt: excerpt(text, changed)}, nil
+}
+
+type original struct {
+	path string
+	info fs.FileInfo
+	text string
+}
+
+func readOriginal(path string) (original, error) {
+	f, info, err := openRegular(path)
+	if err != nil {
+		return original{}, err
+	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxEditFile+1))
 	switch {
 	case err != nil:
-		return Edited{}, fileError(err)
+		return original{}, fileError(err)
 	case len(data) > maxEditFile:
-		return Edited{}, fmt.Errorf("%w: %s is over %d MiB, too large to edit here; change it with run_command, such as sed or a script", ErrInvalid, path, maxEditFile>>20)
+		return original{}, fmt.Errorf("%w: %s is over %d MiB, too large to edit here; change it with run_command, such as sed or a script", ErrInvalid, path, maxEditFile>>20)
 	case !isText(data):
-		return Edited{}, fmt.Errorf("%w: %s isn't UTF-8 text; change it with run_command", ErrInvalid, path)
+		return original{}, fmt.Errorf("%w: %s isn't UTF-8 text; change it with run_command", ErrInvalid, path)
 	}
-	text, changed, replacements, err := applyEdits(string(data), in.Edits)
-	if err != nil {
-		return Edited{}, fmt.Errorf("%w; no edit was made", err)
+	return original{path: path, info: info, text: string(data)}, nil
+}
+
+func (o original) replaceWith(text string) error {
+	err := replace(o.path, []byte(text), o.info.Mode().Perm(), o.unchanged)
+	if err == nil || errors.Is(err, ErrInvalid) {
+		return err
 	}
-	if err := replace(path, []byte(text), info.Mode().Perm()); err != nil {
-		return Edited{}, fileError(err)
+	return fileError(err)
+}
+
+func (o original) unchanged() error {
+	now, err := os.Stat(o.path)
+	if err != nil || !os.SameFile(now, o.info) || now.Size() != o.info.Size() || !now.ModTime().Equal(o.info.ModTime()) {
+		return fmt.Errorf("%w: another process changed %s during the edit; read it again, then edit what it holds now", ErrInvalid, o.path)
 	}
-	return Edited{Path: path, Size: int64(len(text)), Replacements: replacements, Excerpt: excerpt(text, changed)}, nil
+	return nil
 }
 
 type span struct{ start, end int }

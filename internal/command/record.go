@@ -66,7 +66,7 @@ func (s store) save(rec record) error {
 	if err != nil {
 		return err
 	}
-	return replace(s.path(rec.ID, recordSuffix), data, 0o600)
+	return replace(s.path(rec.ID, recordSuffix), data, 0o600, nil)
 }
 
 func (s store) remove(id string) error {

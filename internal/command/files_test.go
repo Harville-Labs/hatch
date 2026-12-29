@@ -3,9 +3,11 @@ package command_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Harville-Labs/hatch/internal/command"
@@ -142,5 +144,40 @@ func TestAnAnswerStaysShortAsJSONUnlessALimitAsksForMore(t *testing.T) {
 	l, err := c.List(ctx)
 	if n := size(l, err); n > 45_000 || l.Omitted+len(l.Commands) != command.Kept || l.Omitted == 0 {
 		t.Errorf("the list answers %d bytes of JSON with %d commands and %d left out", n, len(l.Commands), l.Omitted)
+	}
+}
+
+func TestEditsAndAppendsAtOnceAllLand(t *testing.T) {
+	c, home := newClient(t)
+	ctx := context.Background()
+	const writers = 24
+	var lines, want strings.Builder
+	for i := range writers {
+		fmt.Fprintf(&lines, "old %d.\n", i)
+		fmt.Fprintf(&want, "new %d.\n", i)
+	}
+	put(t, filepath.Join(home, "f"), lines.String(), 0o644)
+	if err := os.Symlink("f", filepath.Join(home, "link")); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range writers {
+		path := []string{"f", "link"}[i%2]
+		wg.Go(func() {
+			edit := command.Edit{OldText: fmt.Sprintf("old %d.", i), NewText: fmt.Sprintf("new %d.", i)}
+			if _, err := c.Edit(ctx, command.EditInput{Path: path, Edits: []command.Edit{edit}}); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if _, err := c.Write(ctx, command.WriteInput{Path: path, Content: "+\n", Append: true}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	want.WriteString(strings.Repeat("+\n", writers))
+	if data, err := os.ReadFile(filepath.Join(home, "f")); err != nil || string(data) != want.String() {
+		t.Errorf("the file holds %q, %v; want every edit and append", data, err)
 	}
 }

@@ -25,6 +25,8 @@ type Runner struct {
 	// Shell builds the process that runs args in the workspace's environment.
 	Shell func(args []string) *exec.Cmd
 
+	files sync.Mutex
+
 	mu     sync.Mutex
 	loaded bool
 	jobs   []*job

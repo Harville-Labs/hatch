@@ -2,6 +2,8 @@ package command
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -63,5 +65,35 @@ func TestTheExcerptStaysShort(t *testing.T) {
 	e := excerpt(got, changed)
 	if cost := fitStart([]byte(e), excerptBudget+markerRoom); cost != len(e) {
 		t.Errorf("the excerpt of 500000 changes takes more than %d bytes of JSON", excerptBudget)
+	}
+}
+
+func TestAnEditRefusesAFileAnotherProcessChangedMeanwhile(t *testing.T) {
+	for name, change := range map[string]func(path string) error{
+		"appended to": func(path string) error { return appendTo(path, []byte("theirs\n"), 0o644) },
+		"replaced":    func(path string) error { return replace(path, []byte("thr\n"), 0o644, nil) },
+		"deleted":     os.Remove,
+	} {
+		path := filepath.Join(t.TempDir(), "f")
+		if err := os.WriteFile(path, []byte("one\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		o, err := readOriginal(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := change(path); err != nil {
+			t.Fatal(err)
+		}
+		before, _ := os.ReadFile(path)
+		if err := o.replaceWith("two\n"); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "read it again") {
+			t.Errorf("an edit of a file %s = %v, want a refusal", name, err)
+		}
+		if after, _ := os.ReadFile(path); string(after) != string(before) {
+			t.Errorf("the edit overwrote a file %s: %q", name, after)
+		}
+		if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) > 1 {
+			t.Errorf("the refused edit left %v", entries)
+		}
 	}
 }
