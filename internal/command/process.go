@@ -122,7 +122,10 @@ func (p *process) press(typed string) error {
 	}()
 	select {
 	case err := <-written:
-		return err
+		if err != nil {
+			return fmt.Errorf("%w: the command ended before it could be typed into; get_command shows its output: %w", ErrInvalid, err)
+		}
+		return nil
 	case <-time.After(typingWait):
 		return errNotReading
 	}
