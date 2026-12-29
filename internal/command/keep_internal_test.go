@@ -23,6 +23,7 @@ func runnerOn(t *testing.T, home string, full func(path string) bool) *Runner {
 		Shell: func(args []string) *exec.Cmd { return exec.Command(args[0], args[1:]...) },
 		Log:   slog.New(slog.DiscardHandler),
 		disk: &disk{
+			replace: realDisk.replace,
 			save: func(path string, data []byte) error {
 				if full(path) {
 					return syscall.ENOSPC

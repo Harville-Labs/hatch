@@ -100,9 +100,8 @@ func (r *Runner) Write(in WriteInput) (Written, error) {
 	if in.Path == "" || len(data) > MaxContent {
 		return Written{}, fmt.Errorf("%w: path is required, and content holds at most %d KiB; write more with append", ErrInvalid, MaxContent>>10)
 	}
-	r.files.Lock()
-	defer r.files.Unlock()
-	path := r.target(in.Path)
+	path, unlock := r.lockTarget(in.Path)
+	defer unlock()
 	mode := fs.FileMode(0o644)
 	info, err := os.Stat(path)
 	switch {
@@ -122,7 +121,7 @@ func (r *Runner) Write(in WriteInput) (Written, error) {
 	if in.Append {
 		err = appendTo(path, data, mode)
 	} else {
-		err = replace(path, data, mode, nil)
+		err = r.store().disk.replace(path, data, mode, nil)
 	}
 	if err != nil {
 		return Written{}, fileError(err)
@@ -131,14 +130,6 @@ func (r *Runner) Write(in WriteInput) (Written, error) {
 		return Written{}, fileError(err)
 	}
 	return Written{Path: path, Size: info.Size()}, nil
-}
-
-func (r *Runner) target(path string) string {
-	path = r.resolve(path)
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		return target
-	}
-	return path
 }
 
 func appendTo(path string, data []byte, mode fs.FileMode) error {

@@ -3,6 +3,7 @@ package command
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -23,13 +24,16 @@ const (
 	warnUnsearched = "waitFor got through only part of the output in this time, and %d bytes are left: call get_command with waitFor and since %d to search on"
 )
 
+type replaceFile func(path string, data []byte, mode fs.FileMode, unchanged func() error) error
+
 type disk struct {
-	save   func(path string, data []byte) error
-	create func(path string) (*os.File, error)
-	write  func(f *os.File, data []byte) (int, error)
+	replace replaceFile
+	save    func(path string, data []byte) error
+	create  func(path string) (*os.File, error)
+	write   func(f *os.File, data []byte) (int, error)
 }
 
-var realDisk = disk{save: saveDurably, create: createLog, write: (*os.File).Write}
+var realDisk = disk{replace: replace, save: saveDurably, create: createLog, write: (*os.File).Write}
 
 func saveDurably(path string, data []byte) error {
 	if err := replace(path, data, 0o600, nil); err != nil {

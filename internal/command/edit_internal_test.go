@@ -86,7 +86,7 @@ func TestAnEditRefusesAFileAnotherProcessChangedMeanwhile(t *testing.T) {
 			t.Fatal(err)
 		}
 		before, _ := os.ReadFile(path)
-		if err := o.replaceWith("two\n"); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "read it again") {
+		if err := o.replaceWith("two\n", replace); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "read it again") {
 			t.Errorf("an edit of a file %s = %v, want a refusal", name, err)
 		}
 		if after, _ := os.ReadFile(path); string(after) != string(before) {

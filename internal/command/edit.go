@@ -25,9 +25,9 @@ func (r *Runner) Edit(in EditInput) (Edited, error) {
 	if in.Path == "" {
 		return Edited{}, fmt.Errorf("%w: path is required", ErrInvalid)
 	}
-	r.files.Lock()
-	defer r.files.Unlock()
-	o, err := readOriginal(r.target(in.Path))
+	path, unlock := r.lockTarget(in.Path)
+	defer unlock()
+	o, err := readOriginal(path)
 	if err != nil {
 		if errors.Is(err, ErrMissing) {
 			err = fmt.Errorf("%w; write_file makes a new one", err)
@@ -36,7 +36,7 @@ func (r *Runner) Edit(in EditInput) (Edited, error) {
 	}
 	text, changed, replacements, err := applyEdits(o.text, in.Edits)
 	if err == nil {
-		err = o.replaceWith(text)
+		err = o.replaceWith(text, r.store().disk.replace)
 	}
 	if err != nil {
 		return Edited{}, fmt.Errorf("%w; no edit was made", err)
@@ -68,7 +68,7 @@ func readOriginal(path string) (original, error) {
 	return original{path: path, info: info, text: string(data)}, nil
 }
 
-func (o original) replaceWith(text string) error {
+func (o original) replaceWith(text string, replace replaceFile) error {
 	err := replace(o.path, []byte(text), o.info.Mode().Perm(), o.unchanged)
 	if err == nil || errors.Is(err, ErrInvalid) {
 		return err

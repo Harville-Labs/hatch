@@ -93,7 +93,7 @@ When the disk fills up while a command runs on a terminal, the command goes on, 
 {"workspace": "dev", "path": "work/app/main.go", "edits": [{"oldText": "port := 80\n", "newText": "port := 8080\n"}]}
 ```
 
-Each `oldText` must occur exactly once, unless the edit sets `replaceAll`. Edits apply in order, and all are made or none is. Edits and appends that arrive together take turns, so none is lost. The file keeps its mode, and a link keeps pointing to it. The answer shows the changed lines with their numbers.
+Each `oldText` must occur exactly once, unless the edit sets `replaceAll`. Edits apply in order, and all are made or none is. Edits and appends to one file that arrive together take turns, so none is lost. The file keeps its mode, and a link keeps pointing to it. The answer shows the changed lines with their numbers.
 
 `write_file` replaces the whole file, makes missing directories, and keeps an existing file's mode. It takes up to 512 KiB a call; send more with `append`.
 

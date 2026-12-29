@@ -30,7 +30,7 @@ type Runner struct {
 	disk      *disk
 	maxOutput int64
 
-	files sync.Mutex
+	files locks
 
 	mu      sync.Mutex
 	loaded  bool
