@@ -16,6 +16,8 @@ import (
 const (
 	utf8Encoding   = "utf-8"
 	base64Encoding = "base64"
+
+	binaryRead = answerBudget / 4 * 3
 )
 
 func (r *Runner) Read(in ReadInput) (File, error) {
@@ -23,19 +25,12 @@ func (r *Runner) Read(in ReadInput) (File, error) {
 		return File{}, fmt.Errorf("%w: path is required, and offset and limit can't be negative", ErrInvalid)
 	}
 	path := r.resolve(in.Path)
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, info, err := openRegular(path)
 	if err != nil {
-		return File{}, fileError(err)
+		return File{}, err
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return File{}, fileError(err)
-	}
-	if !info.Mode().IsRegular() {
-		return File{}, fmt.Errorf("%w: %s isn't a regular file; list a directory with run_command", ErrInvalid, path)
-	}
-	limit := int64(defaultRead)
+	limit := int64(answerBudget)
 	if in.Limit > 0 {
 		limit = min(in.Limit, MaxContent)
 	}
@@ -43,14 +38,22 @@ func (r *Runner) Read(in ReadInput) (File, error) {
 	if err != nil {
 		return File{}, fileError(err)
 	}
-	end := in.Offset + int64(len(data))
-	out := File{Path: path, Size: max(info.Size(), end), Encoding: utf8Encoding}
-	if end < out.Size {
+	out := File{Path: path, Size: max(info.Size(), in.Offset+int64(len(data))), Encoding: utf8Encoding}
+	if in.Offset+int64(len(data)) < out.Size {
 		data = wholeRunes(data)
-		end = in.Offset + int64(len(data))
+	}
+	text := isText(data)
+	switch {
+	case in.Limit > 0:
+	case text:
+		data = data[:fitStart(data, answerBudget)]
+	default:
+		data = data[:min(len(data), binaryRead)]
+	}
+	if end := in.Offset + int64(len(data)); end < out.Size {
 		out.NextOffset = end
 	}
-	if utf8.Valid(data) && !bytes.ContainsRune(data, 0) {
+	if text {
 		out.Content = string(data)
 	} else {
 		out.Content, out.Encoding = base64.StdEncoding.EncodeToString(data), base64Encoding
@@ -58,14 +61,26 @@ func (r *Runner) Read(in ReadInput) (File, error) {
 	return out, nil
 }
 
+func openRegular(path string) (*os.File, fs.FileInfo, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, fileError(err)
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return nil, nil, errors.Join(fileError(err), f.Close())
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, errors.Join(fmt.Errorf("%w: %s isn't a regular file; list a directory with run_command", ErrInvalid, path), f.Close())
+	}
+	return f, info, nil
+}
+
+func isText(data []byte) bool { return utf8.Valid(data) && !bytes.ContainsRune(data, 0) }
+
 func wholeRunes(data []byte) []byte {
-	for cut := len(data) - 1; cut > 0 && cut >= len(data)-utf8.UTFMax; cut-- {
-		if utf8.RuneStart(data[cut]) {
-			if !utf8.FullRune(data[cut:]) {
-				return data[:cut]
-			}
-			break
-		}
+	if end := runeEnd(data); end > 0 {
+		return data[:end]
 	}
 	return data
 }
@@ -85,10 +100,7 @@ func (r *Runner) Write(in WriteInput) (Written, error) {
 	if in.Path == "" || len(data) > MaxContent {
 		return Written{}, fmt.Errorf("%w: path is required, and content holds at most %d KiB; write more with append", ErrInvalid, MaxContent>>10)
 	}
-	path := r.resolve(in.Path)
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		path = target
-	}
+	path := r.target(in.Path)
 	mode := fs.FileMode(0o644)
 	info, err := os.Stat(path)
 	switch {
@@ -119,6 +131,15 @@ func (r *Runner) Write(in WriteInput) (Written, error) {
 	return Written{Path: path, Size: info.Size()}, nil
 }
 
+// target follows links, so a write changes the file they name and keeps them.
+func (r *Runner) target(path string) string {
+	path = r.resolve(path)
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		return target
+	}
+	return path
+}
+
 func appendTo(path string, data []byte, mode fs.FileMode) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, mode)
 	if err != nil {
@@ -129,7 +150,7 @@ func appendTo(path string, data []byte, mode fs.FileMode) error {
 }
 
 func replace(path string, data []byte, mode fs.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".hatch-write-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), tempPrefix+"*")
 	if err != nil {
 		return err
 	}

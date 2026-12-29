@@ -22,18 +22,19 @@ func TestParseStat(t *testing.T) {
 		want    idle.Process
 		wantErr bool
 	}{
-		{"sleeping process", line("42 (sleep) S", "12345"), idle.Process{PID: 42, PPID: 3, Start: 12345, CPU: 9}, false},
-		{"running process", line("7 (node) R", "9"), idle.Process{PID: 7, PPID: 3, Start: 9, CPU: 9}, false},
-		{"zombie", line("8 (sh) Z", "10"), idle.Process{PID: 8, PPID: 3, Start: 10, CPU: 9, Zombie: true}, false},
-		{"dead", line("8 (sh) X", "10"), idle.Process{PID: 8, PPID: 3, Start: 10, CPU: 9, Zombie: true}, false},
-		{"command with spaces and parentheses", line("9 (a (b) c) S", "11"), idle.Process{PID: 9, PPID: 3, Start: 11, CPU: 9}, false},
-		{"trailing newline", append(line("5 (x) S", "3"), '\n'), idle.Process{PID: 5, PPID: 3, Start: 3, CPU: 9}, false},
+		{"sleeping process", line("42 (sleep) S", "12345"), idle.Process{PID: 42, PPID: 3, Session: 1, Start: 12345, CPU: 9}, false},
+		{"running process", line("7 (node) R", "9"), idle.Process{PID: 7, PPID: 3, Session: 1, Start: 9, CPU: 9}, false},
+		{"zombie", line("8 (sh) Z", "10"), idle.Process{PID: 8, PPID: 3, Session: 1, Start: 10, CPU: 9, Zombie: true}, false},
+		{"dead", line("8 (sh) X", "10"), idle.Process{PID: 8, PPID: 3, Session: 1, Start: 10, CPU: 9, Zombie: true}, false},
+		{"command with spaces and parentheses", line("9 (a (b) c) S", "11"), idle.Process{PID: 9, PPID: 3, Session: 1, Start: 11, CPU: 9}, false},
+		{"trailing newline", append(line("5 (x) S", "3"), '\n'), idle.Process{PID: 5, PPID: 3, Session: 1, Start: 3, CPU: 9}, false},
 		{"empty", nil, idle.Process{}, true},
 		{"no command", []byte("42 S 1 1"), idle.Process{}, true},
 		{"PID not a number", line("x (sleep) S", "1"), idle.Process{}, true},
 		{"too few fields", []byte("42 (sleep) S 1 1 1"), idle.Process{}, true},
 		{"start time not a number", line("42 (sleep) S", "soon"), idle.Process{}, true},
 		{"CPU time not a number", []byte("42 (sleep) S 3 1 1 0 -1 4194560 100 0 0 0 5 x 1 1 20 0 1 0 7 1000 100"), idle.Process{}, true},
+		{"session not a number", []byte("42 (sleep) S 3 1 s 0 -1 4194560 100 0 0 0 5 2 1 1 20 0 1 0 7 1000 100"), idle.Process{}, true},
 		{"parent not a number", []byte("42 (sleep) S p 1 1 0 -1 4194560 100 0 0 0 5 2 1 1 20 0 1 0 7 1000 100"), idle.Process{}, true},
 	}
 	for _, tt := range tests {

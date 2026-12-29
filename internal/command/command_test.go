@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -17,14 +19,28 @@ import (
 
 func newClient(t *testing.T) (*command.Client, string) {
 	t.Helper()
-	home := t.TempDir()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return serve(t, home), home
+}
+
+// serve starts a new command server on home, as a restarted workspace does.
+func serve(t *testing.T, home string) *command.Client {
+	t.Helper()
 	srv := httptest.NewServer(command.Handler(&command.Runner{
 		Home:  home,
 		Dir:   filepath.Join(home, ".commands"),
 		Shell: func(args []string) *exec.Cmd { return exec.Command(args[0], args[1:]...) },
 	}))
 	t.Cleanup(srv.Close)
-	return &command.Client{HTTP: srv.Client(), Base: srv.URL}, home
+	return &command.Client{HTTP: srv.Client(), Base: srv.URL}
+}
+
+func refusedWith(err error, status int, words string) bool {
+	var refused *command.Error
+	return errors.As(err, &refused) && refused.Status == status && strings.Contains(refused.Message, words)
 }
 
 func seconds(n int) *int { return &n }
@@ -59,7 +75,7 @@ func TestALongOutputKeepsItsStartAndEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(v.Output, "first\n") || !strings.HasSuffix(v.Output, "last\n") || v.Omitted == 0 || len(v.Output) > 40<<10 {
+	if !strings.HasPrefix(v.Output, "first\n") || !strings.HasSuffix(v.Output, "last\n") || v.Omitted == 0 || len(v.Output) > 40_100 {
 		t.Fatalf("output has %d bytes, %d omitted; want its start and end only", len(v.Output), v.Omitted)
 	}
 	whole, err := os.ReadFile(v.OutputFile)
@@ -177,9 +193,20 @@ func TestReadAndWriteRefuseWhatIsNoFile(t *testing.T) {
 	}
 }
 
+func alive(pid int) bool {
+	stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err == nil {
+		return !strings.Contains(string(stat), ") Z ")
+	}
+	if _, err := os.Stat("/proc/self"); err == nil {
+		return false
+	}
+	return syscall.Kill(pid, 0) == nil
+}
+
 func TestStopAndTimeoutReachProcessesTheCommandLeftBehind(t *testing.T) {
 	t.Parallel()
-	const stubborn = `(trap "" TERM; echo $BASHPID >pid; while :; do sleep 0.1; done) & while [ ! -s pid ]; do sleep 0.01; done; `
+	const stubborn = `(trap "" TERM; sh -c 'echo $PPID' >pid; while :; do sleep 0.1; done) & while [ ! -s pid ]; do sleep 0.01; done; `
 	for name, tt := range map[string]struct {
 		in    command.RunInput
 		stop  bool
@@ -209,8 +236,11 @@ func TestStopAndTimeoutReachProcessesTheCommandLeftBehind(t *testing.T) {
 				}
 			}
 			for deadline := time.Now().Add(9 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-				stat, err := os.ReadFile("/proc/" + strings.TrimSpace(string(pid)) + "/stat")
-				if errors.Is(err, os.ErrNotExist) || strings.Contains(string(stat), ") Z ") {
+				n, err := strconv.Atoi(strings.TrimSpace(string(pid)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !alive(n) {
 					break
 				}
 				if time.Now().After(deadline) {

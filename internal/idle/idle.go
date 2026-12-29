@@ -45,11 +45,12 @@ var ErrStat = errors.New("not a /proc/<pid>/stat line")
 // together name one process, even after its PID is reused. CPU is the clock
 // ticks it and its reaped children have run.
 type Process struct {
-	PID    int
-	PPID   int
-	Start  uint64
-	CPU    uint64
-	Zombie bool
+	PID     int
+	PPID    int
+	Session int
+	Start   uint64
+	CPU     uint64
+	Zombie  bool
 }
 
 // Report is what a workspace answers on Port. InUse is what kept it busy in
@@ -98,11 +99,15 @@ func ParseStat(stat []byte) (Process, error) {
 		return Process{}, ErrStat
 	}
 	fields := strings.Fields(line[end+1:])
-	const state, parent, userTime, startTime = 0, 1, 11, 19
+	const state, parent, sessionID, userTime, startTime = 0, 1, 3, 11, 19
 	if len(fields) <= startTime {
 		return Process{}, ErrStat
 	}
 	ppid, err := strconv.Atoi(fields[parent])
+	if err != nil {
+		return Process{}, ErrStat
+	}
+	session, err := strconv.Atoi(fields[sessionID])
 	if err != nil {
 		return Process{}, ErrStat
 	}
@@ -118,7 +123,7 @@ func ParseStat(stat []byte) (Process, error) {
 	if err != nil {
 		return Process{}, ErrStat
 	}
-	return Process{PID: pid, PPID: ppid, Start: start, CPU: cpu, Zombie: fields[state] == "Z" || fields[state] == "X"}, nil
+	return Process{PID: pid, PPID: ppid, Session: session, Start: start, CPU: cpu, Zombie: fields[state] == "Z" || fields[state] == "X"}, nil
 }
 
 // ParseTimeout reads an idle timeout. Empty means fallback; 0 and never mean
