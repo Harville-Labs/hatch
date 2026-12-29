@@ -143,7 +143,7 @@ func TestStoppingATerminalLeavesNoProcessOfAnyGroup(t *testing.T) {
 			t.Parallel()
 			c, home := newClient(t)
 			ctx := context.Background()
-			v, err := c.Run(ctx, command.RunInput{Command: shell + " --norc -i", Terminal: true, Timeout: how.timeout, WaitFor: `\$ $`})
+			v, err := c.Run(ctx, command.RunInput{Command: "PS1='ready> ' exec " + shell + " --norc -i", Terminal: true, Timeout: how.timeout, WaitFor: "ready> $"})
 			if err != nil || !*v.Matched {
 				t.Fatalf("Run = %+v, %v; want a prompt", v, err)
 			}

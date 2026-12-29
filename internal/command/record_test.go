@@ -80,6 +80,9 @@ func TestRecordsArePrivateAndNeverHoldInput(t *testing.T) {
 	if v, err = c.Type(ctx, v.ID, command.TypeInput{Input: "hunter2", Enter: true, WaitFor: "got it"}); err != nil || !*v.Matched {
 		t.Fatalf("Type = %+v, %v", v, err)
 	}
+	if v, err = c.Get(ctx, v.ID, 20); err != nil || v.State != command.Exited {
+		t.Fatalf("Get = %+v, %v; want it to end", v, err)
+	}
 	dir := filepath.Join(home, ".commands")
 	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("the directory has mode %v, %v", info.Mode(), err)
