@@ -29,7 +29,8 @@ type job struct {
 	ended   chan struct{}
 	gone    chan struct{}
 
-	saving sync.Mutex
+	saving  sync.Mutex
+	removed bool
 
 	mu      sync.Mutex
 	phase   phase
@@ -45,10 +46,8 @@ func finished(s store, old loaded) *job {
 	return j
 }
 
-func supervised(s store, rec record, p *process, timeout time.Duration, log *slog.Logger) *job {
-	j := &job{store: s, process: p, log: log, phase: running, record: rec, unsaved: rec.NoOutput, stops: make(chan State), ended: make(chan struct{}), gone: make(chan struct{})}
-	go j.supervise(timeout)
-	return j
+func reserved(s store, rec record, log *slog.Logger) *job {
+	return &job{store: s, log: log, record: rec, stops: make(chan State), ended: make(chan struct{}), gone: make(chan struct{})}
 }
 
 func (j *job) supervise(timeout time.Duration) {
@@ -128,11 +127,36 @@ func (j *job) finish(outcome State, code int) {
 func (j *job) save() error {
 	j.saving.Lock()
 	defer j.saving.Unlock()
-	err := j.store.save(j.snapshot())
+	return j.write()
+}
+
+func (j *job) saveAgain() {
+	if !j.isUnsaved() || !j.saving.TryLock() {
+		return
+	}
+	go func() {
+		defer j.saving.Unlock()
+		_ = j.write()
+	}()
+}
+
+func (j *job) write() error {
+	if j.removed {
+		return nil
+	}
+	rec := j.snapshot()
+	err := j.store.save(rec)
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.unsaved = err != nil
+	j.unsaved = err != nil || rec != j.record
 	return err
+}
+
+func (j *job) remove() error {
+	j.saving.Lock()
+	defer j.saving.Unlock()
+	j.removed = true
+	return j.store.remove(j.record.ID)
 }
 
 func (j *job) isUnsaved() bool {

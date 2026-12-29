@@ -98,12 +98,14 @@ func (s store) open(rec record) (place, error) {
 
 func (r *Runner) store() store {
 	if r.disk == nil {
-		r.disk = &realDisk
+		return store{dir: r.Dir, disk: &realDisk}
 	}
 	return store{dir: r.Dir, disk: r.disk}
 }
 
 func (r *Runner) spareStore() (store, error) {
+	r.mu.Lock()
+	defer r.unlock()
 	if r.spare == "" {
 		dir, err := os.MkdirTemp("", "hatch-commands-")
 		if err != nil {
@@ -171,27 +173,26 @@ func (r *Runner) trim() {
 }
 
 func (r *Runner) forget(j *job) {
-	if err := j.store.remove(j.record.ID); err != nil {
-		r.log().Warn("remove an old command's files", "err", err)
-	}
 	r.jobs = slices.DeleteFunc(r.jobs, func(other *job) bool { return other == j })
+	r.dropped = append(r.dropped, j)
 }
 
-func (r *Runner) saveUnsaved() {
-	for _, j := range r.jobs {
-		if j.isUnsaved() {
-			_ = j.save()
+func (r *Runner) unlock() {
+	dropped := r.dropped
+	r.dropped = nil
+	r.mu.Unlock()
+	for _, j := range dropped {
+		if err := j.remove(); err != nil {
+			r.log().Warn("remove an old command's files", "err", err)
 		}
 	}
 }
 
 func (r *Runner) tend(j *job) {
 	<-j.ended
-	r.mu.Lock()
-	r.saveUnsaved()
-	r.mu.Unlock()
+	_, _ = r.all()
 	<-j.gone
 	r.mu.Lock()
 	r.trim()
-	r.mu.Unlock()
+	r.unlock()
 }

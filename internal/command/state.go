@@ -3,7 +3,8 @@ package command
 type phase int
 
 const (
-	running phase = iota
+	starting phase = iota
+	running
 	stopping
 	lingering
 	clearing
@@ -13,12 +14,14 @@ const (
 type event int
 
 const (
-	stopAsked event = iota
+	launched event = iota
+	stopAsked
 	commandEnded
 	processesEnded
 )
 
 var transitions = map[phase]map[event]phase{
+	starting:  {launched: running},
 	running:   {stopAsked: stopping, commandEnded: lingering},
 	stopping:  {commandEnded: clearing},
 	lingering: {stopAsked: clearing, processesEnded: gone},

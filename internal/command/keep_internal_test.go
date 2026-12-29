@@ -117,6 +117,10 @@ func TestAnEndThatCouldNotBeSavedIsSavedLater(t *testing.T) {
 	if _, err = r.List(); err != nil {
 		t.Fatal(err)
 	}
+	eventually(t, "saving how it ended", func() bool {
+		rec, err := r.store().read(v.ID)
+		return err == nil && rec.State == Exited
+	})
 	again := &Runner{Home: r.Home, Dir: r.Dir}
 	if v, err = again.Get(ctx, v.ID, 0); err != nil || v.State != Exited || *v.ExitCode != 3 || !strings.Contains(v.Warning, "may be missing") {
 		t.Errorf("Get after a restart = %+v, %v; want how it ended, and the warning", v, err)
@@ -142,10 +146,10 @@ func TestKeptOutputIsBoundedButNeverARunningOrTheLastCommands(t *testing.T) {
 	first, second := run(print, 20), run(print, 20)
 	kept := func(id string) bool {
 		_, err := r.Get(ctx, id, 0)
-		_, statErr := os.Stat(filepath.Join(r.Dir, id+outputSuffix))
-		if (err == nil) != (statErr == nil) {
-			t.Fatalf("%s: Get = %v, but its log: %v", id, err, statErr)
-		}
+		eventually(t, "keeping the log exactly as long as the command", func() bool {
+			_, statErr := os.Stat(filepath.Join(r.Dir, id+outputSuffix))
+			return (err == nil) == (statErr == nil)
+		})
 		return err == nil
 	}
 	eventually(t, "dropping the oldest output", func() bool { return !kept(first) })

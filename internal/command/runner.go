@@ -3,7 +3,6 @@ package command
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -33,10 +32,11 @@ type Runner struct {
 
 	files sync.Mutex
 
-	mu     sync.Mutex
-	loaded bool
-	spare  string
-	jobs   []*job
+	mu      sync.Mutex
+	loaded  bool
+	spare   string
+	jobs    []*job
+	dropped []*job
 }
 
 func (r *Runner) Run(ctx context.Context, in RunInput) (View, error) {
@@ -244,11 +244,18 @@ func (r *Runner) find(id string) (*job, error) {
 }
 
 func (r *Runner) all() ([]*job, error) {
+	jobs, err := r.started()
+	for _, j := range jobs {
+		j.saveAgain()
+	}
+	return jobs, err
+}
+
+func (r *Runner) started() ([]*job, error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	err := r.load()
-	r.saveUnsaved()
-	return slices.Clone(r.jobs), err
+	return slices.DeleteFunc(slices.Clone(r.jobs), func(j *job) bool { return j.now() == starting }), err
 }
 
 func (r *Runner) load() error {
@@ -269,28 +276,44 @@ func (r *Runner) load() error {
 }
 
 func (r *Runner) start(in RunInput, timeout time.Duration) (*job, error) {
+	j, err := r.reserve(in)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.launch(j, in); err != nil {
+		r.mu.Lock()
+		defer r.unlock()
+		r.forget(j)
+		return nil, err
+	}
+	j.advance(launched)
+	go j.supervise(timeout)
+	go r.tend(j)
+	return j, nil
+}
+
+func (r *Runner) reserve(in RunInput) (*job, error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	if err := r.load(); err != nil {
 		return nil, err
 	}
-	r.saveUnsaved()
 	if err := r.makeRoom(in.Internal); err != nil {
 		return nil, err
 	}
-	rec := record{ID: "c" + strings.ToLower(rand.Text()[:12]), Command: in.Command, Directory: in.Directory, Terminal: in.Terminal, SeparateStderr: in.SeparateStderr, Internal: in.Internal, State: Running, Started: time.Now()}
-	at, err := r.place(&rec)
+	j := reserved(r.store(), record{ID: "c" + strings.ToLower(rand.Text()[:12]), Command: in.Command, Directory: in.Directory, Terminal: in.Terminal, SeparateStderr: in.SeparateStderr, Internal: in.Internal, State: Running, Started: time.Now()}, r.log())
+	r.jobs = append(r.jobs, j)
+	return j, nil
+}
+
+func (r *Runner) launch(j *job, in RunInput) error {
+	at, err := r.place(&j.record)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	j.store, j.unsaved = at.store, j.record.NoOutput
 	cmd := r.Shell([]string{"bash", "-c", in.Command})
 	cmd.Dir = in.Directory
-	p, err := launch(cmd, in, at.output, at.stderr)
-	if err != nil {
-		return nil, errors.Join(err, at.store.remove(rec.ID))
-	}
-	j := supervised(at.store, rec, p, timeout, r.log())
-	r.jobs = append(r.jobs, j)
-	go r.tend(j)
-	return j, nil
+	j.process, err = launch(cmd, in, at.output, at.stderr)
+	return err
 }
