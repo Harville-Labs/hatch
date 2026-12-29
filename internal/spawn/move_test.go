@@ -61,7 +61,7 @@ func newTrip(t *testing.T) trip {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := map[string]string{"ssh": fakeSSH, "hatch-remote-control": fakeSupervisor, "hatch-move": "#!/bin/sh\nexport HATCH_THREADS='" + filepath.Join(filepath.Dir(receiver), "threads") + "'\nexec bash '" + receiver + "' \"$@\"\n"}
+	bin := map[string]string{"ssh": fakeSSH, "hatch-remote-control": fakeSupervisor, "hatch-move": "#!/bin/sh\nif [ -f \"$FAKE/gitconfig\" ]; then export GIT_CONFIG_SYSTEM=\"$FAKE/gitconfig\"; fi\nexport HATCH_THREADS='" + filepath.Join(filepath.Dir(receiver), "threads") + "'\nexec bash '" + receiver + "' \"$@\"\n"}
 	if _, err := exec.LookPath("flock"); err != nil {
 		bin["flock"], bin["head"] = noFlock, exactHead
 	}

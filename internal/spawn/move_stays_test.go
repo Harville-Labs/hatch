@@ -75,8 +75,7 @@ func TestANestedRepositoryMovesAsideWithTheCommandItNames(t *testing.T) {
 }
 
 func (tr trip) lfsInstalledThere() {
-	must(tr.t, tr.away, `git config -f .gitconfig filter.lfs.required true && git config -f .gitconfig filter.lfs.clean cat &&
-		git config -f .gitconfig filter.lfs.smudge '[ "$GIT_LFS_SKIP_SMUDGE" = 1 ] && cat'`)
+	tr.write("[filter \"lfs\"]\n\trequired = true\n\tclean = cat\n\tsmudge = \"test \\\"$GIT_LFS_SKIP_SMUDGE\\\" = 1 && cat\"\n", tr.fake, "gitconfig")
 }
 
 func TestWhatStaysIsNamedHereAndInTheFirstPrompt(t *testing.T) {
