@@ -162,6 +162,43 @@ func TestTrackerCountsADrivenRemoteControlHarnessButNotAConnectedOne(t *testing.
 	}
 }
 
+func TestTrackerKnowsWhichHarnessWorksBeforeItsNextSample(t *testing.T) {
+	proc := fstest.MapFS{
+		"1/stat":  stat(1, "S", 1),
+		"2/stat":  statCPU(2, 1, "S", 2, 0),
+		"23/stat": statCPU(23, 1, "S", 5, 0),
+		"24/stat": statCPU(24, 23, "S", 5, 1000),
+		"34/stat": statCPU(34, 23, "S", 6, 1000),
+	}
+	state := fstest.MapFS{
+		"remote-control-claude.pids": {Data: []byte("11 24\n")},
+		"remote-control-codex.pids":  {Data: []byte("12 34\n")},
+	}
+	tracker := activity.New(proc, state, idle.Baseline{Init: 1, Reporter: 2, Listener: 7}, []string{"claude", "codex"}, 10*time.Second, time.Now)
+	step := func(what string, claude, codex bool) {
+		t.Helper()
+		if got := [2]bool{tracker.Busy("claude"), tracker.Busy("codex")}; got != [2]bool{claude, codex} {
+			t.Errorf("%s: claude and codex busy = %v, want %v", what, got, [2]bool{claude, codex})
+		}
+	}
+	sample := func() {
+		t.Helper()
+		if err := tracker.Sample(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sample()
+	step("nobody drives either", false, false)
+	proc["24/stat"] = statCPU(24, 23, "S", 5, 1050)
+	step("claude started to work since the sample", true, false)
+	sample()
+	step("claude worked in the latest sample", true, false)
+	sample()
+	step("claude has been quiet for a whole sample", false, false)
+	proc["24/stat"] = &fstest.MapFile{Data: []byte("not a stat line")}
+	step("hatch can't tell", true, true)
+}
+
 func TestTrackerCountsARunningTask(t *testing.T) {
 	c := &clock{time.Unix(1000, 0)}
 	state := fstest.MapFS{
@@ -196,7 +233,7 @@ func TestRemoteControlProcessesReadsEachSupervisorsPIDs(t *testing.T) {
 		"moved-claude-0b7c1c52.pids":      {Data: []byte("31 32\n")},
 	}
 	got := activity.RemoteControlProcesses(dir, []string{"claude", "codex", "t3", "opencode", "antigravity", "missing"})
-	want := []idle.RemoteControlProcesses{{Supervisor: 31, Harness: 32}, {Supervisor: 11, Harness: 24}, {Supervisor: 12}}
+	want := []idle.RemoteControlProcesses{{Supervisor: 31, Harness: 32}, {Name: "claude", Supervisor: 11, Harness: 24}, {Name: "codex", Supervisor: 12}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("RemoteControlProcesses = %+v, want %+v", got, want)
 	}

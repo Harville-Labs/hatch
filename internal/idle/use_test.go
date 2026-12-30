@@ -2,6 +2,7 @@ package idle_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -71,6 +72,36 @@ func TestInUse(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := idle.InUse(tt.prev, tt.cur, base, busy); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("InUse = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestBusyHarnessesNamesOnlyTheHarnessWhoseOwnSessionWorks(t *testing.T) {
+	codex := idle.Process{PID: 34, PPID: 23, Start: 6, CPU: 900}
+	moved := idle.Process{PID: 44, PPID: 23, Start: 7, CPU: 900}
+	sessions := []idle.RemoteControlProcesses{{Name: "claude", Supervisor: 11, Harness: 24}, {Name: "codex", Harness: 34}, {Harness: 44}}
+	look := func(ps ...idle.Process) idle.Sample {
+		s := sample(append([]idle.Process{supervisor, tmux}, ps...)...)
+		s.RemoteControl = sessions
+		return s
+	}
+	connected := look(claude, spawned, codex, moved)
+	for _, tt := range []struct {
+		name      string
+		prev, cur idle.Sample
+		want      []string
+	}{
+		{"the first sample", idle.Sample{}, connected, nil},
+		{"two connected harnesses nobody drives", connected, look(ran(claude, 1), spawned, ran(codex, busy-1), moved), nil},
+		{"a tool claude runs for its session", connected, look(ran(claude, 3), ran(spawned, busy-3), codex, moved), []string{"claude"}},
+		{"codex works while claude waits", connected, look(claude, ran(spawned, 1), ran(codex, busy), moved), []string{"codex"}},
+		{"both work", connected, look(ran(claude, busy), spawned, ran(codex, busy), moved), []string{"claude", "codex"}},
+		{"only a moved thread works", connected, look(claude, spawned, codex, ran(moved, busy)), nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := idle.BusyHarnesses(tt.prev, tt.cur, base, busy); !slices.Equal(got, tt.want) {
+				t.Fatalf("BusyHarnesses = %v, want %v", got, tt.want)
 			}
 		})
 	}
