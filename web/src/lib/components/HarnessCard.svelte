@@ -13,6 +13,7 @@ import {
   sshSignIn,
 } from "../harnesses.ts";
 import type { Logins } from "../logins.svelte.ts";
+import { canReconnect } from "../reconnect.ts";
 import { openLink, progress, signInDestination } from "../remote.ts";
 import type { WorkspaceSignIns } from "../signins.svelte.ts";
 import { signInStatus } from "../signins.ts";
@@ -32,6 +33,7 @@ let {
   signIns,
   logins,
   onSignOut,
+  onReconnect,
 }: {
   name: string;
   workspaceState: WorkspaceState;
@@ -41,6 +43,7 @@ let {
   signIns: WorkspaceSignIns | undefined;
   logins: Logins;
   onSignOut: (signIn: SignIn) => void;
+  onReconnect: (harness: string) => Promise<void>;
 } = $props();
 
 const label = $derived(harnessLabel(harness));
@@ -80,20 +83,21 @@ const pairs = $derived(state === "connected" && signIn?.pairs === true && signIn
       >
         {badge.label}
       </Badge>
-      <div class="ml-auto flex items-center gap-2">
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
         {#if link}
           <Button
             href={link.href}
             target="_blank"
             rel="noopener noreferrer"
             size="sm"
-            class="gap-1"
+            class="gap-1 max-sm:h-11"
           >
             {link.label}<ArrowUpRight class="size-3.5" aria-hidden="true" />
           </Button>
         {:else if pairs && !signIns?.pairings[harness]}
           <Button
             size="sm"
+            class="max-sm:h-11"
             loading={signIns?.busy[harness] === "pair"}
             loadingLabel="Asking OpenCode"
             onclick={() => signIns?.pair(harness)}
@@ -103,6 +107,7 @@ const pairs = $derived(state === "connected" && signIn?.pairs === true && signIn
         {:else if state === "install-failed" && signIn && signIns}
           <Button
             size="sm"
+            class="max-sm:h-11"
             loading={signIns.busy[harness] === "retry"}
             loadingLabel="Retrying"
             onclick={() => signIns?.retryInstall(harness)}
@@ -112,6 +117,7 @@ const pairs = $derived(state === "connected" && signIn?.pairs === true && signIn
         {:else if needsSignIn && destination === "workspace" && !pending && signIn}
           <Button
             size="sm"
+            class="max-sm:h-11"
             loading={signIns?.busy[harness] === "start"}
             loadingLabel="Starting"
             onclick={() => signIns?.signIn(harness)}
@@ -119,11 +125,24 @@ const pairs = $derived(state === "connected" && signIn?.pairs === true && signIn
             {signIn.login?.state === "failed" ? "Sign in again" : `Sign in to ${label}`}
           </Button>
         {/if}
+        {#if signIns && canReconnect(state)}
+          <Button
+            variant="outline"
+            size="sm"
+            class="max-sm:h-11"
+            aria-label={`Reconnect ${label}`}
+            loading={signIns.busy[harness] === "reconnect"}
+            loadingLabel="Reconnecting"
+            onclick={() => onReconnect(harness)}
+          >
+            Reconnect
+          </Button>
+        {/if}
         {#if signIn && signIn.signedIn === "yes" && signIn.web && !signIn.shared && (state === "connected" || state === "failed")}
           <Button
             variant="ghost"
             size="sm"
-            class="text-foreground-muted"
+            class="text-foreground-muted max-sm:h-11"
             onclick={() => onSignOut(signIn)}
           >
             Sign out

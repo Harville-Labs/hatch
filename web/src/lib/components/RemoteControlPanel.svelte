@@ -1,8 +1,10 @@
 <script lang="ts">
+import { Button } from "@sivir-ui/svelte/components/button";
 import * as Card from "@sivir-ui/svelte/components/card";
 import type { SignIn, Workspace } from "../api.ts";
 import { harnessLabel, remoteControlChoices } from "../harnesses.ts";
 import type { Logins } from "../logins.svelte.ts";
+import { describeWorking } from "../reconnect.ts";
 import { WorkspaceSignIns } from "../signins.svelte.ts";
 import ConfirmDialog, { type Confirmation } from "./ConfirmDialog.svelte";
 import HarnessCard from "./HarnessCard.svelte";
@@ -15,6 +17,7 @@ let {
 
 let signIns = $state<WorkspaceSignIns | undefined>();
 let confirmation = $state<Confirmation | null>(null);
+let reconnectingAll = $state(false);
 
 const harnesses = $derived(remoteControlChoices(workspace.remoteControl));
 const running = $derived(workspace.state === "running");
@@ -40,7 +43,47 @@ function confirmSignOut(signIn: SignIn) {
     run: async () => signIns?.signOut(signIn.harness),
   };
 }
+
+async function reconnect(chosen: string[]) {
+  const current = signIns;
+  if (current === undefined) return;
+  const left = await Promise.all(chosen.map((harness) => current.reconnect(harness)));
+  const working = chosen.filter((_, i) => left[i]);
+  if (working.length === 0 || current !== signIns) return;
+  confirmation = {
+    ...describeWorking(name, working),
+    action: "Stop and reconnect",
+    pendingLabel: "Reconnecting",
+    run: async () => {
+      await Promise.all(working.map((harness) => current.reconnect(harness, true)));
+    },
+  };
+}
+
+async function reconnectAll() {
+  reconnectingAll = true;
+  await reconnect(harnesses);
+  reconnectingAll = false;
+}
 </script>
+
+<div class="mt-0.5 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <p class="text-sm text-foreground-muted">
+    Each app below drives this workspace once it is signed in and connected.
+  </p>
+  {#if signIns && harnesses.length > 1}
+    <Button
+      variant="outline"
+      size="sm"
+      class="self-start max-sm:h-11 sm:self-auto"
+      loading={reconnectingAll}
+      loadingLabel="Reconnecting"
+      onclick={reconnectAll}
+    >
+      Reconnect all
+    </Button>
+  {/if}
+</div>
 
 <Card.Root class="gap-0 overflow-hidden p-0">
   <ul class="divide-y divide-border">
@@ -54,6 +97,7 @@ function confirmSignOut(signIn: SignIn) {
         {signIns}
         {logins}
         onSignOut={confirmSignOut}
+        onReconnect={(harness) => reconnect([harness])}
       />
     {/each}
   </ul>

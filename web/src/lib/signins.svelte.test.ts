@@ -3,6 +3,8 @@ import type { SignIn } from "./api.ts";
 
 const api = vi.hoisted(() => ({ listSignIns: vi.fn(), startSignIn: vi.fn(), pairDevice: vi.fn() }));
 vi.mock("./api.ts", () => api);
+const reconnectWorkspace = vi.hoisted(() => vi.fn());
+vi.mock("./reconnectApi.ts", () => ({ reconnectWorkspace }));
 
 const { WorkspaceSignIns } = await import("./signins.svelte.ts");
 
@@ -102,5 +104,58 @@ test("a refused pairing shows why and no link", async () => {
   expect(signIns.pairings.opencode).toBeUndefined();
   expect(signIns.failures.opencode).toContain("relay isn't up");
   expect(signIns.busy.opencode).toBeUndefined();
+  stop();
+});
+
+const claude: SignIn = {
+  harness: "claude",
+  signedIn: "yes",
+  remoteControl: "connected",
+  shared: false,
+  web: true,
+};
+
+async function connectedClaude() {
+  api.listSignIns.mockReset().mockResolvedValue([claude]);
+  const signIns = new WorkspaceSignIns("dev", () => {});
+  const stop = signIns.start();
+  await vi.advanceTimersByTimeAsync(0);
+  return { signIns, stop };
+}
+
+test("a reconnect shows the harness starting at once", async () => {
+  const { signIns, stop } = await connectedClaude();
+  reconnectWorkspace.mockResolvedValue([{ harness: "claude", outcome: "reconnecting" }]);
+  api.listSignIns.mockResolvedValue([{ ...claude, remoteControl: "starting" }]);
+
+  expect(await signIns.reconnect("claude")).toBe(false);
+  expect(reconnectWorkspace).toHaveBeenLastCalledWith("dev", { harness: "claude", force: false });
+  expect(signIns.list?.[0]?.remoteControl).toBe("starting");
+  expect(signIns.busy.claude).toBeUndefined();
+  stop();
+});
+
+test("a working agent is reported, not stopped, until the reconnect is forced", async () => {
+  const { signIns, stop } = await connectedClaude();
+  reconnectWorkspace.mockResolvedValue([{ harness: "claude", outcome: "busy" }]);
+  expect(await signIns.reconnect("claude")).toBe(true);
+  expect(signIns.failures.claude).toBe("");
+
+  reconnectWorkspace.mockResolvedValue([{ harness: "claude", outcome: "reconnecting" }]);
+  expect(await signIns.reconnect("claude", true)).toBe(false);
+  expect(reconnectWorkspace).toHaveBeenLastCalledWith("dev", { harness: "claude", force: true });
+  stop();
+});
+
+test("a failed reconnect shows why on the harness", async () => {
+  const { signIns, stop } = await connectedClaude();
+  const message = "its supervisor is still busy starting it";
+  reconnectWorkspace.mockResolvedValue([{ harness: "claude", outcome: "failed", message }]);
+  expect(await signIns.reconnect("claude")).toBe(false);
+  expect(signIns.failures.claude).toBe(message);
+
+  reconnectWorkspace.mockRejectedValue(new Error("its image is too old to reconnect"));
+  await signIns.reconnect("claude");
+  expect(signIns.failures.claude).toBe("its image is too old to reconnect");
   stop();
 });

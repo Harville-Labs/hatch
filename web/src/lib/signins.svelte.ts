@@ -8,12 +8,13 @@ import {
   signOutOf,
   startSignIn,
 } from "./api.ts";
+import { reconnectWorkspace } from "./reconnectApi.ts";
 import { signInPending } from "./signins.ts";
 
 const quick = 2000;
 const slow = 10000;
 
-export type SignInAction = "start" | "code" | "retry" | "pair";
+export type SignInAction = "start" | "code" | "retry" | "pair" | "reconnect";
 
 export class WorkspaceSignIns {
   list = $state<SignIn[] | null>(null);
@@ -54,15 +55,35 @@ export class WorkspaceSignIns {
   }
 
   signIn(harness: string): Promise<void> {
-    return this.#act(harness, "start", () => startSignIn(this.#name, harness));
+    return this.#act(harness, "start", async () =>
+      this.#replace(await startSignIn(this.#name, harness)),
+    );
   }
 
   sendCode(harness: string, code: string): Promise<void> {
-    return this.#act(harness, "code", () => sendSignInCode(this.#name, harness, code));
+    return this.#act(harness, "code", async () =>
+      this.#replace(await sendSignInCode(this.#name, harness, code)),
+    );
   }
 
   retryInstall(harness: string): Promise<void> {
-    return this.#act(harness, "retry", () => retryInstall(this.#name, harness));
+    return this.#act(harness, "retry", async () =>
+      this.#replace(await retryInstall(this.#name, harness)),
+    );
+  }
+
+  /** Reconnects harness, and answers whether it left it alone because its agent works. */
+  async reconnect(harness: string, force = false): Promise<boolean> {
+    let working = false;
+    await this.#act(harness, "reconnect", async () => {
+      const [result] = await reconnectWorkspace(this.#name, { harness, force });
+      if (result?.outcome === "failed") throw new Error(result.message);
+      working = result?.outcome === "busy";
+      if (working) return;
+      this.clearPairing(harness);
+      await this.#load();
+    });
+    return working;
   }
 
   async pair(harness: string): Promise<void> {
@@ -115,11 +136,11 @@ export class WorkspaceSignIns {
     this.list = this.list?.map((s) => (s.harness === updated.harness ? updated : s)) ?? [updated];
   }
 
-  async #act(harness: string, kind: SignInAction, call: () => Promise<SignIn>) {
+  async #act(harness: string, kind: SignInAction, call: () => Promise<void>) {
     this.busy[harness] = kind;
     this.failures[harness] = "";
     try {
-      this.#replace(await call());
+      await call();
     } catch (err) {
       this.failures[harness] = err instanceof Error ? err.message : String(err);
     } finally {

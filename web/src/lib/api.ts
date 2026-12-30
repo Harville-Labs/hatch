@@ -270,7 +270,7 @@ export function signInAgain(err: unknown): never {
   throw err;
 }
 
-function workspacePath(name: string, action = ""): string {
+export function workspacePath(name: string, action = ""): string {
   return `/api/workspaces/${encodeURIComponent(name)}${action}`;
 }
 
