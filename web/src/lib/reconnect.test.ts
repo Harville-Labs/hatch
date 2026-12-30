@@ -122,10 +122,10 @@ describe("the Reconnect all summary", () => {
     expect(summary).toEqual({
       text: "No workspace was reconnected.",
       notes: [
-        "Couldn't reconnect old: its image is too old to reconnect",
-        "Couldn't reconnect big: workspace big can't wake: over quota",
-        "Couldn't reconnect dev (Codex): its supervisor is still busy",
-        "Couldn't reconnect odd (Codex): hatch didn't say why",
+        "Couldn't reconnect old: its image is too old to reconnect.",
+        "Couldn't reconnect big: workspace big can't wake: over quota.",
+        "Couldn't reconnect dev (Codex): its supervisor is still busy.",
+        "Couldn't reconnect odd (Codex): hatch didn't say why.",
       ],
       failed: true,
     });

@@ -43,7 +43,8 @@ const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
 function reason(message: string | undefined, subject: string): string {
   const text = message?.startsWith(`${subject}: `) ? message.slice(subject.length + 2) : message;
-  return text || "hatch didn't say why";
+  if (!text) return "hatch didn't say why.";
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
 function counted(counts: [number, string][]): string {
