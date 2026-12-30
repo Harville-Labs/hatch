@@ -72,7 +72,7 @@ func main() {
 		tracker.Setup = activity.SetupState(state)
 	}
 	if signInToken != "" {
-		go serveSignIns(*signIn, signInToken, home, *envDir, harnesses, tracker.RemoteControl, log)
+		go serveSignIns(*signIn, signInToken, home, *envDir, harnesses, tracker, log)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go tracker.Run(ctx, *interval, log)
@@ -92,12 +92,13 @@ func main() {
 	os.Exit(code)
 }
 
-func serveSignIns(addr, token, home, envDir string, names []string, states func() map[string]string, log *slog.Logger) {
+func serveSignIns(addr, token, home, envDir string, names []string, tracker *activity.Tracker, log *slog.Logger) {
 	w := &login.Workspace{
 		Home:    home,
 		HomeFS:  os.DirFS(home),
 		Env:     os.DirFS(envDir),
-		States:  states,
+		States:  tracker.RemoteControl,
+		Busy:    tracker.Busy,
 		Run:     login.ShellRun(home, 10*time.Second),
 		Command: func(ctx context.Context, args []string) *exec.Cmd { return login.Shell(ctx, home, args) },
 		Wait:    30 * time.Second,
