@@ -33,6 +33,7 @@ Open the address and choose **Sign in**. The app sends you to the provider's sig
 | Save, list and delete templates | `save_template`, `list_templates`, `delete_template` |
 | Change a workspace's image, size, or ttl | `update_workspace` |
 | Put a workspace to sleep, or wake it | `sleep_workspace`, `wake_workspace` |
+| Reconnect Remote Control in one workspace or in all of them. See [Reconnect](remote-control.md#reconnect) | None |
 | Delete a workspace and its home volume, after typing its name | `delete_workspace` |
 | Add and remove your SSH keys, and revoke a computer | `connect_computer`, `disconnect_computer` |
 | Set and remove your provider credentials | None |
