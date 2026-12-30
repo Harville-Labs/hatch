@@ -74,6 +74,11 @@ func (f *signInServer) Pair(ctx context.Context, addr netip.AddrPort, token, har
 	return f.agent.Pair(ctx, f.addr, token, harness)
 }
 
+func (f *signInServer) Reconnect(ctx context.Context, addr netip.AddrPort, token, harness string, force bool) (login.Reconnected, error) {
+	f.record(addr, token)
+	return f.agent.Reconnect(ctx, f.addr, token, harness, force)
+}
+
 func serveSignIns(t *testing.T, h *webHarness, name string) *signInServer {
 	t.Helper()
 	sb, err := h.sandbox.AgentsV1beta1().Sandboxes(namespace).Get(context.Background(), name, metav1.GetOptions{})

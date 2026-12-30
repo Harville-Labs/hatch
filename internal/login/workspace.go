@@ -49,13 +49,15 @@ type WorkspaceStatus struct {
 
 // Workspace runs the sign-ins of the harnesses whose Remote Control a
 // workspace runs. It reads each login from the workspace itself, so a sign-in
-// over SSH counts as one from the web.
+// over SSH counts as one from the web. Busy reports whether a
+// harness's agent works, and nil means that none does.
 type Workspace struct {
 	Home      string
 	HomeFS    fs.FS
 	Env       fs.FS
 	Harnesses []Harness
 	States    func() map[string]string
+	Busy      func(harness string) bool
 	Run       Run
 	Command   func(ctx context.Context, args []string) *exec.Cmd
 	Wait      time.Duration
@@ -92,15 +94,19 @@ func (w *Workspace) Status(ctx context.Context) WorkspaceStatus {
 }
 
 func (w *Workspace) one(ctx context.Context, h Harness) HarnessStatus {
+	return w.status(ctx, h, w.state(h))
+}
+
+func (w *Workspace) state(h Harness) string {
 	if w.States == nil {
-		return w.status(ctx, h, "")
+		return ""
 	}
-	return w.status(ctx, h, w.States()[h.Name])
+	return w.States()[h.Name]
 }
 
 func (w *Workspace) status(ctx context.Context, h Harness, rc string) HarnessStatus {
 	st := HarnessStatus{Harness: h.Name, SignedIn: h.Check(ctx, w.HomeFS, w.Env, w.Run), RemoteControl: rc}
-	if rc == "connected" {
+	if rc == connected {
 		st.RemoteControlURL = w.found(h, "url")
 		st.RemoteControlName = w.found(h, "name")
 	}
@@ -234,8 +240,8 @@ func (w *Workspace) RetryInstall(ctx context.Context, h Harness) (HarnessStatus,
 }
 
 // Handler serves w to the holder of token: GET / for every harness, and POST
-// /{harness}/login, /{harness}/code, /{harness}/logout, /{harness}/install and
-// /{harness}/pair. A pairing is sent with no-store and never logged.
+// /{harness}/login, /{harness}/code, /{harness}/logout, /{harness}/install,
+// /{harness}/reconnect and /{harness}/pair. A pairing is sent with no-store and never logged.
 func (w *Workspace) Handler(token string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) {
@@ -280,6 +286,7 @@ func (w *Workspace) Handler(token string) http.Handler {
 		}
 		writeJSON(rw, st)
 	}))
+	mux.HandleFunc("POST /{harness}/reconnect", w.withHarness(w.handleReconnect))
 	mux.HandleFunc("POST /{harness}/pair", w.withHarness(func(rw http.ResponseWriter, r *http.Request, h Harness) {
 		p, err := w.Pair(r.Context(), h)
 		rw.Header().Set("Cache-Control", "no-store")

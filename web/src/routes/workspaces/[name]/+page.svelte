@@ -233,9 +233,6 @@ function handleEdited(applied: Applied | null) {
     <section aria-labelledby="remote-heading" class="mt-10">
       <h2 id="remote-heading" class="text-lg font-semibold tracking-tight">Remote Control</h2>
       {#if remote}
-        <p class="mt-0.5 mb-4 text-sm text-foreground-muted">
-          Each app below drives this workspace once it is signed in and connected.
-        </p>
         <RemoteControlPanel {workspace} logins={app.logins} onChanged={refresh} />
       {:else}
         <p class="mt-0.5 text-sm text-foreground-muted">

@@ -22,6 +22,13 @@ import {
 } from "#lib/filter.ts";
 import { anyStarting } from "#lib/format.ts";
 import { poll } from "#lib/poll.ts";
+import {
+  type ReconnectSummary,
+  reconnectEach,
+  reconnectTargets,
+  summarize,
+} from "#lib/reconnect.ts";
+import { reconnectWorkspace } from "#lib/reconnectApi.ts";
 
 const app = useApp();
 
@@ -30,6 +37,8 @@ let error = $state("");
 let query = $state("");
 let stateFilter = $state<StateFilter>("all");
 let templates = $state<Template[]>([]);
+let reconnecting = $state(false);
+let reconnected = $state<ReconnectSummary | null>(null);
 
 const filterable = $derived((workspaces?.length ?? 0) >= filterFrom);
 const shown = $derived(
@@ -40,6 +49,7 @@ const shown = $derived(
     : workspaces,
 );
 const counts = $derived(countByState(workspaces ?? []));
+const targets = $derived(reconnectTargets(workspaces ?? []));
 
 const busy = $derived(
   workspaces !== null &&
@@ -72,6 +82,17 @@ onMount(() => {
 
 $effect(() => poll(refresh, busy ? 3000 : 15000));
 
+async function reconnectAll() {
+  reconnecting = true;
+  reconnected = null;
+  reconnected = summarize(await reconnectEach(
+    targets.map((w) => w.name),
+    (name) => reconnectWorkspace(name),
+  ));
+  reconnecting = false;
+  refresh();
+}
+
 function clearFilter() {
   query = "";
   stateFilter = "all";
@@ -90,9 +111,23 @@ function clearFilter() {
       </p>
     </div>
     {#if workspaces && workspaces.length > 0}
-      <Button href="/new" class="self-start sm:self-auto">
-        <Plus aria-hidden="true" />New workspace
-      </Button>
+      <div class="flex shrink-0 items-center gap-2">
+        {#if targets.length > 0}
+          <Button
+            variant="outline"
+            class="max-sm:h-11"
+            title="Reconnects Remote Control on all your workspaces, and wakes those that sleep"
+            loading={reconnecting}
+            loadingLabel="Reconnecting"
+            onclick={reconnectAll}
+          >
+            Reconnect all
+          </Button>
+        {/if}
+        <Button href="/new" class="max-sm:h-11">
+          <Plus aria-hidden="true" />New workspace
+        </Button>
+      </div>
     {/if}
   </div>
 
@@ -110,6 +145,16 @@ function clearFilter() {
   <div aria-live="polite" class="empty:hidden">
     {#if error}
       <ErrorNotice class="mt-6" message={error} />
+    {/if}
+    {#if reconnected}
+      <Alert.Root variant={reconnected.failed ? "warning" : "info"} class="mt-6">
+        <Alert.Description class="flex flex-col gap-1 text-sm wrap-anywhere text-foreground">
+          <p>{reconnected.text}</p>
+          {#each reconnected.notes as note (note)}
+            <p>{note}</p>
+          {/each}
+        </Alert.Description>
+      </Alert.Root>
     {/if}
   </div>
 

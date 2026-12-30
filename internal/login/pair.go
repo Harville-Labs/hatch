@@ -148,7 +148,7 @@ func (w *Workspace) Pair(ctx context.Context, h Harness) (Pairing, error) {
 	if !h.Pairs {
 		return Pairing{}, fmt.Errorf("%s: %w", h.Name, ErrNoPairing)
 	}
-	if st := w.one(ctx, h); st.RemoteControl != "connected" {
+	if st := w.one(ctx, h); st.RemoteControl != connected {
 		return Pairing{}, fmt.Errorf("%s: %w", h.Name, ErrNotConnected)
 	}
 	return pairOpenCode(ctx, w.HomeFS, loopback)

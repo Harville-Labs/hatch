@@ -2,6 +2,12 @@
 
 All notable changes to hatch are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, a minor version may break compatibility. Every such change is marked **Breaking**.
 
+## [Unreleased]
+
+### Added
+
+- **Reconnect** in the web app brings Remote Control back when an app lost its link, for every harness. The workspace's page reconnects one harness or all of them, and **Reconnect all** on the Workspaces page wakes your sleeping Remote Control workspaces and reconnects the running ones. A harness whose agent works is skipped, or restarted once you confirm. See [Reconnect](docs/use/remote-control.md#reconnect). A workspace that already runs needs one sleep and wake first, to get this release's image.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added

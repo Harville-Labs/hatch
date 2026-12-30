@@ -1,6 +1,7 @@
 package idle
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -37,7 +38,10 @@ func HarnessBusyTicks(interval time.Duration) uint64 {
 
 // RemoteControlProcesses are the PIDs one Remote Control supervisor reports:
 // its own and the harness command's in its tmux session, 0 when none runs.
+// Name is the harness, or "" for a thread that move_session brought, which
+// has a session of its own.
 type RemoteControlProcesses struct {
+	Name       string
 	Supervisor int
 	Harness    int
 }
@@ -69,6 +73,45 @@ type identity struct {
 	start uint64
 }
 
+func (s Sample) byIdentity() map[identity]Process {
+	all := make(map[identity]Process, len(s.Processes))
+	for _, p := range s.Processes {
+		all[identity{p.PID, p.Start}] = p
+	}
+	return all
+}
+
+type root struct {
+	role    role
+	harness string
+}
+
+func ticks(before map[identity]Process, p Process) uint64 {
+	earlier := before[identity{p.PID, p.Start}]
+	if p.CPU <= earlier.CPU {
+		return 0
+	}
+	return p.CPU - earlier.CPU
+}
+
+// BusyHarnesses names the harnesses whose own Remote Control session ran at
+// least harnessBusy ticks of CPU between prev and cur, counted as InUse
+// counts them all together. A thread that move_session brought never counts.
+func BusyHarnesses(prev, cur Sample, base Baseline, harnessBusy uint64) []string {
+	if len(prev.Processes) == 0 {
+		return nil
+	}
+	before, roots := prev.byIdentity(), classify(cur, base)
+	cpu := map[string]uint64{}
+	for _, p := range cur.Processes {
+		if r := roots[p.PID]; r.role == harness && r.harness != "" {
+			cpu[r.harness] += ticks(before, p)
+		}
+	}
+	maps.DeleteFunc(cpu, func(_ string, ran uint64) bool { return ran == 0 || ran < harnessBusy })
+	return slices.Sorted(maps.Keys(cpu))
+}
+
 // InUse reports what kept a workspace busy between prev and cur, in Uses
 // order. A process counts once it is alive in both samples, so one shorter
 // than an interval, such as a readiness probe's connection, never does.
@@ -82,22 +125,14 @@ func InUse(prev, cur Sample, base Baseline, harnessBusy uint64) []Use {
 		}
 		return nil
 	}
-	before := make(map[identity]Process, len(prev.Processes))
-	for _, p := range prev.Processes {
-		before[identity{p.PID, p.Start}] = p
-	}
-	roles := classify(cur, base)
+	before, roots := prev.byIdentity(), classify(cur, base)
 	used := map[Use]bool{UseTask: cur.TaskRunning}
 	var harnessCPU uint64
 	for _, p := range cur.Processes {
 		earlier, seen := before[identity{p.PID, p.Start}]
-		switch roles[p.PID] {
+		switch roots[p.PID].role {
 		case harness:
-			if !seen {
-				harnessCPU += p.CPU
-			} else if p.CPU > earlier.CPU {
-				harnessCPU += p.CPU - earlier.CPU
-			}
+			harnessCPU += ticks(before, p)
 		case session:
 			used[UseSSH] = used[UseSSH] || seen && !p.Zombie && !earlier.Zombie
 		case other:
@@ -114,39 +149,39 @@ func InUse(prev, cur Sample, base Baseline, harnessBusy uint64) []Use {
 	return uses
 }
 
-func classify(s Sample, base Baseline) map[int]role {
+func classify(s Sample, base Baseline) map[int]root {
 	parent := make(map[int]int, len(s.Processes))
 	for _, p := range s.Processes {
 		parent[p.PID] = p.PPID
 	}
-	roots := map[int]role{base.Listener: session}
+	roots := map[int]root{base.Listener: {role: session}}
 	for _, rc := range s.RemoteControl {
 		if rc.Supervisor > 0 {
-			roots[rc.Supervisor] = ignored
+			roots[rc.Supervisor] = root{role: ignored}
 		}
 		if rc.Harness > 0 {
-			roots[rc.Harness] = harness
+			roots[rc.Harness] = root{role: harness, harness: rc.Name}
 		}
 	}
-	roles := make(map[int]role, len(s.Processes))
+	under := make(map[int]root, len(s.Processes))
 	for _, p := range s.Processes {
-		roles[p.PID] = other
+		under[p.PID] = root{role: other}
 		for pid, steps := p.PID, 0; pid > 0 && steps <= len(s.Processes); pid, steps = parent[pid], steps+1 {
 			if r, ok := roots[pid]; ok {
-				roles[p.PID] = r
+				under[p.PID] = r
 				break
 			}
 		}
 	}
 	for _, rc := range s.RemoteControl {
 		if host, ok := parent[rc.Harness]; ok && rc.Harness > 0 {
-			roles[host] = ignored
+			under[host] = root{role: ignored}
 		}
 	}
 	for _, pid := range []int{base.Init, base.Reporter, base.Listener} {
-		roles[pid] = ignored
+		under[pid] = root{role: ignored}
 	}
-	return roles
+	return under
 }
 
 // FormatUses writes the known uses in value as InUseAnnotation's value, such

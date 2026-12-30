@@ -26,6 +26,7 @@ The web app's `GET /api/session` lists the names in `options.remoteControl`, and
 | `remoteControl` on `create_workspace` and `update_workspace` sets the annotation and the environment variable, and an empty list removes both | Tested by unit tests (`TestRenderRecordsRemoteControlInTheAnnotationAndTheWorkspaceEnvironment`, `TestRemoteControlIsSetShownAndTurnedOffThroughTheTools`) |
 | A Remote Control workspace sleeps after its idle timeout once nobody drives its harness, and stays awake while someone does | Tested by unit tests (`TestInUse`, `TestTrackerCountsADrivenRemoteControlHarnessButNotAConnectedOne`, `TestRound`) and `scripts/workspace-smoke.sh` with a stand-in harness that idles and then runs on the CPU. The 1% threshold comes from a connected `claude remote-control` 2.1.346 in a hatch pod, which used about 0.2% of a CPU while nobody drove it. No harness was driven from its app in a test |
 | A woken Remote Control workspace connects again | Tested by `scripts/workspace-smoke.sh`, which starts a new container on the same home directory and waits for `connected` |
+| **Reconnect** starts a harness again without disturbing the others, skips one whose agent works unless you confirm, and wakes a sleeping workspace within your quota | Tested by unit tests (`TestBusyHarnessesNamesOnlyTheHarnessWhoseOwnSessionWorks`, `TestReconnectAsksTheHarnesssSupervisorAndSaysWhatHappened`, `TestReconnectAsksEachHarnessOfTheOwnersRunningWorkspace`, `TestReconnectWakesASleepingWorkspaceWithinItsQuota`) and `scripts/workspace-smoke.sh` with stand-in harnesses. No real harness with a dropped link was reconnected in a test |
 | The supervisor reports each harness's state, and `get_workspace`, `list_workspaces` and the web app show it as `remoteControlStatus` | Tested by `scripts/workspace-smoke.sh` (the state files and the activity report) and unit tests (`TestRoundRecordsRemoteControlStatus`, `TestViewShowsTheRemoteControlStatusOfTheWorkspacesOwnHarnesses`). Not run on a cluster |
 | The web app's workspace page runs `codex login --device-auth` and `t3 up --connect --yes --headless` in the workspace and shows their link and code, a pasted code finishes `claude auth login`, sign-out removes the login and stops Remote Control, and a login made over SSH shows without hatch running it | Tested by unit tests with stand-in CLIs that print what the real ones print (`TestADeviceSignInShowsItsURLAndCodeAndEndsSignedIn`, `TestASignInThatWritesItsLoginAndThenFailsCountsAsSignedIn`, `TestASignInOverSSHShowsWithoutHatchRunningIt`, `TestLogoutSignsOutAndStopsRemoteControl`, `TestASignInRunsInTheOwnersWorkspaceWithItsTokenAndSeesSSHLogins`), by `scripts/workspace-smoke.sh` against the image, and in a browser on a kind cluster with codex-cli 0.177.4 and t3 v0.1.16. No device code was approved: the approval was stood in for by writing the login file |
 | The supervisor waits for the login, answers Claude Code's two first-run questions, starts the command in `~/work` in `tmux` session `remote-control-<harness>`, reports `connected` at each harness's ready line with claude's link or codex's machine name, reports `failed` after three quick exits, and starts it again after it exits | Tested by `scripts/workspace-smoke.sh` with stand-in `claude` and `codex` scripts that print what the real ones print |
@@ -130,6 +131,21 @@ ssh dev cat ~/.local/state/hatch/remote-control-claude.log
 ```
 
 `ssh dev tmux ls` lists the running sessions. When the command exits, for example after about 10 minutes without a network connection, the supervisor starts it again within 10 seconds.
+
+## Reconnect
+
+A harness can lose its link to its app and still read `connected`, because the state stays until its session ends. Reconnect ends the session and starts it again:
+
+- On the workspace's page, **Reconnect** on a harness restarts that one. **Reconnect all** does so for each harness of a workspace that has several.
+- On the **Workspaces** page, **Reconnect all** covers all your Remote Control workspaces, whatever the list shows. It wakes those that sleep and reconnects those that run. It leaves workspaces without Remote Control alone, since `ssh` wakes them, and expired ones.
+
+A harness whose agent works, by the measure in [Sleep](#sleep), isn't restarted. The workspace's page asks first whether to stop the agent, and the **Workspaces** page skips it and says so. That measure is CPU use, so an agent that only waits for a long answer can look idle, and a harness that just started can look as if its agent works. A process the agent put in a session of its own, such as with `setsid`, outlives the reconnect. Agent tasks run outside these sessions and go on.
+
+The harness reads `starting` within a few seconds and `connected` about 10 seconds later. If it isn't signed in, hatch checks its login again at once. After a failed install, hatch tries the install again. Conversations that [`move_session`](move.md) brought keep their own sessions, but a moved Codex conversation starts again with Codex, because it runs through Codex's Remote Control.
+
+A workspace that has run since before this release can't reconnect until it sleeps and wakes once.
+
+The API's route is `POST /api/workspaces/<name>/reconnect`. Its body is empty for every harness, or `{"harness": "claude", "force": true}`, where `force` restarts one whose agent works. It answers one outcome for each harness: `reconnecting`, `installing`, `waking`, `starting`, `busy`, `needs-sign-in`, or `failed` with a `message`.
 
 ## Sleep
 

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +34,7 @@ type Tracker struct {
 	mu         sync.Mutex
 	prev       idle.Sample
 	inUse      []idle.Use
+	driven     []string
 	lastActive time.Time
 }
 
@@ -45,24 +47,41 @@ func New(proc, state fs.FS, base idle.Baseline, harnesses []string, interval tim
 	}
 }
 
-func (t *Tracker) Sample() error {
+func (t *Tracker) look() (idle.Sample, error) {
 	processes, err := Processes(t.proc)
-	if err != nil {
-		return err
-	}
-	cur := idle.Sample{
+	return idle.Sample{
 		Processes:     processes,
 		RemoteControl: RemoteControlProcesses(t.state, t.harnesses),
 		TaskRunning:   TaskRunning(t.state),
+	}, err
+}
+
+func (t *Tracker) Sample() error {
+	cur, err := t.look()
+	if err != nil {
+		return err
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.driven = idle.BusyHarnesses(t.prev, cur, t.base, t.busy)
 	t.inUse = idle.InUse(t.prev, cur, t.base, t.busy)
 	if len(t.inUse) > 0 {
 		t.lastActive = t.now()
 	}
 	t.prev = cur
 	return nil
+}
+
+// Busy reports whether harness's agent works: it was busy in the latest
+// sample, or has run as much CPU since. It does when hatch can't tell.
+func (t *Tracker) Busy(harness string) bool {
+	now, err := t.look()
+	if err != nil {
+		return true
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Contains(t.driven, harness) || slices.Contains(idle.BusyHarnesses(t.prev, now, t.base, t.busy), harness)
 }
 
 func (t *Tracker) Run(ctx context.Context, interval time.Duration, log *slog.Logger) {
@@ -168,29 +187,37 @@ func RemoteControlStates(dir fs.FS, harnesses []string) func() map[string]string
 // them to moved-<harness>-<session>.pids. A file that doesn't hold one or two
 // PIDs is left out.
 func RemoteControlProcesses(dir fs.FS, harnesses []string) []idle.RemoteControlProcesses {
-	files, _ := fs.Glob(dir, "moved-*.pids")
-	for _, h := range harnesses {
-		files = append(files, "remote-control-"+h+".pids")
-	}
+	moved, _ := fs.Glob(dir, "moved-*.pids")
 	var all []idle.RemoteControlProcesses
-	for _, name := range files {
-		value, _ := readState(dir, name)
-		fields := strings.Fields(value)
-		if len(fields) == 0 || len(fields) > 2 {
-			continue
+	for _, file := range moved {
+		if pids, ok := readPIDs(dir, file); ok {
+			all = append(all, pids)
 		}
-		var pids [2]int
-		valid := true
-		for i, f := range fields {
-			pid, err := strconv.Atoi(f)
-			valid = valid && err == nil && pid > 0
-			pids[i] = pid
-		}
-		if valid {
-			all = append(all, idle.RemoteControlProcesses{Supervisor: pids[0], Harness: pids[1]})
+	}
+	for _, h := range harnesses {
+		if pids, ok := readPIDs(dir, "remote-control-"+h+".pids"); ok {
+			pids.Name = h
+			all = append(all, pids)
 		}
 	}
 	return all
+}
+
+func readPIDs(dir fs.FS, file string) (idle.RemoteControlProcesses, bool) {
+	value, _ := readState(dir, file)
+	fields := strings.Fields(value)
+	if len(fields) == 0 || len(fields) > 2 {
+		return idle.RemoteControlProcesses{}, false
+	}
+	var pids [2]int
+	for i, f := range fields {
+		pid, err := strconv.Atoi(f)
+		if err != nil || pid <= 0 {
+			return idle.RemoteControlProcesses{}, false
+		}
+		pids[i] = pid
+	}
+	return idle.RemoteControlProcesses{Supervisor: pids[0], Harness: pids[1]}, true
 }
 
 // TaskRunning reports whether an agent task in dir's tasks directory has
