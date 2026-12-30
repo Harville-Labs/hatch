@@ -41,7 +41,7 @@ export async function reconnectEach(
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
-function reason(message: string | undefined, subject: string): string {
+export function reason(message: string | undefined, subject: string): string {
   const text = message?.startsWith(`${subject}: `) ? message.slice(subject.length + 2) : message;
   if (!text) return "hatch didn't say why.";
   return /[.!?]$/.test(text) ? text : `${text}.`;
@@ -104,9 +104,9 @@ export function describeWorking(
 ): { title: string; description: string } {
   const apps = listed.format(harnesses.map(harnessLabel));
   const [agent, it] =
-    harnesses.length === 1 ? ["An agent is", "it is"] : ["Agents are", "they are"];
+    harnesses.length === 1 ? ["An agent seems", "it is"] : ["Agents seem", "they are"];
   return {
     title: `Reconnect ${apps}?`,
-    description: `${agent} working through ${apps} in ${workspace}. Reconnecting stops what ${it} doing.`,
+    description: `${agent} to be working through ${apps} in ${workspace}. Reconnecting stops what ${it} doing.`,
   };
 }

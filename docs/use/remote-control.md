@@ -139,7 +139,7 @@ A harness can lose its link to its app and still read `connected`, because the s
 - On the workspace's page, **Reconnect** on a harness restarts that one. **Reconnect all** does so for each harness of a workspace that has several.
 - On the **Workspaces** page, **Reconnect all** covers all your Remote Control workspaces, whatever the list shows. It wakes those that sleep and reconnects those that run. It leaves workspaces without Remote Control alone, since `ssh` wakes them, and expired ones.
 
-A harness whose agent works, by the measure in [Sleep](#sleep), isn't restarted. The workspace's page asks first whether to stop the agent, and the **Workspaces** page skips it and says so. That measure is CPU use, so an agent that only waits for a long answer can look idle. Agent tasks run outside these sessions and go on.
+A harness whose agent works, by the measure in [Sleep](#sleep), isn't restarted. The workspace's page asks first whether to stop the agent, and the **Workspaces** page skips it and says so. That measure is CPU use, so an agent that only waits for a long answer can look idle, and a harness that just started can look as if its agent works. A process the agent put in a session of its own, such as with `setsid`, outlives the reconnect. Agent tasks run outside these sessions and go on.
 
 The harness reads `starting` within a few seconds and `connected` about 10 seconds later. If it isn't signed in, hatch checks its login again at once. After a failed install, hatch tries the install again. Conversations that [`move_session`](move.md) brought keep their own sessions, but a moved Codex conversation starts again with Codex, because it runs through Codex's Remote Control.
 

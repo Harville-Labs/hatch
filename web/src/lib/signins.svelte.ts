@@ -8,6 +8,7 @@ import {
   signOutOf,
   startSignIn,
 } from "./api.ts";
+import { reason } from "./reconnect.ts";
 import { reconnectWorkspace } from "./reconnectApi.ts";
 import { signInPending } from "./signins.ts";
 
@@ -77,7 +78,7 @@ export class WorkspaceSignIns {
     let working = false;
     await this.#act(harness, "reconnect", async () => {
       const [result] = await reconnectWorkspace(this.#name, { harness, force });
-      if (result?.outcome === "failed") throw new Error(result.message);
+      if (result?.outcome === "failed") throw new Error(reason(result.message, harness));
       working = result?.outcome === "busy";
       if (working) return;
       this.clearPairing(harness);

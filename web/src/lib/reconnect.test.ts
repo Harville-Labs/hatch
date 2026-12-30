@@ -135,11 +135,11 @@ describe("the Reconnect all summary", () => {
 test("the question before a forced reconnect says that it stops the agent", () => {
   expect(describeWorking("dev", ["claude"])).toEqual({
     title: "Reconnect Claude?",
-    description: "An agent is working through Claude in dev. Reconnecting stops what it is doing.",
+    description: "An agent seems to be working through Claude in dev. Reconnecting stops what it is doing.",
   });
   expect(describeWorking("dev", ["claude", "codex"])).toEqual({
     title: "Reconnect Claude and Codex?",
     description:
-      "Agents are working through Claude and Codex in dev. Reconnecting stops what they are doing.",
+      "Agents seem to be working through Claude and Codex in dev. Reconnecting stops what they are doing.",
   });
 });

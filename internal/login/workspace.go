@@ -49,7 +49,7 @@ type WorkspaceStatus struct {
 
 // Workspace runs the sign-ins of the harnesses whose Remote Control a
 // workspace runs. It reads each login from the workspace itself, so a sign-in
-// over SSH counts as one from the web. Busy reports whether a connected
+// over SSH counts as one from the web. Busy reports whether a
 // harness's agent works, and nil means that none does.
 type Workspace struct {
 	Home      string

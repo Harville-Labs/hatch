@@ -26,6 +26,7 @@ const name = $derived(workspace.name);
 $effect(() => {
   if (!running) {
     signIns = undefined;
+    confirmation = null;
     return;
   }
   const next = new WorkspaceSignIns(name, () => onChanged());

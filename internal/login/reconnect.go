@@ -16,6 +16,7 @@ import (
 
 const (
 	installing = "installing"
+	starting   = "starting"
 	connected  = "connected"
 	takeWait   = 10 * time.Second
 )
@@ -62,7 +63,7 @@ func (w *Workspace) Reconnect(ctx context.Context, h Harness, force bool) (Recon
 	switch {
 	case state == installing:
 		return Installing, nil
-	case state == connected && !force && w.Busy != nil && w.Busy(h.Name):
+	case (state == connected || state == starting) && !force && w.Busy != nil && w.Busy(h.Name):
 		return Busy, nil
 	}
 	if err := w.askToReconnect(ctx, h); err != nil {

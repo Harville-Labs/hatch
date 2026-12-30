@@ -149,10 +149,10 @@ test("a working agent is reported, not stopped, until the reconnect is forced", 
 
 test("a failed reconnect shows why on the harness", async () => {
   const { signIns, stop } = await connectedClaude();
-  const message = "its supervisor is still busy starting it";
+  const message = "claude: its supervisor is still busy starting it";
   reconnectWorkspace.mockResolvedValue([{ harness: "claude", outcome: "failed", message }]);
   expect(await signIns.reconnect("claude")).toBe(false);
-  expect(signIns.failures.claude).toBe(message);
+  expect(signIns.failures.claude).toBe("its supervisor is still busy starting it.");
 
   reconnectWorkspace.mockRejectedValue(new Error("its image is too old to reconnect"));
   await signIns.reconnect("claude");
