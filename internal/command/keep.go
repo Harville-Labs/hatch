@@ -156,8 +156,8 @@ func (r *Runner) makeRoom(internal bool) error {
 	if internal {
 		most = keptInternal
 	}
-	for _, j := range slices.Clone(r.jobs) {
-		if same >= most && j.record.Internal == internal && isClosed(j.gone) {
+	for _, j := range r.over(internal) {
+		if same >= most {
 			r.forget(j)
 			same--
 		}
@@ -170,21 +170,28 @@ func (r *Runner) trim() {
 	if most == 0 {
 		most = KeptOutput
 	}
-	var over []*job
+	over := r.over(false)
 	total := int64(0)
-	for _, j := range r.jobs {
-		if isClosed(j.gone) && !j.record.Internal {
-			over = append(over, j)
-			total += j.size()
-		}
+	for _, j := range over {
+		total += j.size()
 	}
-	slices.SortStableFunc(over, func(a, b *job) int { return a.snapshot().Ended.Compare(b.snapshot().Ended) })
 	for _, j := range over[:max(len(over)-keptAnyway, 0)] {
 		if total > most {
 			total -= j.size()
 			r.forget(j)
 		}
 	}
+}
+
+func (r *Runner) over(internal bool) []*job {
+	var over []*job
+	for _, j := range r.jobs {
+		if isClosed(j.gone) && j.record.Internal == internal {
+			over = append(over, j)
+		}
+	}
+	slices.SortStableFunc(over, func(a, b *job) int { return a.snapshot().Ended.Compare(b.snapshot().Ended) })
+	return over
 }
 
 func (r *Runner) release(j *job) {
