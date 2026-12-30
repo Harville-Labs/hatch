@@ -211,7 +211,7 @@ func TestReconnectSaysWhatToDoWhenItCant(t *testing.T) {
 		t.Errorf("another User's workspace: %d %s, want 404 as for a missing one", status, body)
 	}
 	answerFrom(t, h, http.NotFoundHandler())
-	refused("a workspace whose image has no reconnect", "rc", "put it to sleep and wake it once")
+	refused("a workspace whose image has no reconnect", "rc", "Put it to sleep and wake it once")
 
 	closed := httptest.NewServer(http.NotFoundHandler())
 	h.service.SignInAgent = &signInServer{agent: api.HTTPSignInAgent(time.Second, time.Second), addr: netip.MustParseAddrPort(closed.Listener.Addr().String())}

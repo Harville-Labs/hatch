@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	ErrNoReconnect = errors.New("its image is older than Reconnect: put it to sleep and wake it once, which connects it again on hatch's current image. If it is pinned to an image, pick the default one in the edit form first")
+	ErrNoReconnect = errors.New("its image is too old to reconnect. Put it to sleep and wake it once: it connects again on hatch's current image. If it is pinned to an image, pick the default one in the edit form first")
 	ErrExpired     = errors.New("its time limit ended, so nothing in it runs; give it a new one in the edit form, which starts it again")
 	errNoRoute     = errors.New("it has no such route")
 )
@@ -28,15 +28,14 @@ type ReconnectInput struct {
 }
 
 const (
-	// waking is a harness of a workspace that slept: it connects as it starts.
-	waking login.ReconnectOutcome = "waking"
-	// starting is a harness of a workspace that was starting already.
+	waking   login.ReconnectOutcome = "waking"
 	starting login.ReconnectOutcome = "starting"
 	failed   login.ReconnectOutcome = "failed"
 )
 
 // HarnessReconnect is what a reconnect did to one harness: an outcome its
-// workspace reports, or waking, starting, or failed, which Message explains.
+// workspace reports, waking when that slept, starting when it was starting
+// already, since both connect it, or failed, which Message explains.
 type HarnessReconnect struct {
 	Harness string                 `json:"harness"`
 	Outcome login.ReconnectOutcome `json:"outcome"`
