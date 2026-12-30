@@ -9,7 +9,7 @@ expect_mcp() {
   name=$1
   pattern=$2
   shift 2
-  if out=$(mcp "$@" 2>&1) && echo "$out" | grep -q "$pattern"; then pass "$name"; else fail "$name: $out"; fi
+  if out=$(mcp "$@" 2>&1) && printf "%s\n" "$out" | grep -q "$pattern"; then pass "$name"; else fail "$name: $out"; fi
 }
 
 expect_mcp_refused() {
@@ -18,7 +18,7 @@ expect_mcp_refused() {
   shift 2
   if out=$(mcp "$@" 2>&1); then
     fail "$name: the call succeeded: $out"
-  elif echo "$out" | grep -q "$pattern"; then
+  elif printf "%s\n" "$out" | grep -q "$pattern"; then
     pass "$name"
   else
     fail "$name: $out"
