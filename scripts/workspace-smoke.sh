@@ -25,6 +25,7 @@ trap cleanup EXIT
 . scripts/workspace-smoke-models.sh
 . scripts/workspace-smoke-tools.sh
 . scripts/workspace-smoke-move.sh
+. scripts/workspace-smoke-reconnect.sh
 . scripts/workspace-smoke-move-harnesses.sh
 
 [ "${HATCH_SMOKE_SKIP_BUILD:-}" = 1 ] || REGISTRY=hatch TAGS=$tag docker buildx bake --load --progress=quiet workspace
@@ -93,7 +94,8 @@ elif args == "serve --service":
     server.serve_forever()
 OPENCODE
 chmod +x "$work/home/.opencode/bin/opencode"
-printf '#!/bin/sh\necho "$(pwd) $*" >>"$HOME/t3-runs"\necho "Relay client tunnel connection registered"\nsleep 600\n' >"$work/home/.local/bin/t3"
+printf '#!/bin/sh\necho "$(pwd) $*" >>"$HOME/t3-runs"\necho "Relay client tunnel connection registered"
+while :; do if [ -e "$HOME/t3-drive" ]; then timeout 1 sh -c "while :; do :; done"; else sleep 1; fi; done\n' >"$work/home/.local/bin/t3"
 chmod +x "$work/home/.local/bin/t3"
 cat >"$work/home/.local/bin/agy" <<'AGY'
 #!/bin/sh
@@ -323,6 +325,7 @@ client -i "$work/upstream_key" hatch@127.0.0.1 'rm ~/claude-drive && mkdir -p ~/
 expect_ok "a running agent task keeps the workspace in use" report_shows '.inUse == ["task"]'
 client -i "$work/upstream_key" hatch@127.0.0.1 'echo succeeded >~/.local/state/hatch/tasks/smoke/state'
 expect_ok "a finished agent task doesn't" report_shows '.inUse == null and .idleSeconds >= 10'
+prove_reconnect
 
 expect_publickey_refusal "password login is refused" client -o PreferredAuthentications=password -o PubkeyAuthentication=no hatch@127.0.0.1 true
 expect_publickey_refusal "keyboard-interactive login is refused" client -o PreferredAuthentications=keyboard-interactive -o PubkeyAuthentication=no hatch@127.0.0.1 true
