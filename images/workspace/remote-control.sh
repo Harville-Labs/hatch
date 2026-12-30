@@ -101,6 +101,32 @@ write() {
   fi
 }
 
+asked() {
+  [ -z "$moved" ] && [ -e "$state/$session.reconnect" ]
+}
+
+pause() {
+  left=$1
+  while [ "$left" -gt 0 ] && ! asked; do
+    sleep 1
+    left=$((left - 1))
+  done
+}
+
+stop_session() {
+  pid=$(tmux display-message -p -t "=$session:" '#{pane_pid}' 2>/dev/null)
+  tmux kill-session -t "=$session" 2>/dev/null || return 1
+  checks=25
+  while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; do
+    if [ "$checks" -eq 0 ]; then
+      kill -KILL "$pid" 2>/dev/null
+      return 0
+    fi
+    checks=$((checks - 1))
+    sleep 0.2
+  done
+}
+
 install_cli() {
   (
     flock 9
@@ -124,12 +150,12 @@ ensure_cli() {
   while ! command -v "$cli" >/dev/null; do
     if [ "$tries" -ge "$tries_max" ]; then
       write state install-failed
-      if [ -e "$state/$session.retry" ]; then
-        rm -f "$state/$session.retry"
+      if [ -e "$state/$session.retry" ] || asked; then
+        rm -f "$state/$session.retry" "$state/$session.reconnect"
         log "retrying the install of $cli"
         tries=0
       else
-        sleep 3
+        pause 3
       fi
       continue
     fi
@@ -243,8 +269,20 @@ write pids "$$"
 if [ -n "$moved" ]; then
   write state starting
   write url ""
+else
+  rm -f "$state/$session.reconnect"
 fi
 while :; do
+  if asked; then
+    if [ -z "$waiting" ]; then
+      write state starting
+      write url ""
+      write name ""
+    fi
+    rm -f "$state/$session.reconnect"
+    if stop_session; then log "stopped tmux session $session to reconnect it"; fi
+    exits=0 seen=no
+  fi
   ensure_cli
   path=$(command -v "$cli")
   [ -n "$moved" ] && path=$(command -v hatch-move)
@@ -257,7 +295,7 @@ while :; do
     write url ""
     write name ""
     write pids "$$"
-    sleep 30
+    pause 30
     continue
   fi
   waiting=""
@@ -319,5 +357,5 @@ while :; do
     if [ -n "$moved" ] && lived && hatch-move delivered "$harness" "${moved#"$harness"-}"; then seen=running; fi
   fi
   polls=$((polls + 1))
-  if [ -n "$moved" ] && [ "$seen" != connected ] && [ "$polls" -lt 180 ]; then sleep 1; else sleep 10; fi
+  if [ -n "$moved" ] && [ "$seen" != connected ] && [ "$polls" -lt 180 ]; then sleep 1; else pause 10; fi
 done
