@@ -100,6 +100,7 @@ func TestACIJobsTokenCantChangeKeysCredentialsTemplatesOrOtherUsers(t *testing.T
 		{http.MethodGet, "/api/admin/workspaces", ""},
 		{http.MethodDelete, "/api/admin/workspaces/web?confirm=web", ""},
 		{http.MethodPost, "/api/workspaces/web/sign-ins/claude", ""},
+		{http.MethodPost, "/api/workspaces/web/reconnect", ""},
 		{http.MethodGet, "/api/templates", ""},
 		{http.MethodPut, "/api/templates/web", `{"image":"ghcr.io/x/y:1"}`},
 		{http.MethodDelete, "/api/templates/web", ""},

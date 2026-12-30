@@ -41,6 +41,8 @@ type SignInAgent interface {
 	Logout(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error)
 	RetryInstall(ctx context.Context, addr netip.AddrPort, token, harness string) (login.HarnessStatus, error)
 	Pair(ctx context.Context, addr netip.AddrPort, token, harness string) (login.Pairing, error)
+	// Reconnect fails with errNoRoute in a workspace whose image is too old.
+	Reconnect(ctx context.Context, addr netip.AddrPort, token, harness string, force bool) (login.Reconnected, error)
 }
 
 type peer struct {
@@ -100,7 +102,9 @@ func fetch[T any](ctx context.Context, p peer, client *http.Client, c call, pars
 		if line := oneLine(string(text)); line != "" {
 			return zero, refusal(line)
 		}
-		fallthrough
+		return zero, fmt.Errorf("%w: status %d", p.unusable, resp.StatusCode)
+	case http.StatusNotFound:
+		return zero, fmt.Errorf("%w: status %d: %w", p.unusable, resp.StatusCode, errNoRoute)
 	default:
 		return zero, fmt.Errorf("%w: status %d", p.unusable, resp.StatusCode)
 	}
@@ -135,7 +139,8 @@ func (h httpLoginAgent) Code(ctx context.Context, addr netip.AddrPort, token, co
 }
 
 // HTTPSignInAgent talks to a workspace's sign-in server: quick bounds a
-// status, a start or an install retry, slow a code or a sign-out.
+// status, a start or an install retry, slow a code, a sign-out or a
+// reconnect.
 func HTTPSignInAgent(quick, slow time.Duration) SignInAgent {
 	return httpSignInAgent{newPeer(quick, slow, ErrSignInPeer)}
 }
@@ -164,6 +169,10 @@ func (h httpSignInAgent) RetryInstall(ctx context.Context, addr netip.AddrPort, 
 
 func (h httpSignInAgent) Pair(ctx context.Context, addr netip.AddrPort, token, harness string) (login.Pairing, error) {
 	return fetch(ctx, h.peer, h.quick, call{method: http.MethodPost, url: h.url(addr, harness, "pair"), token: token}, login.ParsePairing)
+}
+
+func (h httpSignInAgent) Reconnect(ctx context.Context, addr netip.AddrPort, token, harness string, force bool) (login.Reconnected, error) {
+	return fetch(ctx, h.peer, h.slow, call{method: http.MethodPost, url: h.url(addr, harness, "reconnect"), token: token, body: login.ReconnectInput{Force: force}}, login.ParseReconnected)
 }
 
 func (httpSignInAgent) url(addr netip.AddrPort, harness, action string) string {

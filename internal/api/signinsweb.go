@@ -15,6 +15,7 @@ func (s *webServer) signInRoutes(mux *http.ServeMux) {
 		list, err := s.service.SignIns(r.Context(), user, named(r))
 		s.respond(w, http.StatusOK, list, err)
 	}))
+	mux.Handle("POST /api/workspaces/{name}/reconnect", s.authed(s.reconnect))
 	mux.Handle("POST /api/workspaces/{name}/sign-ins/{harness}", s.authed(func(w http.ResponseWriter, r *http.Request, user workspace.Name) {
 		v, err := s.service.StartSignIn(r.Context(), user, named(r), r.PathValue("harness"))
 		s.respond(w, http.StatusOK, v, err)
