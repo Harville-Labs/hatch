@@ -139,6 +139,7 @@ func serveSignIns(addr, token, home, envDir string, names []string, states func(
 		Home:  home,
 		Dir:   filepath.Join(home, ".local", "state", "hatch", "commands"),
 		Shell: func(args []string) *exec.Cmd { return login.Shell(context.Background(), home, args) },
+		Log:   log,
 	}))
 	mux.Handle("/commands", commands)
 	mux.Handle("/commands/", commands)

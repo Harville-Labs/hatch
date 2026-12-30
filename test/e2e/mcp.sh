@@ -9,7 +9,7 @@ expect_mcp() {
   name=$1
   pattern=$2
   shift 2
-  if out=$(mcp "$@" 2>&1) && echo "$out" | grep -q "$pattern"; then pass "$name"; else fail "$name: $out"; fi
+  if out=$(mcp "$@" 2>&1) && printf "%s\n" "$out" | grep -q "$pattern"; then pass "$name"; else fail "$name: $out"; fi
 }
 
 expect_mcp_refused() {
@@ -18,7 +18,7 @@ expect_mcp_refused() {
   shift 2
   if out=$(mcp "$@" 2>&1); then
     fail "$name: the call succeeded: $out"
-  elif echo "$out" | grep -q "$pattern"; then
+  elif printf "%s\n" "$out" | grep -q "$pattern"; then
     pass "$name"
   else
     fail "$name: $out"
@@ -41,6 +41,27 @@ pool_template() {
     -e '/hatch.harville.dev\/owner: ada/d' \
     -e '/^            - name: env$/,/readOnly: true/d' -e '/^        - name: env$/,/defaultMode: 0440/d' \
     examples/workspace.yaml
+}
+
+prove_commands() {
+  mcp "$work/client" write_file "{\"workspace\":\"$ws\",\"path\":\"notes\",\"content\":\"one two\\n\"}" >/dev/null || fail "write_file"
+  expect_mcp "edit_file changes part of a file" '"replacements":1' "$work/client" edit_file \
+    "{\"workspace\":\"$ws\",\"path\":\"notes\",\"edits\":[{\"oldText\":\"two\",\"newText\":\"three\"}]}"
+  expect_mcp "read_file reads the edited line" '"content":"one three' "$work/client" read_file \
+    "{\"workspace\":\"$ws\",\"path\":\"notes\",\"line\":1}"
+
+  out=$(mcp "$work/client" run_command "{\"workspace\":\"$ws\",\"command\":\"python3 -q\",\"terminal\":true,\"waitFor\":\">>> $\"}" 2>&1)
+  if ! terminal=$(printf "%s\n" "$out" | jq -er 'select(.matched and .state == "running").id'); then
+    fail "run_command starts a REPL on a terminal: $out"
+    return
+  fi
+  pass "run_command starts a REPL on a terminal"
+  expect_mcp "send_input types into it" '"matched":true.*n42' "$work/client" send_input \
+    "{\"id\":\"$terminal\",\"input\":\"6 * 7\",\"enter\":true,\"waitFor\":\"^42\"}"
+  expect_mcp "send_input presses ctrl-d" '"state":"exited"' "$work/client" send_input "{\"id\":\"$terminal\",\"key\":\"ctrl-d\"}"
+
+  out=$(mcp "$work/client" run_command "{\"workspace\":\"$ws\",\"command\":\"echo kept; exit 5\"}" 2>&1)
+  kept=$(printf "%s\n" "$out" | jq -r .id)
 }
 
 prove_mcp() {
@@ -67,6 +88,7 @@ prove_mcp() {
 
   expect_mcp "run_command runs a command in a workspace" '"exitCode":7' "$work/client" run_command \
     "{\"workspace\":\"$ws\",\"command\":\"exit 7\"}"
+  prove_commands
   quota=$(mcp "$work/client" get_quota 2>&1)
   printf "%s\n" "$quota" | jq -e '.quota.workspaces == 3 and .used.workspaces == 3 and .quota.cpu == "8"' >/dev/null &&
     pass "get_quota reports the quota and the three workspaces it counts" || fail "get_quota: $quota"
@@ -82,6 +104,9 @@ prove_mcp() {
   kubectl -n "$namespace" wait --for=condition=Ready "sandbox/$ws" --timeout=180s >/dev/null
   expect_ok "the woken workspace kept its home" sh -c \
     "$(command -v ssh) -F $ssh_config -p $port -i $work/client $ws@127.0.0.1 cat '~/mcp-marker' | grep -qx mcp"
+
+  expect_mcp "a finished command is still readable after sleep and wake" '"exitCode":5.*"output":"kept"' "$work/client" get_command "{\"id\":\"$kept\"}"
+  expect_mcp "list_commands shows it too" "\"id\":\"$kept\"" "$work/client" list_commands "{\"workspace\":\"$ws\"}"
 
   expect_mcp "update_workspace changes the image and restarts the pod" '"state"' "$work/client" update_workspace \
     "{\"name\":\"$ws\",\"image\":\"$next_image\"}"

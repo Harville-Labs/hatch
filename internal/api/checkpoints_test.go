@@ -50,6 +50,9 @@ func TestACheckpointStartsNewWorkspacesForItsOwnerOnly(t *testing.T) {
 	if args, err := os.ReadFile(flushes); err != nil || string(args) != "-f .\n" {
 		t.Errorf("sync ran with %q, %v; want only the home volume flushed", args, err)
 	}
+	if ran := mustCall(t, adas, "list_commands", map[string]any{"workspace": "dev"})["commands"].([]any); len(ran) != 0 {
+		t.Errorf("list_commands shows hatch's own flush: %v", ran)
+	}
 	if _, msg := call(t, adas, "create_checkpoint", map[string]any{"workspace": "dev", "name": "ready"}); !strings.Contains(msg, "already have a checkpoint") {
 		t.Errorf("a second checkpoint of the same name: %q", msg)
 	}

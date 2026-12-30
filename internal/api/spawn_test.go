@@ -197,4 +197,7 @@ func TestSpawnAgentRefusesWhatItCannotHandOver(t *testing.T) {
 	if got := toJSON(t, mustCall(t, ada, "list_workspaces", nil)); strings.Contains(got, "agent-") {
 		t.Errorf("a refused spawn left a workspace: %s", got)
 	}
+	if ran := mustCall(t, dev, "list_commands", map[string]any{"workspace": "dev"})["commands"].([]any); len(ran) != 0 {
+		t.Errorf("list_commands shows hatch's own scripts: %v", ran)
+	}
 }

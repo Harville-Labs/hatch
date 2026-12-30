@@ -44,7 +44,7 @@ func TestCommandsAndFilesReachOnlyTheCallersWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	mustCall(t, cs, "write_file", map[string]any{"workspace": "dev", "path": "app/hello.sh", "content": "echo -e '\\e[31mhello'; exit 4", "executable": true})
+	mustCall(t, cs, "write_file", map[string]any{"workspace": "dev", "path": "app/hello.sh", "content": "echo -e '\\033[31mhello'; exit 4", "executable": true})
 	ran := mustCall(t, cs, "run_command", map[string]any{"workspace": "dev", "command": "bash hello.sh", "directory": "app"})
 	id, _ := ran["id"].(string)
 	if ran["output"] != "hello" || ran["exitCode"] != 4.0 || !strings.HasPrefix(id, "dev.c") {
@@ -53,7 +53,7 @@ func TestCommandsAndFilesReachOnlyTheCallersWorkspace(t *testing.T) {
 	if again := mustCall(t, cs, "get_command", map[string]any{"id": id}); again["output"] != "hello" || again["id"] != id {
 		t.Errorf("get_command = %v", again)
 	}
-	if file := mustCall(t, cs, "read_file", map[string]any{"workspace": "dev", "path": "app/hello.sh"}); file["content"] != "echo -e '\\e[31mhello'; exit 4" {
+	if file := mustCall(t, cs, "read_file", map[string]any{"workspace": "dev", "path": "app/hello.sh"}); file["content"] != "echo -e '\\033[31mhello'; exit 4" {
 		t.Errorf("read_file = %v", file)
 	}
 	long := mustCall(t, cs, "run_command", map[string]any{"workspace": "dev", "command": "sleep 60", "wait": 0})
@@ -66,10 +66,13 @@ func TestCommandsAndFilesReachOnlyTheCallersWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	for tool, args := range map[string]map[string]any{
-		"run_command": {"workspace": "dev", "command": "id"},
-		"get_command": {"id": id},
-		"read_file":   {"workspace": "dev", "path": "app/hello.sh"},
-		"write_file":  {"workspace": "dev", "path": "app/hello.sh", "content": ""},
+		"run_command":   {"workspace": "dev", "command": "id"},
+		"get_command":   {"id": id},
+		"read_file":     {"workspace": "dev", "path": "app/hello.sh"},
+		"write_file":    {"workspace": "dev", "path": "app/hello.sh", "content": ""},
+		"edit_file":     {"workspace": "dev", "path": "app/hello.sh", "edits": []map[string]any{{"oldText": "hello", "newText": "bye"}}},
+		"send_input":    {"id": id, "input": "x"},
+		"list_commands": {"workspace": "dev"},
 	} {
 		if _, msg := call(t, bobs, tool, args); !strings.Contains(msg, "no workspace with that name") {
 			t.Errorf("bob's %s in ada's workspace: %q", tool, msg)

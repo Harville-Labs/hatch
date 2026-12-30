@@ -140,6 +140,8 @@ Every tool acts only on your own workspaces: those whose `hatch.harville.dev/own
 
 These are the tools besides the five task tools in [Hand work to agents from an orchestrator](orchestrators.md). To keep an agent's context small, a session starts without the tools that change your account, marked *account* below. `get_setup` adds them to the session, and so does calling one by name. A client that ignores MCP's `tools/list_changed` can list them from the start: connect with `ssh -T hatch@hatch.example.com tools=all`, or add `?tools=all` to the HTTPS endpoint's URL.
 
+Claude Code loads `run_command`, `get_command`, `edit_file`, `read_file` and `get_setup` from the start, and finds the others when it needs them. hatch asks for that with `anthropic/alwaysLoad` in those tools' `_meta`.
+
 The annotations tell a client which tools only read and which can lose data, so it can ask you before a destructive call.
 
 | Tool | Does | Annotations |
@@ -178,8 +180,11 @@ The annotations tell a client which tools only read and which can lose data, so 
 | `collect_agent` | Merges what a spawned agent changed into your repository. | destructive |
 | `move_session` | Moves the running session that calls it, conversation and git work, from your computer to a workspace. See [Move a running session](move.md). | not destructive |
 | `run_command` | Runs a shell command in a workspace. See [Run commands over MCP](commands.md). | destructive |
-| `get_command` | Shows, waits for or stops a command. | idempotent |
-| `read_file` | Reads a file in a workspace. | read-only |
+| `get_command` | Shows, follows or stops a command. | idempotent |
+| `send_input` | Types into a command that runs on a terminal. | destructive |
+| `list_commands` | Lists the latest commands of a workspace. | read-only |
+| `read_file` | Reads a file in a workspace, by line or by byte. | read-only |
+| `edit_file` | Replaces exact text in a file. | destructive |
 | `write_file` | Writes a file in a workspace. | destructive |
 | `screenshot_workspace` | Returns a workspace desktop's screen as an image. | read-only |
 

@@ -58,7 +58,7 @@ func TestProcessesSkipsNonProcessEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []idle.Process{{PID: 1, PPID: 1, Start: 10}, {PID: 42, PPID: 1, Start: 50, Zombie: true}}
+	want := []idle.Process{{PID: 1, PPID: 1, Session: 1, Start: 10}, {PID: 42, PPID: 1, Session: 1, Start: 50, Zombie: true}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Processes = %+v, want %+v", got, want)
 	}

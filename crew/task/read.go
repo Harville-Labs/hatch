@@ -99,9 +99,14 @@ var ansi = regexp.MustCompile(`\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x
 // Clean makes agent output safe to show: valid UTF-8, no terminal escapes or
 // control characters but newlines and tabs, at most limit bytes.
 func Clean(s string, limit int) string {
+	return truncate(strings.TrimSpace(Strip(s)), limit)
+}
+
+// Strip is Clean without its limit, keeping the space around s.
+func Strip(s string) string {
 	s = strings.ToValidUTF8(s, "�")
 	s = ansi.ReplaceAllString(s, "")
-	s = strings.Map(func(r rune) rune {
+	return strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\t' {
 			return r
 		}
@@ -110,7 +115,6 @@ func Clean(s string, limit int) string {
 		}
 		return r
 	}, s)
-	return truncate(strings.TrimSpace(s), limit)
 }
 
 func truncate(s string, limit int) string {

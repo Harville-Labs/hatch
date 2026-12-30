@@ -34,7 +34,7 @@ const (
 var (
 	ErrTaskWorkspace = errors.New("workspace is required: name the hatch workspace the agent runs in, and set createIfMissing to create it, or name a group to let hatch pick one")
 	ErrNoTaskServer  = errors.New("it has no task server, which also runs commands: it started before hatch ran tasks, or its image is older than hatch's. sleep_workspace it, then start_task or run_command wakes it with one; if it still has none, update_workspace it to hatch's workspace image")
-	ErrTaskAsleep    = errors.New("it is asleep, so its tasks and commands can't be read until it wakes. wake_workspace starts it")
+	ErrTaskAsleep    = errors.New("it is asleep, so its tasks and commands can't be read until it wakes. wake_workspace it with wait, then call this again: what they printed is kept")
 	ErrTaskID        = errors.New("a task id is <workspace>.<task>, as start_task answered it")
 	ErrTaskNotReady  = errors.New("it didn't start its task server in time; try again in a minute")
 	ErrTaskPeer      = errors.New("hatch couldn't reach its task server; try again, and restart the workspace if this keeps happening")

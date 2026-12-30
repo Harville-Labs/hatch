@@ -12,13 +12,23 @@ import (
 	"strconv"
 )
 
-const maxBody = 4 << 20
+const (
+	maxBody = 4 << 20
+
+	extendedRun = "/commands/run"
+)
 
 // Handler serves r under /commands and /files.
 func Handler(r *Runner) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /commands", func(w http.ResponseWriter, req *http.Request) {
+	run := func(w http.ResponseWriter, req *http.Request) {
 		serve(w, req, func(in RunInput) (View, error) { return r.Run(req.Context(), in) })
+	}
+	mux.HandleFunc("POST /commands", run)
+	mux.HandleFunc("POST "+extendedRun, run)
+	mux.HandleFunc("GET /commands", func(w http.ResponseWriter, _ *http.Request) {
+		l, err := r.List()
+		respond(w, l, err)
 	})
 	mux.HandleFunc("GET /commands/{id}", func(w http.ResponseWriter, req *http.Request) {
 		wait, _ := strconv.Atoi(req.URL.Query().Get("wait"))
@@ -29,8 +39,18 @@ func Handler(r *Runner) http.Handler {
 		v, err := r.Stop(req.Context(), req.PathValue("id"))
 		respond(w, v, err)
 	})
+	mux.HandleFunc("POST /commands/{id}/follow", func(w http.ResponseWriter, req *http.Request) {
+		serve(w, req, func(in Follow) (View, error) { return r.Follow(req.Context(), req.PathValue("id"), in) })
+	})
+	mux.HandleFunc("POST /commands/{id}/type", func(w http.ResponseWriter, req *http.Request) {
+		serve(w, req, func(in TypeInput) (View, error) { return r.Type(req.Context(), req.PathValue("id"), in) })
+	})
 	mux.HandleFunc("POST /files/read", func(w http.ResponseWriter, req *http.Request) { serve(w, req, r.Read) })
+	mux.HandleFunc("POST /files/lines", func(w http.ResponseWriter, req *http.Request) {
+		serve(w, req, func(in LinesInput) (File, error) { return r.ReadLines(req.Context(), in) })
+	})
 	mux.HandleFunc("POST /files/write", func(w http.ResponseWriter, req *http.Request) { serve(w, req, r.Write) })
+	mux.HandleFunc("POST /files/edit", func(w http.ResponseWriter, req *http.Request) { serve(w, req, r.Edit) })
 	return mux
 }
 
@@ -86,7 +106,23 @@ type Client struct {
 }
 
 func (c *Client) Run(ctx context.Context, in RunInput) (View, error) {
-	return call[View](ctx, c, http.MethodPost, "/commands", in)
+	path := "/commands"
+	if in != (RunInput{Command: in.Command, Directory: in.Directory, Timeout: in.Timeout, Wait: in.Wait, Internal: in.Internal}) {
+		path = extendedRun
+	}
+	return call[View](ctx, c, http.MethodPost, path, in)
+}
+
+func (c *Client) List(ctx context.Context) (Listing, error) {
+	return call[Listing](ctx, c, http.MethodGet, "/commands", nil)
+}
+
+func (c *Client) Follow(ctx context.Context, id string, in Follow) (View, error) {
+	return call[View](ctx, c, http.MethodPost, "/commands/"+url.PathEscape(id)+"/follow", in)
+}
+
+func (c *Client) Type(ctx context.Context, id string, in TypeInput) (View, error) {
+	return call[View](ctx, c, http.MethodPost, "/commands/"+url.PathEscape(id)+"/type", in)
 }
 
 func (c *Client) Get(ctx context.Context, id string, wait int) (View, error) {
@@ -99,6 +135,14 @@ func (c *Client) Stop(ctx context.Context, id string) (View, error) {
 
 func (c *Client) Read(ctx context.Context, in ReadInput) (File, error) {
 	return call[File](ctx, c, http.MethodPost, "/files/read", in)
+}
+
+func (c *Client) ReadLines(ctx context.Context, in LinesInput) (File, error) {
+	return call[File](ctx, c, http.MethodPost, "/files/lines", in)
+}
+
+func (c *Client) Edit(ctx context.Context, in EditInput) (Edited, error) {
+	return call[Edited](ctx, c, http.MethodPost, "/files/edit", in)
 }
 
 func (c *Client) Write(ctx context.Context, in WriteInput) (Written, error) {

@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/Harville-Labs/hatch/crew v0.0.0
 	github.com/coreos/go-oidc/v3 v3.22.0
+	github.com/creack/pty v1.1.24
 	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/go-logr/logr v1.4.4
 	github.com/google/jsonschema-go v0.4.3
