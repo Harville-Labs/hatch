@@ -171,6 +171,14 @@ const pairs = $derived(state === "connected" && signIn?.pairs === true && signIn
             >
               See Logs
             </a>
+            {#if signIn?.remoteControlMessage}
+              <span class="mt-2 block">Why the last try stopped:</span>
+              <code
+                class="mt-1 block rounded-sm bg-secondary px-2 py-1 font-mono text-xs wrap-anywhere"
+              >
+                {signIn.remoteControlMessage}
+              </code>
+            {/if}
           {/if}
         </Alert.Description>
       </Alert.Root>

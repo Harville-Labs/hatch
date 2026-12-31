@@ -68,6 +68,7 @@ func TestToolsCarryAnnotations(t *testing.T) {
 		"update_workspace":        {destructive: true},
 		"sleep_workspace":         {},
 		"wake_workspace":          {},
+		"reconnect_workspace":     {destructive: true},
 		"delete_workspace":        {destructive: true},
 		"build_image":             {},
 		"build_status":            {readOnly: true},

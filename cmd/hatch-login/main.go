@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -23,6 +24,7 @@ const (
 	linger   = 2 * time.Minute
 
 	isolationWait = 10 * time.Second
+	maxScreen     = 1 << 20
 )
 
 func main() {
@@ -30,6 +32,8 @@ func main() {
 	install := flag.String("install", "", "shell command that installs the CLI when the login command isn't on PATH")
 	logout := flag.String("logout", "", "empty this login file in place and exit, instead of logging in")
 	check := flag.String("check", "", "exit 0 if this harness is signed in, 1 if it isn't, and 3 if that can't be told")
+	loginFile := flag.String("login-file", "", "print the path of this harness's login file, or nothing when it has none, and exit")
+	reason := flag.Bool("reason", false, "read a harness's last screen on stdin, print one line that says why it stopped, without secrets, and exit; the arguments are its exit status and signal")
 	envDir := flag.String("env-dir", "/etc/hatch/env", "directory of the User's credentials, for --check")
 	forge := flag.String("forge", "", "the forge the command links: show its device code and the account it links")
 	models := flag.String("models", "", "ask the OpenAI-compatible server at this base URL for its models, with the key in "+login.ProbeKeyEnv+", and write the result to --result")
@@ -38,6 +42,8 @@ func main() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: hatch-login [flags] -- command [args...]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --logout <file>")
 		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --check <harness>")
+		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --login-file <harness>")
+		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --reason -- <exit status> <signal>")
 		fmt.Fprintln(flag.CommandLine.Output(), "       hatch-login --models <base URL>")
 		fmt.Fprintln(flag.CommandLine.Output(), "Runs an agent CLI's login command and serves its authorize URL, takes the code, and reports the outcome.")
 		fmt.Fprintln(flag.CommandLine.Output(), "HATCH_LOGIN_TOKEN is the bearer token a caller must send.")
@@ -55,6 +61,16 @@ func main() {
 	}
 	if *check != "" {
 		os.Exit(checkExit(*check, *envDir))
+	}
+	if *loginFile != "" {
+		h, _ := login.HarnessNamed(*loginFile)
+		fmt.Println(h.LoginFile(os.Getenv("HOME")))
+		return
+	}
+	if *reason {
+		screen, _ := io.ReadAll(io.LimitReader(os.Stdin, maxScreen))
+		fmt.Println(login.Reason(string(screen), flag.Arg(0), flag.Arg(1)))
+		return
 	}
 	if *models != "" {
 		if host := os.Getenv("KUBERNETES_SERVICE_HOST"); host != "" {
