@@ -6,7 +6,13 @@ All notable changes to hatch are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- A Remote Control harness that keeps failing says why, such as `Error: connect ECONNREFUSED 127.0.0.1:9`. The workspace's page, `wait_workspace` and the supervisor's log show the last error it printed, without links, codes or keys. See [Why a harness fails](docs/use/remote-control.md#why-a-harness-fails). A workspace that already runs needs one sleep and wake first.
+- `reconnect_workspace` lets an agent connected over MCP reconnect a workspace's Remote Control. It skips a harness whose agent works unless told to stop it, and refuses to restart the workspace it is called from by accident. See [`reconnect_workspace`](docs/use/mcp.md#reconnect_workspace).
 - **Reconnect** in the web app brings Remote Control back when an app lost its link, for every harness. The workspace's page reconnects one harness or all of them, and **Reconnect all** on the Workspaces page wakes your sleeping Remote Control workspaces and reconnects the running ones. A harness whose agent works is skipped, or restarted once you confirm. See [Reconnect](docs/use/remote-control.md#reconnect). A workspace that already runs needs one sleep and wake first, to get this release's image.
+
+### Changed
+
+- A Remote Control harness that can't connect is tried again after 10 seconds, then 20, 40 and so on up to 5 minutes, instead of every 10 seconds for ever. A reconnect or a new sign-in tries at once. Its log no longer grows with every try and stays under 256 KiB. A workspace that already runs needs one sleep and wake first.
 
 ## [0.4.0] - 2026-12-29
 
