@@ -152,6 +152,16 @@ func (s *Service) NewServer(caller workspace.Caller, version string, all bool) *
 		return nil, s.started(ctx, user, w, in.Wait), nil
 	})
 	addTool(server, known, &mcp.Tool{
+		Name: "reconnect_workspace", Annotations: destructive,
+		Description: "Connect a workspace's Remote Control again, when its app lost it though the workspace runs, or when a harness reads failed and what stopped it is fixed. It ends the harness's session and starts it again, and answers one outcome for each harness; then call wait_workspace until it is connected. " +
+			"A sleeping workspace is woken instead, within your quota. A harness whose agent works is skipped and answered as busy: tell the owner, and set force, which stops that agent, only when they ask for it. " +
+			"hatch measures work by CPU, so an agent that only waits for a long answer can look idle. " +
+			"Never reconnect the harness you run in yourself: that ends your own session, and you may never see the answer. A session from inside the workspace is refused unless it names the harness and sets force.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in ReconnectWorkspaceInput) (*mcp.CallToolResult, Reconnected, error) {
+		out, err := s.ReconnectWorkspace(ctx, caller, in)
+		return nil, out, err
+	})
+	addTool(server, known, &mcp.Tool{
 		Name: "delete_workspace", Annotations: destructive,
 		Description: "Delete a workspace and its home volume for good. Set confirm to the workspace's name.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in control.DeleteInput) (*mcp.CallToolResult, Deleted, error) {

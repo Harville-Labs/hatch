@@ -134,7 +134,7 @@ start() {
     -v "$work/home:/home/hatch" \
     -v "$work/upstream:/etc/hatch/upstream:ro" \
     -v "$work/env:/etc/hatch/env:ro" \
-    -e HATCH_REMOTE_CONTROL='claude codex t3 opencode antigravity scuttle bogus' -e HATCH_SIGNIN_TOKEN=smoke-signin \
+    -e HATCH_REMOTE_CONTROL='claude codex t3 opencode antigravity scuttle bogus' -e HATCH_SIGNIN_TOKEN=smoke-signin -e HATCH_RETRY_BACKOFF=2 \
     "$image" >/dev/null
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if docker exec "$container" test -f "$host_key.pub" 2>/dev/null; then break; fi
@@ -260,9 +260,7 @@ expect_ok "the sign-in server reports the link and name, and never codex's pairi
 client -i "$work/upstream_key" hatch@127.0.0.1 ': >~/.codex/auth.json'
 eventually "the supervisor stops codex once its login is removed" 45 \
   '! tmux has-session -t =remote-control-codex 2>/dev/null && grep -q "stopped tmux session remote-control-codex" ~/.local/state/hatch/remote-control-codex.log'
-client -i "$work/upstream_key" hatch@127.0.0.1 'printf "#!/bin/sh\necho exiting >&2\n" >~/.local/bin/codex && echo {} >~/.codex/auth.json'
-eventually "codex reports failed once its session ends before connecting three times in a row" 90 \
-  'grep -qx failed ~/.local/state/hatch/remote-control-codex.state && grep -q "ended before codex connected (3 in a row)" ~/.local/state/hatch/remote-control-codex.log'
+prove_failures
 client -i "$work/upstream_key" hatch@127.0.0.1 ': >~/.codex/auth.json'
 eventually "a signed-in t3 runs t3 serve --no-lan in tmux session remote-control-t3" 20 \
   'tmux has-session -t =remote-control-t3 && head -n 1 ~/t3-runs | grep -qx "/home/hatch/work serve --no-lan"'

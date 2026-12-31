@@ -30,6 +30,8 @@ The web app's `GET /api/session` lists the names in `options.remoteControl`, and
 | The supervisor reports each harness's state, and `get_workspace`, `list_workspaces` and the web app show it as `remoteControlStatus` | Tested by `scripts/workspace-smoke.sh` (the state files and the activity report) and unit tests (`TestRoundRecordsRemoteControlStatus`, `TestViewShowsTheRemoteControlStatusOfTheWorkspacesOwnHarnesses`). Not run on a cluster |
 | The web app's workspace page runs `codex login --device-auth` and `t3 up --connect --yes --headless` in the workspace and shows their link and code, a pasted code finishes `claude auth login`, sign-out removes the login and stops Remote Control, and a login made over SSH shows without hatch running it | Tested by unit tests with stand-in CLIs that print what the real ones print (`TestADeviceSignInShowsItsURLAndCodeAndEndsSignedIn`, `TestASignInThatWritesItsLoginAndThenFailsCountsAsSignedIn`, `TestASignInOverSSHShowsWithoutHatchRunningIt`, `TestLogoutSignsOutAndStopsRemoteControl`, `TestASignInRunsInTheOwnersWorkspaceWithItsTokenAndSeesSSHLogins`), by `scripts/workspace-smoke.sh` against the image, and in a browser on a kind cluster with codex-cli 0.177.4 and t3 v0.1.16. No device code was approved: the approval was stood in for by writing the login file |
 | The supervisor waits for the login, answers Claude Code's two first-run questions, starts the command in `~/work` in `tmux` session `remote-control-<harness>`, reports `connected` at each harness's ready line with claude's link or codex's machine name, reports `failed` after three quick exits, and starts it again after it exits | Tested by `scripts/workspace-smoke.sh` with stand-in `claude` and `codex` scripts that print what the real ones print |
+| A `failed` harness says why without showing a code, token or link, its tries come further apart, and a reconnect or a new sign-in ends the wait | Tested by unit tests (`TestReasonIsTheLastErrorAHarnessPrinted`, `TestReasonNeverCarriesASecretOfASignIn`, `TestOnlyAFailedHarnessSaysWhy`, `TestAFailedHarnesssReasonReachesOnlyItsOwner`), `HarnessCard.test.ts` and `scripts/workspace-smoke.sh` with a stand-in `codex`. The real `claude remote-control` 2.1.346 without a network prints `Error: connect ECONNREFUSED 127.0.0.1:9` and exits 69, tried by hand |
+| `reconnect_workspace` does over MCP what **Reconnect** does, and an agent can't restart its own workspace's harnesses by accident | Tested by unit tests (`TestReconnectWorkspaceSkipsAnAgentThatWorksUnlessForced`, `TestReconnectWorkspaceWakesASleepingWorkspace`, `TestAnAgentInAWorkspaceDoesntRestartItselfByAccident`) |
 | The supervisor installs a missing CLI from its installer URL, retries a failed download four times with backoff, reports `install-failed`, and installs again on **Retry install**; it leaves a CLI the user installed alone | Tested by `scripts/workspace-smoke.sh` against a stand-in installer, and by unit tests (`TestRetryInstallAsksOnlyASupervisorThatGaveUpToTryAgain`, `TestAFailedInstallStopsWaitAndRetryInstallStartsItAgain`) |
 | A Remote Control workspace downloads the real Claude Code with its installer and then waits for its sign-in | Tested on a kind cluster by `prove_computers` in `test/e2e/computers.sh`. The T3 Code installer wasn't run by the supervisor; `test/e2e/agents.sh` runs the Claude Code, Codex and OpenCode installers over SSH |
 | A new workspace uses the image's Codex and OpenCode, installs neither, and waits for their sign-in | Tested by `scripts/workspace-smoke.sh` with the real CLIs and an empty home volume |
@@ -112,9 +114,9 @@ While the workspace runs, `get_workspace`, `list_workspaces` and the web app sho
 | `waiting-login` | It isn't signed in: its login file is missing or empty, or OpenCode has no provider. A session that ran is stopped when its login goes. |
 | `starting` | Its `tmux` session runs, but hasn't printed its ready line yet. |
 | `connected` | Its session printed its ready line: Claude Code's `Code anywhere with the Claude mobile app or <link>`, Codex's `This machine is available for remote control as <name>`, T3 Code's `tunnel connection registered`, OpenCode's `server listening`, Antigravity's `Remote control on for this session.`, or Scuttle's `Scuttle is running at <address>`. For Scuttle that means its server is up and the workspace is paired, not that Scuttle Connect answered. For OpenCode that means its server is up; its relay can take a minute more. A harness stays `connected` until its session ends, even once its screen no longer shows the line. |
-| `failed` | Its session ended before its ready line three times in a row. Its log says why. |
+| `failed` | Its session ended before its ready line three times in a row. The workspace's page and `remoteControlMessage` say [why](#why-a-harness-fails), and the supervisor keeps trying. |
 
-When it is connected, the web app's sign-ins and `wait_workspace` carry `remoteControlUrl`, the link Claude Code printed to its environment under `https://claude.ai/code`, and `remoteControlName`, the machine name Codex shows in ChatGPT or the environment name Scuttle shows. Pick a Claude Code workspace by that link or by the workspace's name, which is also its host name. The supervisor never reads a pairing code, token or one-time link, and none reaches `wait_workspace`, MCP or a log. The one exception is OpenCode's pairing link, which the workspace page asks for when you pair a device; see [OpenCode](#opencode).
+When it is connected, the web app's sign-ins and `wait_workspace` carry `remoteControlUrl`, the link Claude Code printed to its environment under `https://claude.ai/code`, and `remoteControlName`, the machine name Codex shows in ChatGPT or the environment name Scuttle shows. Pick a Claude Code workspace by that link or by the workspace's name, which is also its host name. hatch never passes a pairing code, token or one-time link on to `wait_workspace`, MCP or a log, and filters them out of [the reason a harness failed](#why-a-harness-fails). The one exception is OpenCode's pairing link, which the workspace page asks for when you pair a device; see [OpenCode](#opencode).
 
 The supervisor writes the state to `~/.local/state/hatch/remote-control-<harness>.state`, the workspace's activity report passes it on, and the idler records it on the Sandbox about once a minute. It can lag by that much, and a stopped workspace shows none.
 
@@ -124,13 +126,23 @@ A harness that prints a sign-in link, pairing code or QR code prints it in its s
 ssh -t dev tmux attach -t remote-control-<harness>
 ```
 
-Each start is logged with a timestamp, as is a wait for its login or a failure:
+Starts, waits for a login and failures are logged with a timestamp. Once a harness has failed six times in a row, only a new reason and every twelfth failure are logged. A log over 256 KiB loses its older half:
 
 ```sh
 ssh dev cat ~/.local/state/hatch/remote-control-claude.log
 ```
 
-`ssh dev tmux ls` lists the running sessions. When the command exits, for example after about 10 minutes without a network connection, the supervisor starts it again within 10 seconds.
+`ssh dev tmux ls` lists the running sessions. When a connected command exits, for example after about 10 minutes without a network connection, the supervisor starts it again within 10 seconds.
+
+### Why a harness fails
+
+When a session ends before it connects, the supervisor keeps one line of what it printed: its last error, or its exit code when it printed nothing hatch can show. The workspace's page shows the line on a `failed` harness, the log has it, and `wait_workspace` and `GET /api/workspaces/<name>/sign-ins` answer it as `remoteControlMessage`. It is gone once the harness connects or you reconnect it.
+
+A harness prints codes and links in the same place, so hatch is strict about that line. It never uses a line that names a code, token, key or password, and it replaces links with `[link]` and anything shaped like a code, a key or an email address with `[hidden]`. That can hide a harmless word, or leave only `it stopped with exit code 1`. To see everything, run the harness's command in `~/work` over SSH.
+
+The supervisor waits 10 seconds before the second try, then 20, 40, 80 and 160, and 5 minutes between later ones. It checks every 10 seconds, so a try can start that much later. A reconnect ends the wait at once. A changed login file or credential ends it within about 10 seconds. After either one, and after a connection, the waits start from 10 seconds again. For Antigravity, which has no login file hatch knows, reconnect after you sign in again.
+
+A workspace that has run since before this release does neither until it sleeps and wakes once.
 
 ## Reconnect
 
@@ -144,6 +156,8 @@ A harness whose agent works, by the measure in [Sleep](#sleep), isn't restarted.
 The harness reads `starting` within a few seconds and `connected` about 10 seconds later. If it isn't signed in, hatch checks its login again at once. After a failed install, hatch tries the install again. Conversations that [`move_session`](move.md) brought keep their own sessions, but a moved Codex conversation starts again with Codex, because it runs through Codex's Remote Control.
 
 A workspace that has run since before this release can't reconnect until it sleeps and wakes once.
+
+An agent does the same with the `reconnect_workspace` tool: see [the MCP server](mcp.md#reconnect_workspace).
 
 The API's route is `POST /api/workspaces/<name>/reconnect`. Its body is empty for every harness, or `{"harness": "claude", "force": true}`, where `force` restarts one whose agent works. It answers one outcome for each harness: `reconnecting`, `installing`, `waking`, `starting`, `busy`, `needs-sign-in`, or `failed` with a `message`.
 

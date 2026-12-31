@@ -157,8 +157,8 @@ VALUES
   egress_ssh 'cat >~/mcp && chmod +x ~/mcp' <"$work/mcp-linux"
   ws_mcp=$egress_ws
   expect_ws_tool "it still reaches the hatch MCP server" "\"name\":\"$egress_ws\"" list_workspaces
-  expect_ws_tool_refused "it can't change its own egress" 'only read, sleep and wake' update_workspace "{\"name\":\"$egress_ws\",\"egress\":{\"unlimited\":true}}"
-  expect_ws_tool_refused "it can't create a workspace without a limit" 'only read, sleep and wake' create_workspace '{"name":"escape"}'
+  expect_ws_tool_refused "it can't change its own egress" 'only read, sleep, wake and reconnect' update_workspace "{\"name\":\"$egress_ws\",\"egress\":{\"unlimited\":true}}"
+  expect_ws_tool_refused "it can't create a workspace without a limit" 'only read, sleep, wake and reconnect' create_workspace '{"name":"escape"}'
   pod_uid=$(kubectl -n "$namespace" get pod "$egress_ws" -o jsonpath='{.metadata.uid}')
   mcp "$work/client" update_workspace "{\"name\":\"$egress_ws\",\"egress\":{\"allow\":[\"api.$egress_domain\"]}}" >/dev/null
   sleep 3

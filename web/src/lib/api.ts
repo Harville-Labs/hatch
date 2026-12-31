@@ -137,6 +137,7 @@ const signIn = z.object({
   remoteControl: z.optional(z.string()),
   remoteControlUrl: z.optional(z.string()),
   remoteControlName: z.optional(z.string()),
+  remoteControlMessage: z.optional(z.string()),
   app: z.optional(z.string()),
   login: z.optional(z.object({
     state: z.enum(["pending", "loggedIn", "failed"]),

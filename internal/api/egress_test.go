@@ -82,11 +82,16 @@ func TestALimitedWorkspaceMayCallOnlyToolsThatChangeNothingElse(t *testing.T) {
 	}
 	fromDev := h.connect(t, "ada/dev")
 	for _, tool := range tools.Tools {
-		if tool.Annotations.ReadOnlyHint || tool.Name == "sleep_workspace" || tool.Name == "wake_workspace" {
+		if tool.Annotations.ReadOnlyHint || tool.Name == "sleep_workspace" || tool.Name == "wake_workspace" || tool.Name == "reconnect_workspace" {
 			continue
 		}
 		if _, errText := call(t, fromDev, tool.Name, nil); !strings.Contains(errText, api.ErrLimitedWorkspace.Error()) {
 			t.Errorf("%s isn't read-only, and a limited workspace may call it", tool.Name)
+		}
+	}
+	for _, name := range []string{"sleep_workspace", "wake_workspace", "reconnect_workspace"} {
+		if _, errText := call(t, fromDev, name, map[string]any{"name": "absent"}); !strings.Contains(errText, "absent") || strings.Contains(errText, api.ErrLimitedWorkspace.Error()) {
+			t.Errorf("%s from a limited workspace answered %q, want it allowed and the workspace not found", name, errText)
 		}
 	}
 }
