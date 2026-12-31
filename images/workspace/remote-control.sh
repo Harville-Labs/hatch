@@ -76,9 +76,12 @@ fi
 installer=${HATCH_INSTALLER_URL:-$installer}
 backoff=${HATCH_INSTALL_BACKOFF:-20}
 tries_max=5
+retry=${HATCH_RETRY_BACKOFF:-10}
+retry_max=$((retry * 30))
 
 . /etc/profile.d/hatch.sh
 session=remote-control-$harness
+quiet="" log_max=262144
 work=$HOME/work
 if [ -n "$moved" ]; then
   session=moved-$moved
@@ -90,7 +93,11 @@ fi
 mkdir -p "$work" "$state"
 
 log() {
+  [ -z "$quiet" ] || return 0
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*" >>"$state/$session.log"
+  if [ "$(wc -c <"$state/$session.log")" -gt "$log_max" ]; then
+    tail -c "$((log_max / 2))" "$state/$session.log" | tail -n +2 >"$state/$session.log.tmp" && mv -f "$state/$session.log.tmp" "$state/$session.log"
+  fi
 }
 
 write() {
@@ -232,12 +239,37 @@ found() {
 }
 
 launch() {
-  finish='exec "$@"'
   if [ -n "$moved" ]; then
-    finish="\"\$@\" && : >'$move/ended'"
+    tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" \
+      sh -c ". /etc/profile.d/hatch.sh && $prepare && \"\$@\" && : >'$move/ended'" "$session" "$path" "$@" 8>&-
+    return
   fi
+  file=$state/$session.reason
+  keep="tmux capture-pane -p -J -t '#{pane_id}' | timeout 10 '$(command -v hatch-login)' --reason -- '#{pane_dead_status}' '#{pane_dead_signal}'"
   tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" \
-    sh -c ". /etc/profile.d/hatch.sh && $prepare && $finish" "$session" "$path" "$@" 8>&-
+    sh -c ". /etc/profile.d/hatch.sh && $prepare && exec \"\$@\"" "$session" "$path" "$@" \; \
+    set-option -p remain-on-exit on \; set-option -p remain-on-exit-format '' \; \
+    set-hook -p pane-died "run-shell \"{ $keep >'$file.tmp' && mv -f '$file.tmp' '$file'; } >/dev/null 2>&1 || true\" ; kill-pane"
+}
+
+login_print() {
+  cat "$login_file" "$HOME/.local/share/opencode/auth.json" /etc/hatch/env/* 2>/dev/null | cksum
+}
+
+retry_soon() {
+  exits=0 hold=0 quiet="" why=""
+  write reason ""
+}
+
+wait_longer() {
+  exits=$((exits + 1))
+  hold=$retry_max
+  if [ "$exits" -le 5 ]; then hold=$((retry << (exits - 1))); fi
+  last=$why why=$(cat "$state/$session.reason" 2>/dev/null)
+  quiet=""
+  if [ "$exits" -gt 6 ] && [ "$why" = "$last" ] && [ $((exits % 12)) -ne 0 ]; then quiet=yes; fi
+  log "tmux session $session ended before $harness connected ($exits in a row): ${why:-it left no reason}; the next try is in $hold seconds"
+  login_was=$(login_print)
 }
 
 screen() {
@@ -264,13 +296,15 @@ settled() {
   fi
 }
 
-polls=0 waiting="" exits=0 seen=no started_with=""
+polls=0 waiting="" exits=0 seen=no started_with="" hold=0 why="" login_was=""
+login_file=$(hatch-login --login-file "$harness" 2>/dev/null)
 write pids "$$"
 if [ -n "$moved" ]; then
   write state starting
   write url ""
 else
   rm -f "$state/$session.reconnect"
+  write reason ""
 fi
 while :; do
   if asked; then
@@ -280,14 +314,16 @@ while :; do
       write name ""
     fi
     rm -f "$state/$session.reconnect"
+    retry_soon
     if stop_session; then log "stopped tmux session $session to reconnect it"; fi
-    exits=0 seen=no
+    seen=no
   fi
   ensure_cli
   path=$(command -v "$cli")
   [ -n "$moved" ] && path=$(command -v hatch-move)
   if signed_out; then
     reason="$harness is not signed in"
+    [ -n "$moved" ] || retry_soon
     if tmux kill-session -t "=$session" 2>/dev/null; then log "stopped tmux session $session: $reason"; fi
     [ "$reason" = "$waiting" ] || log "waiting: $reason"
     waiting=$reason exits=0 seen=no
@@ -324,8 +360,29 @@ while :; do
     fi
     [ -n "$moved" ] && rm -f "$move/ended"
     if [ "$seen" = started ] || [ "$seen" = running ]; then
-      exits=$((exits + 1))
-      log "tmux session $session ended before $harness connected ($exits in a row)"
+      if [ -n "$moved" ]; then
+        exits=$((exits + 1))
+        log "tmux session $session ended before $harness connected ($exits in a row)"
+      else
+        wait_longer
+        seen=no
+      fi
+    elif [ "$seen" = connected ] && [ -z "$moved" ]; then
+      retry_soon
+    fi
+    if [ "$hold" -gt 0 ] && [ "$(login_print)" != "$login_was" ]; then
+      retry_soon
+      log "trying $harness again now: its sign-in or credentials changed"
+    fi
+    if [ "$hold" -gt 0 ]; then
+      if [ "$exits" -ge 3 ]; then write state failed; else write state starting; fi
+      write url ""
+      write name ""
+      write pids "$$"
+      step=$((hold < 10 ? hold : 10))
+      hold=$((hold - step))
+      pause "$step"
+      continue
     fi
     [ "$harness" = claude ] && answer_claude
     [ "$harness" = opencode ] && [ -z "$moved" ] && answer_opencode
@@ -335,6 +392,7 @@ while :; do
       seen=started
     else
       log "tmux could not start session $session"
+      [ -n "$moved" ] || seen=started
     fi
   fi
   write pids "$$ $(tmux display-message -p -t "=$session:" '#{pane_pid}' 2>/dev/null || true)"
@@ -344,8 +402,15 @@ while :; do
   elif settled; then
     found "$pane"
     write state connected
-    [ -n "$moved" ] && rm -f "$move/prompt"
-    seen=connected exits=0
+    if [ -n "$moved" ]; then
+      rm -f "$move/prompt"
+      exits=0
+    elif [ "$exits" -gt 0 ]; then
+      quiet=""
+      log "$harness connected after $exits failed tries"
+      retry_soon
+    fi
+    seen=connected
   elif [ "$seen" = connected ]; then
     write state connected
   elif [ "$exits" -ge 3 ]; then
