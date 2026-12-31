@@ -18,6 +18,7 @@ const (
 	installing = "installing"
 	starting   = "starting"
 	connected  = "connected"
+	failing    = "failed"
 	takeWait   = 10 * time.Second
 )
 

@@ -110,8 +110,8 @@ func Redact(line string, codes ...string) string {
 // API treats as hostile: a harness hatch knows, a sign-in state from the
 // table and a login that passes ParseStatus. It drops a Remote Control state
 // not in idle.RemoteControlStates, such as an older image's waiting-install, a
-// link that doesn't start with the harness's Link, and a name that isn't
-// short, so one odd field doesn't hide the rest of the workspace's sign-ins.
+// link that doesn't start with the harness's Link, a name that isn't short,
+// and a message ParseReason drops, or one of a harness that didn't fail, so one odd field doesn't hide the rest of the workspace's sign-ins.
 func ParseHarnessStatus(s HarnessStatus) (HarnessStatus, error) {
 	h, ok := HarnessNamed(s.Harness)
 	if !ok {
@@ -130,6 +130,11 @@ func ParseHarnessStatus(s HarnessStatus) (HarnessStatus, error) {
 	}
 	if !machineName.MatchString(s.RemoteControlName) {
 		s.RemoteControlName = ""
+	}
+	if s.RemoteControl == failing {
+		s.RemoteControlMessage = ParseReason(s.RemoteControlMessage)
+	} else {
+		s.RemoteControlMessage = ""
 	}
 	if s.Login != nil {
 		l, err := ParseStatus(*s.Login)

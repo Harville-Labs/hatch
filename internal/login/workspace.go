@@ -32,15 +32,16 @@ var (
 // HarnessStatus is one harness's sign-in as a workspace sees it: whether its
 // login is there, its Remote Control supervisor's state, the link to its
 // environment and the name its app shows for this machine, once the
-// supervisor found them, and the sign-in hatch last started in the workspace,
-// if any.
+// supervisor found them, the Reason a failed one stopped, and the sign-in
+// hatch last started in the workspace, if any.
 type HarnessStatus struct {
-	Harness           string   `json:"harness"`
-	SignedIn          SignedIn `json:"signedIn"`
-	RemoteControl     string   `json:"remoteControl,omitempty"`
-	RemoteControlURL  string   `json:"remoteControlUrl,omitempty"`
-	RemoteControlName string   `json:"remoteControlName,omitempty"`
-	Login             *Status  `json:"login,omitempty"`
+	Harness              string   `json:"harness"`
+	SignedIn             SignedIn `json:"signedIn"`
+	RemoteControl        string   `json:"remoteControl,omitempty"`
+	RemoteControlURL     string   `json:"remoteControlUrl,omitempty"`
+	RemoteControlName    string   `json:"remoteControlName,omitempty"`
+	RemoteControlMessage string   `json:"remoteControlMessage,omitempty"`
+	Login                *Status  `json:"login,omitempty"`
 }
 
 type WorkspaceStatus struct {
@@ -106,9 +107,12 @@ func (w *Workspace) state(h Harness) string {
 
 func (w *Workspace) status(ctx context.Context, h Harness, rc string) HarnessStatus {
 	st := HarnessStatus{Harness: h.Name, SignedIn: h.Check(ctx, w.HomeFS, w.Env, w.Run), RemoteControl: rc}
-	if rc == connected {
+	switch rc {
+	case connected:
 		st.RemoteControlURL = w.found(h, "url")
 		st.RemoteControlName = w.found(h, "name")
+	case failing:
+		st.RemoteControlMessage = ParseReason(w.found(h, "reason"))
 	}
 	w.mu.Lock()
 	in := w.sessions[h.Name]
