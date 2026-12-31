@@ -27,17 +27,20 @@ var (
 // once. Web is set when hatch can run its sign-in from the web; otherwise
 // the owner signs in over SSH or sets a provider key. Pairs is set when the
 // owner pairs each device with a one-time link from PairDevice.
+// RemoteControlMessage is the login.Reason of one that failed: untrusted text
+// for the owner alone.
 type SignIn struct {
-	Harness           string         `json:"harness"`
-	SignedIn          login.SignedIn `json:"signedIn"`
-	RemoteControl     string         `json:"remoteControl,omitempty"`
-	RemoteControlURL  string         `json:"remoteControlUrl,omitempty"`
-	RemoteControlName string         `json:"remoteControlName,omitempty"`
-	App               string         `json:"app,omitempty"`
-	Login             *login.Status  `json:"login,omitempty"`
-	Shared            bool           `json:"shared"`
-	Web               bool           `json:"web"`
-	Pairs             bool           `json:"pairs"`
+	Harness              string         `json:"harness"`
+	SignedIn             login.SignedIn `json:"signedIn"`
+	RemoteControl        string         `json:"remoteControl,omitempty"`
+	RemoteControlURL     string         `json:"remoteControlUrl,omitempty"`
+	RemoteControlName    string         `json:"remoteControlName,omitempty"`
+	RemoteControlMessage string         `json:"remoteControlMessage,omitempty"`
+	App                  string         `json:"app,omitempty"`
+	Login                *login.Status  `json:"login,omitempty"`
+	Shared               bool           `json:"shared"`
+	Web                  bool           `json:"web"`
+	Pairs                bool           `json:"pairs"`
 }
 
 type SignIns struct {
@@ -227,6 +230,7 @@ func (s *Service) signIn(ctx context.Context, caller workspace.Name, h login.Har
 	v := SignIn{
 		Harness: h.Harness, SignedIn: h.SignedIn, Login: h.Login, Web: harness.Login != nil, Pairs: harness.Pairs,
 		RemoteControl: h.RemoteControl, RemoteControlURL: h.RemoteControlURL, RemoteControlName: h.RemoteControlName, App: harness.App,
+		RemoteControlMessage: h.RemoteControlMessage,
 	}
 	if !s.shared(control.Harness(h.Harness)) {
 		return v, nil
