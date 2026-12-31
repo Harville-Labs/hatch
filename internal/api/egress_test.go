@@ -82,7 +82,7 @@ func TestALimitedWorkspaceMayCallOnlyToolsThatChangeNothingElse(t *testing.T) {
 	}
 	fromDev := h.connect(t, "ada/dev")
 	for _, tool := range tools.Tools {
-		if tool.Annotations.ReadOnlyHint || tool.Name == "sleep_workspace" || tool.Name == "wake_workspace" {
+		if tool.Annotations.ReadOnlyHint || tool.Name == "sleep_workspace" || tool.Name == "wake_workspace" || tool.Name == "reconnect_workspace" {
 			continue
 		}
 		if _, errText := call(t, fromDev, tool.Name, nil); !strings.Contains(errText, api.ErrLimitedWorkspace.Error()) {

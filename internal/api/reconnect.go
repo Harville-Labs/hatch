@@ -17,14 +17,22 @@ import (
 var (
 	ErrNoReconnect = errors.New("its image is too old to reconnect. Put it to sleep and wake it once: it connects again on hatch's current image. If it is pinned to an image, pick the default one in the edit form first")
 	ErrExpired     = errors.New("its time limit ended, so nothing in it runs; give it a new one in the edit form, which starts it again")
-	errNoRoute     = errors.New("it has no such route")
+	// ErrReconnectSelf keeps an agent from ending its own session: hatch can't
+	// tell which harness of a workspace the session runs in.
+	ErrReconnectSelf = errors.New("this session runs inside that workspace, so a reconnect could end the agent that asks for it, and nothing was restarted. The owner can reconnect it on the workspace's page. Only if they asked you to do it, name the harness and set force")
+	errNoRoute       = errors.New("it has no such route")
 )
 
 // ReconnectInput names the harness to reconnect, or none for all of them.
 // Force restarts one whose agent works.
 type ReconnectInput struct {
-	Harness string `json:"harness,omitempty"`
-	Force   bool   `json:"force,omitempty"`
+	Harness string `json:"harness,omitempty" jsonschema:"the harness to reconnect: claude, codex, t3, opencode, antigravity or scuttle; empty means each one the workspace runs"`
+	Force   bool   `json:"force,omitempty" jsonschema:"also restart a harness whose agent works, which stops that agent in the middle of its work. Set it only when the owner asked for that"`
+}
+
+type ReconnectWorkspaceInput struct {
+	Name string `json:"name" jsonschema:"workspace name"`
+	ReconnectInput
 }
 
 const (
@@ -43,7 +51,16 @@ type HarnessReconnect struct {
 }
 
 type Reconnected struct {
-	Harnesses []HarnessReconnect `json:"harnesses"`
+	Harnesses []HarnessReconnect `json:"harnesses" jsonschema:"one outcome for each harness. reconnecting: its session starts again. waking or starting: it connects as the workspace starts. busy: its agent works, so nothing was restarted. needs-sign-in: it connects once the owner signs in. installing: its CLI is being installed. failed: message says why"`
+}
+
+// ReconnectWorkspace is Reconnect for an MCP session, which may run in a
+// harness of the workspace itself.
+func (s *Service) ReconnectWorkspace(ctx context.Context, caller workspace.Caller, in ReconnectWorkspaceInput) (Reconnected, error) {
+	if string(caller.Workspace) == in.Name && (in.Harness == "" || !in.Force) {
+		return Reconnected{}, fmt.Errorf("workspace %s: %w", in.Name, ErrReconnectSelf)
+	}
+	return s.Reconnect(ctx, caller.User, control.NameInput{Name: in.Name}, in.ReconnectInput)
 }
 
 // Reconnect connects the Remote Control harnesses of the caller's workspace

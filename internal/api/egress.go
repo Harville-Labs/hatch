@@ -16,11 +16,11 @@ var (
 	// ErrLimitedWorkspace refuses tools whose effects leave the workspace: with
 	// them, a process under an allow list could make a workspace without one, or
 	// pass data to one.
-	ErrLimitedWorkspace = errors.New("this workspace may reach only listed domains, so from inside it hatch's tools only read, sleep and wake; call this one from your own computer")
+	ErrLimitedWorkspace = errors.New("this workspace may reach only listed domains, so from inside it hatch's tools only read, sleep, wake and reconnect; call this one from your own computer")
 )
 
 var limitedTools = []string{
-	"list_workspaces", "get_workspace", "wait_workspace", "screenshot_workspace", "sleep_workspace", "wake_workspace",
+	"list_workspaces", "get_workspace", "wait_workspace", "screenshot_workspace", "sleep_workspace", "wake_workspace", "reconnect_workspace",
 	"get_quota", "git_logins", "list_templates", "build_status", "get_task", "list_tasks", "get_setup", "list_model_servers",
 }
 
