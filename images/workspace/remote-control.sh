@@ -245,11 +245,12 @@ launch() {
     return
   fi
   file=$state/$session.reason
+  rm -f "$file.new"
   keep="tmux capture-pane -p -J -t '#{pane_id}' | timeout 10 '$(command -v hatch-login)' --reason -- '#{pane_dead_status}' '#{pane_dead_signal}'"
   tmux new-session -d -s "$session" -x 250 -y 50 -c "$work" \
     sh -c ". /etc/profile.d/hatch.sh && $prepare && exec \"\$@\"" "$session" "$path" "$@" \; \
     set-option -p remain-on-exit on \; set-option -p remain-on-exit-format '' \; \
-    set-hook -p pane-died "run-shell \"{ $keep >'$file.tmp' && mv -f '$file.tmp' '$file'; } >/dev/null 2>&1 || true\" ; kill-pane"
+    set-hook -p pane-died "run-shell \"{ $keep >'$file.tmp' && mv -f '$file.tmp' '$file.new'; } >/dev/null 2>&1 || true\" ; kill-pane"
 }
 
 login_print() {
@@ -265,6 +266,7 @@ wait_longer() {
   exits=$((exits + 1))
   hold=$retry_max
   if [ "$exits" -le 5 ]; then hold=$((retry << (exits - 1))); fi
+  mv -f "$state/$session.reason.new" "$state/$session.reason" 2>/dev/null || write reason ""
   last=$why why=$(cat "$state/$session.reason" 2>/dev/null)
   quiet=""
   if [ "$exits" -gt 6 ] && [ "$why" = "$last" ] && [ $((exits % 12)) -ne 0 ]; then quiet=yes; fi

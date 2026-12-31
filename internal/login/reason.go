@@ -24,10 +24,10 @@ var (
 	anyLink      = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://\S*|\b[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?[/?]\S*`)
 	exitCode     = regexp.MustCompile(`(?i)\b(exit|status|error|return|with)\s+code:?\s+\d{1,3}\b`)
 	productName  = regexp.MustCompile(`\b(Claude|T3) Code([^:=]|$)`)
-	secretWord   = regexp.MustCompile(`(?i)(\b|_)(codes?|pin|otp|keys?|pair|pairing|cookies?|nonce)\b|passw|passcode|passphrase|secret|token|credential|bearer|authorization:|api.?key|(?-i:[a-z](Code|Key))\b`)
+	secretWord   = regexp.MustCompile(`(?i)(\b|_)(codes?|pin|otp|keys?|pair|pairing|cookies?|nonce)\b|passw|passcode|passphrase|secret|token|credential|bearer|authorization:|api.?key|(?-i:[a-z](Code|Key))\b|"(access|refresh)"`)
 	reasonWord   = regexp.MustCompile(`[\pL\pN_.+~%@#&-]+`)
 	version      = regexp.MustCompile(`^v?\d+(\.\d+)+$`)
-	amount       = regexp.MustCompile(`^\d{1,6}[a-zA-Z]{1,2}$`)
+	amount       = regexp.MustCompile(`^\d{1,6}(ms|[smhB]|[kKMGT]i?B?)$`)
 	constant     = regexp.MustCompile(`^[A-Z]+(_[A-Z]+)+$`)
 	numberCode   = regexp.MustCompile(`^\d{6,}$|^\d{3,}(-\d{3,})+$`)
 	capsCode     = regexp.MustCompile(`^[A-Z]+(-[A-Z]+)*$`)
@@ -138,7 +138,7 @@ func looksSecret(word string) bool {
 	switch {
 	case version.MatchString(word), amount.MatchString(word), constant.MatchString(word), slices.Contains(plainCaps, word):
 		return false
-	case strings.Contains(word, "@"), len(word) > longestWord, numberCode.MatchString(word), wordCode.MatchString(word), mixedCase.MatchString(word):
+	case strings.HasPrefix(word, "sk-"), strings.Contains(word, "@"), len(word) > longestWord, numberCode.MatchString(word), wordCode.MatchString(word), mixedCase.MatchString(word):
 		return true
 	case capsCode.MatchString(word):
 		return len(word) >= shortestCaps

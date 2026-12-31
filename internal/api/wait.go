@@ -225,6 +225,9 @@ func remoteControlNext(signIns []SignIn, name string, links appLinks) (bool, str
 		case "install-failed":
 			return false, fmt.Sprintf("%s couldn't be installed after 5 tries: its log is ~/.local/state/hatch/remote-control-%s.log. Retry install on %s tries again, as does installing it over SSH yourself", s.Harness, s.Harness, links.workspacePage(name))
 		case "failed":
+			if s.RemoteControlMessage == "" {
+				return false, fmt.Sprintf("%s Remote Control keeps stopping before it connects: `tmux attach -t remote-control-%s` over SSH shows why. A workspace that has run since before hatch 0.5.0 says why itself once it slept and woke", s.Harness, s.Harness)
+			}
 			return false, fmt.Sprintf("%s Remote Control keeps stopping before it connects: the workspace's page and the log ~/.local/state/hatch/remote-control-%s.log in it say why. hatch keeps trying, at most 5 minutes apart, and a reconnect tries at once", s.Harness, s.Harness)
 		case "waiting-login":
 			if s.Shared {
